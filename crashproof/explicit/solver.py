@@ -581,6 +581,8 @@ class CrashSolver:
         pt, pr = self.presc[:, :3], self.presc[:, 3:]
         self._wk += float(self._own(0.5 * self.mass[:, None] * (self.v ** 2 - vp ** 2))[pt].sum()
                           + self._own(0.5 * self.Ir[:, None] * (self.w ** 2 - wp ** 2))[pr].sum())
+        if self.model.ams is not None:
+            self.model.ams.overwrite_work(self, vp, dt)
         for w in self.model.walls:
             w.update_velocity(self, dtavg, dt)
         for r in self.model.rigid:
@@ -648,6 +650,8 @@ class CrashSolver:
                                  + self._own(0.5 * (rm_old + self.rm + m_old + self.mext) * dth).sum())
         # external work: loads, reactions and rigid walls (OpenRadioss counts the wall work there)
         self.E['ALLWK'] = self._wk + float(sum(w.work for w in self.model.walls))
+        if ams is not None:
+            self.E['ALLWK'] += ams.work
         self.E['ALLIE'] = float(sum(b.eint.sum() for b in self.model.blocks)) if self.model.blocks else 0.
         self.E['ALLHG'] = float(sum(getattr(b, 'ehg', torch.zeros(1)).sum() for b in self.model.blocks)) \
             if self.model.blocks else 0.
@@ -680,8 +684,8 @@ class CrashSolver:
         OpenRadioss with contact interfaces (:class:`crashproof.explicit.nodal_dt.NodalTimeStep`,
         element and interface stiffness of the last increment; :attr:`nodal_dt`). With conventional mass scaling to a target
         (``model.dt_min_target``) it is the constant :attr:`dt_const`. With selective mass scaling
-        it is ``model.ams.next_dt(self)`` (by default without the contact time steps, as
-        OpenRadioss under ``/DT/AMS``). Objects of ``model.walls`` with a ``limit_dt(solver, dt)``
+        it is ``model.ams.next_dt(self)`` (by default also limited by the contacts that can
+        touch in the next increment). Objects of ``model.walls`` with a ``limit_dt(solver, dt)``
         method (e.g. /DAMP, which shortens the increment as OpenRadioss does) may reduce it last, in every
         increment from the value without them. Sets and returns :attr:`dt`.
         """
@@ -721,6 +725,11 @@ class CrashSolver:
         """
         self._dt_last[block].masked_fill_(kill, math.inf)          # in place: the compiled shells keep and reuse this tensor
 
+    def _dt_order(self):
+        r"""Numbers and blocks in the order in which their time steps are evaluated: blocks with ``dt_of_others`` last"""
+        B = list(enumerate(self.model.blocks))
+        return sorted(B, key=lambda q: bool(getattr(q[1], 'dt_of_others', False)))
+
     def _next_dt_raw(self):
         if self.model.ams is not None:
             return self.model.ams.next_dt(self)
@@ -728,17 +737,18 @@ class CrashSolver:
             return self.dt_const
         d = np.inf
         nod = self.nodal_dt
-        dte = []
-        for i, (b, d0) in enumerate(zip(self.model.blocks, self._dt_block0)):
+        dte = {}
+        for i, b in self._dt_order():                              # joints last, as current_dt: they read the steps of the elements
             if hasattr(b, 'stable_dt_current'):
                 x = b.stable_dt_current(self)
                 self._dt_last[i] = x
                 d = min(d, float(x.min()))
             else:
                 x = None
-                d = min(d, d0)
+                d = min(d, self._dt_block0[i])
             if nod is not None and i in nod.blocks:
-                dte.append(b.stable_dt() if x is None else x)
+                dte[i] = b.stable_dt() if x is None else x
+        dte = [dte[i] for i in sorted(dte)]
         d = self._min_dt(d)
         self.dt_elem = d
         if nod is not None:
@@ -874,17 +884,18 @@ class CrashSolver:
             return self._dt_const_dev()
         nod = self.nodal_dt
         d = torch.full((), math.inf, dtype=self.dtype, device=self.dev)
-        dte = []
-        for i, (b, d0) in enumerate(zip(self.model.blocks, self._dt_block0)):
+        dte = {}
+        for i, b in self._dt_order():
             if hasattr(b, 'stable_dt_current'):
                 x = b.stable_dt_current(self)
                 self._dt_last[i] = x
                 d = torch.minimum(d, x.min())
             else:
                 x = None
-                d = torch.clamp(d, max=d0)
+                d = torch.clamp(d, max=self._dt_block0[i])
             if nod is not None and i in nod.blocks:
-                dte.append(b.stable_dt() if x is None else x)
+                dte[i] = b.stable_dt() if x is None else x
+        dte = [dte[i] for i in sorted(dte)]
         d = self._min_dt_t(d)
         self._dt_elem_t = d
         if nod is not None:

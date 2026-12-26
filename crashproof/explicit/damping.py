@@ -21,7 +21,10 @@ OpenRadioss, which counts the damping work in the external work, so the energy b
 ``ALLKE + ALLIE = ALLWK`` holds with damping. A dof with prescribed motion gets no damping force: its
 motion is given, and the reaction in ``ALLWK`` does not contain one. Nodes of rigid bodies are damped as nodes; the
 rigid bodies then overwrite their velocities (as OpenRadioss, damping a node group with rigid
-body nodes has no effect on the bodies).
+body nodes has no effect on the bodies). A force that acts on nothing does no work, so these nodes add nothing to ``work``.
+
+With selective mass scaling (:class:`~crashproof.explicit.ams.AMS`) the forces of :class:`RayleighDamping` and
+:class:`DynamicRelaxation` are part of its equations, with the coefficients of the lumped mass.
 
 Nodes of kinematic ties (:class:`~crashproof.explicit.tied.TiedType2`) and of the elements
 :class:`~crashproof.explicit.rbe.RBE2` and :class:`~crashproof.explicit.rbe.RBE3` are damped after
@@ -53,6 +56,11 @@ MAX_RESETS = 65536
 def _least(x, dt):
     r"""Tensor ``x`` limited to the increment ``dt``, a number or a device scalar"""
     return torch.minimum(x, dt) if isinstance(dt, torch.Tensor) else torch.clamp(x, max=dt)
+
+
+def _scaled(s):
+    r"""Whether the solver ``s`` solves the equations of selective mass scaling (:class:`~crashproof.explicit.ams.AMS`)"""
+    return hasattr(getattr(s.model, 'ams', None), 'impulse')
 
 
 def add_damping(model, *items):
@@ -166,6 +174,13 @@ class _NodalControl:
         late = torch.as_tensor(kin, device=s.dev)[self.idx][:, None]
         self.late = late if bool(late.any()) else None
         self._fd1 = None
+        # a rigid body replaces the accelerations of its nodes: a damping force there acts on nothing and does no work
+        from .rigid import RigidBody
+        body = np.zeros(s.nn, bool)
+        for r in s.model.rigid:
+            if isinstance(r, RigidBody):
+                body[np.r_[int(r.master), np.asarray(r.slaves, np.int64)]] = True
+        self.felt = (~torch.as_tensor(body, device=s.dev)[self.idx][:, None]).to(s.dtype)
 
     @staticmethod
     def _kinematic(s):
@@ -208,6 +223,8 @@ class _NodalControl:
         self._live_masses(s)
         first = [] if self.late is not None and not late else None
         for k, (acc, vel, mm) in enumerate(((a, s.v, self.m), (wd, s.w, self.I))):
+            if not k and _scaled(s):                       # the translations were damped in the equations of the scaled mass
+                continue
             a0, v = acc[i], vel[i]
             fd = torch.zeros_like(a0)
             if on is not False:
@@ -221,7 +238,7 @@ class _NodalControl:
                 # a dof with prescribed motion has no damping force: its reaction does not contain one
                 an = torch.where(s.presc[i, 3:] if k else s.presc[i, :3], a0, an)
                 acc[i] = an
-                fd = mm * (an - a0)
+                fd = mm * (an - a0) * self.felt
             if first is not None:
                 first.append(fd)                           # work and memory: with the second part
             elif late:
@@ -241,6 +258,29 @@ class _NodalControl:
 
     def _formula(self, k, a0, v):
         raise NotImplementedError
+
+    def scaled_mass_work(self, s, fd, dt):
+        r"""Work of the damping forces with selective mass scaling (called by :meth:`crashproof.explicit.ams.AMS.accelerations`)
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        fd : (nn, 3) tensor
+            Damping forces on all nodes, in the units of the model.
+        dt : float
+            Increment that ends now, in the time unit of the model.
+        """
+        self._work(0, fd[self.idx], s.v[self.idx], dt)
+
+    def _at_nodes(self, s, *xs):
+        r"""Values (n, 3) at the damped nodes as (nn, 3) tensors"""
+        out = []
+        for x in xs:
+            y = torch.zeros(s.nn, 3, dtype=s.dtype, device=s.dev)
+            y[self.idx] = x
+            out.append(y)
+        return tuple(out)
 
     def _remember(self, k, a0, late):
         r"""Store what the next increment needs of the undamped accelerations"""
@@ -354,6 +394,7 @@ class RayleighDamping(_NodalControl):
         tt = lambda x: torch.as_tensor(x, dtype=s.dtype, device=s.dev)
         self.al, self.be = tt(self.alpha), tt(self.beta)
         self.a_prev = None          # undamped accelerations of the previous increment
+        self.f_prev = None          # undamped forces (selective mass scaling)
 
     def _init_prev(self, s):
         # first increment: the start accelerations a^0 (still in the solver at this point)
@@ -438,10 +479,20 @@ class RayleighDamping(_NodalControl):
                         (s.w, self.wd_prev, self.al[3:], self.be[3:], s.presc[i, 3:], self.I)):
                     v0 = vel[i] - dtavg * a0
                     bs = _least(be, dt)
+                    if vel is s.v and _scaled(s):       # the forces of time 0 act on the scaled mass
+                        self.f_prev = (s.fext + s.fcont - s.fint)[i]
+                        a0 = self.f_prev / torch.where(mm > 0., mm, torch.ones_like(mm))
                     an = torch.where(pr, a0, (a0 - al * v0 + bs / dt * a0) / (1. + 0.5 * al * dt))
-                    vel[i] = vel[i] + dtavg * (an - a0)
                     fd0.append(mm * (an - a0))      # force of time 0 in the work of the first increment
+                    if vel is s.v and _scaled(s):
+                        f0, = self._at_nodes(s, fd0[0])
+                        dv = s.model.ams.impulse(s, dtavg * f0)
+                        fd0[0] = fd0[0] * ~s.presc[i, :3]
+                        s.v = s.v + dv
+                    else:
+                        vel[i] = vel[i] + dtavg * (an - a0)
                 s.w.mul_(s.rot[:, None])
+                fd0 = [f * self.felt for f in fd0]
                 fd0[1] = fd0[1] * self.rot
                 if self.late is not None:
                     fd0 = [self._free_part(s, k, f) for k, f in enumerate(fd0)]
@@ -456,6 +507,35 @@ class RayleighDamping(_NodalControl):
         al, be = (self.al[3:], self.be[3:]) if k else (self.al[:3], self.be[:3])
         bs = _least(be, dt)
         return (a0 - al * v + bs / dt * (a0 - (self.wd_prev if k else self.a_prev))) / (1. + 0.5 * al * dt)
+
+    def scaled_mass_force(self, s, f, dt):
+        r"""Damping forces on the lumped mass, for the equations of selective mass scaling
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        f : (nn, 3) tensor
+            Net nodal forces without damping, in the units of the model.
+        dt : float
+            Increment that ends now, in the time unit of the model.
+
+        Returns
+        -------
+        fd, c : (nn, 3) tensors
+            Forces, and coefficients of a further force `-\tfrac12 \Delta t\, c\, a` that the equations take implicitly.
+        """
+        self._live_masses(s)
+        i = self.idx
+        if self.f_prev is None:
+            self.f_prev = f[i].clone()
+        z = torch.zeros(len(i), 3, dtype=s.dtype, device=s.dev)
+        fd, c = z, z
+        if self._on(s):
+            c = self.al[:3] * self.m
+            fd = -c * s.v[i] + _least(self.be[:3], dt) / dt * (f[i] - self.f_prev)
+        self.f_prev = f[i].clone()
+        return self._at_nodes(s, fd, c)
 
     def _remember(self, k, a0, late):
         prev = self.wd_prev if k else self.a_prev
@@ -538,6 +618,31 @@ class DynamicRelaxation(_NodalControl):
     def _formula(self, k, a0, v):
         om = self.beta * self.dt / self.T
         return (1. - om) * a0 - 2. * om / self.dt * v
+
+    def scaled_mass_force(self, s, f, dt):
+        r"""Damping forces on the lumped mass, for the equations of selective mass scaling
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        f : (nn, 3) tensor
+            Net nodal forces without damping, in the units of the model.
+        dt : float
+            Increment that ends now, in the time unit of the model.
+
+        Returns
+        -------
+        fd, c : (nn, 3) tensors
+            Forces, and coefficients of a further force `-\tfrac12 \Delta t\, c\, a` that the equations take implicitly.
+        """
+        self._live_masses(s)
+        i = self.idx
+        fd = torch.zeros(len(i), 3, dtype=s.dtype, device=s.dev)
+        if self._on(s):
+            om = self.beta * dt / self.T
+            fd = -om * f[i] - 2. * om / dt * self.m * s.v[i]
+        return self._at_nodes(s, fd, torch.zeros_like(fd))
 
     def update_acceleration(self, s, a, wd):
         r"""Relax the accelerations of the nodes outside ties and RBE2/RBE3

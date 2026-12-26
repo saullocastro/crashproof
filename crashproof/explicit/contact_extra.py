@@ -791,6 +791,9 @@ class Type11(_Interface):
             k = torch.minimum(ks, km)
         return k if i == 1 else k.clamp(self.stmin, self.stmax)
 
+    _pair_stiffness = _stiffness
+    all_pairs = True
+
     def _pass_forces(self, p, g, solver, dt):
         v = g['valid']
         if not bool(v.any()):

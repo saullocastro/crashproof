@@ -19,7 +19,8 @@ device-time mode of decomposed runs, `fa1f3f8`).
 
 A result is `bit` (equal bit for bit), `round` (below 1e-8), `chaos` (larger, but a torch run with coordinates disturbed by 1e-14 to
 1e-12 differs as much: growth of round-off, or a switch that round-off decides), `refused` (with the reason), `DIFF` or `ERROR`
-(also a refusal after the first increment). With `--sens` each level of each row is left out once; a level that changes nothing tests
+(also a refusal after the first increment). A row with selective mass scaling is also `DIFF` when its energy balance
+is wrong by more than 10 % (`BALANCE` in `ways.py`, with the two exceptions). With `--sens` each level of each row is left out once; a level that changes nothing tests
 nothing.
 
 `free` rows have no supports and constant forces. Central differences then satisfy closed forms to round-off, whatever is inside: the

@@ -1241,6 +1241,92 @@ class _Interface:
         """
         return self.dt_contact
 
+    def touch_stiffness(self, solver):
+        r"""Stiffness that each node gets when the pairs in reach touch
+
+        Known before the touch, unlike :meth:`nodal_stiffness` and :meth:`stable_dt`, which know only pairs that carry a force. For
+        the increment with selective mass scaling (:meth:`crashproof.explicit.ams.AMS.touch_dt`).
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver, at the end of an increment.
+
+        Returns
+        -------
+        (nn,) tensor
+            Force per length.
+
+        Notes
+        -----
+        Sum over the pairs of `\tfrac12 K |w_i|`, with the stiffness `K` at a small penetration and the weights `w_i` of the closest
+        point (1 at a secondary node). A pair is in reach if its distance is less than the gap plus the margin of the search, so
+        no other pair can touch before the next search (:meth:`search_ahead`). As in :meth:`forces`, a secondary node or edge counts only its closest
+        main entity, except for :class:`~crashproof.explicit.contact_extra.Type11`, where all pairs of edges act.
+        """
+        out = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
+        x = solver.X0 + solver.u
+        for p in self.passes:
+            if not len(p.sec) or not len(p.main) or getattr(self, 'istf', None) == 7:      # Istf 7: the stiffness follows the increment
+                continue
+            ip, jm = p.cand
+            on = ~(p.off[ip] | p.moff[jm] | p.dsec[ip] | p.dmain[jm])
+            ip, jm = ip[on], jm[on]
+            if not len(ip):
+                continue
+            g = self._narrow(p, x, ip, jm)
+            near = g['d'] < g['gap'] + self.margin
+            sel = torch.nonzero(near).reshape(-1) if self.all_pairs else _scatter_first_min(ip, g['d'], len(p.sec), near)
+            k = 0.5 * self._pair_stiffness(p, ip[sel], jm[sel])
+            nodes = torch.cat([g['sec_nodes'][sel], g['main_nodes'][sel]], 1).reshape(-1)
+            w = torch.cat([g['ws'][sel], g.get('wm_force', g['wm'])[sel]], 1).abs()
+            index_add(out, nodes, (w * k[:, None]).reshape(-1))
+        return out
+
+    def search_ahead(self, solver, dt):
+        r"""Search the pairs before an increment in which others than the known ones could touch
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver, at the end of an increment.
+        dt : float
+            Increment that the elements allow, in the time unit of the model.
+
+        Returns
+        -------
+        float
+            Longest increment in which only pairs of the last search can touch.
+
+        Notes
+        -----
+        A pair out of reach was farther apart than the gap plus the margin `m`; it stays out while `2 (d_{max} + 1.5\,v_{max}
+        \Delta t) \le m`, with the largest displacement `d_{max}` since the search and the largest velocity (1.5: for its growth in
+        the increment). :meth:`forces` searches when `2 d_{max} > m`, which is too late for an increment that grows many times.
+        """
+        if not len(self.nodes):
+            return float('inf')
+        v = 3. * float(solver.v[self.nodes].norm(dim=-1).max())
+        if v == 0. and self.inc_build >= 0:
+            return float('inf')
+        first = self.inc_build < 0
+        last = min(dt, self.TRAVEL * self._gmax() / max(v, _TINY)) if first else min(dt, solver.dt)
+        left = 0. if first else self.margin - 2. * float((solver.u[self.nodes] - self.u_build[self.nodes]).norm(dim=-1).max())
+        if first or v * last > left:
+            self._rebuild(solver, last)
+            left = self.margin
+        return left / max(v, _TINY)
+
+    #: travel in the first increment, in gaps
+    TRAVEL = 0.03
+
+    #: whether all pairs within the gap act, not only the closest main entity of each secondary one
+    all_pairs = False
+
+    def _pair_stiffness(self, p, ip, jm):
+        r"""Stiffness `K` of the pairs ``ip``, ``jm`` at a small penetration"""
+        return self._combine(p.km[jm], p.ks[ip], scale_ks=not isinstance(self, Type7))
+
     def nodal_stiffness(self):
         r"""Interface stiffness of each node at the last increment, (nn,) tensor
 

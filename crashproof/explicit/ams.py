@@ -27,11 +27,13 @@ The model hook (:class:`crashproof.explicit.model.CrashModel` ``ams``), called b
 - ``kinetic_energy_added(v)``: the kinetic energy of the added mass, part of ``ALLKE``.
 """
 import math
+import warnings
 
 import numpy as np
 import torch
 
 from .determinism import index_add
+from .rigid import contact_masses
 
 
 def _cross(a, b):
@@ -73,10 +75,8 @@ class AMS:
         Scale the rotary inertias of the nodes of scaled shells so that the rotations are stable
         at the target time step (OpenRadioss nodal treatment of the rotations). Default True.
     contact_dt : bool, optional
-        Limit the increment by the contact time steps (``contact.stable_dt()``), as the solver
-        does without mass scaling. Default False: element time steps only, which is what
-        OpenRadioss does under ``/DT/AMS`` (its interface time step is not computed unless an
-        interface time-step option is given).
+        Limit the increment to what the contacts need (Notes, "Contacts"). Default True. False: element time steps only, as OpenRadioss
+        under ``/DT/AMS`` without an interface time-step option; a warning then says once when the increment is too long for a contact.
 
     Attributes
     ----------
@@ -88,6 +88,11 @@ class AMS:
         Squared residuals of the initial guess and at exit, last increment.
     converged : bool
         Last solve met the tolerance (False: stopped at ``niter``).
+    work : float
+        Kinetic energy that the added mass has gained by its own change (growth, deletion of elements) and by prescribed velocities that
+        overwrite others; part of ``ALLWK``.
+    dt_touch : float
+        Limit of the contacts for the current increment, with the safety factor.
 
     Notes
     -----
@@ -136,6 +141,20 @@ class AMS:
     criterion of ``tol`` or after ``niter`` iterations (both as in OpenRadioss).
     The added mass has no resultant in an exact solution. The residual that is left changes the total momentum by an error of the order of
     `\sqrt{\mathrm{tol}}` of the largest impulse (small free assembly, 84 increments: 2.5e-3 with ``tol = 1e-4``, 3.7e-5 with 1e-8).
+    Largest relative error of the displacements against ``tol = 1e-12``, and iterations per increment, for that assembly and for a
+    projectile on a plate, each at 2 and 6 times the element time step:
+
+    ========  ==============================  =======================
+    ``tol``   error of the displacements      iterations
+    ========  ==============================  =======================
+    1e-3      5.4e-3, 6.1e-3, 2.0e-2, 5.4e-2  5.2, 12.1, 8.9, 31.3
+    1e-4      1.5e-3, 3.1e-3, 6.3e-3, 1.3e-2  6.5, 15.2, 11.5, 39.1
+    1e-5      5.0e-4, 1.7e-3, 1.8e-3, 1.7e-3  7.2, 17.9, 13.9, 45.0
+    1e-6      1.5e-4, 1.1e-3, 4.8e-4, 8.1e-4  8.0, 20.0, 16.8, 47.4
+    1e-8      1.0e-5, 2.5e-5, 4.8e-5, 4.9e-5  9.9, 26.0, 16.5, 48.5
+    ========  ==============================  =======================
+
+    The energy balance hardly shows this error.
 
     **Constraints.** Prescribed translational dofs (``solver.presc``) are eliminated: their
     accelerations (argument ``acc``) enter the right-hand side through the coupling terms, and
@@ -153,15 +172,17 @@ class AMS:
     nodes is zero (the rows of `\Delta\mathbf M` sum to zero), so the linear momentum balance
     is that of the external, contact and internal forces.
 
-    **Rigid walls** (:mod:`crashproof.explicit.rwall`) are not in the system: they act on the
-    half-step velocities after the update, with the lumped mass of the impacted nodes, as
-    without mass scaling. The impulse of a wall then stops the impacted nodes but not the part
-    of their added mass coupled to their neighbours; that part is passed on through the next
-    solve. OpenRadioss projects the wall conditions inside its conjugate-gradient iterations
-    instead. Doing the same here needs the wall contacts at the acceleration stage (the wall
-    acts on the velocities of the next half step) and constraints along the wall normal rather
-    than along the global axes; it is not done. Differences are expected only for walls
-    hitting scaled elements.
+    **Rigid walls** (:mod:`crashproof.explicit.rwall`) act on the half-step velocities after the update. The nodes in contact get the
+    impulses `\mathbf J` that give them the velocity of the wall law, and all nodes the velocities of
+    `\hat{\mathbf M}\,\Delta\mathbf v = \mathbf J` (:meth:`wall_impulse`), so the added mass between a stopped node and its neighbours
+    takes part in the impact. For two nodes of mass `m` joined by `\kappa`, of which one with velocity `v` is stopped, the other changes
+    by `-v \kappa / (m + \kappa)`. Stopping the node alone would raise the kinetic energy for `\kappa > m`. A node that only the added
+    mass would pull to the wall is released. Limits: the friction filter (``ifq``) is not applied; several walls act one after the other;
+    elements at nodes of rigid bodies are left out of the impulse, and wall nodes of a rigid body keep the rule of the lumped mass.
+
+    **Damping.** The forces of :class:`~crashproof.explicit.damping.RayleighDamping` and
+    :class:`~crashproof.explicit.damping.DynamicRelaxation` are on the right-hand side, with `\mathbf C = \alpha \mathbf M` of the lumped
+    mass: `(\hat{\mathbf M} + \tfrac12 \Delta t\, \mathbf C)\,\mathbf a = \mathbf f + \mathbf f_d`. The added mass is not damped.
 
     **Rotations.** The rotational dofs of shells are not in the system (diagonal rotary
     inertia, as in OpenRadioss). Their inertia is raised so that they are stable at the target
@@ -176,8 +197,20 @@ class AMS:
     **Time step.** The element time step of a scaled element is
     `f\,\Delta t_e \sqrt{1 + \Delta m_e/(2 m_e)}` (`= \Delta t_{min}` once scaled), of an
     unscaled one `f\,\Delta t_e`, of the other blocks ``model.dt_factor`` `\Delta t_e`; the
-    increment is the smallest of these and, only with ``contact_dt``, of the contact time
-    steps.
+    increment is the smallest of these and, with ``contact_dt``, of the limit of the contacts.
+
+    **Contacts.** The added mass does not resist a motion that a patch of elements has in common, so a contact spring still acts on the
+    lumped masses of its nodes. Its force at the first touch lasts a whole increment. A node that enters a spring with
+    `r = \Delta t / \Delta t_c`, `\Delta t_c = 2\sqrt{m/k}`, can leave it with up to `(4 r^2 - 1)^2` times its energy: 9 times at `r = 1`
+    and 225 times at `r = 2`. A shorter increment after the touch comes too late. With ``contact_dt`` the increment is therefore
+    limited before the touch: the pairs that can touch in the next increment are searched, their stiffnesses are summed at the nodes,
+    and the increment is ``model.dt_factor`` times the smallest `\sqrt{2 m_i / k_i}`. It grows by at most 2 % from one increment to the next,
+    because abrupt changes feed energy to vibrations. The increment returns to the target when no pair is in reach.
+
+    While a contact of full stiffness is in reach, the increment is then about that of the contact, and selective mass scaling
+    gains little. With ``contact_dt=False`` the result can be wrong without a sign in the energy balance: a plate that fell flat on another
+    with 10 m/s left with 206 m/s at 8 times the element time step, and ``ALLCT`` became negative by the energy gained. A clearly
+    negative ``ALLCT`` is the sign to look for.
 
     **Kinetic energy.** The kinetic energy of the scaled mass is
     `\tfrac12 \mathbf v^T \hat{\mathbf M} \mathbf v`; :meth:`kinetic_energy_added` returns the
@@ -185,12 +218,13 @@ class AMS:
     solver adds to ``ALLKE`` (with the full-step velocity), as OpenRadioss includes it in its
     kinetic energy. It is not zero for an initial velocity field that is not a rigid motion.
 
-    **Energy balance.** The sum ``ALLKE + ALLIE + ALLCT - ALLWK`` is not constant when a contact, a rigid wall, Rayleigh damping or
-    the deletion of elements acts on scaled elements, and a smaller increment does not improve it. In the small models of
-    ``verif/crash/matrix`` it changed by 10 % to 80 % of the largest energy with a contact or a wall, by 14 % to 90 % with Rayleigh
-    damping, and by more than the energy itself after deletions; without these it changed by 3 % to 4 %. With ``contact_dt=False`` the
-    example with a TYPE7 contact stayed within 2.5 %. Do not judge such a run by its energy error; compare it with a run without
-    ``/AMS`` or with a smaller target increment.
+    **Energy balance.** ``ALLKE + ALLIE + ALLCT - ALLWK`` can be judged as without mass scaling. Its error is the term
+    `\tfrac18 \Delta t^2\, \mathbf a^T \hat{\mathbf M} \mathbf a` of central differences between the start and the end, which is of second order
+    in the increment and does not accumulate with a constant one; it is larger than without mass scaling because the increment is. The rows of
+    ``verif/crash/matrix`` stay within 10 % (walls 9 %, Rayleigh damping 8 %, contacts 1 %), and
+    half the target gives less than half of that. Two cases stay outside, also without ``/AMS``:
+    :class:`~crashproof.explicit.nodal_dt.NodalContactMassScaling`, whose mass changes the momentum, and a sensor that switches a loaded
+    contact off, whose stored energy is lost.
 
     **Output order in OpenRadioss.** Under ``/AMS`` the OpenRadioss engine writes the elements
     of a ``/TH/SHEL`` group in its internal order, which differs from the order of the
@@ -211,8 +245,11 @@ class AMS:
     ``Tmin``, tolerance and maximum iterations; defaults as printed in the engine listing).
     """
 
+    #: largest growth of the contact limit from one increment to the next: abrupt changes of the increment feed energy to vibrations
+    GROWTH = 1.02
+
     def __init__(self, dtmin, tsca=None, tol=1e-3, niter=1000, res_floor=1e-10, blocks=None,
-                 elements=None, update=True, rotary=True, contact_dt=False):
+                 elements=None, update=True, rotary=True, contact_dt=True):
         self.dtmin = float(dtmin)
         self.tsca = None if tsca is None else float(tsca)
         self.tol = float(tol)
@@ -226,6 +263,10 @@ class AMS:
         self.iters = self.iters_total = 0
         self.res0 = self.res = 0.
         self.converged = True
+        self.work = 0.
+        self.dt_touch = math.inf
+        self._warned = False
+        self._touch = None                               # searches of the contacts and touch_dt
 
     # ---------------------------------------------------------------------------------------
     @staticmethod
@@ -338,7 +379,7 @@ class AMS:
         solver.dt_prev = solver.dt
 
     # ---------------------------------------------------------------------------------------
-    def _update(self, solver, initial=False):
+    def _update(self, solver, initial=False, book=False):
         r"""Added masses `\Delta m_e`, factors `\kappa_e`, effective element time steps, the
         diagonal of the scaled mass and the rotary inertias from the current element time steps"""
         dts = self.dtmin / self.tsca
@@ -357,7 +398,12 @@ class AMS:
             self.dmel[k] = dm
             act = getattr(b, 'active', None)
             on = torch.ones_like(dm) if act is None else act.to(self.dtype)
-            self.kappa[k] = dm / d['c'] * on
+            kap = dm / d['c'] * on
+            if book:                                       # kinetic energy that the change of the mass gives at constant velocity
+                ve = solver.v[self.conn[k]]
+                q = ve.shape[1] * (ve * ve).sum((1, 2)) - (ve.sum(1) ** 2).sum(1)
+                self.work += 0.5 * float(((kap - self.kappa[k]) * q).sum())
+            self.kappa[k] = kap
             eff = torch.where(sel, self.tsca * dte * torch.sqrt(1. + dm / (2. * m)),
                               solver.model.dt_factor * dte)
             if act is not None:
@@ -375,7 +421,10 @@ class AMS:
         if self.rotary:
             target = 0.5 * kr * dts ** 2 * 1.00001
             mask = self.scaled_nodes & solver.rot & ~self._rigid_nodes
-            solver.Ir = torch.where(mask, torch.maximum(solver.Ir, target), solver.Ir)
+            Ir = torch.where(mask, torch.maximum(solver.Ir, target), solver.Ir)
+            if book:
+                self.work += 0.5 * float(((Ir - solver.Ir)[:, None] * solver.w ** 2).sum())
+            solver.Ir = Ir
 
     def _scatter(self, vals):
         r"""Sum per node of slot values: ``vals`` list of (ne, nen[, k]) per block -> (nn, k)"""
@@ -383,12 +432,14 @@ class AMS:
         return torch.segment_reduce(v[self._perm], 'sum', lengths=self._len, axis=0,
                                     unsafe=True, initial=0.)
 
-    def dm_matvec(self, x):
+    def dm_matvec(self, x, kappa=None):
         r"""Product `\Delta\mathbf M \mathbf x` of the added mass with nodal vectors
 
         Parameters
         ----------
         x : (nn, 3) tensor
+        kappa : list of (ne,) tensors, optional
+            Factors `\kappa_e` of each scaled block. Default: the current ones.
 
         Returns
         -------
@@ -400,7 +451,7 @@ class AMS:
         for k, c in enumerate(self.conn):
             xe = x[c]                                       # (ne, nen, 3)
             n = c.shape[1]
-            vals.append(self.kappa[k][:, None, None] * (n * xe - xe.sum(1, keepdim=True)))
+            vals.append((self.kappa if kappa is None else kappa)[k][:, None, None] * (n * xe - xe.sum(1, keepdim=True)))
         return self._scatter(vals)
 
     def matvec(self, solver, x):
@@ -503,11 +554,79 @@ class AMS:
             d = min(d, model.dt_factor * float(dte.min()))
         solver.dt_elem = d
         if contacts and self.contact_dt:
-            for c in model.contacts:
-                if hasattr(c, 'stable_dt'):
-                    d = min(d, model.dt_factor * float(c.stable_dt()))
+            d = self.contact_limit(solver, d, min([float(c.stable_dt()) for c in model.contacts if hasattr(c, 'stable_dt')] + [math.inf]))
+        elif contacts:
+            self._warn_contacts(solver, d)
         solver.dt = d
         return d
+
+    def contact_limit(self, solver, d, active):
+        r"""Increment ``d`` reduced for the contacts
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver, at the end of an increment (of a decomposed run: its shared nodes).
+        d : float
+            Increment that the elements allow, in the time unit of the model.
+        active : float
+            Smallest time step of the pairs in contact (``contact.stable_dt()``, before the safety factor).
+
+        Returns
+        -------
+        float
+            In the time unit of the model.
+        """
+        ahead = min([c.search_ahead(solver, d) for c in solver.model.contacts if hasattr(c, 'search_ahead')] + [math.inf])
+        dc = solver.model.dt_factor * min(active, ahead, self.touch_dt(solver))
+        self.dt_touch = min(dc, self.GROWTH * self.dt_touch)
+        return min(d, self.dt_touch)
+
+    def _warn_contacts(self, solver, d):
+        r"""Warn once when the increment ``d`` is longer than the pairs in reach allow (``contact_dt=False``)"""
+        if self._warned or not solver.model.contacts:
+            return
+        dc = solver.model.dt_factor * self.touch_dt(solver)
+        if d > dc * (1. + 1e-9):
+            self._warned = True
+            warnings.warn('selective mass scaling: the increment %.3g is longer than the contacts allow (%.3g). An impact can then create energy, '
+                          'which appears as a negative contact energy ALLCT and not in the energy balance. Use AMS(..., contact_dt=True), '
+                          'softer contacts, or a smaller target increment.' % (d, dc), stacklevel=2)
+
+    def touch_dt(self, solver):
+        r"""Time step that the contacts need when their pairs in reach touch (before the safety factor)
+
+        Evaluated again only after a new search of the pairs.
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver, at the end of an increment.
+
+        Returns
+        -------
+        float
+            Time unit of the model; ``inf`` without a pair in reach.
+
+        Notes
+        -----
+        `\min_i \sqrt{2 m_i / k_i}` with the lumped masses `m_i` and the sums `k_i` of the stiffnesses of the pairs at the nodes
+        (:meth:`crashproof.explicit.contact.Type7.touch_stiffness`). As the weights of a pair have the sum 2 of their magnitudes, `2 k_i / m_i` bounds
+        the highest eigenvalue `\omega^2` of all pairs together (Gershgorin). A single pair is not enough: 54 pairs of lines that
+        touched at once had a critical step of 0.4 of the smallest one of a pair. The lumped mass is the right one: the
+        nodes of a surface that touch at once move together, and the added mass does not resist a common translation.
+        """
+        cs = [c for c in solver.model.contacts if hasattr(c, 'touch_stiffness')]
+        key = tuple(int(c.inc_build) for c in cs)
+        if self._touch is None or self._touch[0] != key:
+            d = math.inf
+            if cs:
+                k = sum(c.touch_stiffness(solver) for c in cs)
+                on = k > 0.
+                if bool(on.any()):
+                    d = float(torch.sqrt(2. * contact_masses(solver)[on] / k[on]).min())
+            self._touch = (key, d)
+        return self._touch[1]
 
     # ---------------------------------------------------------------------------------------
     def _setup_bodies(self, solver):
@@ -585,17 +704,28 @@ class AMS:
             by the solver and the rigid bodies, with the same values) and angular
             accelerations `m / I` with the scaled rotary inertias.
         """
-        if self._bodies is None:
+        start = self._bodies is None
+        if start:
             self._setup_bodies(solver)
-        self._update(solver)
+        self._update(solver, book=not start)
         dev, dt_ = self.dev, self.dtype
         if acc is None:
             acc = solver._presc_accel(solver.t + dt, dt) if bool(solver.presc.any()) else \
                 torch.zeros(self.nn, 6, dtype=dt_, device=dev)
+        fnet0, damp = fnet, []
+        mass = solver.mass[:, None]
+        if not start:
+            for h in solver.model.walls:
+                if hasattr(h, 'scaled_mass_force'):
+                    fd, cd = h.scaled_mass_force(solver, fnet0, dt)
+                    ok = ~solver.presc[:, :3] & ~self._rigid_nodes[:, None]
+                    fd, cd = fd * ok, cd * ok
+                    damp.append((h, fd, cd))
+                    fnet, mass = fnet + fd, mass + 0.5 * dt * cd
         msafe = torch.where(solver.mass > 0, solver.mass, torch.ones_like(solver.mass))
         Isafe = torch.where(solver.Ir > 0, solver.Ir, torch.ones_like(solver.Ir))
         wd = mnet / Isafe[:, None] * solver.rot[:, None]
-        a_l = fnet / msafe[:, None]
+        a_l = fnet / msafe[:, None] if not damp else fnet / torch.where(solver.mass[:, None] > 0, mass, torch.ones_like(fnet))
         insys = self.in_sys
         # free nodal unknowns: system nodes, not prescribed, not in a coupled rigid body
         free = insys[:, None] & ~solver.presc[:, :3] & ~self._bnodes[:, None]
@@ -627,7 +757,7 @@ class AMS:
                 xf = xf.clone()
                 xf[self._bidx] = self._expand(q * bfree, r_)
             dmx = self.dm_matvec(xf)
-            y = (solver.mass[:, None] * xf + dmx) * free
+            y = (mass * xf + dmx) * free
             if nb:
                 z = self._reduce(dmx, r_)
                 qf = q * bfree
@@ -638,8 +768,10 @@ class AMS:
 
         # right-hand side
         dmk = self.dm_matvec(a_known)
-        b = (fnet - solver.mass[:, None] * a_known - dmk) * free
+        b = (fnet - mass * a_known - dmk) * free
         diag = torch.where(self.diag > 0, self.diag, torch.ones_like(self.diag))[:, None]
+        if damp:
+            diag = diag + (mass - solver.mass[:, None])
         if nb:
             bq = (Fb - self._reduce(dmk, r_)
                   - torch.cat((M[:, None] * qk[:, :3],
@@ -709,7 +841,168 @@ class AMS:
         # added-mass force of these accelerations (coupling_force, reactions)
         self.dma = self.dm_matvec(torch.where(insys[:, None], a, torch.zeros_like(a)))
         self.q = q * bfree + qk if nb else None
+        for h, fd, cd in damp:
+            h.scaled_mass_work(solver, fd - 0.5 * dt * cd * a, dt)
         return a, wd
+
+    def _solve(self, solver, b, P, kappa=None):
+        r"""Nodal vector `x` in the range of the projector ``P`` with `P (M + \Lambda) x = P b` (conjugate gradients, as :meth:`accelerations`)"""
+        op = lambda x: P(solver.mass[:, None] * x + self.dm_matvec(x, kappa))
+        diag = torch.where(self.diag > 0, self.diag, torch.ones_like(self.diag))[:, None]
+        prec = lambda r: P(r / diag)
+        low = 1e-28 * float((b * b).sum())                    # round-off of the terms that the projector cancels
+        b = P(b)
+        x = prec(b)
+        r = b - op(x)
+        rr = float((r * r).sum())
+        stop = max(self.tol * rr, low)
+        z = p = prec(r)
+        g = (r * z).sum()
+        for _ in range(max(min(self.niter, 3 * self.nn), 2)):
+            if rr <= stop:
+                break
+            y = op(p)
+            alpha = g / (p * y).sum()
+            x, r = x + alpha * p, r - alpha * y
+            rr = float((r * r).sum())
+            z = prec(r)
+            g1 = (r * z).sum()
+            p, g = z + g1 / g * p, g1
+            self.iters_total += 1
+        return x
+
+    def impulse(self, solver, f):
+        r"""Change of the nodal velocities by impulses at free nodes, `\hat{\mathbf M}\,\Delta\mathbf v = \mathbf J`
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        f : (nn, 3) tensor
+            Impulses, mass times velocity in the units of the model.
+
+        Returns
+        -------
+        (nn, 3) tensor
+            Zero at prescribed components and at nodes of rigid bodies.
+        """
+        ok = (~solver.presc[:, :3] & ~self._rigid_nodes[:, None]).to(self.dtype)
+        return self._solve(solver, f, lambda x: x * ok)
+
+    def wall_impulse(self, solver, idx, con, v, vnew, n, vw, slide, fric, dt):
+        r"""Rigid wall on the scaled mass: velocities after the impact and the impulses of the wall
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            ``v`` of the nodes that the wall does not know is changed in place.
+        idx : (k,) tensor
+            Secondary nodes of the wall.
+        con : (k,) bool tensor
+            Nodes in contact.
+        v, vnew : (k, 3) tensors
+            Velocities before the impact and those that the wall prescribes (its normal component; all of it with ``slide = 1``).
+        n : (3,) or (k, 3) tensor
+            Normals of the wall.
+        vw : (3,) tensor
+            Velocity of the wall.
+        slide : int
+            0 sliding, 1 tied, 2 friction, as :class:`~crashproof.explicit.rwall.RigidWallPlane`.
+        fric : float
+            Friction coefficient.
+        dt : float
+            Increment, in the time unit of the model.
+
+        Returns
+        -------
+        vnew, imp : (k, 3) tensors
+            Velocities after the impact and impulses of the nodes on the wall.
+
+        Notes
+        -----
+        `\hat{\mathbf M}\,\Delta\mathbf v = \mathbf J` with impulses only at the nodes in contact, whose normal velocity is given. The
+        kinetic energy of the scaled mass then changes by `\tfrac12 \mathbf J\cdot(\mathbf v^- + \mathbf v^+)`, which is not positive
+        for a fixed wall. A node that the wall would have to pull only because of the added mass is released, and the equations are solved again. With friction,
+        the nodes first stick; those whose tangential impulse exceeds `\mu |J_n|` slide with that impulse.
+        The elements at the nodes of rigid bodies are left out (the body does not feel the impulse in the same increment), and
+        nodes of the wall that belong to a rigid body keep the rule of the lumped mass.
+        """
+        zero = torch.zeros(self.nn, 3, dtype=self.dtype, device=self.dev)
+        nk = n.expand(len(idx), 3)
+        lumped = con & self._rigid_nodes[idx]
+        kappa = self.kappa
+        if bool(self._rigid_nodes.any()):
+            kappa = [k * ~self._rigid_nodes[c].any(1) for k, c in zip(self.kappa, self.conn)]
+        free = (~solver.presc[:, :3] & ~self._rigid_nodes[:, None]).to(self.dtype)
+        on = con & ~lumped
+        stick = on if slide else torch.zeros_like(on)
+        jt = torch.zeros_like(v)                              # given tangential impulses of the sliding nodes
+        want = (vnew - v) if slide != 2 else ((vnew - v) * nk).sum(1, keepdim=True) * nk
+        back = want
+        vt = v - vw - ((v - vw) * nk).sum(1, keepdim=True) * nk
+        if slide == 2:
+            back = want - vt
+        dv, J = zero, jt
+        push = (want * nk).sum(1) >= 0.                     # a curved wall also stops nodes that leave it
+        for _ in range(8):
+            if not bool(on.any()):
+                dv, J = zero, torch.zeros_like(v)
+                break
+            i = idx[on]
+            eye = torch.eye(3, dtype=self.dtype, device=self.dev)
+            N = torch.where(stick[on][:, None, None], eye, nk[on][:, :, None] * nk[on][:, None, :])
+            F = free[i]
+            # projector on the components that neither the wall nor a prescribed motion holds
+            H = eye - N + 0. * eye
+            Q = F[:, :, None] * H * F[:, None, :]
+            w, V = torch.linalg.eigh(Q)
+            keep = (w > 1. - 1e-9).to(self.dtype)
+            Q = torch.einsum('kij,kj,klj->kil', V, keep, V)
+
+            def P(x):
+                y = x * free
+                y[i] = torch.einsum('kij,kj->ki', Q, x[i])
+                return y
+            known = zero.clone()
+            known[i] = torch.where(stick[on][:, None], back[on], want[on] if slide != 1 else back[on]) * F
+            mv = lambda x: solver.mass[:, None] * x + self.dm_matvec(x, kappa)
+            rhs = -mv(known)
+            rhs[i] = rhs[i] + jt[on]
+            dv = known + self._solve(solver, rhs, P, kappa)
+            J = torch.zeros_like(v)
+            J[on] = mv(dv)[i] * F
+            jn = (J * nk).sum(1)
+            pull = on & (jn < 0.) & push
+            slip = torch.zeros_like(on)
+            if slide == 2:
+                t = J - jn[:, None] * nk
+                tn = t.norm(dim=1)
+                lim = fric * jn.clamp_min(0.)
+                slip = stick & (tn > lim * (1. + 1e-12))
+                d = torch.where(stick[:, None], t / tn.clamp_min(1e-300)[:, None], jt / jt.norm(dim=1).clamp_min(1e-300)[:, None])
+                new = torch.where((on & (slip | ~stick))[:, None], lim[:, None] * d, torch.zeros_like(jt))
+                moved = float((new - jt).norm()) > 1e-6 * max(float(jn.abs().sum()), 1e-300)
+                jt = new
+            else:
+                moved = False
+            if not bool(pull.any()) and not bool(slip.any()) and not moved:
+                break
+            on, stick = on & ~pull, stick & ~slip & ~pull
+            jt = jt * on[:, None]
+        if kappa is not self.kappa:                           # elements at rigid bodies: their added mass was not in the equations
+            rest = self.dm_matvec(dv, [a - b for a, b in zip(self.kappa, kappa)])
+            self.work += float((rest * (solver.v + 0.5 * dv - 0.5 * dt * solver.a)).sum())
+        out = v + dv[idx]
+        out[lumped] = vnew[lumped]
+        J[lumped] = solver.mass[idx][lumped][:, None] * (vnew - v)[lumped]
+        solver.v = solver.v + dv
+        return out, -J
+
+    def overwrite_work(self, solver, v0, dt):
+        r"""Add to :attr:`work` the kinetic energy that the added mass gets when prescribed velocities replace ``v0`` (nn, 3)"""
+        dv = solver.v - v0
+        if bool((dv != 0.).any()):
+            self.work += float((self.dm_matvec(dv) * (v0 + 0.5 * dv - 0.5 * dt * solver.a)).sum())
 
     def coupling_force(self):
         r"""Force of the added mass on the nodes, `-\Delta\mathbf M \mathbf a` (nn, 3)

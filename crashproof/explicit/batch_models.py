@@ -979,7 +979,8 @@ class BatchSolver(CrashSolver):
     def _next_dt_raw(self, initial=False):
         inf, K = math.inf, len(self.views)
         dk = torch.full((K,), inf, dtype=self.dtype, device=self.dev)
-        for i, (b, k) in enumerate(zip(self.model.blocks, self._block_design)):
+        for i, b in self._dt_order():                          # joints last, as in a single run
+            k = self._block_design[i]
             if not initial and hasattr(b, 'stable_dt_current'):
                 x = b.stable_dt_current(self)
                 if x is None:                                  # block of a design that has ended
@@ -1285,7 +1286,8 @@ class BatchSolver(CrashSolver):
 
         def least(k, x):
             one[k] = x if one[k] is None else torch.minimum(one[k], x)
-        for i, (b, k) in enumerate(zip(self.model.blocks, self._block_design)):
+        for i, b in self._dt_order():
+            k = self._block_design[i]
             if isinstance(k, int) and b.view.ended:
                 continue
             if hasattr(b, 'stable_dt_current'):

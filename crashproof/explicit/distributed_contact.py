@@ -120,6 +120,20 @@ class _Divided:
     def _need_rebuild(self, solver):
         return self._flag
 
+    def search_ahead(self, solver, dt):
+        r"""As :meth:`crashproof.explicit.contact.Type7.search_ahead`, with the motion of all contact nodes (collective)"""
+        k = self.inc_build
+        self._div._all_motion(self._div.local)
+        d = super().search_ahead(solver, dt)
+        if self.inc_build != k:
+            self._div.searches += 1
+            self._div._ghost_lists()
+        return d
+
+    def touch_stiffness(self, solver):
+        r"""As :meth:`crashproof.explicit.contact.Type7.touch_stiffness`, summed over the processes (collective)"""
+        return self._div.sh.reduce(super().touch_stiffness(solver))
+
     # -- candidates of the secondary entities of this process
     def _broad(self, p, x, solver):
         if isinstance(self, Type11):

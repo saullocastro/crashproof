@@ -16,7 +16,7 @@ Checks, each against a closed form or a dense reference:
   forces, the rigid-body update of the solver reproduces the accelerations of the solve through
   solver.fadd (the coupling force, summing to zero), and fcont is left alone;
 - solver hooks: the increment comes from AMS.next_dt through CrashSolver.next_dt (no attribute
-  replaced), without the contact time step by default (contact_dt), with it on request; the
+  replaced), with the contact time step by default, without it with contact_dt=False; the
   initial accelerations of a load at t = 0 solve the scaled system; ALLKE includes the kinetic
   energy of the added mass; for a chain pulled by a prescribed displacement the rate of the linear
   momentum equals the sum of the forces and the reactions (M^ a - f) at every increment and the
@@ -328,23 +328,23 @@ class _Contact:
 
 
 def test_solver_hooks_time_step():
-    r"""The increment is ``dtmin`` of AMS whatever the contact time step, unless ``contact_dt=True``.
+    r"""The increment is ``dtmin`` of AMS whatever the contact time step with ``contact_dt=False``.
 
-    A contact stub with 0.1 of the element step stands for the contact. With ``contact_dt=True`` the
+    A contact stub with 0.1 of the element step stands for the contact. With ``contact_dt=True`` (default) the
     increment is 0.9 times that contact step (1e-14 of the step). ``next_dt`` stays the solver
     method."""
     n, k, m = 10, 100., 0.5
     dte = np.sqrt(2 * m / k)
     dtmin = 0.9 * 4. * dte
     model = chain(n, T=1., contacts=[_Contact(0.1 * dte)])
-    model.ams = AMS(dtmin=dtmin, tsca=0.9)
+    model.ams = AMS(dtmin=dtmin, tsca=0.9, contact_dt=False)
     s = CrashSolver(model)
     assert 'next_dt' not in vars(s)                        # solver method not replaced
-    assert abs(s.next_dt() - dtmin) < 1e-14 * dtmin         # contact step ignored (default)
+    assert abs(s.next_dt() - dtmin) < 1e-14 * dtmin         # contact step ignored
     s.step()
     assert abs(s.dt_prev - dtmin) < 1e-14 * dtmin
     model = chain(n, T=1., contacts=[_Contact(0.1 * dte)])
-    model.ams = AMS(dtmin=dtmin, tsca=0.9, contact_dt=True)
+    model.ams = AMS(dtmin=dtmin, tsca=0.9)
     s = CrashSolver(model)
     assert abs(s.next_dt() - 0.9 * 0.1 * dte) < 1e-14 * dte
 
@@ -448,7 +448,7 @@ def test_from_radioss_ams(tmp_path):
     m = build(st, strict=False)
     a = m.ams
     assert isinstance(a, AMS)
-    assert (a.tsca, a.dtmin, a.tol, a.niter, a.contact_dt) == (0.67, 1e-3, 1e-4, 50, False)
+    assert (a.tsca, a.dtmin, a.tol, a.niter, a.contact_dt) == (0.67, 1e-3, 1e-4, 50, True)
     assert a.block_ids == [m.blocks.index(m.radioss.parts[1])]
     # all parts, defaults of the tolerance and iterations
     st = write_deck(str(tmp_path), name='AMS0', extra_starter=['/AMS', i10(0)],

@@ -47,6 +47,10 @@ WAYS = [w for g in GROUPS.values() for w in g]
 #: largest relative difference that counts as round-off. The compiled blocks add in another order than torch, and contact, yield
 #: and failure amplify that
 ROUND = 1e-8
+#: largest error of the energy balance of rows with selective mass scaling, relative to the largest energy
+BALANCE = 0.1
+#: levels without a balance: the mass added for contacts changes the momentum; a sensor switches a loaded contact off
+NO_BALANCE = (('wall', 'mass-scaling-contact'), ('sensor', 'gate-contact'))
 #: a difference of up to this many times that of a run with coordinates disturbed by 1e-14 is a growth of round-off (``chaos``)
 SPREAD = 100.
 NODAL = cd.NODAL + ('fext', 'mext')
@@ -63,8 +67,8 @@ def blocks(s):
     return [{q: getattr(b, q).cpu().numpy() for q in cd.ELEM if isinstance(getattr(b, q, None), torch.Tensor)} for b in s.model.blocks]
 
 
-def outputs(model):
-    r"""What the monitors with results of their own found"""
+def outputs(model, read=True):
+    r"""What the monitors with results of their own found; ``read``: also the files of the agent output"""
     out = {}
     for i, x in enumerate(model.monitors):
         if isinstance(x, Section):
@@ -74,8 +78,8 @@ def outputs(model):
     x = model.__dict__.get('agent')
     if x is not None and os.path.exists(x.dir_):
         x.close()
-        q = Run(x.dir_)
-        for k in q.quantities():
+        q = Run(x.dir_) if read else None
+        for k in q.quantities() if read else ():
             if not any(w in k.lower() for w in ('wall', 'speed', 'eta', 'energy_error')):
                 v = q.history(k)
                 out['o:agent:' + k] = np.asarray(v[1] if isinstance(v, tuple) else v, float)
@@ -300,6 +304,9 @@ def group_one(row, ref, ways):
         bal = (balance(E) - refs['torch:e1']) / max(abs(E['ALLKE']) + abs(E['ALLIE']), abs(E['ALLWK']), 1e-300)
         out['torch'] = ['ok' if all(np.isfinite(r[k]).all() for k in ('n:u', 'n:v', 'E@')) else 'ERROR',
                         'increments %d, energy balance %.1e' % (r['N'][0], bal), {'balance': bal}]
+        if row.get('dt') == 'ams' and out['torch'][0] == 'ok' and abs(bal) > BALANCE and not \
+                any(row.get(f) == v for f, v in NO_BALANCE):
+            out['torch'][0] = 'DIFF'
         forms('torch', [(r, r)])
     except Exception as e:  # noqa: BLE001  (every failure is a result of the matrix)
         out['torch'] = fails(e)
@@ -363,7 +370,7 @@ def dist_job(rank, row, ways, out):
             x = cd._run(s, 0, None, lambda q: q.gather_elements(cd.ELEM), None)
             x.update({'n:' + k: v for k, v in (s.gather_nodal(NODAL) or {}).items()})
             E = s.energies()
-            x.update(outputs(s.global_model))
+            x.update(outputs(s.global_model, read=rank == 0))        # process 0 writes the files: another one could read half of them
             x['E@'], x['H'], x['N'] = np.array([E[k] for k in sorted(E)]), np.array(H, float).reshape(-1, 2), np.array([s.inc, s.t])
             x['dt'] = np.array(s.dt_prev)
             if rank == 0:

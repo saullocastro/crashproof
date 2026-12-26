@@ -139,6 +139,9 @@ class RigidWallPlane:
     ``tests/test_rwall.py``). The normal of a moving wall stays constant (translation only).
     Nodal thickness is ignored, as in OpenRadioss.
 
+    With selective mass scaling the impulses act on the scaled mass, and the neighbours of the impacted nodes also change their
+    velocity (Notes of :class:`~crashproof.explicit.ams.AMS`).
+
     **Device-time mode.** :meth:`update_velocity_dev` and :meth:`update_acceleration_dev` do the same operations with the time
     increment, the work and the mass in contact as device scalars. For a plane that does not move the results are the same bit
     for bit on the CPU. The mass in contact is a sum over all secondary nodes, with zeros at those that do not touch the wall,
@@ -315,6 +318,8 @@ class RigidWallPlane:
             vnew = vnew - (c / msafe)[:, None] * Pt
         vnew = torch.where(con[:, None], vnew, v)
         imp = m[:, None] * (v - vnew)                    # impulse of each node on the wall
+        if solver.model.ams is not None and bool(con.any()):    # the added mass takes part in the impact
+            vnew, imp = solver.model.ams.wall_impulse(solver, idx, con, v, vnew, n, vw, self.slide, self.fric, dt)
         pn = (imp @ n)[:, None] * n
         Pn_sum, Pt_sum = pn.sum(0), (imp - pn).sum(0)
         self.imp_n = self.imp_n + Pn_sum

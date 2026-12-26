@@ -53,7 +53,7 @@ MODEL_KEEP = ('T', 'radioss')
 #: bound tensors, candidate and gather buffers (rebuilt) and their counter, cached references to
 #: blocks and ties, CUDA graphs
 KERNEL_KEEP = frozenset(('_T', '_ftensors', '_kidx', '_bufs', '_gbufs', '_gather', '_alive_idx', '_graph',
-                         'buf_gen', '_contact_mass_tied', 'solver_id'))
+                         'buf_gen', '_contact_mass_tied', 'solver_id', '_envelopes'))
 
 
 #: attributes of a decomposed solver that follow from the model and its partition
@@ -193,6 +193,7 @@ def save_restart(solver, path, extra=None, meta=None):
     st = state_of(solver, extra)
     keys = list(st)
     torch.save({'format': FORMAT, 'keys': keys, 'values': [st[k] for k in keys], 'types': _types(solver.model),
+                'envelopes': [x.saved() for x in _assessments(solver)],
                 't': solver.t, 'inc': solver.inc, 'meta': meta or {}, 'partition': _partition(solver)}, path)
     return {'t': solver.t, 'inc': solver.inc, 'n': len(keys)}
 
@@ -217,6 +218,12 @@ def _set(obj, path, value):
         return type(obj)(lst) if type(obj) is tuple else type(obj)(*lst)
     obj[k] = child
     return obj
+
+
+def _assessments(solver):
+    r"""The strength assessments of the monitors, also those of an agent output"""
+    m = [getattr(x, 'strength', None) or x for x in solver.model.monitors]
+    return [x for x in m if hasattr(x, 'resume') and getattr(x, 'solver', None) is solver]
 
 
 def _types(model):
@@ -341,6 +348,9 @@ def load_restart(solver, path, extra=None, strict=True):
     solver.__dict__.pop('_graph', None)
     if '_dev_ready' in solver.__dict__:
         solver._dev_ready = False
+    solver._envelopes = d.get('envelopes') or []
+    for x in _assessments(solver):
+        x.resume(solver)
     return {'t': d['t'], 'inc': d['inc'], 'meta': d['meta'], 'missing': missing}
 
 

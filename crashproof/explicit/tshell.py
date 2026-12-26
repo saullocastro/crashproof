@@ -21,6 +21,7 @@ for ``Isolid = 15`` is always the thickness direction, and the stacking directio
 continuum shells with the default orientation). Units are those of the model.
 """
 import math
+import warnings
 
 import numpy as np
 import torch
@@ -256,7 +257,9 @@ class TShell8:
     **Time step.** With ``length = 'radioss'`` the largest frequency of a single flat element
     times its time step is 2.00-2.02 (thin elements), but 2.45-2.73 for a free cube-like
     element (as for :class:`Hex8R` with the same length and as in OpenRadioss): use
-    ``length = 'fb'`` or a smaller safety factor for elements that are not thin.
+    ``length = 'fb'`` or a smaller safety factor for elements that are not thin. The set-up warns when the highest frequency of the
+    constant strains (:meth:`strain_frequency`) is above the limit: with the factor 0.9 and `\nu = 0.3`, square elements thicker
+    than about 0.65 of their side.
 
     **Verification** (``verif/crash/tshell``, ``tests/test_tshell.py``). Exact strain energy of
     pure, cylindrical and twisting bending of one element; patch test; six zero-energy modes
@@ -393,6 +396,7 @@ class TShell8:
         self.active = torch.ones(ne, dtype=torch.bool, device=dev)
         self.failed_pts = torch.zeros(ne, N, dtype=torch.bool, device=dev)
         self._c = math.sqrt(mat.wave_modulus / mat.rho)
+        self._check_length(solver)
 
     # -----------------------------------------------------------------------------------------
     def _geom(self, xe):
@@ -431,6 +435,55 @@ class TShell8:
         gxi = gl[:, 0, :2]                                                        # grad xi
         Lh = r[:, :, 0:1] * ge[:, None, :] + r[:, :, 1:2] * gxi[:, None, :]
         return Lh, ge, gxi
+
+    def strain_frequency(self, xe):
+        r"""Highest frequency of the constant strains of each element
+
+        Parameters
+        ----------
+        xe : (ne, 8, 3) tensor
+            Nodal positions of the elements.
+
+        Returns
+        -------
+        (ne,) tensor
+            Circular frequencies, 1/time in the unit of the model.
+
+        Notes
+        -----
+        With the uniform-strain matrix `B` (6 x 24), the isotropic elastic matrix `C`, the volume `V` and the nodal masses `\rho V / 8`, the
+        eigenvalues of `M^{-1} V B^T C B` that are not zero are those of the 6 x 6 matrix `(8/\rho)\, C B B^T`. For a cube of side `a`
+        the highest one is `\omega^2 = 4 (3\lambda + 2\mu) / (\rho a^2)`, the uniform volume change; for a thin element it is
+        `4 (\lambda + 2\mu) / (\rho t^2)`. Finite differences of the forces give the same highest frequency for the whole element.
+        """
+        E, nu, m = float(self.material.E), float(self.material.nu), xe.new_zeros
+        q = self._geom(xe)
+        g = q['b'] / q['V'][:, None, None]
+        B = m(len(xe), 6, 8, 3)
+        for k in range(3):
+            B[:, k, :, k] = g[:, :, k]
+            i, j = (k, (k + 1) % 3)
+            B[:, 3 + k, :, i], B[:, 3 + k, :, j] = g[:, :, j], g[:, :, i]
+        B = B.reshape(len(xe), 6, 24)
+        mu, la = E / (2. * (1. + nu)), E * nu / ((1. + nu) * (1. - 2. * nu))
+        r = torch.tensor([(2. * mu) ** 0.5] * 3 + [mu ** 0.5] * 3, dtype=xe.dtype, device=xe.device)
+        S = torch.diag(r * r)                                      # C, and its symmetric square root
+        S[:3, :3] += la
+        w, Q = torch.linalg.eigh(S)
+        R = (Q * w.clamp_min(0.).sqrt()) @ Q.T
+        return torch.linalg.eigvalsh(R @ (B @ B.transpose(1, 2)) @ R)[:, -1].clamp_min(0.).mul(8. / float(self.material.rho)).sqrt()
+
+    def _check_length(self, solver):
+        r"""Warn when the time step of ``length='radioss'`` with the safety factor of the model is not stable for thick elements"""
+        if self.length != 'radioss' or not hasattr(solver, 'model') or getattr(self.material, 'nu', None) is None or getattr(self.material, 'E', None) is None or not self.ne:
+            return
+        xe = self.X0[self.c]
+        q = float(solver.model.dt_factor) * self.char_length(xe) / self._c * self.strain_frequency(xe) / 2.
+        n = int((q > 1. + 1e-6).sum())
+        if n:
+            warnings.warn("TShell8: %d of %d elements are so thick that their time step (length='radioss', factor %.3g) is up to %.2f times the "
+                          "critical one; the run can become unstable. Use length='fb' or a factor below %.2f."
+                          % (n, self.ne, solver.model.dt_factor, float(q.max()), solver.model.dt_factor / float(q.max())), stacklevel=2)
 
     def char_length(self, xe=None, b=None, V=None):
         r"""Characteristic length (``length`` option), initial geometry by default
