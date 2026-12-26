@@ -320,9 +320,9 @@ The same plate with nodal forces and one of the hooks (job 2385213, ``verif/cras
 
 With CUDA graphs the runs are 2.5 to 3.4 times faster than in the default mode with 3,600 shells, 1.7 to 2.2 times with 14,400 and 1.1 to 1.3 times with 57,600.
 Without graphs the gain is small, and a model of 3,600 shells is slower than in the default mode with kinetic relaxation (15 %) or a sensor (11 %),
-whose operations on the device are launches of their own: use the graphs, or ``device_time=False``. All results are equal bit for bit, except with Rayleigh damping, where
+whose operations on the device are launches of their own: use the graphs, or ``device_time=False``. The displacements of the modes are equal bit for bit, except with Rayleigh damping, where
 the modes are up to 3e-5 of the displacements apart after 1,100 increments. The plate folds: on the CPU a change of the velocities by `2\cdot 10^{-15}` grows
-as much, with or without damping.
+to between 6e-7 and 2e-5 in the default mode alone, with or without damping.
 
 
 Compiled shell blocks
