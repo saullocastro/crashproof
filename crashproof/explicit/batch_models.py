@@ -203,8 +203,8 @@ class _BlockPart:
         raise RuntimeError('the block of a design in a batch is evaluated by the BatchSolver')
 
     def stable_dt_current(self, solver):
-        r"""Element time steps of the last increment, (ne,)"""
-        return self._view._dt_last[self._index]
+        r"""Element time steps on the current geometry, (ne,), as those of the block of the design alone"""
+        return self._all.stable_dt_current(self._view.batch)[self._rows]
 
     def _hold(self):
         r"""Keep a copy of the state (the design has ended)"""
@@ -919,8 +919,13 @@ class BatchSolver(CrashSolver):
         for b, ps in zip(model.blocks, model.parts):           # options that the set-up changed
             if len(ps) > 1:
                 opt = {k: x for k, x in b.__dict__.items() if isinstance(x, (bool, int, float, str)) and k not in ('ne', 'nn')}
-                for _, q, _, _ in ps:
+                psi = getattr(getattr(b, 'material', None), 'psi', None)      # ply axes from a reference vector
+                n = 0 if psi is None else len(psi) // b.ne
+                for _, q, e0, e1 in ps:
                     q.__dict__.update(opt)
+                    if n:                                              # for outputs in ply axes of the design
+                        own, x = q.material, psi[e0 * n:e1 * n].clone()
+                        own._set_angles(x) if hasattr(own, '_set_angles') else setattr(own, 'psi', x)
         for v in self.views:
             m = v.model
             if m.dt_nodal and not m.dt_min_target:

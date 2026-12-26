@@ -786,7 +786,7 @@ class StrengthAssessment(object):
         if solver is not None and solver is not self.solver:
             self.setup(solver)
         s = self.solver
-        t = torch.as_tensor(s.__dict__['_t'], dtype=s.dtype, device=s.dev)
+        t = torch.as_tensor(s._t_dev() if getattr(s, 'device_time', False) else s.t, dtype=s.dtype, device=s.dev)
         for g in self._groups:
             b, env = g.block, self._env[g.ib]
             sig, eps, npt = self._stress(g)
