@@ -67,8 +67,8 @@ def blocks(s):
     return [{q: getattr(b, q).cpu().numpy() for q in cd.ELEM if isinstance(getattr(b, q, None), torch.Tensor)} for b in s.model.blocks]
 
 
-def outputs(model):
-    r"""What the monitors with results of their own found"""
+def outputs(model, read=True):
+    r"""What the monitors with results of their own found; ``read``: also the files of the agent output"""
     out = {}
     for i, x in enumerate(model.monitors):
         if isinstance(x, Section):
@@ -78,8 +78,8 @@ def outputs(model):
     x = model.__dict__.get('agent')
     if x is not None and os.path.exists(x.dir_):
         x.close()
-        q = Run(x.dir_)
-        for k in q.quantities():
+        q = Run(x.dir_) if read else None
+        for k in q.quantities() if read else ():
             if not any(w in k.lower() for w in ('wall', 'speed', 'eta', 'energy_error')):
                 v = q.history(k)
                 out['o:agent:' + k] = np.asarray(v[1] if isinstance(v, tuple) else v, float)
@@ -370,7 +370,7 @@ def dist_job(rank, row, ways, out):
             x = cd._run(s, 0, None, lambda q: q.gather_elements(cd.ELEM), None)
             x.update({'n:' + k: v for k, v in (s.gather_nodal(NODAL) or {}).items()})
             E = s.energies()
-            x.update(outputs(s.global_model))
+            x.update(outputs(s.global_model, read=rank == 0))        # process 0 writes the files: another one could read half of them
             x['E@'], x['H'], x['N'] = np.array([E[k] for k in sorted(E)]), np.array(H, float).reshape(-1, 2), np.array([s.inc, s.t])
             x['dt'] = np.array(s.dt_prev)
             if rank == 0:
