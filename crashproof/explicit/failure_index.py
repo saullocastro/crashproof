@@ -31,6 +31,7 @@ yielding or damage they are no longer proportional to the load. See the Notes of
 :class:`StrengthAssessment`.
 """
 import math
+import warnings
 import time as _time
 
 import torch
@@ -624,8 +625,9 @@ class StrengthAssessment(object):
     that is not finite, whatever the factor. All tensors stay on the device of the solver; the results
     are copied to the host only for :meth:`fields` and :meth:`summary`.
 
-    The object only reads the state of the solver, so the run is unchanged. It is not part of a
-    restart file: a continued run starts a new envelope.
+    The object only reads the state of the solver, so the run is unchanged. A restart file
+    keeps the envelope of an assessment in ``model.monitors`` or of the agent output; it continues when the new run has the same rules, whether
+    :meth:`setup` comes before or after :func:`~crashproof.explicit.restart.load_restart`. A warning says when it starts anew.
     """
     restart_state = False
 
@@ -695,6 +697,32 @@ class StrengthAssessment(object):
                                  'with it (ply criteria need an orthotropic ply, von_mises an isotropic stress)' % r.name)
         if not self._groups:
             raise ValueError('strength assessment: nothing to check; give rules with strengths')
+        if solver.__dict__.get('_envelopes') is not None:       # a restart file was read before
+            self.resume(solver)
+
+    def saved(self):
+        r"""The envelope for a restart file: dict of labels, counters and tensors of the blocks"""
+        return dict(labels=list(self.labels), next=self._next, n_eval=self.n_eval, last=self.last_increment,
+                    env=[None if e is None else {k: v.detach().cpu().clone() for k, v in e.items()} for e in self._env])
+
+    def resume(self, solver):
+        r"""Continue the envelope that :func:`~crashproof.explicit.restart.load_restart` has read, or warn that it starts anew
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver that has read the file.
+        """
+        shape = lambda env: [None if e is None else len(e['f']) for e in env]
+        for q in solver.__dict__.get('_envelopes') or ():
+            if q['labels'] == list(self.labels) and shape(q['env']) == shape(self._env):
+                for e, new in zip(self._env, q['env']):
+                    for k in e or ():
+                        e[k].copy_(new[k])
+                self._next, self.n_eval, self.last_increment = q['next'], q['n_eval'], q['last']
+                return
+        warnings.warn('StrengthAssessment: the restart file has no envelope with these rules; the envelope starts at t = %.6g, and '
+                      'earlier peaks are missing from the reserve factors' % float(solver.t), stacklevel=3)
 
     def _skip(self, ib, b, mat, ne, why):
         if ne:                                   # not for gravity and other blocks without elements
