@@ -17,7 +17,7 @@ from types import SimpleNamespace
 import numpy as np
 import torch
 
-__all__ = ['AmplitudeTable', 'DeviceLoads', 'amplitude_why_not', 'load_why_not']
+__all__ = ['AmplitudeTable', 'DeviceLoads', 'FixedSum', 'amplitude_why_not', 'hook_why_not', 'load_why_not']
 
 
 def hostprop(name, doc, kind=float):
@@ -73,6 +73,39 @@ def to_device_scalars(obj, names, solver):
     for k in names:
         v = torch.as_tensor(obj.__dict__[k], device=solver.dev)
         obj.__dict__[k] = v.to(solver.dtype if v.is_floating_point() else torch.int64, copy=True)
+
+
+class FixedSum:
+    r"""Sums of the rows with the same number, for the same numbers in every increment
+
+    Parameters
+    ----------
+    idx : (m,) int64 tensor
+        Number of each row, below ``n``.
+    n : int
+        Number of sums.
+    table : bool, optional
+        Add with a table of the rows of each sum, filled up with zeros. Default: on CUDA, where an indexed addition has no fixed order
+        and its reproducible version asks the device for the largest number. ``False``: ``index_add_``, as the default mode of the
+        solver on the CPU, in the order of the rows.
+    """
+
+    def __init__(self, idx, n, table=None):
+        self.idx, self.n = idx, n
+        self.pad = None
+        if idx.is_cuda if table is None else table:
+            i = idx.cpu().numpy()
+            order, count = np.argsort(i, kind='stable'), np.bincount(i, minlength=n)
+            pad = np.full((n, max(int(count.max(initial=0)), 1)), len(i))
+            pad[np.arange(pad.shape[1])[None] < count[:, None]] = order
+            self.pad = torch.as_tensor(pad, device=idx.device)
+
+    def __call__(self, val):
+        r"""Sums ``(n, ...)`` of the rows of ``val`` ``(m, ...)``"""
+        if self.pad is None:
+            return val.new_zeros((self.n,) + val.shape[1:]).index_add_(0, self.idx, val)
+        val = torch.cat([val, val.new_zeros((1,) + val.shape[1:])])
+        return val.index_select(0, self.pad.reshape(-1)).reshape(self.pad.shape + val.shape[1:]).sum(1)
 
 
 def _definer(cls, name):
@@ -131,6 +164,35 @@ def load_why_not(model):
         bad = None if p.kind == 'fixed' else amplitude_why_not(p.amplitude)
         if bad:
             return 'prescribed motion: ' + bad
+    return None
+
+
+def hook_why_not(model):
+    r"""Reason why the hooks in ``model.walls`` cannot run on the device
+
+    Parameters
+    ----------
+    model : CrashModel
+        The model.
+
+    Returns
+    -------
+    str or None
+        The reason, ``None`` if they can.
+
+    Notes
+    -----
+    A class says so by ``device_hook = True`` in its own body. The attribute is not inherited, since a subclass may have an
+    update of its own that reads the device. The hook then has the methods ``start_dev(solver)``,
+    ``update_velocity_dev(solver, dtavg, dt)``, ``update_acceleration_dev(solver, a, wd)`` and ``work_t()``; its ``limit_dt`` and
+    ``after_kinematics``, if any, take device scalars too. A method ``device_why_not(model)`` may add a reason of the object.
+    """
+    for w in model.walls:
+        if not vars(type(w)).get('device_hook', False):
+            return 'hook %s in model.walls has no evaluation on the device' % type(w).__name__
+        bad = w.device_why_not(model) if hasattr(w, 'device_why_not') else None
+        if bad:
+            return '%s: %s' % (type(w).__name__, bad)
     return None
 
 

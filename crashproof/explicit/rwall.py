@@ -152,6 +152,7 @@ class RigidWallPlane:
     Radioss Reference Guide, ``/RWALL``.
     """
 
+    device_hook = True                                         # device-time mode: hook_why_not
     work = hostprop('_work', 'Cumulative work of the wall on the model')
     m_contact = hostprop('_m_contact', 'Mass of the secondary nodes in contact in the last increment')
     ncontact = hostprop('_ncontact', 'Number of secondary nodes in contact in the last increment', int)
@@ -373,6 +374,11 @@ class RigidWallPlane:
         self._mbody = torch.where(m != body, body, torch.zeros_like(body)) if bool((m != body).any()) else None
         self._massive = self.node is not None and float(solver.mass[self.node]) > 0.
 
+    def _masses_dev(self, solver):
+        r"""Masses of the secondary nodes, those of the bodies at masters of rigid bodies (device-time mode)"""
+        m = solver.mass[self.slaves]
+        return m if self._mbody is None else torch.where(self._mbody > 0., self._mbody, m)
+
     def update_velocity_dev(self, solver, dtavg, dt):
         r"""As :meth:`update_velocity`, without synchronisation
 
@@ -390,9 +396,7 @@ class RigidWallPlane:
             self._uw_old = solver.u[self.node].clone()
         else:
             vw, xw = torch.zeros_like(self.n), self.xM
-        m = solver.mass[idx]
-        if self._mbody is not None:
-            m = torch.where(self._mbody > 0., self._mbody, m)
+        m = self._masses_dev(solver)
         con, vnew, _, work = self._impact(solver, solver.v[idx], vw, xw, m, dtavg, dt)
         D['_m_contact'] = torch.where(con, m, torch.zeros_like(m)).sum()
         D['_ncontact'] = con.sum()

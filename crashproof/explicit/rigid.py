@@ -694,6 +694,7 @@ class RigidPredictor:
     ----------
     See :class:`RigidBody`.
     """
+    device_hook = True                                         # device-time mode: hook_why_not
     work = 0.
 
     def __init__(self, rigid):

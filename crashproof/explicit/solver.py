@@ -36,7 +36,7 @@ import numpy as np
 import torch
 
 from crashproof.explicit.determinism import set_deterministic
-from crashproof.explicit.device_loads import DeviceLoads, hostprop, load_why_not
+from crashproof.explicit.device_loads import DeviceLoads, hook_why_not, hostprop, load_why_not
 from crashproof.explicit.rbe import link_ties
 
 _EKEYS = ('ALLWK', 'ALLIE', 'ALLHG', 'ALLKE', 'ALLCT', 'ALLDMD', 'ALLPD', 'ALLCD')
@@ -383,12 +383,7 @@ class CrashSolver:
         m = self.model
         if m.ams is not None:
             return False, 'selective mass scaling'
-        from crashproof.explicit.rigid import RigidPredictor
-        from crashproof.explicit.rwall import RigidWallPlane
-        for w in m.walls:
-            if type(w) not in (RigidWallPlane, RigidPredictor):
-                return False, 'hook %s in model.walls (only planar rigid walls have an evaluation on the device)' % type(w).__name__
-        bad = load_why_not(m)
+        bad = hook_why_not(m) or load_why_not(m)
         if bad:
             return False, bad
         for b in m.blocks:
@@ -448,6 +443,17 @@ class CrashSolver:
     def _dt_dev(self):
         r"""Time increment before the end-time truncation, device scalar"""
         return self.__dict__['_dt']
+
+    def _t_dev(self):
+        r"""Time at the start of the increment, device scalar"""
+        return self.__dict__['_t']
+
+    def _limit_dt_dev(self, dt):
+        r"""Time increment reduced by the hooks with ``limit_dt``, as in :meth:`next_dt`"""
+        for w in self.model.walls:
+            if hasattr(w, 'limit_dt'):
+                dt = self.__dict__['_dt'] = w.limit_dt(self, dt)
+        return dt
 
     def _device_loads(self):
         r"""Loads and prescribed motions of the device-time mode"""
@@ -849,7 +855,7 @@ class CrashSolver:
         r"""Device-time phase 0: the time increment (:meth:`_next_dt_dev`, end-time truncation)"""
         D = self.__dict__
         T = self.model.T
-        dt = self._next_dt_dev() if new_dt else D['_dt']
+        dt = self._limit_dt_dev(self._next_dt_dev()) if new_dt else D['_dt']
         t = D['_t']
         dt = torch.where(t + dt > T * (1 - 1e-12), T - t, dt)
         self._ph_dt = dt
@@ -951,6 +957,9 @@ class CrashSolver:
             w.update_acceleration_dev(self, a, wd)
         for r in self.model.rigid:
             r.update_acceleration(self, a, wd)
+        for w in self.model.walls:
+            if hasattr(w, 'after_kinematics'):
+                w.after_kinematics(self, a, wd)
         a = torch.where(self.presc[:, :3], acc[:, :3], a)
         wd = torch.where(self.presc[:, 3:], acc[:, 3:], wd)
         torch.where(self.presc[:, :3], self.mass[:, None] * a - fnet, torch.zeros_like(a), out=self.rf)

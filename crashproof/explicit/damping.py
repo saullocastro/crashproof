@@ -31,14 +31,28 @@ and inertia that include the shares of the secondary or dependent nodes. The dep
 follow the damped accelerations. A tied secondary node, the reference node of an RBE3 and the
 coupled components of an RBE2 dependent node have no equation of motion of their own: damping them
 alone has no effect.
+
+**Device-time mode.** All three run in the device-time mode of the solver with the operations of the default mode: the time
+increment, the work, the time window and, for :class:`KineticRelaxation`, the decision to start from rest are tensors on the
+device, and the host reads none of them (:ref:`compiled-device-time`).
 """
 import math
 import re
+import warnings
 
 import numpy as np
 import torch
 
+from .device_loads import Derived, hostprop, to_device_scalars
+
 INF = math.inf
+#: device-time mode: number of resets of a :class:`KineticRelaxation` whose times are kept between two reads of ``resets``
+MAX_RESETS = 65536
+
+
+def _least(x, dt):
+    r"""Tensor ``x`` limited to the increment ``dt``, a number or a device scalar"""
+    return torch.minimum(x, dt) if isinstance(dt, torch.Tensor) else torch.clamp(x, max=dt)
 
 
 def add_damping(model, *items):
@@ -69,13 +83,72 @@ def add_damping(model, *items):
 
 
 class _NodalControl:
-    r"""Common part: node selection, time window, wall interface"""
+    r"""Common part: node selection, time window, wall interface
+
+    The methods work with the time increment as a number and, in the device-time mode, as a device scalar. A condition on the
+    time is then a tensor, and both of its branches are evaluated."""
+
+    work = hostprop('_wk', 'Work of the damping forces (negative), included in ``ALLWK``')
 
     def __init__(self, nodes=None, tstart=0., tstop=INF):
         self.nodes = None if nodes is None else np.unique(np.asarray(nodes, np.int64))
         self.tstart, self.tstop = float(tstart), float(tstop)
         self.work = 0.
         self.dt = 0.
+
+    # -- device-time mode
+    @property
+    def _dev(self):
+        r"""``True`` once the device-time mode has started"""
+        return isinstance(self.dt, torch.Tensor)
+
+    def start_dev(self, s):
+        r"""Prepare the device-time mode: device scalars, forces of the last increment in memory of their own
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        """
+        to_device_scalars(self, ('_wk', 'dt'), s)
+        old = getattr(self, '_fd', None) or [None, None]
+        z = lambda: torch.zeros(len(self.idx), 3, dtype=s.dtype, device=s.dev)
+        self._fd = {k: z() if old[k] is None else old[k].clone() for k in (0, 1)}
+        self._always = self.tstart <= 0. and self.tstop == INF
+
+    def update_velocity_dev(self, s, dtavg, dt):
+        r"""As ``update_velocity``, without synchronisation
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        dtavg, dt : 0-d tensors
+            Averaged increment and increment, in the time unit of the model.
+        """
+        self.update_velocity(s, dtavg, dt)
+
+    def update_acceleration_dev(self, s, a, wd):
+        r"""As ``update_acceleration``, without synchronisation
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        a, wd : (nn, 3) tensors
+            Accelerations and angular accelerations of all nodes, in the units of the model, changed in place.
+        """
+        self.update_acceleration(s, a, wd)
+
+    def work_t(self):
+        r"""The work as a device scalar (device-time mode)"""
+        return self.__dict__['_wk']
+
+    def _add_work(self, x):
+        if self._dev:
+            self.__dict__['_wk'] = self.__dict__['_wk'] + x
+        else:
+            self.work += float(x)
 
     def setup(self, s):
         if self.nodes is None:
@@ -139,8 +212,10 @@ class _NodalControl:
         for k, (acc, vel, mm) in enumerate(((a, s.v, self.m), (wd, s.w, self.I))):
             a0, v = acc[i], vel[i]
             fd = torch.zeros_like(a0)
-            if on:
+            if on is not False:
                 an = self._formula(k, a0, v)
+                if on is not True:                         # time window in the device-time mode
+                    an = torch.where(on, an, a0)
                 if k:
                     an = torch.where(self.rot, an, a0)
                 if self.late is not None:
@@ -158,9 +233,13 @@ class _NodalControl:
             self._remember(k, a0, late)
         if first is not None:
             self._fd1 = first
-        if late and on:
+        if late and on is not False:                       # without effect while the window is closed
+            old = None if on is True else (a.clone(), wd.clone())
             for r in self._kinematic(s):
                 r.follow_acceleration(s, a, wd)
+            if old is not None:                            # time window in the device-time mode: as if not called
+                for x, x0 in zip((a, wd), old):
+                    x.copy_(torch.where(on, x, x0))
 
     def _formula(self, k, a0, v):
         raise NotImplementedError
@@ -178,14 +257,30 @@ class _NodalControl:
         fds = getattr(self, '_fd', None) or [None, None]
         f0 = fds[k]
         f0 = torch.zeros_like(fd) if f0 is None else f0
-        self.work += float((0.5 * (f0 + fd) * v).sum()) * dt
+        x = (0.5 * (f0 + fd) * v).sum()
+        if self._dev:
+            self._add_work(self._counted(x * dt))
+            fds[k].copy_(fd)
+            return
+        self.work += float(x) * dt
         fds[k] = fd
         self._fd = fds
 
+    def _counted(self, x):
+        r"""Work ``x`` of an increment, or 0 while it does not count (device-time mode)"""
+        return x
+
     def _on(self, s):
-        # time at which the accelerations are evaluated: t^{n+1} = s.t + dt
+        r"""Whether the damping acts: ``bool``, or a device scalar for a time window in the device-time mode"""
+        if self._dev:
+            if self._always:
+                return True
+            t = s._t_dev() + self.dt
+            return (t >= self.tstart) & (t <= self.tstop)
+        # time at which the accelerations are evaluated: t^{n+1} = s.t + dt; no increment yet: an acceleration evaluation
+        # outside a step, e.g. of an initial state
         t = s.t + self.dt
-        return self.tstart <= t <= self.tstop
+        return bool(self.tstart <= t <= self.tstop and self.dt > 0)
 
 
 class RayleighDamping(_NodalControl):
@@ -241,6 +336,8 @@ class RayleighDamping(_NodalControl):
     https://help.altair.com/hwsolvers/rad/topics/solvers/rad/theory_dynamic_analysis_explicit_scheme_stability_r.htm
     """
 
+    device_hook = True                                         # device-time mode: hook_why_not
+
     def __init__(self, nodes=None, alpha=0., beta=0., tstart=0., tstop=INF):
         super().__init__(nodes, tstart, tstop)
         self.alpha = np.broadcast_to(np.asarray(alpha, float), (6,)).copy()
@@ -271,12 +368,12 @@ class RayleighDamping(_NodalControl):
         ----------
         s : CrashSolver
             The solver.
-        dt : float
+        dt : float or 0-d tensor
             Increment of the solver (safety factor applied), in the time unit of the model.
 
         Returns
         -------
-        float
+        float or 0-d tensor
             The reduced increment (see Notes) while the damping is active, else ``dt``.
 
         Notes
@@ -292,12 +389,22 @@ class RayleighDamping(_NodalControl):
         0.79620 for `\beta = 2\cdot 10^{-4}` ms, 0.79149 for both, at `\Delta t = 8.70\cdot
         10^{-4}` ms; its first increment is reduced by the mass term only).
         """
+        al, be = float(np.max(self.alpha)), float(np.max(self.beta))
+        xi = 0.5 * al * dt
+        if isinstance(dt, torch.Tensor):                       # device-time mode
+            if s.inc > 0:
+                xi = xi + torch.clamp(dt, max=be) / dt
+            q = 1. + xi * xi                                   # torch.sqrt on the CPU differs from math.sqrt in the last bit
+            d = dt * (torch.pow(q, torch.full_like(q, 0.5)) - xi)
+            if self.tstart <= 0. and self.tstop == INF:
+                return d
+            t = s._t_dev() + dt
+            return torch.where((t >= self.tstart) & (t <= self.tstop), d, dt)
         t = s.t + dt
         if not (self.tstart <= t <= self.tstop):
             return dt
-        xi = 0.5 * float(np.max(self.alpha)) * dt
         if s.inc > 0:
-            xi += min(float(np.max(self.beta)), dt) / dt
+            xi += min(be, dt) / dt
         return dt * (math.sqrt(1. + xi * xi) - xi)
 
     def update_velocity(self, s, dtavg, dt):
@@ -331,7 +438,7 @@ class RayleighDamping(_NodalControl):
                         (s.v, self.a_prev, self.al[:3], self.be[:3], s.presc[i, :3], self.m),
                         (s.w, self.wd_prev, self.al[3:], self.be[3:], s.presc[i, 3:], self.I)):
                     v0 = vel[i] - dtavg * a0
-                    bs = torch.clamp(be, max=dt)
+                    bs = _least(be, dt)
                     an = torch.where(pr, a0, (a0 - al * v0 + bs / dt * a0) / (1. + 0.5 * al * dt))
                     vel[i] = vel[i] + dtavg * (an - a0)
                     fd0.append(mm * (an - a0))      # force of time 0 in the work of the first increment
@@ -339,12 +446,16 @@ class RayleighDamping(_NodalControl):
                 fd0[1] = fd0[1] * self.rot
                 if self.late is not None:
                     fd0 = [self._free_part(s, k, f) for k, f in enumerate(fd0)]
-                self._fd = fd0
+                if self._dev:
+                    for k, f in enumerate(fd0):
+                        self._fd[k].copy_(f)
+                else:
+                    self._fd = fd0
 
     def _formula(self, k, a0, v):
         dt = self.dt
         al, be = (self.al[3:], self.be[3:]) if k else (self.al[:3], self.be[:3])
-        bs = torch.clamp(be, max=dt)
+        bs = _least(be, dt)
         return (a0 - al * v + bs / dt * (a0 - (self.wd_prev if k else self.a_prev))) / (1. + 0.5 * al * dt)
 
     def _remember(self, k, a0, late):
@@ -367,8 +478,7 @@ class RayleighDamping(_NodalControl):
         """
         if self.a_prev is None:
             self._init_prev(s)
-        # no increment yet (an acceleration evaluation outside a step, e.g. of an initial state)
-        self._damp(s, a, wd, self._on(s) and self.dt > 0)
+        self._damp(s, a, wd, self._on(s))
 
     def after_kinematics(self, s, a, wd):
         r"""Damping of the nodes of ties and RBE2/RBE3
@@ -385,7 +495,7 @@ class RayleighDamping(_NodalControl):
             changed in place.
         """
         if self.late is not None:
-            self._damp(s, a, wd, self._on(s) and self.dt > 0, late=True)
+            self._damp(s, a, wd, self._on(s), late=True)
 
 
 class DynamicRelaxation(_NodalControl):
@@ -420,6 +530,8 @@ class DynamicRelaxation(_NodalControl):
     Altair Engineering, Radioss Reference Guide, ``/DYREL``.
     """
 
+    device_hook = True                                         # device-time mode: hook_why_not
+
     def __init__(self, T, beta=1., nodes=None, tstart=0., tstop=INF):
         super().__init__(nodes, tstart, tstop)
         self.T, self.beta = float(T), float(beta)
@@ -439,10 +551,14 @@ class DynamicRelaxation(_NodalControl):
             Accelerations and angular accelerations of all nodes, in the units of the model,
             changed in place.
         """
-        if not (self._on(s) and self.dt > 0):
+        self._acts = on = self._on(s)
+        if on is False:
             self._fd = [None, None]
             return
-        self._damp(s, a, wd, True)
+        self._damp(s, a, wd, on)
+
+    def _counted(self, x):
+        return x if self._acts is True else torch.where(self._acts, x, torch.zeros_like(x))
 
     def after_kinematics(self, s, a, wd):
         r"""Relaxation of the nodes of ties and RBE2/RBE3, as :meth:`RayleighDamping.after_kinematics`
@@ -455,8 +571,9 @@ class DynamicRelaxation(_NodalControl):
             Accelerations and angular accelerations of all nodes, in the units of the model,
             changed in place.
         """
-        if self.late is not None and self._on(s) and self.dt > 0:
-            self._damp(s, a, wd, True, late=True)
+        on = self._on(s)
+        if self.late is not None and on is not False:
+            self._damp(s, a, wd, on, late=True)
 
 
 class KineticRelaxation(_NodalControl):
@@ -504,11 +621,61 @@ class KineticRelaxation(_NodalControl):
     Altair Engineering, Radioss Reference Guide, ``/KEREL``.
     """
 
+    device_hook = True                                         # device-time mode: hook_why_not
+
+    ke_prev = hostprop('_kep', 'Kinetic energy of the nodes in the last increment, 0 after a reset')
+    _restart = hostprop('_rst', 'Whether the next increment starts from rest', bool)
+
     def __init__(self, nodes=None, tstart=0., tstop=INF):
         super().__init__(nodes, tstart, tstop)
         self.ke_prev = 0.
         self.resets = []
         self._restart = False           # the next increment starts from rest
+
+    @property
+    def resets(self):
+        r"""Times at which the velocities were set to zero (list of float)
+
+        :meta private:
+        """
+        n = int(self.__dict__.get('_nres', 0))                 # those of the device-time mode since its start
+        if n > MAX_RESETS:
+            warnings.warn('KineticRelaxation: only the first %d of %d resets are listed' % (MAX_RESETS, n))
+        return self._res + (self._tres[:min(n, MAX_RESETS)].tolist() if n else [])
+
+    @resets.setter
+    def resets(self, value):
+        self._res = [float(x) for x in value]
+        if '_nres' in self.__dict__:
+            self._nres.zero_()
+
+    def start_dev(self, s):
+        r"""Prepare the device-time mode: device scalars, a list of times, and the bodies and nodes that a reset changes
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        """
+        old = self.resets
+        super().start_dev(s)
+        to_device_scalars(self, ('_kep',), s)
+        self.__dict__['_rst'] = torch.tensor(bool(self._restart), device=s.dev)
+        self._tres = torch.zeros(MAX_RESETS, dtype=s.dtype, device=s.dev)
+        self._nres = torch.zeros((), dtype=torch.int64, device=s.dev)
+        self.resets = old
+        on = self._selected(s)
+        self._at = Derived(on=on, k=torch.nonzero(s.ke_mask).reshape(-1), bodies=self._bodies(s, on))
+
+    def _selected(self, s):
+        on = torch.zeros(s.nn, 1, dtype=torch.bool, device=s.dev)
+        on[self.idx] = True
+        return on
+
+    @staticmethod
+    def _bodies(s, on):
+        r"""The rigid bodies that start from rest with their master"""
+        return [r for r in s.model.rigid if hasattr(r, 'Jp') and bool(on[r.master])]
 
     def update_acceleration(self, s, a, wd):
         r"""Mark a restart from rest when the kinetic energy of the nodes has decreased
@@ -520,15 +687,27 @@ class KineticRelaxation(_NodalControl):
         a, wd : (nn, 3) tensors
             Accelerations and angular accelerations. Not used.
         """
-        if not (self._on(s) and self.dt > 0):
+        on = self._on(s)
+        if on is False:
             return
-        i = self.idx
+        i, D = self.idx, self.__dict__
         self._live_masses(s)
         v, w = s.v[i], s.w[i] * self.rot
-        ke = float(0.5 * (self.m * v * v).sum() + 0.5 * (self.I * w * w).sum())
+        ke = 0.5 * (self.m * v * v).sum() + 0.5 * (self.I * w * w).sum()
+        if self._dev:
+            new, zero = ke < D['_kep'], torch.zeros_like(ke)
+            if on is not True:
+                new, ke = new & on, torch.where(on, ke, D['_kep'])
+            D['_rst'], D['_kep'] = new, torch.where(new, zero, ke)
+            k = torch.clamp(self._nres, max=MAX_RESETS - 1).reshape(1)
+            fits = new & (self._nres < MAX_RESETS)
+            self._tres.index_copy_(0, k, torch.where(fits, s._t_dev() + self.dt, self._tres.index_select(0, k)))
+            self._nres.add_(new)
+            return
+        ke = float(ke)
         self._restart = ke < self.ke_prev
         if self._restart:
-            self.resets.append(s.t + self.dt)
+            self.resets = self.resets + [s.t + self.dt]
             self.ke_prev = 0.
         else:
             self.ke_prev = ke
@@ -546,34 +725,39 @@ class KineticRelaxation(_NodalControl):
             Time increment, in the time unit of the model.
         """
         self.dt = dt
-        if not self._restart:
-            return
-        self._restart = False
+        if self._dev:
+            rest = self.__dict__['_rst']                       # device scalar: both cases are evaluated
+            self.__dict__['_rst'] = torch.zeros_like(rest)
+            on, bodies = self._at.on, self._at.bodies
+        else:
+            if not self._restart:
+                return
+            self._restart = False
+            rest, on = True, self._selected(s)
+            bodies = self._bodies(s, on)
         half = 0.5 * dt
-        on = torch.zeros(s.nn, 1, dtype=torch.bool, device=s.dev)
-        on[self.idx] = True
         free, free_r = on & ~s.presc[:, :3], on & ~s.presc[:, 3:]
         # full-step velocities before (the solver has added dtavg a^n) and after the reset
         v1, w1 = s.v - half * s.a, s.w - half * s.wdot * s.rot[:, None]
         v0, w0 = torch.where(free, torch.zeros_like(v1), v1), torch.where(free_r, torch.zeros_like(w1), w1)
-        self.work -= self._removed(s, v1, w1, v0, w0)
-        s.v[:] = torch.where(free, half * s.a, s.v)
-        s.w[:] = torch.where(free_r, half * s.wdot * s.rot[:, None], s.w)
-        for r in s.model.rigid:
-            if hasattr(r, 'Jp') and bool(on[r.master]):
-                r.pi = (half - dtavg) * r.Mc            # the body adds dtavg Mc
+        gone = self._removed(s, v1, w1, v0, w0)
+        self._add_work(-gone if rest is True else torch.where(rest, -gone, torch.zeros_like(gone)))
+        only = lambda x, old: x if rest is True else torch.where(rest, x, old)
+        s.v[:] = only(torch.where(free, half * s.a, s.v), s.v)
+        s.w[:] = only(torch.where(free_r, half * s.wdot * s.rot[:, None], s.w), s.w)
+        for r in bodies:
+            r.pi = only((half - dtavg) * r.Mc, r.pi)    # the body adds dtavg Mc
         for h in s.model.walls:                         # ghost nodes of pretension sections follow their masters
             if len(getattr(getattr(h, 'cut', None), 'ghosts', ())):
-                s.v[h.g] = s.v[h.m] + h.delta_dot[h.sec, None] * h.n[h.sec]
-                s.w[h.g] = s.w[h.m]
+                s.v[h.g] = only(s.v[h.m] + h.delta_dot[h.sec, None] * h.n[h.sec], s.v[h.g])
+                s.w[h.g] = only(s.w[h.m], s.w[h.g])
 
-    @staticmethod
-    def _removed(s, v1, w1, v0, w0):
+    def _removed(self, s, v1, w1, v0, w0):
         r"""Kinetic energy of the full-step velocities ``v1``, ``w1`` less that of ``v0``, ``w0`` (nn, 3), with
-        the masses that ``ALLKE`` uses"""
+        the masses that ``ALLKE`` uses; a number, or a device scalar in the device-time mode"""
         from .rbe import RBE2
-        k = s.ke_mask
-        d = lambda m, x, y: 0.5 * float((m[k, None] * (x[k] ** 2 - y[k] ** 2)).sum())
+        k, num = (self._at.k, lambda x: x) if self._dev else (s.ke_mask, float)
+        d = lambda m, x, y: 0.5 * num((m[k, None] * (x[k] ** 2 - y[k] ** 2)).sum())
         ke = d(s.mass, v1, v0) + d(s.Ir, w1, w0)
         for r in s.model.rigid:
             if isinstance(r, RBE2):
@@ -585,7 +769,7 @@ class KineticRelaxation(_NodalControl):
                 kv = torch.where(v0[m] == 0., torch.zeros_like(V), V)
                 kw = torch.where(w0[m] == 0., torch.zeros_like(W), W)
                 q = r.R.T @ kw
-                ke += r.kinetic_energy() - 0.5 * r.M * float(kv @ kv) - 0.5 * float(q @ (r.Jp * q))
+                ke += (r.kinetic_energy_t() if self._dev else r.kinetic_energy()) - 0.5 * r.M * num(kv @ kv) - 0.5 * num(q @ (r.Jp * q))
         if s.model.ams is not None:
             ke += s.model.ams.kinetic_energy_added(v1) - s.model.ams.kinetic_energy_added(v0)
         return ke

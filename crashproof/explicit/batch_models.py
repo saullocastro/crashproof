@@ -571,6 +571,9 @@ class DesignView(CrashSolver):
     def _dt_dev(self):
         return self.batch.__dict__['_dt'][self.index]
 
+    def _t_dev(self):
+        return self.batch.__dict__['_t'][self.index]
+
     @property
     def dt_elem(self):
         r"""Smallest element time step of the design (before the safety factor)"""
@@ -1235,6 +1238,16 @@ class BatchSolver(CrashSolver):
         dt = D['_dt'] = torch.where(self._live, self._factor * d, 1.)     # any finite value for a design that has ended
         return dt
 
+    def _limit_dt_dev(self, dt):
+        out = {}                                               # increments that the hooks of a design change
+        for w in self.model.walls:
+            if hasattr(w, 'limit_dt') and not w.view.ended:
+                k = w.view.index
+                out[k] = w.limit_dt(self, out.get(k, dt[k]))
+        if out:
+            dt = self.__dict__['_dt'] = torch.stack([out.get(k, dt[k]) for k in range(len(self.views))])
+        return dt
+
     def _contact_dt(self, d, least):
         r"""Time steps of the contacts: into ``d`` (K,), or ``least(design, step)`` for a contact of one design"""
         for c in self.model.contacts:
@@ -1249,7 +1262,7 @@ class BatchSolver(CrashSolver):
 
     def _dev_dt(self, new_dt=True):
         D, T = self.__dict__, self._T_t
-        dt = self._next_dt_dev() if new_dt else D['_dt']
+        dt = self._limit_dt_dev(self._next_dt_dev()) if new_dt else D['_dt']
         t = D['_t']
         dt = torch.where(t + dt > T * (1 - 1e-12), T - t, dt)
         self._bad = self._bad | (self._live & (dt <= 0.))
