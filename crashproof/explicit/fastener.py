@@ -28,6 +28,7 @@ import numpy as np
 import torch
 
 from .determinism import index_add
+from .model import quad_segments
 
 __all__ = ['FastenerLaw', 'Fasteners', 'coupling_weights']
 
@@ -399,7 +400,7 @@ def coupling_weights(xf, facets, X, radius, weighting='uniform', iface=None, min
     point and `r_0` that of the farthest coupling node. If no facet has a node within the
     radius, the nodes of the facet ``iface`` are used with `p = 1`.
     """
-    facets = np.asarray(facets, np.int64).reshape(-1, 4)
+    facets = quad_segments(facets)
     X = np.asarray(X, float)
     xf = np.asarray(xf, float)
     P = X[facets]
@@ -650,7 +651,7 @@ class Fasteners:
     def __init__(self, points, surfaces, law, radius=0., radius_influence=None, weighting='uniform',
                  sort=True, combine_dt=True, name='fasteners'):
         self.points = np.asarray(points, float).reshape(-1, 3)
-        self.surfaces = [np.asarray(s, np.int64).reshape(-1, 4) for s in surfaces]
+        self.surfaces = [quad_segments(s) for s in surfaces]
         if len(self.surfaces) < 2:
             raise ValueError('a fastener needs at least two surfaces')
         self.law = law

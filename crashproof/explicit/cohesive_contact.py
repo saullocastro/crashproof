@@ -25,6 +25,7 @@ import numpy as np
 import torch
 
 from crashproof.explicit.cohesive import GAUSS, _shape, frame_forces
+from crashproof.explicit.model import quad_segments
 from crashproof.explicit.tied import TiedType2, project_nodes
 from crashproof.explicit.determinism import index_add
 
@@ -55,7 +56,7 @@ def tributary_areas(segs, X):
     The area of node `a` is `A_a = \sum_e \int_e N_a \, dA`, with `N_a` its shape function on the
     segments `e` that contain it.
     """
-    segs = np.asarray(segs, np.int64).reshape(-1, 4)
+    segs = quad_segments(segs)
     X = np.asarray(X, float)
     P = X[segs]
     tri = segs[:, 2] == segs[:, 3]
@@ -574,8 +575,8 @@ class CohesiveContact:
     def __init__(self, secondary, main, law, dsearch=0., t_main=0., t_sec=0., ignore=False,
                  contacts=(), frame_terms=True, offset='auto', combine_dt=True,
                  name='cohesive contact', layer_contact='auto', layer_modulus=None):
-        self.secondary = np.asarray(secondary, np.int64).reshape(-1, 4)
-        self.main = np.asarray(main, np.int64).reshape(-1, 4)
+        self.secondary = quad_segments(secondary)
+        self.main = quad_segments(main)
         self.material = law
         self.dsearch, self.t_main, self.t_sec = float(dsearch), float(t_main), float(t_sec)
         self.ignore = bool(ignore)
@@ -1089,7 +1090,7 @@ class CohesiveContact:
 def _transverse_modulus(model, main):
     r"""Smallest transverse modulus (``E2`` of the plies, else ``E``) of the material of the shell
     block whose connectivity holds the segments ``main``; ``None`` if no such block"""
-    rows = set(map(tuple, np.asarray(main).reshape(-1, 4).tolist()))
+    rows = set(map(tuple, quad_segments(main).tolist()))
     for b in getattr(model, 'blocks', []):
         conn = getattr(b, 'conn', None)
         if conn is None or getattr(b, 'material', None) is None or np.ndim(conn) != 2 or np.shape(conn)[1] != 4:

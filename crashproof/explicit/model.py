@@ -11,6 +11,31 @@ from dataclasses import dataclass, field
 import numpy as np
 
 
+def quad_segments(segs):
+    r"""Surface segments with four nodes; a triangle repeats its third node
+
+    Parameters
+    ----------
+    segs : (n, 4) or (n, 3) int array
+        Nodes of the segments (0-based), e.g. the ``conn`` of a shell block. A flat array holds four nodes per segment.
+
+    Returns
+    -------
+    (n, 4) int array
+
+    Raises
+    ------
+    ValueError
+        Another number of nodes per segment.
+    """
+    s = np.asarray(segs, np.int64)
+    if s.ndim == 2 and s.shape[1] == 3:
+        return s[:, [0, 1, 2, 2]]
+    if s.size and (s.ndim > 1 and s.shape[-1] != 4 or s.size % 4):
+        raise ValueError('segments with %s nodes: give four per segment, or three for triangles' % (s.shape[-1] if s.ndim > 1 else s.size))
+    return s.reshape(-1, 4)
+
+
 @dataclass
 class Amplitude:
     r"""Amplitude of a prescribed motion or load as a function of time

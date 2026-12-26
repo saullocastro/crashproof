@@ -28,6 +28,7 @@ import numpy as np
 import torch
 
 from .determinism import index_add
+from .model import quad_segments
 
 
 
@@ -395,7 +396,7 @@ class TiedType2:
         if iproj not in (0, 1, 2):
             raise ValueError(iproj)
         self.secondary = np.asarray(secondary, np.int64).ravel()
-        self.main = np.asarray(main, np.int64).reshape(-1, 4)
+        self.main = quad_segments(main)
         self.spotflag, self.ignore, self.iproj = int(spotflag), int(ignore), int(iproj) or 1
         self.dsearch, self.t_main, self.t_sec = float(dsearch), t_main, float(t_sec)
         self.name = name

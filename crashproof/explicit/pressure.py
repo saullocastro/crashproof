@@ -26,7 +26,7 @@ import torch
 
 from crashproof.explicit.contact import segmented_sum
 from crashproof.explicit.device_loads import Derived, hostprop, to_device_scalars
-from crashproof.explicit.model import Amplitude
+from crashproof.explicit.model import Amplitude, quad_segments
 
 __all__ = ['Pressure', 'ploads_from_deck', 'segment_load_vectors']
 
@@ -132,7 +132,7 @@ class Pressure:
     area = hostprop('_area', 'Loaded area of the last evaluation')
 
     def __init__(self, segs, value=1., amplitude=None, elements=None, idel=0, name=''):
-        self.segs_np = np.asarray(segs, dtype=np.int64).reshape(-1, 4)
+        self.segs_np = quad_segments(segs)
         ns = len(self.segs_np)
         self.value_np = np.broadcast_to(np.asarray(value, float), (ns,)).copy()
         self.amplitude = Amplitude('const') if amplitude is None else amplitude

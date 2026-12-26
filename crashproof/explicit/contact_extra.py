@@ -31,6 +31,7 @@ import torch
 from crashproof.explicit.contact import (_TINY, Surface, Type25, _Interface, _Pass,  # noqa: F401
                                        _scatter_first_min, _unique_nodes, box_candidates,
                                        closest_points_edges, in_front)
+from crashproof.explicit.model import quad_segments
 from crashproof.radioss import _card, _layout
 
 __all__ = ['Lines', 'Type11', 'Type24', 'read_type11_card', 'read_type24_card',
@@ -369,7 +370,7 @@ class Lines:
         Lines
             The line set.
         """
-        segs = np.asarray(segs, dtype=np.int64).reshape(-1, 4)
+        segs = quad_segments(segs)
         ns = len(segs)
         t = np.broadcast_to(np.asarray(thick, float), (ns,))
         kt = np.broadcast_to(np.asarray(E, float), (ns,)) * t

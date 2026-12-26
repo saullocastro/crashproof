@@ -27,6 +27,7 @@ import numpy as np
 import torch
 
 from .determinism import index_add
+from .model import quad_segments
 from .rigid import contact_masses
 
 _TINY = 1e-30
@@ -522,7 +523,7 @@ class Surface:
     """
 
     def __init__(self, segs, thick=0., kseg=0., name='', elements=None):
-        self.segs_np = np.asarray(segs, dtype=np.int64).reshape(-1, 4)
+        self.segs_np = quad_segments(segs)
         ns = len(self.segs_np)
         self.thick_np = np.broadcast_to(np.asarray(thick, float), (ns,)).copy()
         self.kseg_np = np.broadcast_to(np.asarray(kseg, float), (ns,)).copy()

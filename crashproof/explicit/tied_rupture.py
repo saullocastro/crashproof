@@ -17,6 +17,7 @@ import numpy as np
 import torch
 
 from .determinism import index_add
+from .model import quad_segments
 from .tied import project_nodes
 
 
@@ -148,7 +149,7 @@ class TiedType2Rupture:
         self.secondary = np.asarray(secondary, np.int64).ravel()
         if len(np.unique(self.secondary)) < len(self.secondary):
             raise ValueError('%s: repeated secondary nodes (each copy would add its own tie force)' % name)
-        self.main = np.asarray(main, np.int64).reshape(-1, 4)
+        self.main = quad_segments(main)
         self.sn = (np.asarray(sn[0], float), np.asarray(sn[1], float))
         self.st = (np.asarray(st[0], float), np.asarray(st[1], float))
         self.sr = None if sr is None else (np.asarray(sr[0], float), np.asarray(sr[1], float))
