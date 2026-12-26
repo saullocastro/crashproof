@@ -297,7 +297,10 @@ class _Massless:
     r"""Time step of a massless block from the masses of its nodes (mixin, see
     :func:`massless_dt`)"""
 
-    dt_of_others = True             # CrashSolver.current_dt evaluates the block after the elements at its nodes
+    @property
+    def dt_of_others(self):
+        r"""Whether the time steps depend on those of the elements at the nodes (no mass): evaluated after them"""
+        return self.massless
 
     def _node_masses(self, rotary=False):
         r"""Nodal masses (``rotary``: rotary inertias) of the other blocks and the added masses
@@ -325,9 +328,7 @@ class _Massless:
             x = last.get(i)
             if b is self or getattr(b, 'massless', False) or x is None:
                 continue
-            conn = getattr(b, 'c', None)
-            if conn is None:
-                conn = getattr(b, 'conn', None)
+            conn = next((q for q in (getattr(b, k, None) for k in ('dt_conn', 'c', 'conn')) if q is not None), None)
             if conn is None:
                 continue
             conn = torch.as_tensor(np.asarray(conn.cpu() if isinstance(conn, torch.Tensor) else conn),

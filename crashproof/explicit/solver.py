@@ -704,11 +704,10 @@ class CrashSolver:
         earlier evaluations, and are the same with torch and compiled blocks (compiled shells write into the same tensor in every
         increment, torch blocks return a new one). The increment is not changed.
         """
-        B = [(i, b) for i, b in enumerate(self.model.blocks) if hasattr(b, 'stable_dt_current')]
-        joints = [q for q in B if getattr(q[1], 'dt_of_others', False)]
-        for i, _ in joints:                                        # not the values of an earlier evaluation
-            self._dt_last[i] = torch.full_like(self._dt_last[i], math.inf)
-        for i, b in [q for q in B if q not in joints] + joints:
+        self._forget_joints()
+        for i, b in self._dt_order():
+            if not hasattr(b, 'stable_dt_current'):
+                continue
             x = b.stable_dt_current(self)
             if x is not None:                                      # None: block of a design in a batch that has ended
                 self._dt_last[i] = x
@@ -730,11 +729,29 @@ class CrashSolver:
         B = list(enumerate(self.model.blocks))
         return sorted(B, key=lambda q: bool(getattr(q[1], 'dt_of_others', False)))
 
+    def _forget_joints(self):
+        r"""Infinite time steps for the blocks with ``dt_of_others``, before they are evaluated
+
+        Notes
+        -----
+        A joint `k` without mass has the bound `\lambda_k = \lambda^0_k + \max_{I \in k} \lambda_I` with its own part `\lambda^0_k` and the
+        largest bound `\lambda_I = (2 / \Delta t)^2` of the elements and of the joints evaluated before it at its nodes. At a node of
+        several joints the last one then contains the sum of all of them, and `u^T K u \le \sum_I \lambda_I m_I |u_I|^2` holds for the
+        assembled stiffness, so that `\Delta t = 2 / \sqrt{\max \lambda}` is stable. With the value that a later joint had in the
+        increment before, two joints with a common node would add their parts again in every increment, `\lambda^{n+1} = \lambda^n +
+        \lambda^0_1 + \lambda^0_2`, and the increment would fall towards zero as `1 / \sqrt n` (as `1 / n` with a dashpot). One such
+        block alone does not read its own value: nothing to forget.
+        """
+        J = [i for i, b in enumerate(self.model.blocks) if getattr(b, 'dt_of_others', False)]
+        for i in J if len(J) > 1 else ():
+            self._dt_last[i] = torch.full_like(self._dt_last[i], math.inf)
+
     def _next_dt_raw(self):
         if self.model.ams is not None:
             return self.model.ams.next_dt(self)
         if self.model.dt_min_target:
             return self.dt_const
+        self._forget_joints()
         d = np.inf
         nod = self.nodal_dt
         dte = {}
@@ -882,6 +899,7 @@ class CrashSolver:
         r"""Device version of :meth:`_next_dt_raw` (same minima, no synchronisation)"""
         if self.model.dt_min_target:
             return self._dt_const_dev()
+        self._forget_joints()
         nod = self.nodal_dt
         d = torch.full((), math.inf, dtype=self.dtype, device=self.dev)
         dte = {}

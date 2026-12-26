@@ -1336,7 +1336,7 @@ class SharedNodes(CrashSolver):
         return d
 
     def _block_steps(self, solver):
-        r"""Element time steps of the replicated blocks, evaluated one after the other"""
+        r"""Element time steps of the replicated blocks, evaluated one after the other, joints last (as in one process)"""
         if self._lam:                                          # the partitioned blocks at the shared nodes
             pb = [(i, b) for i, b in enumerate(self.model.blocks) if getattr(b, 'part', False)]
             T = torch.full((self.nn, len(pb)), np.inf, dtype=self.dtype, device=self.dev)
@@ -1348,8 +1348,11 @@ class SharedNodes(CrashSolver):
             T = self.reduce(T[self._gshared].contiguous(), dist.ReduceOp.MIN)
             for j, (i, b) in enumerate(pb):
                 b.c, b.conn, self._dt_last[i] = self._gshared[:, None], self.nodes[:, None], T[:, j]
-        for i in self.replicated:
-            b = self.model.blocks[i]
+        order = [(i, self.model.blocks[i]) for i in self.replicated]
+        joints = [q for q in order if getattr(q[1], 'dt_of_others', False)]
+        for i, _ in joints if len(joints) > 1 else ():         # CrashSolver._forget_joints
+            self._dt_last[i] = torch.full_like(self._dt_last[i], np.inf)
+        for i, b in [q for q in order if q not in joints] + joints:
             if hasattr(b, 'stable_dt_current'):
                 self._dt_last[i] = b.stable_dt_current(self)
             yield self._dt_last[i]

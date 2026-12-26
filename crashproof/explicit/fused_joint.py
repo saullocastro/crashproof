@@ -95,7 +95,7 @@ class NodeBounds:
 
     restart_state = False
 
-    def __init__(self, nodes, nn, skip, clamp=False, names=('c', 'conn')):
+    def __init__(self, nodes, nn, skip, clamp=False, names=('dt_conn', 'c', 'conn')):
         self.nodes, self.skip, self.clamp, self.names = torch.unique(nodes), skip, clamp, names
         self.lam = torch.zeros(nn, dtype=torch.float64, device=nodes.device)
         self.key, self.rows, self.table = None, [], None
@@ -373,7 +373,7 @@ class FusedCohesiveContact(_FusedJoint, CohesiveContact):
         rtab, R = lists(rot, self._rw != 0)
         self.fe, self._mom = torch.zeros(ne, tab.shape[1], 3, **f64), torch.zeros(ne, 2, 3, **f64)
         self._work = Derived(bounds=NodeBounds(torch.cat([tab.reshape(-1), rtab.reshape(-1)]), self.nn,
-                                               lambda b: isinstance(b, CohesiveContact), clamp=True, names=('conn',)))
+                                               lambda b: isinstance(b, CohesiveContact), clamp=True, names=('dt_conn', 'conn')))
         T += R + self._state('H', 'area', 'cref') + [self._rw]
         T += self._state('wk', 'q', 'wm', 'qm') if nrm else [self._none] * 4
         T += self._state('p_s', 'p_m', 'delta', 'trac', 'kappa', 'D', 'eint', 'ese', 'failed', 'active', 'bond')

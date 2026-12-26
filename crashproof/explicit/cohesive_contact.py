@@ -909,11 +909,13 @@ class CohesiveContact:
         if not last:
             return lam
         for i, b in enumerate(getattr(solver.model, 'blocks', [])):
-            x, conn = last.get(i), getattr(b, 'conn', None)
-            if isinstance(b, CohesiveContact) or x is None or conn is None:
+            if isinstance(b, CohesiveContact):
+                continue
+            x, conn = last.get(i), getattr(b, 'dt_conn', getattr(b, 'conn', None))
+            if x is None or conn is None:
                 continue
             x = torch.as_tensor(x, dtype=self.dtype, device=self.dev).reshape(-1)
-            conn = torch.as_tensor(np.asarray(conn), device=self.dev)
+            conn = conn if isinstance(conn, torch.Tensor) else torch.as_tensor(np.asarray(conn), device=self.dev)
             if conn.ndim != 2 or conn.shape[0] != x.shape[0]:
                 continue
             le = torch.where(torch.isfinite(x) & (x > 0), (2. / x.clamp_min(1e-300)) ** 2,
@@ -928,12 +930,18 @@ class CohesiveContact:
                 lam = lam + torch.where(m > 0, 2. * kc / m.clamp_min(1e-300), torch.zeros_like(m))
         return lam
 
-    def _dt_pairs(self, lam_e=None):
+    @property
+    def dt_conn(self):
+        r"""All nodes of the time step of each pair, (ne, k) long tensor: where other joints count it"""
         nodes = torch.cat((self.sec[:, None], self.seg), 1)
         if self.offset == 'normals':
             nodes = torch.cat((nodes, self.sseg.reshape(self.ne, -1), self.mseg.reshape(self.ne, -1)), 1)
         elif self.offset == 'filtered':
             nodes = torch.cat((nodes, self.rn_s, self.rn_m), 1)
+        return nodes
+
+    def _dt_pairs(self, lam_e=None):
+        nodes = self.dt_conn
         lt, lr = self.lam_t, self.lam_r
         if lam_e is not None:
             lt, lr = lt + lam_e, lr + lam_e
