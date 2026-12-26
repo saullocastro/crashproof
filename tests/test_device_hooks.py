@@ -5,6 +5,7 @@ The reference is the default mode of the same model on the same device, for comp
 On CUDA the default mode divides by the time increment as a number, which torch replaces by a product with its reciprocal, so the two modes
 agree to round-off there; a replay from CUDA graphs equals the increments without graphs bit for bit.
 """
+import re
 import math
 import os
 import sys
@@ -157,7 +158,8 @@ def _designs(name):
 @pytest.mark.parametrize('name', BATCHED)
 def test_batch_equals_own_runs(name, mode):
     r"""Every design of a batch equals its own run in the device-time mode: the state bit for bit, the work, the energies
-    of the contacts and what is made of them to 1e-12 of the largest energy (summed in another order)"""
+    of the contacts and what is made of them to 1e-12 of the largest energy, the resultant of a contact to 1e-12 of its normal force (summed in
+    another order)"""
     kw = _kw(mode)
     s = BatchSolver(_designs(name), **kw)
     s.run()
@@ -165,12 +167,18 @@ def test_batch_equals_own_runs(name, mode):
         o, y = ch.run(m, device=kw['device'], device_time=True)
         x = ch.state(v)
         top = max(abs(float(y[k])) for k in y if k.startswith('ALL'))
+        size = lambda c, q: max(abs(float(y['%s.%s%s' % (c, q, i)])) for i in 'xyz')
         assert x.keys() == y.keys()
+        bad = {}
         for k in y:
-            if k.startswith('ALL') or k.endswith(('.error', '.energy', '.efric', '.wfric', '.edamp', '.eelastic', '_ee')):
-                assert abs(float(x[k]) - float(y[k])) <= 1e-12 * max(top, 1.), k
-            else:
-                assert np.array_equal(x[k], y[k], equal_nan=True), k
+            r = re.fullmatch(r'(c\d+)\.(f|imp_)[nt][xyz]', k)       # resultants of a contact and their impulses: sums over its pairs
+            if k.startswith('ALL') or k.endswith(('.error', '.energy', '.efric', '.wfric', '.edamp', '.eelastic')) or r:
+                scale = size(r[1], r[2] + 'n') if r else max(top, 1.)
+                if not abs(float(x[k]) - float(y[k])) <= 1e-12 * scale:
+                    bad[k] = float(x[k]), float(y[k])
+            elif not np.array_equal(x[k], y[k], equal_nan=True):
+                bad[k] = float(np.abs(np.asarray(x[k], float) - np.asarray(y[k], float)).max())
+        assert bad == {}
         end = [q.reason for q in o.model.monitors if getattr(q, 'stop', False)]
         assert (v.state, v.reason) == (('stopped', end[0]) if end else ('finished', 'end time reached'))
         assert v.inc == o.inc

@@ -1473,8 +1473,8 @@ class Type7(_Interface):
     and returned to the Coulomb cone ``|F_t| <= mu |F_n|``; dissipation
     ``(F_t^* - F_t) . F_t / K`` per increment.
 
-    **Initial penetrations** are measured in :meth:`setup` on the initial configuration. A warning is given when nodes penetrate and
-    ``inacti`` is 0, and, for every ``inacti``, when the gap at such nodes is larger than their elements: this happens in the self-contact of
+    **Initial penetrations** are measured in :meth:`setup` on the initial configuration. A warning is given when nodes penetrate by more than
+    1 % of the gap and ``inacti`` is 0, and, for every ``inacti``, when the gap at such nodes is larger than their elements: this happens in the self-contact of
     shells whose thickness is larger than their edges. ``igap`` 3 limits the gap by the mesh size.
 
     **Coupling with a cohesive interface** (:class:`~crashproof.explicit.cohesive_contact.
@@ -1667,9 +1667,9 @@ class Type7(_Interface):
 
     def _warn_initial_penetrations(self, p, isec, pen, gap):
         r"""Warning for a gap larger than the elements, which pushes the neighbours of a node away at the start, and for initial
-        penetrations without a treatment"""
+        penetrations of more than 1 % of the gap without a treatment"""
         fine = (pen > 0.) & (gap > p.lms[isec])
-        n, k = int((pen > 0.).sum()), int(fine.sum())
+        n, k = int((pen > 0.01 * gap).sum()), int(fine.sum())
         if k:
             warnings.warn('%s: the gap (up to %.4g) is larger than the elements at %d secondary nodes that are in contact at the start (smallest '
                           'edge %.4g): neighbouring elements push each other away and the run may diverge. Limit the gap by the mesh size with '
