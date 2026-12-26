@@ -316,6 +316,9 @@ class AMS:
         self.scaled_nodes = sysn
         rigid_nodes = np.zeros(self.nn, bool)
         for r in model.rigid:
+            if not hasattr(r, 'master'):                       # its nodes give their mass to the main surface
+                raise NotImplementedError('%s: a tied interface is not combined with selective mass scaling (model.ams)'
+                                          % getattr(r, 'name', type(r).__name__))
             rigid_nodes[int(r.master)] = True
             rigid_nodes[np.asarray(r.slaves, np.int64)] = True
         self._rigid_nodes = torch.as_tensor(rigid_nodes, device=self.dev)
