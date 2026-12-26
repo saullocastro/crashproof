@@ -1027,19 +1027,21 @@ def monitor_why_not(model):
     return None
 
 
-def check_sensors(model):
+def check_sensors(model, items=()):
     r"""Refuse a sensor that switches a part of the model and that nobody evaluates
 
     Parameters
     ----------
     model : CrashModel
         The model, before the first increment.
+    items : sequence, optional
+        Objects that :class:`Controls` evaluates.
 
     Raises
     ------
     ValueError
         A sensor of a gated contact, of an amplitude or of the stop criteria (or a part of a combined one) is not in ``model.monitors``
-        and was not evaluated before (:class:`Controls` does it at the start). It would keep its first state for the whole run.
+        nor among ``items``, and was not evaluated before. It would keep its first state for the whole run.
     """
     used = []
     for what, xs in (('a load', model.loads), ('a prescribed motion', model.prescribed), ('an amplitude of model.walls', model.walls)):
@@ -1055,7 +1057,7 @@ def check_sensors(model):
     while used:
         what, x = used.pop()
         if isinstance(x, Sensor):
-            if not any(x is q for q in model.monitors) and not x.active and np.isnan(np.asarray(x.value, float)).all():
+            if not any(x is q for q in [*model.monitors, *items]) and not x.active and np.isnan(np.asarray(x.value, float)).all():
                 raise ValueError('%s: the sensor %s is not in model.monitors, so it is never evaluated' % (what, x.name or type(x).__name__))
             used += [(what, q) for q in _parts(x)]
 
@@ -1227,7 +1229,7 @@ class Controls:
             raise NotImplementedError('Controls: the items would read one partition of a decomposed run only; put them in '
                                       'model.monitors before the DistributedSolver is created')
         self.s = solver
-        self.items = list(items)
+        self.items = solver._items = list(items)
         self.stop, self.reason = False, ''
         self._started = False
 

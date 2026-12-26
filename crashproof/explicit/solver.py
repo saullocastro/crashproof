@@ -667,7 +667,7 @@ class CrashSolver:
         from crashproof.explicit.sensors import check_sensors
         views = self.__dict__.get('views')
         for m in [getattr(self, 'global_model', self.model)] if views is None else [v.model for v in views]:
-            check_sensors(m)
+            check_sensors(m, self.__dict__.get('_items', ()))
         self._sensors_ok = True
 
     def next_dt(self):
