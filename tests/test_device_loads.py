@@ -19,13 +19,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'fused'))
 
 import check_devloads as cd  # noqa: E402
-from crashproof.explicit import fused_rigid, step_graph  # noqa: E402
+from crashproof.explicit import fused_rigid, fused_tied, step_graph  # noqa: E402
 from crashproof.explicit.agent_output import AgentOutput  # noqa: E402
 from crashproof.explicit.determinism import set_deterministic  # noqa: E402
 from crashproof.explicit.device_loads import AmplitudeTable, amplitude_why_not  # noqa: E402
 from crashproof.explicit.model import Amplitude, Load, Prescribed  # noqa: E402
 from crashproof.explicit.restart import load_restart, save_restart  # noqa: E402
-from crashproof.explicit.sensors import SensorAmplitude, TimeSensor  # noqa: E402
+from crashproof.explicit.sensors import GatedContact, SensorAmplitude, TimeSensor  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
 from crashproof.explicit.step_graph import StepGraph  # noqa: E402
 from crashproof.results import Run  # noqa: E402
@@ -173,11 +173,13 @@ class _CpuGraph(StepGraph):
         for b, x in blocks:
             b._blk = _Native(x, rec)
         contacts = [c.__dict__.get('x', c) for c in self.s.model.contacts]
+        contacts = [c.contact if isinstance(c, GatedContact) else c for c in contacts]
         contacts = [(c, c._kz) for c in contacts]
         for c, x in contacts:
             c._kz = _Native(x, rec)
         with mock.patch.object(torch.cuda, 'CUDAGraph'), mock.patch.object(torch.cuda, 'graph', lambda g, pool: rec), \
-                mock.patch.object(fused_rigid, '_ext', lambda dev: _Native(ext(dev), rec)):
+                mock.patch.object(fused_rigid, '_ext', lambda dev: _Native(ext(dev), rec)), \
+                mock.patch.object(fused_tied, '_ext', lambda dev: _Native(ext(dev), rec)):
             super()._capture(phase, pool)
         for b, x in blocks:
             b._blk = x
@@ -322,10 +324,15 @@ def test_support():
 
     assert why(lambda m: None) == ''
     sensor = SensorAmplitude(Amplitude(), TimeSensor(1e-5))
-    assert 'sensor' in why(lambda m: m.loads.append(Load([3], 0, 1., sensor)))
+    assert 'not in model.monitors' in why(lambda m: m.loads.append(Load([3], 0, 1., sensor)))
+    assert why(lambda m: (m.loads.append(Load([3], 0, 1., sensor)), m.monitors.append(sensor.sensor))) == ''
     assert 'points' in why(lambda m: m.loads.append(Load([3], 0, 1., Own())))
     assert 'points' in why(lambda m: m.prescribed.append(Prescribed([30], (1,), 'velocity', 1., lambda t: t)))
     from crashproof.explicit.rwall_shapes import RigidWallSphere
-    assert 'RigidWallSphere' in why(lambda m: m.walls.append(RigidWallSphere(5., (0., 0., 9.), nodes=[30])))
+
+    class Wall(RigidWallSphere):                               # may read the device in methods of its own
+        pass
+    assert why(lambda m: m.walls.append(RigidWallSphere(5., (0., 0., 9.), nodes=[30]))) == ''
+    assert 'hook Wall' in why(lambda m: m.walls.append(Wall(5., (0., 0., 9.), nodes=[30])))
     assert 'not decrease' in amplitude_why_not(Amplitude('table', t=[0., 2., 1.], f=[0., 1., 2.]))
     assert 'duration' in amplitude_why_not(Amplitude('smooth'))

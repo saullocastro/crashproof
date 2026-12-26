@@ -574,6 +574,12 @@ class DesignView(CrashSolver):
     def _t_dev(self):
         return self.batch.__dict__['_t'][self.index]
 
+    def _dtp_dev(self):
+        return self.batch.__dict__['_dtp'][self.index]
+
+    def _E_dev(self):
+        return dict(zip(_EKEYS, self._energies_t().unbind()))
+
     @property
     def dt_elem(self):
         r"""Smallest element time step of the design (before the safety factor)"""
@@ -1047,8 +1053,10 @@ class BatchSolver(CrashSolver):
     def _monitor(self, v):
         r"""Monitors of a design after an increment, and its end if one stops it or fails"""
         try:
+            skip = v._devmon.items if self.device_time else ()
             for q in list(v.model.monitors):
-                q.after_step(v)
+                if not any(q is x for x in skip):
+                    q.after_step(v)
                 if getattr(q, 'stop', False):
                     v.stop, v.reason = True, v.reason or getattr(q, 'reason', '') or type(q).__name__
         except Exception as e:  # noqa: BLE001 - the others go on
@@ -1201,6 +1209,23 @@ class BatchSolver(CrashSolver):
             self._host = (self.inc, torch.stack([D['_t'], D['_dt'], D['_dtp']]).tolist())
         return self._host[1]
 
+    def _start_monitors(self):
+        from .sensors import DeviceMonitors
+        for v in self.views:
+            v._devmon = DeviceMonitors(v)
+
+    def _update_monitors(self):
+        for v in self.views:
+            if not v.ended:
+                v._devmon.update(v)
+
+    def _after_dev(self):
+        for x in self.model.monitors:                          # _Watch, which looks at the designs in _monitors
+            x.after_step(self)
+
+    def _last_look(self):
+        pass                                                   # each design at its end time, in _check_point
+
     def _nodal(self, x):
         # one lookup per quantity and phase: the tensors of a graph keep their address and change their values
         if self._factors[0] is not x:
@@ -1335,11 +1360,13 @@ class BatchSolver(CrashSolver):
     def _graph_objects(self):
         r"""The objects behind the wrappers of single designs, whose tensors belong to the state of the increment
         (:mod:`crashproof.explicit.step_graph`)"""
+        from .sensors import GatedContact
         m = self.model
         out = [x.x for x in list(m.blocks) + list(m.contacts) + list(m.rigid) + list(m.loads) + list(m.walls) if isinstance(x, _Own)]
+        out += [x.contact for x in out if isinstance(x, GatedContact)]             # the tensors of a switched contact are there
         for v in self.views:
             if not v.ended:
-                out += [v] + [x for x in (v.__dict__.get('_rigid_group'), v.nodal_dt) if x is not None]
+                out += [v] + [x for x in (v.__dict__.get('_rigid_group'), v.nodal_dt) if x is not None] + v._devmon.items
         return out
 
     def _check_point(self):
@@ -1380,7 +1407,9 @@ class BatchSolver(CrashSolver):
                 self._finish(v, 'failed', 'an increment started at the end time (the time increment grew more than DT_GROWTH = %g '
                              'times between two looks of the host)' % DT_GROWTH)
             elif not t < self._T_k[k] * (1 - 1e-12):
-                self._finish(v, 'finished', 'end time reached')
+                v._devmon.last_look(v)
+                q = next((q for q in v._devmon.stops if q.stop), None)
+                self._finish(v, 'finished' if q is None else 'stopped', 'end time reached' if q is None else q.reason)
             elif self.inc and dt < self.dt_stop * v._dt0:
                 self._finish(v, 'stopped', 'time increment %.4g below %g of the initial %.4g at t = %g' % (dt, self.dt_stop, v._dt0, t))
             else:
@@ -1389,7 +1418,24 @@ class BatchSolver(CrashSolver):
         self._free, self._t_host = free, tmin
 
     def _monitors(self):
-        r"""End of an increment in the device-time mode: errors of the hooks and monitors of each design"""
+        r"""End of an increment in the device-time mode: errors of the hooks and monitors of each design. The host looks at the sensors and
+        stop criteria of all designs for which it is time to together (one synchronisation)"""
+        due, switched = [], False
+        for v in self.views:
+            if not v.ended:
+                v._devmon.see -= 1
+                if v._devmon.see <= 0:
+                    due.append((v, v._devmon.rows(v)))
+        if due:
+            x = torch.cat([r for _, r in due]).tolist()
+            for v, r in due:
+                row, x = x[:len(r)], x[len(r):]
+                try:
+                    switched |= v._devmon.digest(row)
+                except RuntimeError as e:
+                    v.error = v.error or e
+        if switched:
+            self._contacts_switched()
         for v in self.views:
             if v.ended:
                 continue

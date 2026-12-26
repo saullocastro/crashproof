@@ -42,6 +42,8 @@ Cases (``CASES``): ``<model>/<torch|fused|dev>``, ``dev`` the compiled blocks in
 * ``tetnodal``: Tet4 boxes with average nodal pressure, two blocks with common nodes.
 
 * ``tied25``: ``contact25`` with a tied stiffener, a second interface and a rigid body with fixed rotations;
+* ``damped25``, ``kerel25``: ``tied25`` with the damping of ``damped`` and ``kerel``;
+* ``bolted``: two plates held by a solid bolt and two beams, with pretension of these, locked during the run, and damping until then;
 * ``press25``: ``contact25`` with follower pressure on the plates (segments that leave with their elements) and a load on the rigid body.
 
 ``all`` in place of ``fused``: also contacts, rigid bodies and ties compiled. ``alldev``: the same with the device-time mode in the
@@ -544,6 +546,29 @@ def kerel():
     return m
 
 
+def damped25():
+    m = tied25()
+    n = len(m.X0)
+    add_damping(m, RayleighDamping(alpha=(2e3, 2e3, 3e3, 1e3, 1e3, 1e3), beta=1e-7),
+                DynamicRelaxation(2e-3, nodes=np.arange(n // 3, n), tstart=3e-5, tstop=1.2e-4))
+    return m
+
+
+def kerel25():
+    m = tied25()
+    m.v0 *= 0.3
+    add_damping(m, KineticRelaxation())
+    return m
+
+
+def bolted():
+    sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'fused'))
+    import check_devhooks as ch
+    m, cut, beam = ch.joint(2e-4)
+    ch.pretension(m, cut, beam, 'damped', 2e-4)
+    return m
+
+
 def pressure():
     m = contact7()
     A, B, C = m.blocks
@@ -609,7 +634,7 @@ def tetnodal():
                               Tet4(c[~low], J(150.), pressure='nodal', stress_update='corotational')])
 
 
-MODELS = {'sensors': (sensors, 300), 'damped': (damped, 300), 'dampfree': (dampfree, 300), 'kerel': (kerel, 300), 'pressure': (pressure, 300),
+MODELS = {'damped25': (damped25, 300), 'kerel25': (kerel25, 300), 'bolted': (bolted, 500), 'sensors': (sensors, 300), 'damped': (damped, 300), 'dampfree': (dampfree, 300), 'kerel': (kerel, 300), 'pressure': (pressure, 300),
           'pressfree': (pressfree, 300), 'ams': (ams, 200), 'amspart': (amspart, 200), 'pretension': (pretension, 300), 'tetnodal': (tetnodal, 200),
           'bars': (bars, 300), 'quads': (quads, 300), 'tiesdt': (tiesdt, 300), 'ties': (ties, 300), 'contact7': (contact7, 300), 'contact11': (contact11, 300), 'contact24': (contact24, 300),
           'contact25': (contact25, 300), 'tied25': (tied25, 300), 'press25': (press25, 300), 'layers': (layers, 300), 'links': (links, 300),
@@ -624,10 +649,10 @@ CASES2 = ['ties/torch', 'ties/fused', 'ties/all', 'contact7/torch', 'contact7/fu
           'links/fused', 'bars/torch', 'bars/fused', 'quads/torch', 'quads/fused', 'tiesdt/torch', 'tiesdt/fused', 'tiesdt/all']
 #: contacts, rigid bodies and ties in the device-time mode
 CASES_DEV = ['contact7/alldev', 'contact24/alldev', 'contact25/alldev', 'tied25/all', 'tied25/alldev', 'mixed/dev', 'scaled/dev', 'pressfree/dev', 'press25/alldev',
-             'planes/alldev']
+             'planes/alldev', 'hooks/alldev', 'dampfree/dev', 'damped25/alldev', 'kerel25/alldev', 'bolted/alldev']
 #: cases of ``alldev`` whose one-process run is in the device-time mode too: a smooth amplitude, a moving wall and the loaded area
 #: of a pressure agree with the time on the host to round-off only
-ONE_DEV = ('planes', 'press25')
+ONE_DEV = ('planes', 'hooks', 'press25')
 #: sensors, damping, follower pressure, selective mass scaling, pretension, nodal pressure
 CASES3 = ['sensors/torch', 'sensors/fused', 'damped/torch', 'damped/fused', 'damped/all', 'dampfree/torch', 'dampfree/fused', 'kerel/torch',
           'kerel/fused', 'pressure/torch', 'pressure/fused', 'pressfree/torch', 'pressfree/fused', 'ams/torch', 'ams/fused', 'ams/all',

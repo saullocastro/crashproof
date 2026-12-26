@@ -138,12 +138,10 @@ def test_gated_contact():
 
 
 def test_gated_compiled_contact():
-    r"""A compiled Type25 obeys its switch, and the device-time mode, which would bypass it, is refused
+    r"""A compiled Type25 obeys its switch, in the default and in the device-time mode
 
     Impact of ``verif/crash/distributed/check_distributed.py`` over 60 increments. Switched off, no contact force
-    acts; always on, the state equals that of the contact without switch bit for bit. Before the refusal,
-    ``device_time=True`` ran and applied the contact forces with the sensor off."""
-    import pytest
+    acts; always on, the state equals that of the contact without switch bit for bit."""
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'verif', 'crash', 'distributed'))
     import check_distributed as cd
 
@@ -156,21 +154,19 @@ def test_gated_compiled_contact():
             m.contacts = [GatedContact(m.contacts[0], sen, when=switch)]
         return m
 
-    with pytest.raises(ValueError, match='switched by a sensor'):
-        CrashSolver(make(True), device_time=True)
-    assert CrashSolver(make(None), device_time=True).device_time
-    peak, u = [], []
-    for switch in (True, False, None):
-        s = CrashSolver(make(switch), device_time=None if switch is not None else False)
-        assert not s.device_time
-        f = 0.
-        for _ in range(60):
-            s.step()
-            f = max(f, float(s.fcont.abs().max()))
-        peak.append(f)
-        u.append(s.u.clone())
-    assert peak[0] == 0. and peak[1] == peak[2] > 0.
-    assert torch.equal(u[1], u[2])
+    for mode in (False, True):
+        peak, u = [], []
+        for switch in (True, False, None):
+            s = CrashSolver(make(switch), device_time=mode)
+            assert s.device_time == mode
+            f = 0.
+            for _ in range(60):
+                s.step()
+                f = max(f, float(s.fcont.abs().max()))
+            peak.append(f)
+            u.append(s.u.clone())
+        assert peak[0] == 0. and peak[1] == peak[2] > 0.
+        assert torch.equal(u[1], u[2])
 
 
 def test_stop_energy_error_and_dt():

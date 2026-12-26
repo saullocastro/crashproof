@@ -34,7 +34,7 @@ an increment once; in the following increments the replay does the device work a
 :meth:`step` the Python side effects (the increment counters of the solver and the contacts).
 
 The graphs are recaptured when a contact interface reallocated its candidate or gather
-buffers (``buf_gen``), and dropped by :meth:`reset` (e.g. after a restart).
+buffers (``buf_gen``) or was switched by a sensor, and dropped by :meth:`reset` (e.g. after a restart).
 """
 import os
 
@@ -55,11 +55,14 @@ def _dbg(solver, what):
 
 def _objects(solver):
     r"""The objects whose tensor attributes are state slots"""
+    from .sensors import GatedContact
     m = solver.model
     objs = [solver]
     objs += list(m.blocks)
     for c in m.contacts:
         objs.append(c)
+        if isinstance(c, GatedContact):                        # its tensors are those of its contact
+            objs.append(c.contact)
         objs += list(getattr(c, 'passes', []))
     objs += list(m.rigid)
     objs += [x for x in m.loads if hasattr(x, 'add_fext_dev')]
@@ -69,6 +72,8 @@ def _objects(solver):
         objs.append(g)
     if getattr(solver, 'nodal_dt', None) is not None:
         objs.append(solver.nodal_dt)
+    if '_devmon' in vars(solver):
+        objs += solver._devmon.items
     if hasattr(solver, '_graph_objects'):                      # decomposed run
         objs += solver._graph_objects()
     return objs
@@ -146,10 +151,19 @@ class StepGraph:
         self.replays = 0
         self.gen = None
 
-    def reset(self):
-        r"""Drop the graphs (recaptured at the next increment)"""
+    def reset(self, probe=False):
+        r"""Drop the graphs (recaptured at the next increment)
+
+        Parameters
+        ----------
+        probe : bool
+            Run the next increment eagerly and look again at what each phase rebinds, before the capture: when the operations of
+            the increment have changed (a contact switched by a sensor). Default ``False``.
+        """
         self.graphs = None
         self.gen = None
+        if probe:
+            self.changed = None
 
     def _gen(self):
         return tuple(getattr(c, 'buf_gen', 0) for c in self.s.model.contacts)

@@ -1899,7 +1899,11 @@ class DistributedSolver(CrashSolver):
         <crashproof.explicit.solver.CrashSolver.device_time_support>`, for all partitions (the first
         call, in the constructor, is collective)"""
         if self._support is None:
-            ok, why = super().device_time_support() if self.shared is None else self._shared_support()
+            m = self.global_model
+            if any(hasattr(getattr(x, 'amplitude', None), 'sensor') for x in list(m.loads) + list(m.prescribed) + list(m.walls)):
+                ok, why = False, 'a load or prescribed motion is switched by a sensor, which a decomposed run evaluates on the host'
+            else:
+                ok, why = super().device_time_support() if self.shared is None else self._shared_support()
             if self._any(not ok) and ok:
                 ok, why = False, 'not supported in another partition'
             self._support = ok, why
@@ -1911,7 +1915,7 @@ class DistributedSolver(CrashSolver):
         sh, m = self.shared, copy.copy(self.global_model)
         m.rigid, m.contacts = sh.model.rigid, sh.model.contacts
         if any(sh.gates):
-            return False, 'a contact is switched by a sensor (GatedContact), which acts on the host'
+            return False, 'a contact is switched by a sensor (GatedContact), which a decomposed run evaluates on the host'
         ok, why = CrashSolver.device_time_support(SimpleNamespace(model=m))
         if ok and sh.contact is not None and len(sh.contact.divided) < len(m.contacts):
             return False, 'a contact is not divided among the processes'

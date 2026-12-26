@@ -126,8 +126,10 @@ def amplitude_why_not(amp):
         The reason, ``None`` if it can.
     """
     name = type(amp).__name__
-    if hasattr(amp, 'sensor'):
-        return 'amplitude switched by a sensor (%s), which acts on the host' % name
+    if hasattr(amp, 'sensor'):                                 # its sensor: sensors.monitor_why_not
+        if not vars(type(amp)).get('device_hook', False) or hasattr(amp.amplitude, 'sensor'):
+            return 'amplitude switched by a sensor (%s), without an evaluation on the device' % name
+        return amplitude_why_not(amp.amplitude)
     if not hasattr(amp, 'points') or _definer(type(amp), 'points') is not _definer(type(amp), '__call__'):
         return 'amplitude %s without the method points(), which describes it on the device' % name
     try:
@@ -227,6 +229,9 @@ class AmplitudeTable:
     The operations and their order are those of the host functions (``numpy.interp`` for the linear one), so constant and
     linear amplitudes are equal bit for bit on the CPU. The host takes `\xi^3` from the power function of the C library, the
     device from `\xi\,\xi\,\xi`. The two can differ in the last bits, a relative difference of about 2e-16.
+
+    An amplitude switched by a sensor (:class:`~crashproof.explicit.sensors.SensorAmplitude`) is evaluated at `t - t_{act}`, or `t`, while
+    the sensor is active, else it has its value ``off_value``. State and time `t_{act}` are those that the sensor keeps on the device.
     """
 
     restart_state = False                                      # follows from the model
@@ -266,7 +271,9 @@ class AmplitudeTable:
         nt : int
             Number of times of :meth:`evaluate`.
         """
-        pts = [a.points() for a in self._amp]
+        gate = [i for i, a in enumerate(self._amp) if hasattr(a, 'sensor')]
+        self.sensors = [self._amp[i].sensor for i in gate]
+        pts = [(a.amplitude if hasattr(a, 'sensor') else a).points() for a in self._amp]
         if any(k is not None for k in self._designs):
             self.design = torch.as_tensor(self._designs, dtype=torch.long, device=self.dev)      # of each row
         n, m = len(pts), max([len(p[0]) for p in pts] or [1])
@@ -283,7 +290,11 @@ class AmplitudeTable:
         self.T, self.t0, self.f0, self.dt, self.df, self.slope = tt(T), tt(t0), tt(f0), tt(dt), tt(df), tt(df / dt)
         self.smooth = torch.as_tensor(sm, device=self.dev)
         self.kinds = {bool(p[2]) for p in pts}
-        self.const = all(len(p[0]) == 1 for p in pts)          # nothing to evaluate
+        self.const = all(len(p[0]) == 1 for p in pts) and not gate          # nothing to evaluate
+        if gate:
+            self.gate = torch.as_tensor(gate, dtype=torch.long, device=self.dev)
+            self.off = tt([[self._amp[i].off_value] for i in gate])
+            self.shift = torch.as_tensor([[bool(self._amp[i].shift)] for i in gate], device=self.dev)
         self.A = self.f0[:, :1].repeat(1, nt)
 
     def evaluate(self, times):
@@ -300,6 +311,10 @@ class AmplitudeTable:
             t = torch.stack(times)[None, :].repeat(len(self.T), 1)
         else:
             t = torch.stack(times, 1).index_select(0, self.design)
+        if self.sensors:
+            on = torch.stack([x.__dict__['_act'] for x in self.sensors])[:, None]
+            t0 = torch.stack([x.__dict__['_tac'] for x in self.sensors])[:, None]
+            t.index_copy_(0, self.gate, t.index_select(0, self.gate) - torch.where(on & self.shift, t0, torch.zeros_like(t0)))
         j = torch.searchsorted(self.T, t, right=True)
         x, f0 = t - self.t0.gather(1, j), self.f0.gather(1, j)
         out = []
@@ -309,6 +324,8 @@ class AmplitudeTable:
             xi = x / self.dt.gather(1, j)
             out.append(f0 + self.df.gather(1, j) * (xi * xi * xi) * (10. - 15. * xi + 6. * xi * xi))
         self.A.copy_(out[0] if len(out) == 1 else torch.where(self.smooth, out[1], out[0]))
+        if self.sensors:
+            self.A.index_copy_(0, self.gate, torch.where(on, self.A.index_select(0, self.gate), self.off))
 
 
 def _last(flat):

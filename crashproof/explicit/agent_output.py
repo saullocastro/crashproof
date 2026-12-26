@@ -625,6 +625,24 @@ class AgentOutput:
             while self._next_f <= t * (1 + 1e-12):
                 self._next_f += self.fields_dt
 
+    def _sensor_events(self, s, look=True):
+        r"""Write an event for each sensor that became active. The states that are on the device (device-time mode) are read only when
+        ``look`` is set; the event has the time and the increment of the activation all the same"""
+        new = [x for x in self._sensors if id(x) not in self._sensor_seen]
+        on_dev = [x for x in new if isinstance(x.__dict__.get('_act'), torch.Tensor)]
+        ids = {id(x) for x in on_dev}
+        at = {}
+        if on_dev and look:
+            t = torch.stack([x.__dict__['_tac'] for x in on_dev]).tolist()
+            i = torch.stack([x.__dict__['_iac'] for x in on_dev]).tolist()
+            at = {id(x): (a, k) for x, a, k in zip(on_dev, t, i) if k >= 0}
+        for x in new:
+            t, inc = at.get(id(x), (None, None)) if id(x) in ids else (float(s.t), s.inc) if x.active else (None, None)
+            if t is not None:
+                self._sensor_seen.add(id(x))
+                self.w.event('sensor', 'sensor %s active' % (getattr(x, 'name', '') or type(x).__name__),
+                             time=t, increment=inc, sensor=type(x).__name__, name=getattr(x, 'name', ''))
+
     def after_step(self, s):
         r"""Write the rows, frames, events and status that are due (monitor interface)
 
@@ -647,12 +665,7 @@ class AgentOutput:
                 self.dt_min = d
             if d > self.dt_max:
                 self.dt_max = d
-        for x in self._sensors:
-            if x.active and id(x) not in self._sensor_seen:
-                self._sensor_seen.add(id(x))
-                self.w.event('sensor', 'sensor %s active' % (getattr(x, 'name', '') or type(x).__name__),
-                             time=float(s.t), increment=inc, sensor=type(x).__name__,
-                             name=getattr(x, 'name', ''))
+        self._sensor_events(s, not s.device_time or inc % self.dev_every == 0)
         hist = self.hist_every and inc % self.hist_every == 0
         frame = self.fields_every and inc % self.fields_every == 0
         if (self.hist_dt or self.fields_dt) and (not s.device_time or inc % self.dev_every == 0):
@@ -837,6 +850,7 @@ class AgentOutput:
         if final_row is None:
             final_row = bool(self.hist_dt or self.hist_every)
         try:
+            self._sensor_events(s)
             if final_row and self._last_hist_inc != s.inc:
                 self.record_history()
             if self.strength is not None and self.strength.last_increment != s.inc:

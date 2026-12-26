@@ -383,17 +383,14 @@ class CrashSolver:
         m = self.model
         if m.ams is not None:
             return False, 'selective mass scaling'
-        bad = hook_why_not(m) or load_why_not(m)
+        from crashproof.explicit.sensors import monitor_why_not
+        bad = hook_why_not(m) or load_why_not(m) or monitor_why_not(m)
         if bad:
             return False, bad
         for b in m.blocks:
             if not hasattr(b, 'forces_dev'):
                 return False, 'block %s is not compiled' % type(b).__name__
-        from crashproof.explicit.sensors import GatedContact
-        for c in m.contacts:
-            if isinstance(c, GatedContact):        # forwards the attributes of its contact, without the switch
-                return False, 'contact %s is switched by a sensor (GatedContact), which acts on the host' \
-                    % type(c.contact).__name__
+        for c in m.contacts:                                   # (GatedContact forwards the attributes of its contact)
             if not (hasattr(c, 'forces_dev') and hasattr(c, 'stable_dt_t')):
                 return False, 'contact %s is not compiled' % type(c).__name__
             if not (c.tstart <= 0. and c.tstop >= m.T):
@@ -447,6 +444,14 @@ class CrashSolver:
     def _t_dev(self):
         r"""Time at the start of the increment, device scalar"""
         return self.__dict__['_t']
+
+    def _dtp_dev(self):
+        r"""Last time increment, device scalar"""
+        return self.__dict__['_dtp']
+
+    def _E_dev(self):
+        r"""Energies at the end of the increment (dict of device scalars)"""
+        return self.__dict__['_E_t']
 
     def _limit_dt_dev(self, dt):
         r"""Time increment reduced by the hooks with ``limit_dt``, as in :meth:`next_dt`"""
@@ -704,6 +709,7 @@ class CrashSolver:
                     self.step()
                     if callback is not None and every and self.inc % every == 0:
                         callback(self)
+                self._last_look()
             finally:
                 self._T_run = None
             return
@@ -737,6 +743,7 @@ class CrashSolver:
         self._devloads = self._device_loads()
         for w in self.model.walls:
             w.start_dev(self)
+        self._start_monitors()
         self._bad = torch.zeros((), dtype=torch.bool, device=self.dev)
         # the nodal state that the device-time phases update in place (fewer tensors for the
         # CUDA graphs to copy back): tensors of their own (the initial ones may share memory
@@ -751,6 +758,17 @@ class CrashSolver:
             from crashproof.explicit.step_graph import StepGraph
             self._graph = StepGraph(self)
         self._dev_ready = True
+
+    def _start_monitors(self):
+        r"""Put the sensors and stop criteria on the device (:class:`~crashproof.explicit.sensors.DeviceMonitors`)"""
+        from crashproof.explicit.sensors import DeviceMonitors
+        self._devmon = DeviceMonitors(self)
+
+    def _last_look(self):
+        r"""Judge the stop criteria at the end of :meth:`run`, if the host did not look after the last increment"""
+        if self._dev_ready:
+            self._devmon.last_look(self)
+            self.stop |= any(x.stop for x in self._devmon.stops)
 
     def _check_point(self):
         r"""Host check of the device-time mode (one synchronisation): reads ``t`` and the last
@@ -831,6 +849,10 @@ class CrashSolver:
                 if not self._dev_advances():
                     if keep is not None:
                         self.__dict__['_dt'].copy_(keep)
+                    if self._t_host < self.model.T * (1 - 1e-12):       # not the end: the state is not finite
+                        self._last_look()
+                        if not self.stop:
+                            raise RuntimeError('device-time mode: time increment %g at t = %g' % (float(self._ph_dt), self._t_host))
                     return
             else:
                 self._free -= 1
@@ -843,9 +865,24 @@ class CrashSolver:
             self.__dict__['_dt'].copy_(keep)
         self.inc += 1
         self.__dict__['_E_cache'] = (-1, None)
+        self._after_dev()
+
+    def _after_dev(self):
+        r"""The monitors after an increment: those with a state on the device were evaluated by :meth:`_dev_b`, and the host looks at them
+        when it is time to (:class:`~crashproof.explicit.sensors.DeviceMonitors`); the others are called"""
+        mon = self._devmon
+        if mon.look(self):
+            self._contacts_switched()
         for x in self.model.monitors:
-            x.after_step(self)
+            if not any(x is q for q in mon.items):
+                x.after_step(self)
             self.stop |= bool(getattr(x, 'stop', False))
+
+    def _contacts_switched(self):
+        r"""A sensor switched a contact: other operations from the next increment on, so the CUDA graphs are made again"""
+        g = self.__dict__.get('_graph')
+        if g is not None:
+            g.reset(probe=True)
 
     def _dev_advances(self):
         r"""Whether the increment of :meth:`_dev_dt` is positive (one synchronisation, near the end time)"""
@@ -971,6 +1008,11 @@ class CrashSolver:
         self._dev_energies(dt, t1)
         D['_dtp'] = dt
         D['_t'] = t1
+        self._update_monitors()
+
+    def _update_monitors(self):
+        r"""Evaluate the sensors and stop criteria on the device, at the end of :meth:`_dev_b`"""
+        self._devmon.update(self)
 
     def _dev_energies(self, dt, t1):
         r"""Energies and external work at the end ``t1`` of the increment (part of :meth:`_dev_b`)"""
