@@ -1,0 +1,27 @@
+What runs with what
+===================
+
+Which features run in which ways. **This page is written by a script**
+(``verif/crash/matrix/inventory.py table``), which asks the code: for every
+feature a small model is built, and the checks of the solver say whether it runs
+and, if not, why. ``tests/test_matrix.py`` fails when the code and this page
+disagree, or when a new class has no model.
+
+The columns:
+
+* *Compiled*: the part has a compiled version (:doc:`compiled_blocks`). "torch"
+  means that it runs in torch, also beside compiled parts;
+* *Device time*: one process with ``device_time=True``. CUDA graphs
+  (``cuda_graph=True``) need the same;
+* *Batch, common increment* and *Batch, device time*: several designs in one
+  :class:`~crashproof.explicit.batch_models.BatchSolver` (:doc:`batching`);
+* *Several processes*: :class:`~crashproof.explicit.distributed.DistributedSolver`
+  with the increment on the host, and in the device-time mode
+  (:doc:`explicit_distributed`).
+
+"no" means that the solver refuses the model before the first increment and says
+why; the number is that of the note at the end of the page. A restart
+(:mod:`crashproof.explicit.restart`) works in all these ways. All runs that are
+not refused were compared with torch blocks in one process, alone and in a
+design in which every pair of features occurs together
+(``verif/crash/matrix/README.md``).

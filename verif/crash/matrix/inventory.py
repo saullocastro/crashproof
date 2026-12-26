@@ -141,7 +141,7 @@ def table():
             for w in WAYS:
                 no = 'torch' if w == 'compiled' else 'no'
                 rows.append('      - ' + ('yes' if not r[w] else '%s (%d)' % (no, note(r[w]))))
-    head = open(os.path.join(HERE, 'what_runs_head.rst')).read()
+    head = open(os.path.join(HERE, 'what_runs_head.txt')).read()
     clean = lambda q: q.replace('*', r'\*').replace('`', '')
     return head + '\n'.join(rows) + '\n\nNotes\n-----\n\n' + '\n'.join('%d. %s' % (n, clean(w)) for w, n in notes.items()) + '\n'
 
