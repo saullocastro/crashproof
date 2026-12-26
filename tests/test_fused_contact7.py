@@ -369,7 +369,7 @@ def test_state_files(module, name):
 
 
 def test_why_not():
-    r"""``why_not`` names what stays in torch: a contact coupled with a cohesive interface, and a mesh gap (``igap`` 3) without a size"""
+    r"""``why_not`` names what stays in torch: a contact coupled with a cohesive interface"""
     model, ct, _ = sheets(t7)
 
     class Glue:                                               # a block with coupled contacts, as CohesiveContact
@@ -379,4 +379,24 @@ def test_why_not():
     assert fuse_contacts(model, report=report) == 0 and 'cohesive' in report[0] and type(ct) is Type7
     with pytest.raises(NotImplementedError, match='cohesive'):
         fuse_contacts(model, strict=True)
-    assert why_not(Type7([0], ct.main_surf, igap=3)) and not why_not(Type7([0], ct.main_surf, igap=3, percent_mesh_size=0.4))
+    assert not why_not(Type7([0], ct.main_surf, igap=3))
+
+
+@pytest.mark.parametrize('compiled', [False, True])
+def test_mesh_size_default(compiled):
+    r"""``igap`` 3 with ``percent_mesh_size`` 0 takes the default 0.4 of the Radioss Reference Guide (``/INTER/TYPE7``): the gaps, the
+    forces and the energy are those of a run with 0.4, and finite. Without a secondary surface there is no mesh size: an error at the set-up."""
+    out = []
+    for q in (0., 0.4, 0.05):
+        model, ct, _ = sheets(t7, igap=3, percent_mesh_size=q, gap_min=0.01, fscale_gap=3., seed=5)
+        if compiled:
+            assert fuse_contacts(model) == 1
+        s = CrashSolver(model, device_time=False)
+        for _ in range(30):
+            s.step()
+        out.append((s.u.clone(), s.E['ALLCT']))
+    assert torch.equal(out[0][0], out[1][0]) and out[0][1] == out[1][1] != 0. and bool(torch.isfinite(out[0][0]).all())
+    assert not torch.equal(out[0][0], out[2][0])
+    model, _, _ = sheets(t7, igap=3, surface=False, ks=7e3)
+    with pytest.raises(ValueError, match='secondary_surface'):
+        CrashSolver(model)

@@ -1358,13 +1358,15 @@ class Type7(_Interface):
     igap : int
         0 or 1000 constant gap ``gap_min``; 1 ``max(gap_min, gs + gm)``; 2
         ``max(gap_min, min(fscale_gap (gs + gm), gap_max))``; 3 as 2, also bounded by
-        ``percent_mesh_size (gs_l + gm_l)``. Default 1000.
+        ``percent_mesh_size (gs_l + gm_l)``, the smallest edges at the secondary node and of the main segment, which
+        needs ``secondary_surface``. Default 1000.
     gap_min : float
         Minimum gap (0: default ``min(t_m, l_min / 2)`` with shells among the main segments,
         ``t_m`` the mean main thickness for ``igap`` 0/1000 and the smallest for the others,
         ``l_min`` the smallest main edge; ``l_min / 10`` for solid main segments only).
     fscale_gap, gap_max, percent_mesh_size : float
-        Gap scale factor (0 means 1), maximum gap (0: none) and mesh-size fraction of ``igap`` 2, 3.
+        Gap scale factor (0 means 1) and maximum gap (0: none) of ``igap`` 2 and 3, and mesh-size fraction of ``igap`` 3
+        (0 means 0.4, the default of the Radioss Reference Guide, ``/INTER/TYPE7``).
     fric : float
         Coulomb friction coefficient. Default 0.
     ifric : int
@@ -1520,7 +1522,7 @@ class Type7(_Interface):
         self.gap_min = float(gap_min)
         self.fscale_gap = float(fscale_gap) if fscale_gap else 1.
         self.gap_max = float(gap_max) if gap_max else float('inf')
-        self.percent_mesh_size = float(percent_mesh_size)
+        self.percent_mesh_size = float(percent_mesh_size) if percent_mesh_size else 0.4
         self.iform = 1 if iform in (0, 1) else int(iform)
         if self.iform not in (1, 2):
             raise ValueError('Iform = %d' % iform)
@@ -1576,7 +1578,14 @@ class Type7(_Interface):
         ----------
         solver : CrashSolver
             The solver.
+
+        Raises
+        ------
+        ValueError
+            A secondary node is not on the secondary surface, or ``igap`` is 3 without this surface: its edges limit the gap.
         """
+        if self.igap == 3 and self.sec_surf is None:
+            raise ValueError('%s: igap = 3 limits the gap by the size of the secondary mesh; give secondary_surface, or use igap = 2' % self.name)
         X0 = solver.X0
         dev, dt = solver.dev, solver.dtype
         ms = self.main_surf

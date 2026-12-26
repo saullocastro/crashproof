@@ -44,7 +44,7 @@ source) compiles the search, the pair forces and the nodal sums of three contact
     * - :class:`~crashproof.explicit.contact.Type7`
       - all options: ``istf``, ``igap`` 0 to 3, both projections, friction with its filters (``iform`` 1 and 2), ``inacti``,
         damping, ``idel``, start and stop time
-      - coupled with a cohesive interface; ``igap`` 3 without ``percent_mesh_size`` and ``secondary_surface``
+      - coupled with a cohesive interface
     * - :class:`~crashproof.explicit.contact_extra.Type24`
       - all options, with edges and node groups
       - coupled with a cohesive interface

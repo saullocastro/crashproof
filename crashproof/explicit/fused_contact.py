@@ -120,8 +120,6 @@ def why_not(contact, model=None):
     linked = [b for b in (model.blocks if model is not None else ()) if any(c is contact for c in getattr(b, 'contacts', None) or ())]
     if linked or getattr(contact, 'cohesive_links', None):
         return 'contact %s: %s coupled with a cohesive interface has no compiled version' % (name, T.__name__)
-    if isinstance(contact, Type7) and contact.igap == 3 and contact.sec_surf is None and not contact.percent_mesh_size > 0:
-        return 'contact %s: igap 3 without percent_mesh_size and secondary_surface has no defined gap' % name
     return ''
 
 
