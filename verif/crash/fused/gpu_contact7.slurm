@@ -13,7 +13,7 @@
 # STAGE (comma list, set it in the environment, not in --export; default all): tests, bits (TYPE25 against commit 41f16d4), decks, time
 module load 2024r1 2>/dev/null; module load python/3.11.9 2>/dev/null
 module load cuda/12.1 2>/dev/null || module load cuda/12.5 2>/dev/null
-S=/scratch/$USER; source $S/envs/gtv/bin/activate
+S=/scratch/$USER; source ${STAGE_ENV:-$S/envs/gtv/bin/activate}      # STAGE_ENV: a script that copies the environment to the node first
 export XDG_CACHE_HOME=$S/.cache PYTHONUNBUFFERED=1 PYTHONWARNINGS=ignore OMP_NUM_THREADS=2
 export FEX_BUILD_DIR=${FEX_BUILD_DIR:-$S/build_cp_contact7}
 STAGE=${STAGE:-tests,bits,decks,time}; has(){ [[ ,$STAGE, == *,$1,* ]]; }
