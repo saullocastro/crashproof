@@ -45,6 +45,7 @@ import numpy as np
 import torch
 
 from .determinism import index_add
+from .device_loads import AmplitudeTable, Derived, FixedSum, amplitude_why_not, hostprop, to_device_scalars
 from .model import Amplitude
 
 __all__ = ['ElementCut', 'SurfaceCut', 'FastenerCut', 'PretensionSection', 'add_pretension']
@@ -444,6 +445,11 @@ class PretensionSection:
     ties or of another section (``ValueError``); not combined with selective mass scaling.
     Contacts keep the original (master) nodes.
 
+    **Device-time mode.** :meth:`update_velocity_dev` and :meth:`update_acceleration_dev` do the operations of the default mode with
+    device scalars. The lock is a comparison of the time on the device, so it takes place in the same increment, and the host does
+    not see it. A smooth amplitude (the default one) differs in the last bits
+    (:class:`~crashproof.explicit.device_loads.AmplitudeTable`).
+
     References
     ----------
     Abaqus Analysis User's Guide 6.14, 34.5.1 "Prescribed assembly loads"; Abaqus Keywords
@@ -452,6 +458,10 @@ class PretensionSection:
     help.altair.com/hwsolvers/rad), which apply the preload with a reduced element stiffness
     instead; see :func:`crashproof.explicit.from_radioss.model_from_radioss`.
     """
+
+    device_hook = True                                         # device-time mode: hook_why_not
+    work = hostprop('_wk', 'Work done on the structure by the adjustment (part of ``ALLWK``)')
+    t_locked = hostprop('_tlk', 'Time at which the section was locked (``nan`` before)')
 
     #: the solver computes the initial accelerations through the hooks (ghost-node forces)
     needs_cycle0 = True
@@ -651,12 +661,16 @@ class PretensionSection:
         self._d_old = self.delta.clone()
         self.delta = self.delta + dt * self.delta_dot
         if len(self.cut.ghosts):
-            g, m, sec, n = self.g, self.m, self.sec, self.n
-            s.u[g] = s.u[m] + (self._d_old - self.delta_ref)[sec, None] * n[sec]
-            s.v[g] = s.v[m] + self.delta_dot[sec, None] * n[sec]
-            s.w[g] = s.w[m]
+            self._move_ghosts(s)
         else:
             self.cut.block.pre_delta[self.cut.block.pre_rows] = self.delta
+
+    def _move_ghosts(self, s):
+        r"""Positions and velocities of the ghost nodes from their masters and the adjustment"""
+        g, m, sec, n = self.g, self.m, self.sec, self.n
+        s.u[g] = s.u[m] + (self._d_old - self.delta_ref)[sec, None] * n[sec]
+        s.v[g] = s.v[m] + self.delta_dot[sec, None] * n[sec]
+        s.w[g] = s.w[m]
 
     def update_acceleration(self, s, a, wd):
         r"""Transfer the ghost forces to the masters; force across the cut; `\ddot\delta`
@@ -673,20 +687,18 @@ class PretensionSection:
         t1 = float(s.t) + self._dt
         if len(self.cut.ghosts):
             g, m, sec, n = self.g, self.m, self.sec, self.n
-            fg = (s.fext + s.fcont - s.fint)[g]
-            T = torch.zeros(self.k, dtype=s.dtype, device=s.dev)
-            index_add(T, sec, -(fg * n[sec]).sum(1))
-            msafe = torch.where(s.mass > 0, s.mass, torch.ones_like(s.mass))
-            add = torch.zeros_like(a)
-            index_add(add, m, fg)
             um = torch.unique(m)
-            a[um] += add[um] / msafe[um, None]
-            if bool(s.rot[g].any()):
-                mg = (s.mext + s.mcont - s.mint)[g] * s.rot[g, None]
-                addm = torch.zeros_like(wd)
-                index_add(addm, m, mg)
-                Isafe = torch.where(s.Ir > 0, s.Ir, torch.ones_like(s.Ir))
-                wd[um] += addm[um] / Isafe[um, None] * s.rot[um, None]
+
+            def to_masters(x):
+                add = torch.zeros_like(a)
+                index_add(add, m, x)
+                return add[um]
+
+            def to_sections(x):
+                T = torch.zeros(self.k, dtype=s.dtype, device=s.dev)
+                index_add(T, sec, x)
+                return T
+            T = self._ghost_forces(s, a, wd, um, bool(s.rot[g].any()), to_sections, to_masters)
         else:
             blk = self.cut.block
             T = blk.f[blk.pre_rows, 2].clone()
@@ -705,6 +717,123 @@ class PretensionSection:
             self.work += float((0.5 * (self._T_old + T) * (self.delta - self._d_old)).sum())
         self._T_old = T
         self.T = T
+
+    def _ghost_forces(self, s, a, wd, um, rot, to_sections, to_masters):
+        r"""Forces (and moments with ``rot``) of the ghost nodes to their masters (``um``: each once), in place in ``a`` and ``wd``;
+        returns the force across the cut. ``to_sections`` and ``to_masters`` add the rows of the ghost nodes."""
+        g, sec, n = self.g, self.sec, self.n
+        fg = (s.fext + s.fcont - s.fint)[g]
+        T = to_sections(-(fg * n[sec]).sum(1))
+        msafe = torch.where(s.mass > 0, s.mass, torch.ones_like(s.mass))
+        a[um] += to_masters(fg) / msafe[um, None]
+        if rot:
+            mg = (s.mext + s.mcont - s.mint)[g] * s.rot[g, None]
+            Isafe = torch.where(s.Ir > 0, s.Ir, torch.ones_like(s.Ir))
+            wd[um] += to_masters(mg) / Isafe[um, None] * s.rot[um, None]
+        return T
+
+    # --- device-time mode -------------------------------------------------------------------
+    def device_why_not(self, model):
+        r"""Reason why the section cannot run in the device-time mode
+
+        Parameters
+        ----------
+        model : CrashModel
+            The model.
+
+        Returns
+        -------
+        str or None
+            The reason, ``None`` if it can.
+        """
+        if self.cut.kind == 'fastener':
+            return 'a fastener has no compiled version'
+        return amplitude_why_not(self.amplitude) if self.mode != 'locked' else None
+
+    def start_dev(self, s):
+        r"""Prepare the device-time mode: device scalars, the amplitude and the master nodes
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        """
+        self._dt = self._dt if isinstance(self._dt, torch.Tensor) else float(self._dt)
+        to_device_scalars(self, ('_wk', '_tlk', '_dt'), s)
+        table = None
+        if self.mode != 'locked':
+            table = AmplitudeTable(s.dev, s.dtype)
+            table.add(self.amplitude)
+            table.build(1)
+        um, i = torch.unique(self.m, return_inverse=True)
+        self._at = Derived(table=table, um=um, rot=bool(s.rot[self.g].any()), to_sections=FixedSum(self.sec, self.k),
+                           to_masters=FixedSum(i, len(um)))
+
+    def _locked_dev(self, t):
+        r"""Whether the section is locked at the time ``t``: ``bool``, or a device scalar with a finite ``t_lock``"""
+        return self.mode == 'locked' or (t >= self.t_lock * (1 - 1e-12) if math.isfinite(self.t_lock) else False)
+
+    def update_velocity_dev(self, s, dtavg, dt):
+        r"""As :meth:`update_velocity`, without synchronisation
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        dtavg, dt : 0-d tensors
+            Averaged increment and increment, in the time unit of the model.
+        """
+        self._dt, D = dt, self.__dict__
+        t0 = s._t_dev()
+        lock, zero = self._locked_dev(t0), torch.zeros_like(self.delta)
+        if self._at.table is not None:
+            self._at.table.evaluate([t0 + dt])
+        if lock is True:
+            rate = zero
+        elif self.mode == 'adjust':
+            rate = (self.A0 * self._at.table.A[0, 0] - self.delta) / dt
+        else:
+            ca = 0.5 * self.alpha * dtavg
+            rate = (self.delta_dot * (1. - ca) + dtavg * self.ddot) / (1. + ca)
+        if lock is not False:
+            on = lock if torch.is_tensor(lock) else torch.ones((), dtype=torch.bool, device=s.dev)
+            D['_tlk'] = torch.where(on & torch.isnan(D['_tlk']), t0, D['_tlk'])
+            rate = torch.where(on, zero, rate)
+        self.delta_dot = rate
+        self._d_old = self.delta.clone()
+        self.delta = self.delta + dt * self.delta_dot
+        self._move_ghosts(s)
+
+    def update_acceleration_dev(self, s, a, wd):
+        r"""As :meth:`update_acceleration`, without synchronisation
+
+        Parameters
+        ----------
+        s : CrashSolver
+            The solver.
+        a, wd : (nn, 3) tensors
+            Accelerations and angular accelerations of the nodes, changed in place.
+        """
+        g, m, sec, n, D = self.g, self.m, self.sec, self.n, self.__dict__
+        q = self._at
+        T = self._ghost_forces(s, a, wd, q.um, q.rot, q.to_sections, q.to_masters)
+        lock, none = self._locked_dev(s._t_dev() + self._dt), torch.full_like(T, math.nan)
+        if self.mode != 'force' or lock is True:
+            ddot, F = torch.zeros_like(T), none
+        else:
+            F = self.F0 * self._at.table.A[0, 0]
+            ddot = (F - T) / self.Md
+            if lock is not False:
+                ddot, F = torch.where(lock, torch.zeros_like(T), ddot), torch.where(lock, none, F)
+        self.ddot, self.F = ddot, F
+        a[g] = a[m] + ddot[sec, None] * n[sec]
+        wd[g] = wd[m]
+        D['_wk'] = D['_wk'] + (0.5 * (self._T_old + T) * (self.delta - self._d_old)).sum()
+        self._T_old, self.T = T.clone(), T
+
+    def work_t(self):
+        r"""The work as a device scalar (device-time mode)"""
+        return self.__dict__['_wk']
 
     def kinetic_energy(self):
         r"""Kinetic energy of the section: zero, its ghost nodes have no mass
