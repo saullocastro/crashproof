@@ -725,6 +725,11 @@ class CrashSolver:
         """
         self._dt_last[block].masked_fill_(kill, math.inf)          # in place: the compiled shells keep and reuse this tensor
 
+    def _dt_order(self):
+        r"""Numbers and blocks in the order in which their time steps are evaluated: blocks with ``dt_of_others`` last"""
+        B = list(enumerate(self.model.blocks))
+        return sorted(B, key=lambda q: bool(getattr(q[1], 'dt_of_others', False)))
+
     def _next_dt_raw(self):
         if self.model.ams is not None:
             return self.model.ams.next_dt(self)
@@ -732,17 +737,18 @@ class CrashSolver:
             return self.dt_const
         d = np.inf
         nod = self.nodal_dt
-        dte = []
-        for i, (b, d0) in enumerate(zip(self.model.blocks, self._dt_block0)):
+        dte = {}
+        for i, b in self._dt_order():                              # joints last, as current_dt: they read the steps of the elements
             if hasattr(b, 'stable_dt_current'):
                 x = b.stable_dt_current(self)
                 self._dt_last[i] = x
                 d = min(d, float(x.min()))
             else:
                 x = None
-                d = min(d, d0)
+                d = min(d, self._dt_block0[i])
             if nod is not None and i in nod.blocks:
-                dte.append(b.stable_dt() if x is None else x)
+                dte[i] = b.stable_dt() if x is None else x
+        dte = [dte[i] for i in sorted(dte)]
         d = self._min_dt(d)
         self.dt_elem = d
         if nod is not None:
@@ -878,17 +884,18 @@ class CrashSolver:
             return self._dt_const_dev()
         nod = self.nodal_dt
         d = torch.full((), math.inf, dtype=self.dtype, device=self.dev)
-        dte = []
-        for i, (b, d0) in enumerate(zip(self.model.blocks, self._dt_block0)):
+        dte = {}
+        for i, b in self._dt_order():
             if hasattr(b, 'stable_dt_current'):
                 x = b.stable_dt_current(self)
                 self._dt_last[i] = x
                 d = torch.minimum(d, x.min())
             else:
                 x = None
-                d = torch.clamp(d, max=d0)
+                d = torch.clamp(d, max=self._dt_block0[i])
             if nod is not None and i in nod.blocks:
-                dte.append(b.stable_dt() if x is None else x)
+                dte[i] = b.stable_dt() if x is None else x
+        dte = [dte[i] for i in sorted(dte)]
         d = self._min_dt_t(d)
         self._dt_elem_t = d
         if nod is not None:
