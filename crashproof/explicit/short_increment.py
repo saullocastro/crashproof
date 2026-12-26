@@ -1,6 +1,6 @@
 r"""
 What sets the time increment, and a warning when it becomes very short (:mod:`crashproof.explicit.short_increment`)
-================================================================================================================
+===================================================================================================================
 
 An explicit run whose increment falls towards zero never ends, and the energies do not show why. :func:`governing` names the
 element, joint, contact or node that sets the increment. The solver calls it once, when the increment has fallen below
