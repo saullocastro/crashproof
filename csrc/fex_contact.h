@@ -1,5 +1,5 @@
 // =======================================================================================
-// fex_contact.h: TYPE25 penalty contact of the general explicit solver (node-to-segment and
+// fex_contact.h: TYPE25 and TYPE24 penalty contact of the general explicit solver (node-to-segment and
 // edge-to-edge passes), one secondary entity per thread, written once for the host (OpenMP)
 // and the device (CUDA).
 //
@@ -17,7 +17,9 @@
 //   _Interface._assemble (segmented_sum).
 // The order of the floating-point operations follows the torch expressions, so that the CPU
 // build equals the reference to round-off. Wrapped by crashproof/explicit/fused_contact.py;
-// bindings fex_contact_cpu.cpp and fex_contact_cuda.cpp. All arithmetic in fp64.
+// bindings fex_contact_cpu.cpp and fex_contact_cuda.cpp. All arithmetic in fp64. TYPE24 differs from
+// TYPE25 in the remembered solid face only: template argument KEEP of t25_broad, ns_pair and
+// t25_secondary. TYPE7 (fex_contact7.h) uses the geometry and the broad phase of this file.
 //
 // Thread layout and sums. The narrow phase runs one thread per secondary entity over its
 // candidate list (CSR cptr/cj, increasing main index, the order of the torch candidates): the
@@ -117,6 +119,11 @@ struct PassArrays : fexb::DesignRows {
     const int32_t *cptr, *cj, *ci;
     int32_t* sel;
     double* out;
+    // gap rule of TYPE7 (fex_contact7.h, gap7); igap < 0: TYPE25 and TYPE24, g = gs + gm
+    int igap = -1;
+    double grule[4] = {0., 1., INFINITY, 0.};      // smallest gap, scale, largest gap, mesh fraction
+    const double* gruled = nullptr;   // (n, 4) the same per design of a batch (row des), or null: grule
+    const double *lms = nullptr, *lmm = nullptr;   // smallest edges of the secondary and main entities (igap 3)
 };
 
 struct NodeArrays {
@@ -428,14 +435,34 @@ FEX_HD inline double pair_gap(const T25Params& P, const PassArrays& A, int i, in
     return g;
 }
 
+// gap7: contact gap of a TYPE7 pair (i, j) [length].
+// Notes:
+//   With the rule (gmin, gscale, gcap, gmesh) of the contact, or of the design of node i in a batch:
+//   igap 0, 1000 (0 here): gmin. 1: max(gs + gm, gmin). 2: gscale (gs + gm), at most gcap, at least
+//   gmin. 3: as 2, also at most gmesh (lms + lmm).
+// References:
+//   contact.py, Type7._pair_gap (torch reference).
+FEX_HD inline double gap7(const PassArrays& A, int i, int j) {
+    const double* r = A.gruled ? A.gruled + 4 * A.des[i] : A.grule;
+    const double gmin = r[0];
+    if (A.igap == 0) return gmin;
+    double g = A.gs[i] + A.gm[j];
+    if (A.igap == 1) return dmax(g, gmin);
+    g = dmin(r[1] * g, r[2]);
+    if (A.igap == 3) g = dmin(g, r[3] * (A.lms[i] + A.lmm[j]));
+    return dmax(g, gmin);
+}
+
 // pair_reach: largest distance at which the pair (i, j) can be valid [length].
 // Notes:
+//   TYPE7: the gap of gap7. Otherwise:
 //   Shell segment or edge: the gap g = gs + gm. Solid face: max(g, depth), as its one-sided
 //   contact range is -depth < s < g with s the signed distance along the outward normal. The
 //   extension of pen_jump 2 is not included; the caller has it in the margin of the grid.
 // References:
 //   contact.py, _Interface._broad (torch reference).
 FEX_HD inline double pair_reach(const PassArrays& A, int i, int j) {
+    if (A.igap >= 0) return gap7(A, i, j);
     double g = A.gs[i] + A.gm[j];
     if (A.kind == 0 && A.solid[j]) g = dmax(g, A.depth[j]);
     return g;
@@ -501,8 +528,11 @@ FEX_HD inline int lower_key(const int64_t* keys, int n, int64_t key) {
 //   The cell of the centre of i and its 26 neighbours are searched (binary search of the sorted
 //   cell keys), then the list of large main entities. The cell size is chosen by the caller such
 //   that no pair within the reach is missed. The two calls give the same number of candidates.
+//   KEEP (TYPE24): the solid face that the node remembers (hseg) is a candidate at any distance.
 // References:
 //   contact.py, _Interface._broad (torch reference; same candidates, other search).
+//   contact_extra.py, Type24._broad (KEEP).
+template <bool KEEP = false>
 FEX_HD inline void t25_broad(const PassArrays& A, const NodeArrays& N, const Grid& G, int i, int mode,
                              int32_t* cnt, const int32_t* cptr, int32_t* cj) {
     double slo[3], shi[3], ctr[3];
@@ -514,6 +544,9 @@ FEX_HD inline void t25_broad(const PassArrays& A, const NodeArrays& N, const Gri
     }
     int n = 0;
     int base = mode ? cptr[i] : 0;
+    // KEEP: main entity hold is added at the end, so the search skips it
+    int64_t hold = -1;
+    if (KEEP && A.kind == 0 && A.hseg[i] >= 0 && A.solid[A.hseg[i]]) hold = A.hseg[i];
     for (int64_t dx = -1; dx <= 1; dx++) {
         int64_t ix = ic[0] + dx;
         if (ix < 0 || ix >= G.dims[0]) continue;
@@ -526,7 +559,7 @@ FEX_HD inline void t25_broad(const PassArrays& A, const NodeArrays& N, const Gri
                 int64_t key = (ix * G.dims[1] + iy) * G.dims[2] + iz;
                 for (int k = lower_key(G.skeys, G.nsm, key); k < G.nsm && G.skeys[k] == key; k++) {
                     int j = G.sidx[k];
-                    if (t25_test(A, N, G, i, j, slo, shi)) {
+                    if (!(KEEP && j == hold) && t25_test(A, N, G, i, j, slo, shi)) {
                         if (mode) cj[base + n] = j;
                         n++;
                     }
@@ -536,10 +569,14 @@ FEX_HD inline void t25_broad(const PassArrays& A, const NodeArrays& N, const Gri
     }
     for (int k = 0; k < G.nlarge; k++) {
         int j = G.large[k];
-        if (t25_test(A, N, G, i, j, slo, shi)) {
+        if (!(KEEP && j == hold) && t25_test(A, N, G, i, j, slo, shi)) {
             if (mode) cj[base + n] = j;
             n++;
         }
+    }
+    if (KEEP && hold >= 0) {
+        if (mode) cj[base + n] = (int32_t)hold;
+        n++;
     }
     if (!mode) {
         cnt[i] = n;
@@ -559,6 +596,21 @@ FEX_HD inline void t25_broad(const PassArrays& A, const NodeArrays& N, const Gri
 // ------------------------------------------------------------------------------------------
 // narrow phase and forces
 // ------------------------------------------------------------------------------------------
+// combine_K: full stiffness K from the scaled stiffnesses km, ks of a pair [force/length].
+// Notes: the rules istf 0 to 5 and 1000 of pair_K.
+// References:
+//   contact.py, _Interface._combine (torch reference).
+FEX_HD inline double combine_K(const T25Params& P, double km, double ks) {
+    if (P.istf == 1) return P.stfac;
+    if (P.istf == 0 || P.istf == 1000) return km;
+    double k;
+    if (P.istf == 2) k = 0.5 * (km + ks);
+    else if (P.istf == 3) k = dmax(km, ks);
+    else if (P.istf == 4) k = dmin(km, ks);
+    else k = km * ks / dmax(km + ks, TINY);
+    return clampd(k, P.stmin, P.stmax);
+}
+
 // pair_K: full stiffness K of a pair [force/length].
 // Parameters:
 //   P       interface settings (istf, stfac, stmin, stmax, stfac_mdt)
@@ -573,16 +625,7 @@ FEX_HD inline void t25_broad(const PassArrays& A, const NodeArrays& N, const Gri
 //   contact.py, _Interface._combine and Type25._pass_forces (torch reference).
 FEX_HD inline double pair_K(const T25Params& P, double km, double ks, double ms, double mm, double dtK) {
     if (P.istf == 7) return P.stfac_mdt * ms * mm / dmax(ms + mm, TINY) / (dtK * dtK);
-    km = P.stfac * km;
-    ks = P.stfac * ks;
-    if (P.istf == 1) return P.stfac;
-    if (P.istf == 0 || P.istf == 1000) return km;
-    double k;
-    if (P.istf == 2) k = 0.5 * (km + ks);
-    else if (P.istf == 3) k = dmax(km, ks);
-    else if (P.istf == 4) k = dmin(km, ks);
-    else k = km * ks / dmax(km + ks, TINY);
-    return clampd(k, P.stmin, P.stmax);
+    return combine_K(P, P.stfac * km, P.stfac * ks);
 }
 
 // fric_mu: friction coefficient of a pair [-].
@@ -724,9 +767,14 @@ FEX_HD inline bool in_front(double sd, double d, bool lateral, bool border, doub
 //   to the plane for a node below it beside an edge. The normal is the one of the segment once
 //   s <= 0.
 //   ishape 1: square_border at the free borders of shells.
+//   KEEP (TYPE24): the solid face that the node remembers (hseg) holds it at any depth d >= depth
+//   below the plane while it is in front of the node, or while the node is deeper than depth and beyond an
+//   edge shared with a neighbour. Then p = g - s, and the face wins the selection (d = -1).
 // References:
 //   contact.py, _Interface._narrow, Type25._penetration and the Notes of Type25 (torch
 //   reference).
+//   contact_extra.py, Type24._penetration (KEEP).
+template <bool KEEP = false>
 FEX_HD inline void ns_pair(const T25Params& P, const PassArrays& A, const NodeArrays& N, int i, int j,
                            const double* xp, bool has, double side_i, const double* nh, PairGeo& g) {
     const int32_t* m = A.main + 4 * j;
@@ -796,6 +844,15 @@ FEX_HD inline void ns_pair(const T25Params& P, const PassArrays& A, const NodeAr
     g.valid = valid;
     g.n[0] = n[0]; g.n[1] = n[1]; g.n[2] = n[2];
     if (border2) square_border(r, nseg, gap, A.gm[j], g);
+    if (KEEP && solid && A.hseg[i] == j && sd < 0 && g.d >= A.depth[j] && on) {
+        bool lateral = on_edges(B, kk, tri, nullptr);
+        if (in_front(sd, g.d, lateral, border, A.depth[j]) || (!border && sd <= -A.depth[j])) {
+            g.pen = gap - sd;
+            g.n[0] = nseg[0]; g.n[1] = nseg[1]; g.n[2] = nseg[2];
+            g.valid = true;
+            g.d = -1.;
+        }
+    }
     g.w[0] = 1.; g.w[1] = 0.;
     for (int q = 0; q < 4; q++) g.w[2 + q] = h[q];
 }
@@ -1035,6 +1092,7 @@ FEX_HD inline void no_contact(const PassArrays& A, int i) {
 //   contact are read first. Without a valid pair no_contact resets the history.
 // References:
 //   contact.py, Type25._pass_forces (torch reference).
+template <bool KEEP = false>
 FEX_HD inline void t25_secondary(const T25Params& P, const PassArrays& A, const NodeArrays& N, int i, double dt,
                                  double alpha, double dtK) {
     int k0 = A.cptr[i], k1 = A.cptr[i + 1];
@@ -1054,7 +1112,7 @@ FEX_HD inline void t25_secondary(const T25Params& P, const PassArrays& A, const 
             seg_normal(xs, nh);
         }
         for (int k = k0; k < k1; k++) {
-            ns_pair(P, A, N, i, A.cj[k], xp, has, side_i, nh, g);
+            ns_pair<KEEP>(P, A, N, i, A.cj[k], xp, has, side_i, nh, g);
             finish_pen(P, p0, g);
             if (g.valid && (kbest < 0 || g.d < best.d)) {
                 best = g; kbest = k;

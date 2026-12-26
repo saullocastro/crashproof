@@ -1,21 +1,22 @@
 // =======================================================================================
-// fex_contact_bind.h: host-side packing shared by the CPU and CUDA bindings of fex_contact.h.
+// fex_contact_bind.h: host-side packing shared by the CPU and CUDA bindings of fex_contact.h and fex_contact7.h.
 //
-// T25Base keeps the tensors of the passes of one TYPE25 interface (so the pointers stay
+// T25Base keeps the tensors of the passes of one TYPE25 or TYPE24 interface (so the pointers stay
 // valid), their candidate lists and the gather lists; the CPU (fex_contact_cpu.cpp) and CUDA
 // (fex_contact_cuda.cpp) modules derive the class Type25Kernels exposed to Python
-// (crashproof/explicit/fused_contact.py) from it. Needs torch (fex_torch.h): host code only.
+// (crashproof/explicit/fused_contact.py) from it, and from T7Base the class Type7Kernels. Needs torch (fex_torch.h): host code only.
 // =======================================================================================
 #pragma once
 #include "fex_torch.h"
 #include <vector>
-#include "fex_contact.h"
+#include "fex_contact7.h"
 #include "fex_design_bind.h"
 
 namespace fexc {
 
 constexpr int NPARAM = 17;
 constexpr int NPASS_T = 32;
+constexpr int NPARAM7 = 18;
 
 // make_params: T25Params from the flat settings vector of FusedType25._params:
 //   0 istf 1 stfac 2 stmin 3 stmax 4 stfac_mdt 5 ifric 6 has_fric 7 fric 8-12 C1..C5
@@ -27,6 +28,21 @@ inline T25Params make_params(const std::vector<double>& p) {
     P.ifric = (int)p[5]; P.has_fric = (int)p[6]; P.fric = p[7];
     P.C1 = p[8]; P.C2 = p[9]; P.C3 = p[10]; P.C4 = p[11]; P.C5 = p[12];
     P.vis_s = p[13]; P.inacti = (int)p[14]; P.ishape = (int)p[15]; P.pen_jump = (int)p[16];
+    return P;
+}
+
+// make_params7: T7Params from the flat settings vector of FusedType7._params:
+//   0 istf 1 stfac 2 stmin 3 stmax 4 ifric 5 has_fric 6 fric 7-11 C1..C5 12 vis_s 13 vis_f 14 iform
+//   15 inacti 16 blend 17 multi
+inline T7Params make_params7(const std::vector<double>& p) {
+    TORCH_CHECK((int)p.size() == NPARAM7, "fex_contact: expected ", NPARAM7, " settings (TYPE7)");
+    T7Params P;
+    P.istf = (int)p[0]; P.stfac = p[1]; P.stmin = p[2]; P.stmax = p[3]; P.stfac_mdt = 0.;
+    P.ifric = (int)p[4]; P.has_fric = (int)p[5]; P.fric = p[6];
+    P.C1 = p[7]; P.C2 = p[8]; P.C3 = p[9]; P.C4 = p[10]; P.C5 = p[11];
+    P.vis_s = p[12]; P.vis_f = p[13]; P.iform = (int)p[14]; P.inacti = (int)p[15];
+    P.blend = (int)p[16]; P.multi = (int)p[17];
+    P.ishape = 2; P.pen_jump = 0;
     return P;
 }
 
@@ -53,6 +69,7 @@ struct T25Base {
     PassSet S;
     GatherArrays G;
     int npass = 0;
+    bool keep = false;                           // TYPE24: a node keeps its solid face at any depth
 
     explicit T25Base(std::vector<double> p) : P(make_params(p)) {
         G.nn = 0; G.npass = 0; G.nptr = nullptr; G.ent_a = nullptr; G.ent_b = nullptr;
@@ -174,6 +191,58 @@ struct T25Base {
         g.sidx = ptr_or_null<int32_t>(sidx);
         g.large = ptr_or_null<int32_t>(large);
         return g;
+    }
+};
+
+// One TYPE7 interface: the pass and the lists of T25Base (one pass) and the arrays of Pass7
+struct T7Base : T25Base {
+    T7Params P7;
+    Pass7 E;
+    std::vector<torch::Tensor> X;                // tensors of set_type7 and set_rows
+    torch::Tensor on_, rows_, gaps_;
+    bool split = false;                          // decomposed run: forces leaves out the gather
+
+    explicit T7Base(std::vector<double> p) : T25Base(std::vector<double>(NPARAM, 0.)), P7(make_params7(p)) {}
+
+    // gap rule [igap, gap_min, scale, largest gap, mesh fraction]; lms (nsec,), lmm (nm,) smallest edges; pimp (nsec,) offset of a
+    // hand-over; own (nsec,) bool, empty: all nodes
+    void set_type7(std::vector<double> g, torch::Tensor lms, torch::Tensor lmm, torch::Tensor pimp, torch::Tensor own) {
+        TORCH_CHECK(npass == 1 && S.p[0].kind == 0 && g.size() == 5, "fex_contact: TYPE7 has one node-to-segment pass");
+        PassArrays& A = S.p[0];
+        TORCH_CHECK(lms.numel() == A.nsec && lmm.numel() == A.nm && pimp.numel() == A.nsec, "fex_contact: TYPE7 arrays");
+        TORCH_CHECK(own.numel() == 0 || own.numel() == A.nsec, "fex_contact: own");
+        X = {lms, lmm, pimp, own};
+        for (int q = 0; q < 3; q++)
+            TORCH_CHECK(X[q].is_contiguous() && X[q].scalar_type() == torch::kFloat64, "fex_contact: TYPE7 arrays float64");
+        A.igap = (int)g[0];
+        for (int q = 0; q < 4; q++) A.grule[q] = g[1 + q];
+        A.lms = ptr_or_null<double>(lms); A.lmm = ptr_or_null<double>(lmm);
+        E.pimp = ptr_or_null<double>(pimp);
+        E.own = ptr_or_null<bool>(own);
+    }
+
+    // gap rule of each design of a batch (n, 4): gap_min, scale, largest gap, mesh fraction; after set_designs
+    void set_gaps(torch::Tensor g) {
+        TORCH_CHECK(npass == 1 && g.is_contiguous() && g.scalar_type() == torch::kFloat64 && g.numel() == 4 * (int64_t)nrow,
+                    "fex_contact: a gap rule per design");
+        gaps_ = g;
+        S.p[0].gruled = S.p[0].des ? g.data_ptr<double>() : nullptr;
+    }
+
+    // results of the candidate pairs: on (ncand,) int32, rows (ncand, NR7); at least as long as the candidate list
+    void set_rows(torch::Tensor on, torch::Tensor rows) {
+        TORCH_CHECK(on.is_contiguous() && on.scalar_type() == torch::kInt32 && rows.is_contiguous() &&
+                        rows.scalar_type() == torch::kFloat64 && rows.numel() >= NR7 * on.numel(),
+                    "fex_contact: rows of the pairs");
+        on_ = on;
+        rows_ = rows;
+        E.on = on.data_ptr<int32_t>();
+        E.rows = rows.data_ptr<double>();
+    }
+
+    void check_ready7() const {
+        check_ready();
+        TORCH_CHECK(E.on && (E.pimp || S.p[0].nsec == 0) && on_.numel() >= C[0][1].numel(), "fex_contact: TYPE7 arrays not set");
     }
 };
 

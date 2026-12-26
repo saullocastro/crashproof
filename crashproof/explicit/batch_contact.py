@@ -2,8 +2,8 @@ r"""
 Contacts of several designs in one launch (:mod:`crashproof.explicit.batch_contact`)
 ====================================================================================
 
-In the device-time mode of a :class:`~crashproof.explicit.batch_models.BatchSolver` the compiled TYPE25 interfaces
-(:class:`~crashproof.explicit.fused_contact.FusedType25`) at the same position of the designs are evaluated together by a
+In the device-time mode of a :class:`~crashproof.explicit.batch_models.BatchSolver` the compiled TYPE7, TYPE24 and TYPE25
+interfaces (:mod:`crashproof.explicit.fused_contact`) at the same position of the designs are evaluated together by a
 :class:`JoinedContact`: one narrow phase per pass, one node loop and one set of sums for all designs.
 
 The secondary and main entities of the designs are appended, with their nodes numbered in the batch. Each design keeps
@@ -16,12 +16,14 @@ from types import SimpleNamespace
 import numpy as np
 import torch
 
-from .fused_contact import NOUT, O_CVV, O_DISS, O_DTC, O_EEL, O_FN, O_FT, O_FTV, O_SEL, FusedType25, _ext
+from .fused_contact import (_NPASS, NOUT, O_CVV, O_DTC, O_EEL, O_FN, O_FT, O_FTV, O_SEL, CompiledContact, FusedType7, FusedType24,
+                            FusedType25)
 from .rigid import contact_masses
 
 #: tensors of a pass (position in ``_ftensors``) with a row per secondary or main entity that change during the run
 _SEC = {12: 'off', 13: 'dsec', 22: 'p0', 23: 'pold', 24: 'kold', 25: 'ft', 26: 'side', 29: 'out', 30: 'pshift', 31: 'kimp'}
 _MAIN = {14: 'moff', 15: 'dmain'}
+_SEC7 = {**_SEC, _NPASS + 2: '_pimp'}       # TYPE7
 _SUMS = ('fn_sum', 'ft_sum', 'impulse_n', 'impulse_t')
 
 
@@ -36,14 +38,15 @@ def joinable(a, b):
     Returns
     -------
     bool
-        Both are :class:`~crashproof.explicit.fused_contact.FusedType25` with the same settings and kinds of passes. Meshes, gaps,
-        stiffnesses, search margins and deletion switches may differ.
+        Both are of the same compiled type (:class:`~crashproof.explicit.fused_contact.FusedType7`,
+        :class:`~crashproof.explicit.fused_contact.FusedType24` or :class:`~crashproof.explicit.fused_contact.FusedType25`) with the
+        same settings and kinds of passes. Meshes, gaps, stiffnesses, search margins and deletion switches may differ.
     """
-    if type(a) is not FusedType25 or type(b) is not FusedType25:
+    if type(a) is not type(b) or type(a) not in _MEMBER:
         return False
 
     def key(c):
-        return (c._params(), c.ifiltr, float(c.xfreq), [(p._kflags, p.sec_area is None) for p in c.passes])
+        return (c._params(), c.igap if type(c) is FusedType7 else 0, c.ifiltr, float(c.xfreq), [(p._kflags, p.sec_area is None) for p in c.passes])
     return not getattr(a, 'cohesive_links', None) and not getattr(b, 'cohesive_links', None) and key(a) == key(b)
 
 
@@ -65,8 +68,13 @@ def _pass_class(cls):
         '__module__': cls.__module__})
 
 
-class MemberContact(FusedType25):
-    r"""Contact of one design that a :class:`JoinedContact` evaluates; it reads like the contact of a run of its own"""
+def _sec(p):
+    return _SEC7 if len(p._ftensors) > _NPASS else _SEC
+
+
+class MemberContact:
+    r"""Contact of one design that a :class:`JoinedContact` evaluates; it reads like the contact of a run of its own. Mixed into the
+    compiled class of the contact, whose search it uses"""
 
     def _dv(self, name):
         h = self.__dict__.get('_held')
@@ -74,6 +82,9 @@ class MemberContact(FusedType25):
 
     def _build_gather(self):
         pass                                                   # one list for all designs
+
+    def _set_rows(self, kz, p):
+        pass                                                   # TYPE7: the rows of the pairs belong to the group
 
     def _hold(self):
         r"""Keep the values of the last increment (the design has ended)"""
@@ -83,27 +94,29 @@ class MemberContact(FusedType25):
             self.__dict__[n] = self.__dict__[n].clone()
         for p in self.passes:
             q = {n: getattr(p, n).clone() for n in ('hseg', 'sel')}
-            for n in list(_SEC.values()) + list(_MAIN.values()):
+            for n in list(_sec(p).values()) + list(_MAIN.values()):
                 setattr(p, n, getattr(p, n).clone())
             p.__dict__['_held'] = q
         self.__dict__['_held'] = h
 
 
-for _n in FusedType25._DEV:
+for _n in CompiledContact._DEV:
     setattr(MemberContact, _n, property(lambda self, n=_n: (int if n == 'npairs' else float)(self._dv(n))))
 for _n in _SUMS:
     setattr(MemberContact, _n, _held(_n, lambda self, n=_n: self._group.__dict__[n][self._k]))
 del _n
+_MEMBER = {T: type('Member' + T.__name__[5:], (MemberContact, T), {'__module__': __name__, '__doc__': MemberContact.__doc__})
+           for T in (FusedType7, FusedType24, FusedType25)}
 
 
 class JoinedContact:
-    r"""Compiled TYPE25 contacts of several designs, evaluated together
+    r"""Compiled contacts of one type (TYPE7, TYPE24 or TYPE25) of several designs, evaluated together
 
     Parameters
     ----------
     batch : BatchSolver
         The solver of the batch, in the device-time mode.
-    members : list of (int, FusedType25)
+    members : list of (int, CompiledContact)
         Number of the design and its contact, one per design (:func:`joinable`). They become views of the common tensors.
 
     Attributes
@@ -119,13 +132,14 @@ class JoinedContact:
     pair forces of a node in the order of the contact of the design alone, so the forces and the history are equal to those
     bit for bit; the energies are summed in another order. Resultants, energies and the contact time step have a row per design.
 
-    A search is done per design, with the operations of :class:`~crashproof.explicit.fused_contact.FusedType25`, when its schedule or
-    its displacements ask for it; the lists of all designs are then appended and the node lists built once.
+    A search is done per design, with the operations of :class:`~crashproof.explicit.fused_contact.CompiledContact`, when its schedule
+    or its displacements ask for it; the lists of all designs are then appended and the node lists built once. TYPE7: the gap rule
+    has a row per design, and the rows of the candidate pairs exist once, for the appended list.
     """
 
-    _buf = FusedType25._buf
-    _build_gather = FusedType25._build_gather
-    _alpha_t = FusedType25._alpha_t
+    _buf = CompiledContact._buf
+    _sort_gather = CompiledContact._sort_gather
+    _alpha_t = CompiledContact._alpha_t
 
     def __init__(self, batch, members):
         dev, f64 = batch.dev, dict(dtype=torch.float64, device=batch.dev)
@@ -133,8 +147,9 @@ class JoinedContact:
         self.batch, self.dev, self.dtype, self.nn, self.K = batch, batch.dev, batch.dtype, batch.nn, K
         self.members = [(k, batch.views[k], c) for k, c in members]
         self.ifiltr, self.xfreq, self.fric, self.ifric = c0.ifiltr, c0.xfreq, c0.fric, c0.ifric
+        self._type, self.iform = type(c0), getattr(c0, 'iform', 0)
         self.buf_gen, self.built, self.searches = 0, False, np.zeros(K, int)
-        self._kz = _ext(dev).Type25Kernels(c0._params())
+        self._kz = c0._new_kernels()
         from .batch_models import _Rows
         own = dict(members)
         per = lambda f: [f(own[k]) if k in own else 0 for k in range(K)]
@@ -144,14 +159,14 @@ class JoinedContact:
             self.__dict__[n] = torch.zeros(shape, **f64)
         self._margin_t = torch.full((K,), math.inf, **f64)     # no displacement test before the first search
         self._rb_flag = torch.zeros(K, dtype=torch.bool, device=dev)
-        for n in FusedType25._DEV:
+        for n in CompiledContact._DEV:
             self.__dict__['_dv_' + n] = torch.zeros(K, **f64) if n != 'dt_contact' else torch.full((K,), math.inf, **f64)
         for n in _SUMS:
             self.__dict__[n] = torch.zeros(K, 3, **f64)
         for k, v, c in self.members:
             for n in ('stifn', 'f_prev', 'u_prev'):
                 self.__dict__[n][v.nodes].copy_(c.__dict__[n])
-            for n in FusedType25._DEV:
+            for n in CompiledContact._DEV:
                 self.__dict__['_dv_' + n][k] = c._dv(n)
             for n in _SUMS:
                 self.__dict__[n][k] = torch.as_tensor(getattr(c, n), **f64)
@@ -161,15 +176,14 @@ class JoinedContact:
         for P in self.passes:
             P.rows = _Rows(per(lambda c: len(c.passes[P._kidx].sec)), dev)
         for k, v, c in self.members:
-            for n in _SUMS + tuple('_dv_' + q for q in FusedType25._DEV):
+            for n in _SUMS + tuple('_dv_' + q for q in CompiledContact._DEV):
                 c.__dict__.pop(n, None)
             c.__dict__.update({n: self.__dict__[n][v.nodes] for n in ('stifn', 'f_prev', 'u_prev', 'u_build')}, _group=self, _k=k,
                               _margin_t=self._margin_t[k])
-            c.__class__ = MemberContact
-            c._kz = _ext(dev).Type25Kernels(c._params())       # for its searches
+            c._kz = c._new_kernels()                           # for its searches
             for p in c.passes:
-                c._kz.add_pass(p._ftensors, p._kflags)
-                c._kz.set_xcap(p._kidx, float(getattr(p, 'xcap', 0.)))
+                c._bind_pass(c._kz, p, p._ftensors, p._kflags)
+            c.__class__ = _MEMBER[type(c)]
 
     def _join_pass(self, i):
         r"""Pass ``i`` of all members with their entities appended; the tensors that change become parts of the common ones"""
@@ -195,20 +209,25 @@ class JoinedContact:
             T.append(cat(t))
         P = SimpleNamespace(kind=ps[0][2].kind, sec=cat([p.sec + v.n0 for _, v, p in ps]), main=cat([p.main + v.n0 for _, v, p in ps]),
                             out=T[29], parts=[p for _, _, p in ps], s0=s0, m0=m0, _ftensors=T)
-        P._kidx = self._kz.add_pass(T, ps[0][2]._kflags[:3] + [0])
+        P._kidx = self.members[0][2]._bind_pass(self._kz, ps[0][2], T, ps[0][2]._kflags[:3] + [0])
         des = torch.as_tensor(np.repeat([k for k, _, _ in ps], ns).astype(np.int32), device=dev)
         xcap = torch.zeros(self.K, dtype=torch.float64, device=dev)
         for k, _, p in ps:
             xcap[k] = float(getattr(p, 'xcap', 0.))
         self._kz.set_designs(P._kidx, des, xcap)
+        if self._type is FusedType7:
+            rule = torch.zeros(self.K, 4, dtype=torch.float64, device=dev)
+            for k, _, c in self.members:
+                rule[k] = torch.as_tensor(c._gap_rule()[1:], dtype=torch.float64)
+            self._kz.set_gaps(rule)
         for a, (_, _, p) in enumerate(ps):
             S, M = slice(s0[a], s0[a + 1]), slice(m0[a], m0[a + 1])
             for name in ('hseg', 'sel'):
                 p.__dict__.pop(name, None)
             p.__class__ = _pass_class(type(p))
-            p.__dict__.update({n: T[j][S] for j, n in _SEC.items()}, _hseg_j=T[27][S], _sel_j=T[28][S], _main0=m0[a], _cand0=0)
+            p.__dict__.update({n: T[j][S] for j, n in _sec(p).items()}, _hseg_j=T[27][S], _sel_j=T[28][S], _main0=m0[a], _cand0=0)
             p.__dict__.update({n: T[j][M] for j, n in _MAIN.items()})
-            for j, n in list(_SEC.items()) + list(_MAIN.items()) + [(27, '_hseg_j'), (28, '_sel_j')]:
+            for j, n in list(_sec(p).items()) + list(_MAIN.items()) + [(27, '_hseg_j'), (28, '_sel_j')]:
                 p._ftensors[j] = p.__dict__[n]
         return P
 
@@ -279,7 +298,11 @@ class JoinedContact:
                 c.copy_(torch.cat(ci))
             self._kz.set_candidates(P._kidx, a, P._bufs['cj'], P._bufs['ci'])
             P._cand32 = (a, b, c)
-        self._build_gather()
+            if self._type is FusedType7:
+                FusedType7._set_rows(self, self._kz, P)
+                for p in P.parts:
+                    p.__dict__['_ran'] = True
+        self._type._build_gather(self)
         self.built = True
 
     def hold(self, k):
@@ -343,7 +366,7 @@ class JoinedContact:
             new['eelastic'] = new['eelastic'] + eel
             add('edamp', eda)
             if fric:
-                add('efric', S[:, O_DISS])
+                add('efric', self._type._friction_loss(self, S, wfr))
                 add('wfric', wfr)
             if P.kind == 'ee':
                 new['eelastic_ee'] = new['eelastic_ee'] + eel

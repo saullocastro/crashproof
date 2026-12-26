@@ -1,79 +1,79 @@
 r"""
-Compiled TYPE25 contact (:mod:`crashproof.explicit.fused_contact`)
-==================================================================
+Compiled contacts TYPE7, TYPE24 and TYPE25 (:mod:`crashproof.explicit.fused_contact`)
+======================================================================================
 
-:class:`FusedType25` is :class:`~crashproof.explicit.contact.Type25` whose broad phase, narrow
-phase, pair forces and nodal sums run in a compiled extension (``csrc/fex_contact.h``, CPU with
-OpenMP or CUDA) instead of vectorised torch. The solver
-(:class:`~crashproof.explicit.solver.CrashSolver`) is unchanged: it calls
-``contact.forces(solver, dt)`` as for the torch interface. Forces, energies, the contact time
-step, the nodal stiffness and the history of every secondary entity (friction force, side,
-segment, initial penetration, previous penetration and stiffness) equal those of
-:class:`~crashproof.explicit.contact.Type25` to round-off. :meth:`setup` is the torch one (passes,
-gaps, initial penetrations); everything per increment is compiled.
+:class:`FusedType7`, :class:`FusedType24` and :class:`FusedType25` are :class:`~crashproof.explicit.contact.Type7`,
+:class:`~crashproof.explicit.contact_extra.Type24` and :class:`~crashproof.explicit.contact.Type25` whose broad phase, narrow
+phase, pair forces and nodal sums run in a compiled extension (``csrc/fex_contact.h`` and ``csrc/fex_contact7.h``, CPU with
+OpenMP or CUDA) instead of vectorised torch. :func:`fuse_contacts` switches the contacts of a model. The solver
+(:class:`~crashproof.explicit.solver.CrashSolver`) is unchanged: it calls ``contact.forces(solver, dt)`` as for the torch
+interface. Forces, energies, the contact time step, the nodal stiffness and the history of every secondary entity (friction
+force, side, segment, initial penetration, previous penetration and stiffness) equal those of the torch interface to
+round-off. The set-up is the torch one (passes, gaps, initial penetrations); everything per increment is compiled.
 
-Each increment runs, per pass, one thread per secondary entity (node or edge) over its candidate
-list: the thread evaluates the candidate pairs (closest point, penetration with the side and
-free-border rules, initial penetration), keeps the valid pair of smallest distance (first on
-ties, as the torch selection), updates the history of its entity and writes the pair force,
-weights and energy terms into its own row of an output array. A node loop then adds the pair
-forces and stiffnesses of the selected pairs node by node in the order of the torch segmented
-sum (pass, secondary entity, slot), from lists built at each candidate rebuild. No atomic
-operations: the sums do not depend on the thread schedule.
+Each increment runs, per pass, one thread per secondary entity (node or edge) over its candidate list. The thread evaluates the
+candidate pairs (closest point, penetration with the side and free-border rules, initial penetration), keeps the valid pair of
+smallest distance (first on ties, as the torch selection), updates the history of its entity and writes the pair force, weights
+and energy terms into its own row of an output array. A node loop then adds the pair forces and stiffnesses node by node in the
+order of the torch segmented sum, from lists built at each candidate rebuild. No atomic operations: the sums do not depend on
+the thread schedule.
 
-**Broad phase.** At each rebuild (the same schedule as the torch interface: every
-``rebuild_every`` increments, or when a node moved more than half the search margin since the
-last rebuild) every secondary entity scans a uniform grid of the main entities binned by the
-centre of their bounding box (cell size: the largest half extent of the binned main boxes plus
-that of the secondary boxes plus the largest reach and the margin, so that every overlapping
-pair lies in neighbouring cells; main entities much larger than the median are tested by every
-secondary entity). A pair is kept when it passes the filters of the torch broad phase (own
-segment / shared node, each unordered edge pair once in self-contact, the initial-distance
-exclusion within a connected piece) and its distance at the rebuild ``d_b`` satisfies
-``d_b < r + m`` with ``m`` the search margin and ``r`` the reach of the pair: its gap
-``g = gs + gm`` for shell segments and edges, ``max(g, depth)`` for solid faces (one-sided
-contact for ``-depth < s < g``).
+**TYPE7.** With the projection of OpenRadioss, and an initial-penetration option other than 5 and 6, all segments within the gap
+act on the node, not only the closest one. The kernels therefore keep one row per candidate pair: a flag of the pairs that act,
+the pair force, the weights of the main nodes and the nodal stiffness. The node loop adds these rows in the order of the
+candidate pairs. The history (friction force, offset, side) stays one row per secondary node.
 
-*Safety argument.* A pair carries force only if it is valid: ``d < g`` for shell segments
-and edges (the crossed-side and square-border rules also require ``d < g``) and ``|s| = d <
-max(g, depth)`` for solid faces, so ``d < r``. The distance of a point to a segment (the union
-of four sub-triangles whose vertices are fixed affine combinations of the nodes) and between
-two edges changes by at most the largest nodal displacement of the secondary entity plus that
-of the main entity. Between rebuilds every interface node moved less than ``m / 2`` (otherwise
-the interface rebuilds), so ``d >= d_b - m``. A pair with ``d_b >= r + m`` therefore cannot be
-valid before the next rebuild. The torch candidate list (boxes inflated by the largest gap or
-depth plus the margin) also contains every pair that can be valid, so both lists hold the same
-valid pairs, in the same (secondary, main) order, and the selection, forces and history are
-the same. The tighter list (no inflation by the largest depth of the segments, which only solid
-faces use, nor by the largest gap) is what makes the compiled narrow phase cheap: on the crash
-tube it holds the pairs within ``g + m`` of each other instead of ~20 segments per node.
+**TYPE24.** The equations of TYPE25, with one more rule: a node that has passed a solid face keeps this face at any depth. The
+kernels have a switch for it, fixed at compile time, so the instructions of TYPE25 do not change.
 
-Supported: all options of :class:`~crashproof.explicit.contact.Type25` (one or two surfaces,
-``istf`` 0, 1, 2-5, 7, 1000, friction ``ifric`` 0, 1, 4 with the filters, ``inacti`` 0 and 5,
-``ishape`` 1 and 2, ``iedge`` 1, 11, 13, 22, ``idel``, ``tstart``/``tstop``, solid faces), in
-float64, for exactly :class:`Type25` (not its subclasses, e.g.
-:class:`~crashproof.explicit.contact_extra.Type24`). The energies (``energy``, ``efric``,
-``wfric``, ``edamp``, ``eelastic`` and the edge-to-edge parts), ``dt_contact`` and ``npairs``
-are kept on the device and read back (one synchronisation) only when the attribute is read.
-The only per-increment host synchronisation inside :meth:`forces` is the rebuild test of the
-torch interface (the largest nodal displacement since the last rebuild); a rebuild adds a few.
+**Broad phase.** At each rebuild (the same schedule as the torch interface: every ``rebuild_every`` increments, or when a node
+moved more than half the search margin since the last rebuild) every secondary entity scans a uniform grid of the main entities
+binned by the centre of their bounding box (cell size: the largest half extent of the binned main boxes plus that of the
+secondary boxes plus the largest reach and the margin, so that every overlapping pair lies in neighbouring cells; main entities
+much larger than the median are tested by every secondary entity). A pair is kept when it passes the filters of the torch broad
+phase (own segment / shared node, each unordered edge pair once in self-contact, the initial-distance exclusion within a
+connected piece) and its distance at the rebuild ``d_b`` satisfies ``d_b < r + m`` with ``m`` the search margin and ``r`` the
+reach of the pair: its gap for TYPE7 and for shell segments and edges, ``max(g, depth)`` for solid faces (one-sided contact for
+``-depth < s < g``). The solid face that a node of a TYPE24 remembers is kept at any distance.
 
-The extension is compiled on first use (:mod:`crashproof.ext_build`) and cached in
-``$FEX_BUILD_DIR/contact_cpu`` or ``contact_cuda`` (default ``~/.cache/crashproof_build``);
-``TORCH_CUDA_ARCH_LIST`` defaults to ``8.0`` and ``FEX_NOFMAD`` adds ``-fmad=false``, as in
-:mod:`crashproof.explicit.fused_shell`.
+*Safety argument.* A pair carries force only if it is valid: ``d < g`` for shell segments and edges (the crossed-side and
+square-border rules also require ``d < g``) and ``|s| = d < max(g, depth)`` for solid faces, so ``d < r``. The distance of a
+point to a segment (the union of four sub-triangles whose vertices are fixed affine combinations of the nodes) and between two
+edges changes by at most the largest nodal displacement of the secondary entity plus that of the main entity. Between rebuilds
+every interface node moved less than ``m / 2`` (otherwise the interface rebuilds), so ``d >= d_b - m``. A pair with
+``d_b >= r + m`` therefore cannot be valid before the next rebuild. The torch candidate list (boxes inflated by the largest gap
+or depth plus the margin) also contains every pair that can be valid, so both lists hold the same valid pairs, in the same
+(secondary, main) order, and the selection, forces and history are the same. The tighter list makes the compiled narrow phase
+cheap: on the crash tube it holds the pairs within ``g + m`` of each other instead of ~20 segments per node.
+
+**Difference from torch.** The operations of a pair are the same, but torch takes the closest points and the sums of the energies
+with vectorised products, which round in another order. The difference is of the order of 1e-16 per operation. Two segments at
+exactly the same distance of a node can then be chosen differently, with the same force to round-off.
+
+Supported: all options of the three torch classes, in float64, for exactly these classes (not their subclasses). A TYPE7 or
+TYPE24 that acts together with a cohesive interface stays in torch, and so does a TYPE7 with ``igap`` 3 that has neither
+``percent_mesh_size`` nor ``secondary_surface``. :func:`why_not` gives the reason. The energies (``energy``, ``efric``,
+``wfric``, ``edamp``, ``eelastic`` and the edge-to-edge parts), ``dt_contact`` and ``npairs`` are kept on the device and read
+back (one synchronisation) only when the attribute is read. The only per-increment host synchronisation inside
+:meth:`~CompiledContact.forces` is the rebuild test of the torch interface (the largest nodal displacement since the last
+rebuild); a rebuild adds a few.
+
+The extension is compiled on first use (:mod:`crashproof.ext_build`) and cached in ``$FEX_BUILD_DIR/contact_cpu`` or
+``contact_cuda`` (default ``~/.cache/crashproof_build``); ``TORCH_CUDA_ARCH_LIST`` defaults to ``8.0`` and ``FEX_NOFMAD`` adds
+``-fmad=false``, as in :mod:`crashproof.explicit.fused_shell`.
 """
 import math
 
 import torch
 
 from ..ext_build import load_ext
-from .contact import Type25
+from .contact import Type7, Type25, _Pass
+from .contact_extra import Type24
 from .rigid import contact_masses
 
-__all__ = ['FusedType25', 'fuse_contacts', 'supported']
+__all__ = ['CompiledContact', 'FusedType7', 'FusedType24', 'FusedType25', 'fuse_contacts', 'supported', 'why_not']
 
-NOUT = 22
+NOUT, NR7 = 22, 8
 O_FN, O_FT, O_EEL, O_CVV, O_DISS, O_FTV, O_DTC, O_SEL = 14, 17, 10, 11, 12, 13, 20, 21
 # relative slack of the distance filter of the broad phase (round-off of the distances)
 SLACK = 1e-9
@@ -82,7 +82,7 @@ LARGE = 4.
 
 
 def _ext(device):
-    r"""Compiled extension module (``Type25Kernels`` class) for a device type, built on first
+    r"""Compiled extension module (classes ``Type25Kernels`` and ``Type7Kernels``) for a device type, built on first
     use (:func:`crashproof.ext_build.load_ext`)
 
     Parameters
@@ -97,9 +97,36 @@ def _ext(device):
     return load_ext('contact_' + ('cuda' if device.type == 'cuda' else 'cpu'))
 
 
+def why_not(contact, model=None):
+    r"""Reason why a contact has no compiled version, ``''`` if it has one
+
+    Parameters
+    ----------
+    contact : object
+        A contact interface.
+    model : CrashModel, optional
+        Its model, to find the cohesive interfaces that act together with it.
+
+    Returns
+    -------
+    str
+        The reason.
+    """
+    T, name = type(contact), getattr(contact, 'name', '')
+    if T not in _FUSED and T not in _FUSED.values():
+        return 'contact %s: %s has no compiled version' % (name, T.__name__)
+    if isinstance(contact, Type25) and not isinstance(contact, Type24):
+        return ''
+    linked = [b for b in (model.blocks if model is not None else ()) if any(c is contact for c in getattr(b, 'contacts', None) or ())]
+    if linked or getattr(contact, 'cohesive_links', None):
+        return 'contact %s: %s coupled with a cohesive interface has no compiled version' % (name, T.__name__)
+    if isinstance(contact, Type7) and contact.igap == 3 and contact.sec_surf is None and not contact.percent_mesh_size > 0:
+        return 'contact %s: igap 3 without percent_mesh_size and secondary_surface has no defined gap' % name
+    return ''
+
+
 def supported(contact):
-    r"""``True`` if ``contact`` is a :class:`~crashproof.explicit.contact.Type25` (exactly, not a
-    subclass) or a :class:`FusedType25`
+    r"""Whether a contact is one of the types with a compiled version, or compiled already
 
     Parameters
     ----------
@@ -109,9 +136,11 @@ def supported(contact):
     Returns
     -------
     bool
-        The compiled kernels can compute it.
+        ``True`` for exactly :class:`~crashproof.explicit.contact.Type7`,
+        :class:`~crashproof.explicit.contact.Type25` and :class:`~crashproof.explicit.contact_extra.Type24` (not their
+        subclasses) and the classes of this module, unless :func:`why_not` gives a reason.
     """
-    return type(contact) in (Type25, FusedType25)
+    return not why_not(contact)
 
 
 def _scalar(name, cast=float):
@@ -125,8 +154,8 @@ def _scalar(name, cast=float):
     return property(fget, fset, doc='%s (kept on the device after setup; read as a Python number)' % name)
 
 
-class FusedType25(Type25):
-    r""":class:`~crashproof.explicit.contact.Type25` with compiled ``forces`` (same parameters)
+class CompiledContact:
+    r"""Common part of the compiled contacts, mixed into the class of the torch interface
 
     Attributes
     ----------
@@ -151,6 +180,7 @@ class FusedType25(Type25):
     eelastic = _scalar('eelastic')
     dt_contact = _scalar('dt_contact')
     npairs = _scalar('npairs', lambda v: int(round(float(v))))
+    _KERNELS = 'Type25Kernels'          # class of the extension
     _DEV = ('energy', 'efric', 'wfric', 'wfric_ee', 'edamp_ee', 'eelastic_ee', 'edamp', 'eelastic', 'dt_contact',
             'npairs')
 
@@ -170,10 +200,11 @@ class FusedType25(Type25):
         Raises
         ------
         NotImplementedError
-            For a subclass of :class:`Type25` or a dtype other than ``torch.float64``.
+            For an interface without a compiled version (:func:`why_not`) or a dtype other than
+            ``torch.float64``.
         """
-        if not supported(self):
-            raise NotImplementedError('%s: only Type25 itself is compiled' % type(self).__name__)
+        if why_not(self):
+            raise NotImplementedError(why_not(self))
         if solver.dtype != torch.float64:
             raise NotImplementedError('the compiled contact works in float64')
         self._kz = None
@@ -182,16 +213,36 @@ class FusedType25(Type25):
 
     def _params(self):
         r"""Settings vector of the compiled interface (layout in ``csrc/fex_contact_bind.h``)"""
-        C = self.C
-        has_fric = 1 if (self.fric > 0 or self.ifric != 0) else 0
-        p = [self.istf, self.stfac, self.stmin, self.stmax, self.stfac_mdt, self.ifric, has_fric, self.fric,
-             C[0], C[1], C[2], C[3], C[4], self.vis_s, self.inacti, self.ishape,
-             (2 if getattr(self, 'jump_shift', False) else 1) if self.penetration_jump else 0]
-        return [float(x) for x in p]
+        raise NotImplementedError
+
+    def _new_kernels(self):
+        r"""An object of the extension with the settings of the interface, without passes"""
+        return getattr(_ext(self.dev), self._KERNELS)(self._params())
+
+    def _bind_pass(self, kz, p, T, flags):
+        r"""Register the tensors ``T`` of pass ``p`` (as ``p._ftensors``) in the kernels ``kz``; returns the pass number"""
+        k = kz.add_pass(T, flags)
+        kz.set_xcap(k, float(getattr(p, 'xcap', 0.)))
+        return k
+
+    def _faces(self, p):
+        r"""Solid faces, their depths and the borders of the segments of a node-to-surface pass"""
+        return p.solid, p.depth, p.seg_edge_free
+
+    def _reach(self, p):
+        r"""Largest reach of a pair of pass ``p`` (gap, or depth of solid faces)"""
+        r = (float(p.gs.max()) if len(p.sec) else 0.) + (float(p.gm.max()) if len(p.main) else 0.)
+        if p.kind == 'ns' and bool(p.solid.any()):
+            r = max(r, float(p.depth[p.solid].max()))
+        return r
+
+    def _extra_tensors(self, p):
+        r"""Further tensors of a pass, after those that all types have"""
+        return []
 
     def _fsetup(self, solver):
         dev, f64 = solver.dev, dict(dtype=torch.float64, device=solver.dev)
-        self._kz = _ext(dev).Type25Kernels(self._params())
+        self._kz = self._new_kernels()
         i32 = lambda t: t.to(torch.int32).contiguous()
         eb = torch.zeros(0, dtype=torch.bool, device=dev)
         ed = torch.zeros(0, **f64)
@@ -204,11 +255,11 @@ class FusedType25(Type25):
                 setattr(p, name, getattr(p, name).contiguous().clone())
             p.sel = torch.full((nsec,), -1, dtype=torch.int32, device=dev)
             p.out = torch.zeros(nsec, NOUT, **f64)
+            solid, depth, sef = self._faces(p) if ns else (eb, ed, eb)
             dedupe = (not ns) and p.self_contact and hasattr(p, 'sec_key')
             T = [i32(p.sec), i32(p.main), p.gs.contiguous(), p.ks.contiguous(),
                  p.sec_area.contiguous() if p.sec_area is not None else ed, p.gm.contiguous(), p.km.contiguous(),
-                 p.solid.contiguous() if ns else eb, p.depth.contiguous() if ns else ed,
-                 p.seg_edge_free.contiguous() if ns else eb,
+                 solid.contiguous(), depth.contiguous(), sef.contiguous(),
                  eb if ns else p.main_free.contiguous(), ei if ns else i32(p.main_seg),
                  p.off, p.dsec, p.moff, p.dmain,
                  p.excl_dist.contiguous() if p.excl_dist is not None else ed,
@@ -216,15 +267,11 @@ class FusedType25(Type25):
                  i32(p.sec_key) if dedupe else ei, i32(p.main_key) if dedupe else ei,
                  p.sec_in_main.contiguous() if dedupe else eb, p.main_in_sec.contiguous() if dedupe else eb,
                  p.p0, p.pold, p.kold, p.ft, p.side, p.hseg, p.sel, p.out, p.pshift, p.kimp]
+            T += self._extra_tensors(p)
             p._ftensors = T
             p._kflags = [0 if ns else 1, 1 if p.excl_dist is not None else 0, 1 if p.piece is not None else 0, 1 if dedupe else 0]
-            p._kidx = self._kz.add_pass(T, p._kflags)
-            self._kz.set_xcap(p._kidx, float(getattr(p, 'xcap', 0.)))
-            # largest reach of a pair (gap, or depth of solid faces)
-            r = (float(p.gs.max()) if nsec else 0.) + (float(p.gm.max()) if len(p.main) else 0.)
-            if ns and bool(p.solid.any()):
-                r = max(r, float(p.depth[p.solid].max()))
-            p._rmax = r
+            p._kidx = self._bind_pass(self._kz, p, T, p._kflags)
+            p._rmax = self._reach(p)
         # surfaces of the deletion switches: cached (block, element, segment) index tensors
         self._alive_idx = {}
         for p in self.passes:
@@ -308,7 +355,7 @@ class FusedType25(Type25):
         return cache[id(s)]
 
     def _update_deleted(self):
-        r"""As :meth:`Type25._update_deleted`, written in place into the switch tensors of the
+        r"""As :meth:`_Interface._update_deleted`, written in place into the switch tensors of the
         compiled passes, with cached index tensors and no host synchronisation"""
         if getattr(self, '_kz', None) is None:
             return super()._update_deleted()
@@ -413,8 +460,8 @@ class FusedType25(Type25):
                            SLACK)
         self._set_cand(p, cnt, cj, cptr)
 
-    def _buf(self, p, name, n):
-        r"""View ``[:n]`` of a persistent int32 buffer of pass ``p`` (grown by half when too small;
+    def _buf(self, p, name, n, dtype=torch.int32, exact=False):
+        r"""View ``[:n]`` of a persistent buffer of pass ``p`` (grown by half when too small, ``exact``: to ``n``;
         a reallocation increments :attr:`buf_gen`, which invalidates CUDA graphs of the solver)"""
         bufs = p.__dict__.setdefault('_bufs', {})
         b = bufs.get(name)
@@ -424,7 +471,7 @@ class FusedType25(Type25):
             cap = max(int(1.5 * n) + 64, 1) if b is None else max(n, int(1.5 * b.numel()) + 1)
             if name in ('cj', 'ci'):
                 cap = max(cap, 1024)
-            b = torch.zeros(cap, dtype=torch.int32, device=self.dev)
+            b = torch.zeros(max(n, 1) if exact else cap, dtype=dtype, device=self.dev)
             bufs[name] = b
             self.buf_gen = getattr(self, 'buf_gen', 0) + 1
         return b[:n]
@@ -471,17 +518,19 @@ class FusedType25(Type25):
                     ea.append(k)
                     eb.append(torch.full_like(k, 8 * p._kidx + nss + q))
             off += nsec
-        node = torch.cat(nodes)
-        comp = node * (8 * tot) + torch.cat(keys)
-        order = torch.sort(comp, stable=True)[1]
+        self._sort_gather(torch.cat(nodes), torch.cat(keys), 8 * tot, torch.cat(ea), torch.cat(eb))
+
+    def _sort_gather(self, node, key, nkey, ea, eb):
+        r"""Give the kernels the entries ``(ea, eb)`` of the gather, sorted by node and then by ``key`` (``< nkey``)"""
+        order = torch.sort(node * nkey + key, stable=True)[1]
         g = self.__dict__.setdefault('_gbufs', type('GatherBuffers', (), {})())
         nptr = self._buf(g, 'nptr', self.nn + 1)
         nptr[0] = 0
         nptr[1:] = torch.cumsum(torch.bincount(node, minlength=self.nn), 0)
         ea_ = self._buf(g, 'ea', len(order))
         eb_ = self._buf(g, 'eb', len(order))
-        ea_.copy_(torch.cat(ea)[order])
-        eb_.copy_(torch.cat(eb)[order])
+        ea_.copy_(ea[order])
+        eb_.copy_(eb[order])
         self._gather = (nptr, ea_, eb_)
         self._kz.set_gather(nptr, g._bufs['ea'], g._bufs['eb'])     # whole buffers (see _set_cand)
 
@@ -500,6 +549,10 @@ class FusedType25(Type25):
                         contact_masses(solver).contiguous(), f, self.stifn, float(dt), float(self._alpha(dt)), float(solver.dt))
         return f
 
+    def _friction_loss(self, S, wfr):
+        r"""Friction dissipation of the increment from the sums ``S`` (..., 22) of ``out`` and the friction work ``wfr``"""
+        return S[..., O_DISS]
+
     def _reduce(self, dt):
         r"""Energies, resultants, pair count and time step of the increment from the
         per-secondary outputs (device tensors, no synchronisation)"""
@@ -513,7 +566,7 @@ class FusedType25(Type25):
             D['_dv_eelastic'] = D['_dv_eelastic'] + eel
             D['_dv_edamp'] = D['_dv_edamp'] + eda
             if fric:
-                D['_dv_efric'] = D['_dv_efric'] + S[O_DISS]
+                D['_dv_efric'] = D['_dv_efric'] + self._friction_loss(S, wfr)
                 D['_dv_wfric'] = D['_dv_wfric'] + wfr
             if p.kind == 'ee':
                 D['_dv_eelastic_ee'] = D['_dv_eelastic_ee'] + eel
@@ -536,7 +589,7 @@ class FusedType25(Type25):
 
     def forces(self, solver, dt):
         r"""Add the contact forces at the current configuration to ``solver.fcont`` (compiled;
-        see :meth:`Type25.forces`; the torch path with a coupled cohesive interface)
+        see :meth:`Type25.forces <crashproof.explicit.contact.Type25.forces>`; the torch path with a coupled cohesive interface)
 
         Parameters
         ----------
@@ -586,7 +639,7 @@ class FusedType25(Type25):
         return self._dv('energy')
 
     def _alpha_t(self, dt):
-        r"""Friction filter coefficient (as :meth:`Type25._alpha`) for a device increment"""
+        r"""Friction filter coefficient (as :meth:`_Interface._alpha`) for a device increment"""
         if self.ifiltr == 0:
             return torch.ones_like(dt)
         if self.ifiltr == 1:
@@ -633,7 +686,7 @@ class FusedType25(Type25):
             self._rb_flag = torch.zeros((), dtype=torch.bool, device=self.dev)
 
     def need_rebuild_dev(self, flag=None):
-        r"""Rebuild test of :meth:`Type25._need_rebuild` (the schedule, then the displacement
+        r"""Rebuild test of :meth:`_Interface._need_rebuild` (the schedule, then the displacement
         flag of :meth:`pre_dev`, read from ``flag`` (a host bool) when given, else from the
         device: one synchronisation)
 
@@ -690,16 +743,151 @@ class FusedType25(Type25):
         self.impulse_t = self.impulse_t + dt * self.ft_sum
 
 
-def fuse_contacts(model, strict=False):
-    r"""Switch the TYPE25 interfaces of a model to :class:`FusedType25`, in place
+class FusedType25(CompiledContact, Type25):
+    r""":class:`~crashproof.explicit.contact.Type25` with compiled ``forces`` (same parameters); see
+    :class:`CompiledContact`"""
+
+    def _params(self):
+        r"""Settings vector of the compiled interface (layout in ``csrc/fex_contact_bind.h``)"""
+        C = self.C
+        has_fric = 1 if (self.fric > 0 or self.ifric != 0) else 0
+        p = [self.istf, self.stfac, self.stmin, self.stmax, self.stfac_mdt, self.ifric, has_fric, self.fric,
+             C[0], C[1], C[2], C[3], C[4], self.vis_s, self.inacti, self.ishape,
+             (2 if getattr(self, 'jump_shift', False) else 1) if self.penetration_jump else 0]
+        return [float(x) for x in p]
+
+
+class FusedType24(CompiledContact, Type24):
+    r""":class:`~crashproof.explicit.contact_extra.Type24` with compiled ``forces`` (same parameters); see
+    :class:`CompiledContact`
+
+    Notes
+    -----
+    The kernels are those of :class:`FusedType25`, with one addition: a node keeps the solid face that it remembers at any
+    depth, as in :class:`~crashproof.explicit.contact_extra.Type24`. So this face stays a candidate at every search,
+    whatever its distance. ``istf`` 1 has the stiffness ``2 stfac``.
+    """
+
+    def _params(self):
+        p = FusedType25._params(self)
+        if self.istf == 1:
+            p[1] = 2. * p[1]
+        return p
+
+    def _new_kernels(self):
+        kz = super()._new_kernels()
+        kz.keep = True
+        return kz
+
+
+class _Pass7(_Pass):
+    r"""Pass of a :class:`FusedType7`: the offset of a hand-over and the last pair forces live in the arrays of the kernels"""
+
+    @property
+    def pimp(self):
+        return self._pimp
+
+    @pimp.setter
+    def pimp(self, x):                                         # handover.apply_state, or a file of the torch contact
+        self._pimp.zero_() if x is None else self._pimp.copy_(x)
+
+    def _last(self, name, cols):
+        if not self.__dict__.get('_ran'):
+            return self.__dict__.get('_' + name)
+        return torch.arange(len(self.sec), device=self.out.device), self.out[:, cols]
+
+    fn_last = property(lambda self: self._last('fn_last', 0), lambda self, x: self.__dict__.update(_fn_last=x))
+    ft_last = property(lambda self: self._last('ft_last', slice(O_FT, O_FT + 3)), lambda self, x: self.__dict__.update(_ft_last=x))
+
+
+class FusedType7(CompiledContact, Type7):
+    r""":class:`~crashproof.explicit.contact.Type7` with compiled ``forces`` (same parameters); see
+    :class:`CompiledContact`
+
+    Notes
+    -----
+    With the projection of OpenRadioss every segment within the gap acts on the node, so the kernels keep a row per candidate
+    pair (force, weights of the main nodes, nodal stiffness) and a flag of the pairs that act. The gather adds the rows of a
+    node in the order of the candidate pairs, the order of the torch sum. ``out`` of the pass holds the sums over the pairs of each
+    secondary node, ``sel`` its first acting candidate.
+    """
+
+    _KERNELS = 'Type7Kernels'
+
+    def _params(self):
+        C = self.C
+        multi = self._blend and self.inacti not in (5, 6)
+        p = [self.istf, self.stfac, self.stmin, self.stmax, self.ifric, self.fric > 0 or self.ifric != 0, self.fric, C[0], C[1], C[2],
+             C[3], C[4], self.vis_s, self.vis_f, self.iform, self.inacti, self._blend, multi]
+        return [float(x) for x in p]
+
+    def _gap_rule(self):
+        return [float(0 if self.igap == 1000 else self.igap), self.gap_min, self.fscale_gap, self.gap_max, self.percent_mesh_size]
+
+    def _bind_pass(self, kz, p, T, flags):
+        k = kz.add_pass(T[:_NPASS], flags)
+        kz.set_type7(self._gap_rule(), *T[_NPASS:])
+        return k
+
+    def _faces(self, p):
+        n, dev = len(p.main), self.dev
+        return (torch.zeros(n, dtype=torch.bool, device=dev), torch.zeros(n, dtype=self.dtype, device=dev),
+                torch.zeros(n, 4, dtype=torch.bool, device=dev))
+
+    def _reach(self, p):
+        return float(p.gmax_pair)
+
+    def _extra_tensors(self, p):
+        x = p.__dict__.pop('pimp', None)
+        p.__class__ = _Pass7
+        p._pimp = torch.zeros(len(p.sec), dtype=self.dtype, device=self.dev) if x is None else x.contiguous().clone()
+        return [p.lms.contiguous(), p.lmm.contiguous(), p._pimp, torch.zeros(0, dtype=torch.bool, device=self.dev)]
+
+    def _set_cand(self, p, cnt, cj, cptr=None):
+        super()._set_cand(p, cnt, cj, cptr)
+        self._set_rows(self._kz, p)
+
+    def _set_rows(self, kz, p):
+        r"""Rows of the candidate pairs, one more than the candidate buffer holds (their addresses change only with it)"""
+        n = p._bufs['cj'].numel() + 1
+        kz.set_rows(self._buf(p, 'on', n, exact=True), self._buf(p, 'rows', NR7 * n, torch.float64, exact=True))
+
+    def _build_gather(self):
+        r"""Node gather lists: slot 0 of a secondary node (all its candidates), slots 1 to 4 of the main nodes of each
+        candidate, sorted by node and then in the order of the torch segmented sum (candidate, slot)"""
+        p = self.passes[0]
+        cptr, cj, _ = p._cand32
+        i, k = torch.arange(len(p.sec), device=self.dev), torch.arange(len(cj), device=self.dev)
+        mn = p.main[cj.long()]
+        node = torch.cat([p.sec] + [mn[:, q] for q in range(4)])
+        key = torch.cat([8 * cptr[:-1].long()] + [8 * k + 1 + q for q in range(4)])
+        self._sort_gather(node, key, 8 * (len(cj) + 1), torch.cat([i] + [k] * 4),
+                          torch.cat([torch.zeros_like(i)] + [torch.full_like(k, 1 + q) for q in range(4)]))
+
+    def _friction_loss(self, S, wfr):
+        return wfr if self.iform == 1 else S[..., O_DISS]
+
+    def _reduce(self, dt):
+        self.passes[0].__dict__['_ran'] = True
+        super()._reduce(dt)
+
+
+_FUSED = {Type7: FusedType7, Type24: FusedType24, Type25: FusedType25}
+_NPASS = 32         # tensors of a pass that all types have (NPASS_T of csrc/fex_contact_bind.h)
+
+
+def fuse_contacts(model, strict=False, report=None):
+    r"""Switch the TYPE7, TYPE24 and TYPE25 interfaces of a model to their compiled versions, in place
 
     Parameters
     ----------
     model : CrashModel
         Model, before the solver is created.
     strict : bool, optional
-        Raise for an interface that is a subclass of :class:`Type25`. Default ``False``: such
+        Raise for an interface of these types, or of a subclass, without a compiled version. Default ``False``: such
         interfaces (and all other types) stay in torch.
+    report : list, optional
+        Receives the reason (:func:`why_not`) of every contact that stays in torch.
 
     Returns
     -------
@@ -708,9 +896,14 @@ def fuse_contacts(model, strict=False):
     """
     n = 0
     for c in model.contacts:
-        if type(c) is Type25:
-            c.__class__ = FusedType25
+        if isinstance(c, CompiledContact):
+            continue
+        why = why_not(c, model)
+        if not why:
+            c.__class__ = _FUSED[type(c)]
             n += 1
-        elif strict and isinstance(c, Type25) and not isinstance(c, FusedType25):
-            raise NotImplementedError('interface %s' % type(c).__name__)
+        elif strict and isinstance(c, (Type7, Type25)):
+            raise NotImplementedError(why)
+        elif report is not None:
+            report.append(why)
     return n

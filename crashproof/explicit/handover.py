@@ -1179,10 +1179,10 @@ def _is_type7(c):
 
 
 def _is_type25(c):
-    r"""Type25, its compiled version, or Type24 (the same force law and history)"""
+    r"""Type25, Type24 (the same force law and history), or their compiled versions"""
     from .contact import Type25
     from .contact_extra import Type24
-    return type(c) in (Type25, Type24) or type(c).__name__ == 'FusedType25'
+    return type(c) in (Type25, Type24) or type(c).__name__ in ('FusedType25', 'FusedType24')
 
 
 def _pass_surfaces(c):

@@ -1,8 +1,9 @@
 // =======================================================================================
-// fex_contact_cpu.cpp: CPU (OpenMP) build of the TYPE25 contact kernels of fex_contact.h.
+// fex_contact_cpu.cpp: CPU (OpenMP) build of the contact kernels of fex_contact.h (TYPE25, TYPE24) and
+// fex_contact7.h (TYPE7).
 //
 // A torch C++ extension (module fex_contact_cpu) built by crashproof/ext_build.py from this
-// binding (light torch headers) and fex_contact_loops.cpp (no torch headers): g++ -O3 -std=c++17
+// binding (light torch headers), fex_contact_loops.cpp and fex_contact7_loops.cpp (no torch headers): g++ -O3 -std=c++17
 // -fopenmp, JIT on first use, cached in $FEX_BUILD_DIR/contact_cpu. Python class Type25Kernels(params) with
 //   add_pass(tensors, flags) -> int            register a pass (layout in fex_contact_bind.h)
 //   set_xcap(pass, xcap)                       largest gap extension of the 'shift' jump law
@@ -17,6 +18,12 @@
 //                                              narrow phase and pair forces of every pass,
 //                                              then the gather into f (nn, 3), stifn (nn,)
 //   forces_dev(X0, u, v, mass, f, stifn, dtv)  the same with dtv = [dt, alpha, dtK] in a tensor
+//   keep                                       TYPE24: a node keeps its solid face at any depth
+// and Type7Kernels(params) with the same functions (without set_xcap) and
+//   set_type7(gap, lms, lmm, pimp, own)        gap rule and arrays of the one pass
+//   set_rows(on, rows)                         result rows of the candidate pairs
+//   set_gaps(rules)                            gap rule of each design (batch)
+//   split                                      forces without the gather (decomposed runs)
 // Each secondary entity writes only its own history and output rows and each node sums in a
 // fixed order, so the result does not depend on the thread count.
 // =======================================================================================
@@ -33,13 +40,13 @@ struct Type25Kernels : fexc::T25Base {
         fexc::NodeArrays N = nodes(X0, u, X0, X0, X0, X0);
         fexc::Grid g = grid(skeys, sidx, large, lo, h, dims, margin, slack);
         fexc::loop_broad(S.p[p], N, g, mode, fexc::ptr_or_null<int32_t>(cnt), fexc::ptr_or_null<int32_t>(cptr),
-                         fexc::ptr_or_null<int32_t>(cj));
+                         fexc::ptr_or_null<int32_t>(cj), keep);
     }
     void forces(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor mass, torch::Tensor f,
                 torch::Tensor stifn, double dt, double alpha, double dtK) {
         check_ready();
         fexc::NodeArrays N = nodes(X0, u, v, mass, f, stifn);
-        for (int p = 0; p < npass; p++) fexc::loop_secondary(P, S.p[p], N, dt, alpha, dtK);
+        for (int p = 0; p < npass; p++) fexc::loop_secondary(P, S.p[p], N, dt, alpha, dtK, keep);
         fexc::loop_gather(G, S.p, N);
     }
     // only the sum over the gather lists, of rows `out` that the caller has filled (decomposed runs)
@@ -57,7 +64,39 @@ struct Type25Kernels : fexc::T25Base {
     }
 };
 
-// Python module: the class Type25Kernels.
+struct Type7Kernels : fexc::T7Base {
+    using fexc::T7Base::T7Base;
+    void broad(int p, int mode, torch::Tensor X0, torch::Tensor u, torch::Tensor skeys, torch::Tensor sidx,
+               torch::Tensor large, torch::Tensor cnt, torch::Tensor cptr, torch::Tensor cj, std::vector<double> lo,
+               double h, std::vector<int64_t> dims, double margin, double slack) {
+        TORCH_CHECK(p >= 0 && p < npass, "fex_contact: pass index");
+        fexc::NodeArrays N = nodes(X0, u, X0, X0, X0, X0);
+        fexc::Grid g = grid(skeys, sidx, large, lo, h, dims, margin, slack);
+        fexc::loop_broad(S.p[p], N, g, mode, fexc::ptr_or_null<int32_t>(cnt), fexc::ptr_or_null<int32_t>(cptr),
+                         fexc::ptr_or_null<int32_t>(cj), false);
+    }
+    void forces(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor mass, torch::Tensor f,
+                torch::Tensor stifn, double dt, double alpha, double) {
+        check_ready7();
+        fexc::NodeArrays N = nodes(X0, u, v, mass, f, stifn);
+        fexc::loop7_secondary(P7, S.p[0], E, N, dt, alpha);
+        if (!split) fexc::loop7_gather(G, S.p[0], E, N);
+    }
+    void gather(torch::Tensor f, torch::Tensor stifn) {
+        check_ready7();
+        fexc::loop7_gather(G, S.p[0], E, nodes(f, f, f, stifn, f, stifn));
+    }
+    void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor mass, torch::Tensor f,
+                    torch::Tensor stifn, torch::Tensor dtv) {
+        check_table(dtv);
+        const double* d = dtv.data_ptr<double>();
+        S.p[0].dtv = S.p[0].des ? d : nullptr;
+        forces(X0, u, v, mass, f, stifn, d[0], d[1], d[2]);
+        S.p[0].dtv = nullptr;
+    }
+};
+
+// Python module: the classes Type25Kernels and Type7Kernels.
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     pybind11::class_<Type25Kernels>(m, "Type25Kernels", pybind11::module_local())
         .def(pybind11::init<std::vector<double>>())
@@ -69,5 +108,20 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("gather", &Type25Kernels::gather)
         .def("broad", &Type25Kernels::broad)
         .def("forces", &Type25Kernels::forces)
-        .def("forces_dev", &Type25Kernels::forces_dev);
+        .def("forces_dev", &Type25Kernels::forces_dev)
+        .def_readwrite("keep", &Type25Kernels::keep);
+    pybind11::class_<Type7Kernels>(m, "Type7Kernels", pybind11::module_local())
+        .def(pybind11::init<std::vector<double>>())
+        .def("add_pass", &Type7Kernels::add_pass)
+        .def("set_type7", &Type7Kernels::set_type7)
+        .def("set_rows", &Type7Kernels::set_rows)
+        .def("set_gaps", &Type7Kernels::set_gaps)
+        .def("set_designs", &Type7Kernels::set_designs)
+        .def("set_candidates", &Type7Kernels::set_candidates)
+        .def("set_gather", &Type7Kernels::set_gather)
+        .def("gather", &Type7Kernels::gather)
+        .def("broad", &Type7Kernels::broad)
+        .def("forces", &Type7Kernels::forces)
+        .def("forces_dev", &Type7Kernels::forces_dev)
+        .def_readwrite("split", &Type7Kernels::split);
 }

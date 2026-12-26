@@ -79,8 +79,8 @@ MODULES = {
                   + ['fex_shell_tloops%d.cpp' % k for k in (0, 2, 4, 5)], [], True),
     'shell_cuda': (['fex_shell_cuda.cpp'] + ['fex_shell_k%d.cu' % k for k in range(6)]
                    + ['fex_shell_t%d.cu' % k for k in (0, 2, 4, 5)], [], False),
-    'contact_cpu': (['fex_contact_cpu.cpp', 'fex_contact_loops.cpp'], [], True),
-    'contact_cuda': (['fex_contact_cuda.cpp', 'fex_contact_k.cu'], [], False),
+    'contact_cpu': (['fex_contact_cpu.cpp', 'fex_contact_loops.cpp', 'fex_contact7_loops.cpp'], [], True),
+    'contact_cuda': (['fex_contact_cuda.cpp', 'fex_contact_k.cu', 'fex_contact7_k.cu'], [], False),
     'rigid_cpu': (['fex_rigid_cpu.cpp'], [], False),
     'rigid_cuda': (['fex_rigid_cuda.cpp', 'fex_rigid_k.cu'], [], False),
     'line_cpu': (['fex_line_cpu.cpp', 'fex_line_loops.cpp'], [], True),

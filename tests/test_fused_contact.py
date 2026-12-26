@@ -319,13 +319,13 @@ def _rel(a, b):
     return d / s if s > 0 else d
 
 
-def run_pair(name, nmax=None, direct=False, device='cpu', kinds=(False, True)):
+def run_pair(name, nmax=None, direct=False, device='cpu', kinds=(False, True), cases=None):
     """Run case ``name`` with the torch and the compiled interface (``kinds``: compiled or not,
     run 0 is the reference) on ``device``; returns the largest relative differences (dict), the
-    number of increments with contact and the number of increments"""
+    number of increments with contact and the number of increments. ``cases``: instead of ``CASES``"""
     out = []
     for fused in kinds:
-        model, ct, n = CASES[name]()
+        model, ct, n = (cases or CASES)[name]()
         if fused:
             if direct:
                 ct.__class__ = FusedType25
@@ -416,14 +416,23 @@ def test_direct_class_and_candidates_tighter():
 
 
 def test_fuse_contacts_skips_subclasses():
-    r"""``fuse_contacts`` compiles only plain Type25 interfaces: a ``Type24`` keeps its class.
+    r"""``fuse_contacts`` compiles only the types themselves: a subclass of ``Type25`` and a ``Type11`` keep
+    their class, with the reason in the report.
 
-    With ``strict`` the interface that is not compiled raises a ``NotImplementedError``."""
-    from crashproof.explicit.contact_extra import Type24
+    With ``strict`` the subclass raises a ``NotImplementedError``."""
+    from crashproof.explicit.contact_extra import Lines, Type11, Type24
+
+    class Mine(Type25):
+        pass
     model, ct, _ = case_drop()
-    model.contacts.append(Type24(Surface(np.array([[0, 1, 2, 3]]), thick=0.1, kseg=1.)))
-    assert fuse_contacts(model) == 1 and type(model.contacts[1]) is Type24
-    with pytest.raises(NotImplementedError):
+    s = Surface(np.array([[0, 1, 2, 3]]), thick=0.1, kseg=1.)
+    model.contacts += [Type24(s), Mine(s), Type11(Lines(np.array([[0, 1]]), size=0.1, kline=1.))]
+    report = []
+    assert fuse_contacts(model, report=report) == 2
+    assert [type(c).__name__ for c in model.contacts] == ['FusedType25', 'FusedType24', 'Mine', 'Type11']
+    assert len(report) == 2 and 'Mine' in report[0] and 'Type11' in report[1]
+    assert fuse_contacts(model) == 0
+    with pytest.raises(NotImplementedError, match='Mine'):
         fuse_contacts(model, strict=True)
 
 
