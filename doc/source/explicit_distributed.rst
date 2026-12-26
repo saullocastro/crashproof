@@ -148,7 +148,8 @@ summed like the forces, and those of tied nodes, RBE2 and RBE3 are moved as in o
 
 **Device-time mode.** The time step and the loop stay on the device (``device_time=True``) for the models that
 one process can run in this mode, if every contact is a compiled Type7, Type24 or Type25 (``fuse='all'``), with their loads, driven motions,
-planar rigid walls and conventional mass scaling. The host does not wait
+rigid walls, damping, pretension and conventional mass scaling. Sensors and stop criteria are evaluated by the host after every increment, so a
+load, motion or contact switched by a sensor is refused in this mode. The host does not wait
 for the device within an increment: the smallest time step, the search tests and the deletion flags of the contact
 surfaces are reduced on the device. The lists of ghosts and of exchanged contact rows are filled up to a fixed
 length, so messages keep their size between two searches. The host waits only for a search, at the check points

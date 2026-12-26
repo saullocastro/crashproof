@@ -99,8 +99,8 @@ The times on a GPU have not been measured yet.
 
 .. _compiled-device-time:
 
-Device-time mode: loads, motions and walls
-------------------------------------------
+Device-time mode: what runs in it
+---------------------------------
 
 In the device-time mode the GPU finds the time increment itself and the host
 does not wait for it (:doc:`implementation`). CUDA graphs need this mode. The
@@ -115,7 +115,7 @@ evaluated on the device too.
       - In the device-time mode
       - Otherwise
     * - Element blocks, contacts, rigid bodies, ties
-      - the compiled ones; contacts that act during the whole run
+      - the compiled ones; contacts that act during the whole run, or that a sensor switches
       - default mode
     * - :class:`~crashproof.explicit.model.Load`, gravity (``/GRAV``)
       - all
@@ -127,33 +127,71 @@ evaluated on the device too.
       - all, with segments that leave with their elements
       -
     * - :class:`~crashproof.explicit.model.Amplitude`
-      - constant, table, smooth step, and the smooth steps of Abaqus decks
-      - switched by a sensor: default mode
-    * - :class:`~crashproof.explicit.rwall.RigidWallPlane`
-      - fixed and moving; sliding, tied, and friction with its filters
-      - cylinder, sphere and parallelogram: default mode
+      - constant, table, smooth step, and the smooth steps of Abaqus decks; each also switched by a sensor
+      - another function: default mode
+    * - Rigid walls: plane, cylinder, sphere, parallelogram
+      - fixed and moving; sliding, tied, friction, and the filters of the plane
+      -
+    * - :class:`~crashproof.explicit.damping.RayleighDamping`, :class:`~crashproof.explicit.damping.DynamicRelaxation`,
+        :class:`~crashproof.explicit.damping.KineticRelaxation`
+      - all, with time windows and at compiled ties
+      -
+    * - :class:`~crashproof.explicit.pretension.PretensionSection`
+      - cuts through solids, shells, beams and springs; force, adjustment, lock
+      - cuts through fasteners: default mode
+    * - :class:`~crashproof.explicit.sensors.Sensor`, :class:`~crashproof.explicit.sensors.StopCriteria`
+      - all of the module, also combined
+      - a class of the user: evaluated by the host, which reads its quantities after every increment; if it switches a load or a contact:
+        default mode
     * - Mass scaling
       - conventional (``dt_min_target``)
       - selective (``/AMS``): default mode
-    * - Damping, pretension, hand-over of a preloaded state
+    * - Hand-over of a preloaded state
       - --
       - default mode
 
 :meth:`~crashproof.explicit.solver.CrashSolver.device_time_support` names the first
 part that keeps a model in the default mode. A class of its own for an
 amplitude needs a method
-:meth:`~crashproof.explicit.model.Amplitude.points` besides ``__call__``.
+:meth:`~crashproof.explicit.model.Amplitude.points` besides ``__call__``. A hook of its own in ``model.walls`` needs the methods named in
+:func:`~crashproof.explicit.device_loads.hook_why_not`.
+
+**Kinetic relaxation.** The sum of the kinetic energy, the test for its peak and the reset of the velocities are done on the device. The
+times of the resets are kept in a device array of 65,536 entries; :attr:`~crashproof.explicit.damping.KineticRelaxation.resets` reads it.
+
+**Sensors.** The state of a sensor is on the device and is evaluated after every increment. A load or a prescribed motion reads it there,
+so its switch needs nothing from the host. Contacts and the end of the run are switched by the host, which has to look at the state:
+
+* A sensor cannot become active earlier than its ``tmin`` plus ``tdelay`` after the present time, and a time sensor not before its times. The
+  host looks again before the first of these times, on the assumption that the increment grows less than four times in between. A
+  switch is never found later than in the default mode. If the increment did grow more, the next look finds that a sensor has changed too early, and the run ends
+  with an error.
+* A sensor without ``tmin`` and ``tdelay`` that switches a contact or stops the run, and the limits ``emax`` and ``dt_min`` of
+  :class:`~crashproof.explicit.sensors.StopCriteria`, need a look after every increment: one wait of the host, as for the search of the contacts.
+* Displacements that are not finite are found up to 64 increments later than in the default mode. The reason of the stop has the time at
+  which they appeared.
+* The events ``sensor`` of a run folder are written at the next check of the output (``device_check_every``), with the time and the increment of the
+  activation.
+
+With CUDA graphs, a switched contact changes the operations of the increment. The next increment then runs without graphs, and
+the one after it captures them again.
+
+**Selective mass scaling** stays in the default mode. Its accelerations come from conjugate-gradient iterations, whose number follows from the
+residual: 4 to 11 per increment in the test model of 443 nodes, and up to 6 more or fewer from one increment to the next. The host reads the
+residual in every iteration. A fixed number of iterations would need no read, but an increment that has not converged would be
+found only later, when it can no longer be repeated.
 
 **Agreement.** On the CPU the two modes give the same increments, motion,
-reactions, stresses and energies bit for bit, with three exceptions of the
+reactions, stresses and energies bit for bit, with damping, shaped walls, pretension and sensors too (117 runs of
+``verif/crash/fused/check_devhooks.py``). There are three exceptions of the
 size of round-off. A smooth amplitude takes `\xi^3` from a product, where the
 host uses the power function; the two can differ in the last bits. A plate that yields and
 folds amplifies such a difference: to at most 1e-8 of the displacements in the test cases (24
 shells, up to 500 increments), and to 4e-5 in a driven plate of 3,600 shells after 1,100
 increments. A change of the prescribed velocity by one unit in the last place, in the default
 mode alone, gives the same 4e-5. The masses in
-contact with a *moving* wall, and the loaded area reported by a pressure, are added in
-another order. On CUDA the default mode divides by the
+contact with a *moving* plane, and the loaded area reported by a pressure, are added in
+another order. The quantity watched by a sensor (``value``) can differ in its last bits. On CUDA the default mode divides by the
 time increment as a number, which torch evaluates as a product with the
 reciprocal. The two modes can therefore differ by round-off there with every
 prescribed motion or wall.

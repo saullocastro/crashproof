@@ -124,13 +124,15 @@ What keeps the host waiting
 ---------------------------
 
 A GPU runs an increment fast only when the host does not wait for a result in
-between. Since the loads, prescribed motions, planar rigid walls and
+between. Since the loads, prescribed motions, rigid walls, damping, pretension, sensors and
 conventional mass scaling are evaluated on the device, a model with them can run
 in the device-time mode, which is the default on CUDA when the model
 supports it (:ref:`compiled-device-time`). What still makes the host wait:
 
-* a sensor, a stop criterion or another monitor that reads the time or the
-  energies in every increment;
+* a sensor without delay that switches a contact or stops the run, and a limit of the energy error or of the time increment in
+  :class:`~crashproof.explicit.sensors.StopCriteria`: one wait per increment. A sensor that switches a load or a prescribed motion costs none, and one with ``tmin``
+  or ``tdelay`` only a few (:ref:`compiled-device-time`);
+* a monitor of the user that reads the time, a sensor or the energies in every increment;
 * output by time (``hist_dt``), which reads the time every
   ``device_check_every`` increments;
 * the search of the contacts (TYPE7, TYPE24 and TYPE25 alike), once per increment, for its flags.

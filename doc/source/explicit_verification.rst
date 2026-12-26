@@ -508,6 +508,13 @@ Solid, cohesive and line elements
       - < 1e-8 of the largest entry of every state (torch blocks), CPU; restart and thread count bitwise;
         the same tests on a MIG slice (``fused/lines_gpu_2316583.txt``) for 36 of the sets, without
         ``shear_axes='section'``
+    * - damping, shaped rigid walls, pretension, sensors and stop criteria with the time on the device
+        (:ref:`compiled-device-time`)
+      - 117 complete runs of plates, blocks, rigid bodies, a crushed tube, an impact with ties and element deletion, and a bolted joint, against the
+        default mode; restart half way in both modes; three designs in a batch against their own runs; two processes against one;
+        the recorded increment repeated on the CPU (``tests/test_device_hooks.py``, ``verif/crash/fused/check_devhooks.py``)
+      - every state, reset, lock and switching time and reason of a stop bit for bit on the CPU; energies of a batch to 1e-12;
+        not run on a GPU yet
     * - compiled solid blocks (:mod:`~crashproof.explicit.fused_solid`):
         Hex8R, TShell8, Tet4, Tet10M, Penta6, Cohesive8
       - single elements per material (elastic, J2 Johnson-Cook with every
@@ -1703,6 +1710,10 @@ increments, all element states at the end, the time increments.
       - bit for bit
       - at most 1e-12
     * - the TYPE25 model, alone and with a second interface, a tied stiffener and a rigid body with fixed rotations, device-time mode (199 and 217; 33 and 72, 38 and 81); restart in this mode with 2 processes
+      - bit for bit
+      - not covered
+    * - the first model with rigid bodies, planes and a sphere, and with damping; the TYPE25 model with ties and damping or kinetic
+        relaxation; a joint with pretension of a bolt and two beams and damping: device-time mode, 2 and 4 processes; restart in this mode with 2
       - bit for bit
       - not covered
     * - the TYPE7 and TYPE24 models with compiled contacts, default and device-time mode; restart with 2 processes

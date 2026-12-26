@@ -24,7 +24,7 @@ uses in addition ``block.forces_dev(solver, dt)`` (``dt`` a device scalar), the 
 ``contact.pre_dev(solver)``, ``need_rebuild_dev(flag)``, ``rebuild_dev(solver, dt)``,
 ``post_dev(solver, dt)`` and ``stable_dt_t()``, ``energy_t()`` (device scalars), and
 ``rigid.kinetic_energy_t()``, for follower loads ``start_dev(solver)`` and ``add_fext_dev(solver, amp)``, and for the hooks of
-``model.walls`` ``start_dev(solver)``, ``update_velocity_dev``, ``update_acceleration_dev`` and ``work_t()``
+``model.walls`` ``device_hook = True``, ``start_dev(solver)``, ``update_velocity_dev``, ``update_acceleration_dev`` and ``work_t()``
 (:mod:`crashproof.explicit.device_loads`); compiled implementations: :mod:`crashproof.explicit.fused_shell`,
 :mod:`crashproof.explicit.fused_contact`, :mod:`crashproof.explicit.fused_rigid`,
 :mod:`crashproof.explicit.fused_tied`. CUDA graphs of
@@ -199,13 +199,14 @@ class CrashSolver:
     increments, after ``(T - t) / (DT_GROWTH dt) - 1`` increments that end before ``T`` unless the
     increment grows more than ``DT_GROWTH`` times, and every increment near ``T``; an increment
     that would start at ``T`` raises ``RuntimeError`` at the next check. Requires: compiled
-    element blocks (shells, solids), compiled TYPE7, TYPE24 and TYPE25 contacts active over the whole run (not inside a
-    :class:`~crashproof.explicit.sensors.GatedContact`), compiled rigid bodies and
-    tied interfaces (:class:`~crashproof.explicit.fused_tied.FusedTiedType2`), no rigid walls other than planes
-    (:class:`~crashproof.explicit.rwall.RigidWallPlane`) or other hooks in ``model.walls``, and no selective mass scaling.
+    element blocks (shells, solids), compiled TYPE7, TYPE24 and TYPE25 contacts active over the whole run or switched by a sensor
+    (:class:`~crashproof.explicit.sensors.GatedContact`), compiled rigid bodies and
+    tied interfaces (:class:`~crashproof.explicit.fused_tied.FusedTiedType2`), hooks in ``model.walls`` with an evaluation on the
+    device (rigid walls, damping, pretension: :func:`~crashproof.explicit.device_loads.hook_why_not`), and no selective mass scaling.
     Concentrated loads, follower pressure, gravity and prescribed motions need amplitudes that can be evaluated on the device:
-    all kinds of :class:`~crashproof.explicit.model.Amplitude`, but none switched by a sensor
-    (:mod:`crashproof.explicit.device_loads`). ``nodal_dt.dt_node`` and ``nodal_dt.node`` are not updated in this mode.
+    all kinds of :class:`~crashproof.explicit.model.Amplitude`, also switched by a sensor
+    (:mod:`crashproof.explicit.device_loads`). Sensors and stop criteria are evaluated on the device; the host looks at them
+    when it is time to (:class:`~crashproof.explicit.sensors.DeviceMonitors`). ``nodal_dt.dt_node`` and ``nodal_dt.node`` are not updated in this mode.
     """
 
     t = hostprop('_t', 'Time (float; a device scalar in the device-time mode)')

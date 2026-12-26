@@ -29,8 +29,13 @@ take the section "Unreleased".
   an earlier version can be read.
 - **`/FAIL/JOHNSON` removes beams** (`/BEAM` with `LAW2`). It was an error of the reader before.
 
+- **TYPE7 contacts with `igap=3` and a mesh-size fraction, but without a secondary surface**, are refused. There is no mesh size to scale; before, the
+  limit was left out without a message, as with `igap=2`.
+- **A run in the device-time mode whose time increment becomes zero or not a number** ends with an error. Before, it did not end.
+
 ### Fixed
 
+- TYPE7 with `igap=3` and `percent_mesh_size` 0 had gaps that are not numbers. It now takes the default 0.4 of the Radioss Reference Guide.
 - The energy of undamped elastic beam frames in large rotations grew: by 37 % in 3000 increments in one test lattice with the settings of `B31`
   decks. The curvature increments are now taken on the axes in the middle of the increment, and the axial strain is exactly `ln(L/L0)`; before,
   a bar in vibration also built up a compressive force that the energy balance did not show.
@@ -52,8 +57,10 @@ General explicit solver (`crashproof.explicit`)
 - Beams: resultant (`Beam`), integrated over the section (`FibreBeam`) and three-node (`QuadraticBeam`, Abaqus `B32`), all with released ends,
   Johnson-Cook failure, hand-over of a preloaded state and decomposed runs.
 - Metals, elastomers, foams, honeycomb and composites with failure and damage.
-- Device-time mode and CUDA graphs for models with nodal loads, gravity, follower pressure, prescribed velocities and displacements, planar
-  rigid walls and conventional mass scaling (`crashproof.explicit.device_loads`). On CUDA such models now use the device-time mode by default,
+- Device-time mode and CUDA graphs for models with nodal loads, gravity, follower pressure, prescribed velocities and displacements, rigid
+  walls of all shapes, damping and relaxation, bolt pretension, sensors, stop criteria and conventional mass scaling
+  (`crashproof.explicit.device_loads`). The host looks at a sensor only when it may switch a contact or end the run. Batches of designs take
+  them too, except pretension. On CUDA such models now use the device-time mode by default,
   so their results change by round-off; `CrashSolver(device_time=False)` gives the earlier mode.
 - Rigid bodies, RBE2 and RBE3, tied interfaces, fasteners, bolt pretension, rigid walls, and penalty contact with friction (TYPE7, TYPE11, TYPE24,
   TYPE25, cohesive contact).

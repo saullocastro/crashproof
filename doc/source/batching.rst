@@ -91,7 +91,9 @@ increment. Monitors, probes and histories of a design read its state when they a
 increment costs a synchronisation per increment.
 
 The mode needs what the device-time mode of a single model needs: compiled blocks, contacts and rigid bodies, and
-no hooks on the host. The error names the design and the part that does not fit. With conventional mass scaling
+no hooks on the host. Damping, all rigid walls, sensors and stop criteria run in it, each design with its own. When a sensor of one design needs a
+look of the host, one read covers all designs that are due. Contacts switched by a sensor are not joined with those of other designs. Pretension is
+refused in a batch, as in the default mode. The error names the design and the part that does not fit. With conventional mass scaling
 the designs need the same target increment.
 
 **CUDA graphs.** With ``cuda_graph=True`` in addition, the increment of all designs is replayed from three CUDA graphs

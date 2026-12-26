@@ -16,8 +16,8 @@ How to read the columns:
   objects that only read or prescribe nodal quantities, it works beside
   compiled blocks. "No" means that it runs in torch, also in a model with
   compiled blocks. The limits are in :doc:`compiled_blocks`. A "no" also keeps a
-  model out of the device-time mode and of CUDA graphs, except for pressure loads
-  and planar rigid walls (:ref:`compiled-device-time`).
+  model out of the device-time mode and of CUDA graphs, except for pressure loads, rigid walls, damping and
+  pretension (:ref:`compiled-device-time`).
 * *Several GPUs*: accepted by the domain decomposition
   (:doc:`explicit_distributed`). "Yes" alone means that the work is divided
   among the processes. "Yes, repeated" means that every process evaluates the
@@ -497,14 +497,14 @@ Loads, mass scaling, state and output
       - :class:`~crashproof.explicit.damping.RayleighDamping`
       - no
       - yes
-      - Constraints (at ties, RBE2, RBE3); ``test_damping``
+      - Constraints (at ties, RBE2, RBE3); ``test_damping``, ``test_device_hooks``
     * - Dynamic and kinetic relaxation
       - --
       - --
       - :class:`~crashproof.explicit.damping.DynamicRelaxation`, :class:`~crashproof.explicit.damping.KineticRelaxation`
       - no
       - yes; kinetic: repeated
-      - ``test_damping``
+      - ``test_damping``, ``test_device_hooks``
     * - Initial stress, strain, thickness
       - ``/INISHE``, ``/INISH3``, ``/INIBRI``, ``/INISTA``
       - --
@@ -538,8 +538,8 @@ Loads, mass scaling, state and output
       - --
       - :class:`~crashproof.explicit.sensors.Sensor`, :class:`~crashproof.explicit.sensors.StopCriteria`
       - yes
-      - yes, repeated
-      - ``test_sensors``
+      - yes, repeated; those that switch a part: not in the device-time mode
+      - ``test_sensors``, ``test_device_hooks``
     * - Restart
       - --
       - --
