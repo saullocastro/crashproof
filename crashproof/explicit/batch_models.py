@@ -40,6 +40,7 @@ from .pretension import PretensionSection
 from .rbe import link_ties
 from .sections import Section
 from .sensors import Controls
+from .short_increment import ShortIncrement
 from .solver import _EKEYS, DT_GROWTH, CrashSolver, _dissipated
 
 __all__ = ['BatchModel', 'BatchSolver', 'DesignView', 'batch_models', 'why_not']
@@ -946,9 +947,10 @@ class BatchSolver(CrashSolver):
                 v.nodal_dt = NodalTimeStep(v)
         self._ready = True
         self.dt = self.dt_prev = self._next_dt_raw(initial=True)
+        self._short.limit = 0.                                 # the designs report
         self.dt_const = self.dt if model.dt_min_target else None
         for v in self.views:
-            v._dt0, v.n_governed = v.dt_own, 0
+            v._dt0, v.n_governed, v._short = v.dt_own, 0, ShortIncrement(v.dt_own)
             v.dt = v.dt_prev = self.dt
         model.monitors = [_Watch(self)]
         if device_time:
@@ -1020,10 +1022,14 @@ class BatchSolver(CrashSolver):
             v.dt_own = f[v.index] * d[v.index]
             if not v.dt_own > 0.:
                 self._finish(v, 'failed', 'time increment %g at t = %g' % (v.dt_own, v.t))
-            elif not initial and v.dt_own < self.dt_stop * v._dt0:
+                continue
+            if not initial and v.dt_own < self.dt_stop * v._dt0:
                 self._finish(v, 'stopped', 'time increment %.4g below %g of the initial %.4g at t = %g'
                              % (v.dt_own, self.dt_stop, v._dt0, v.t))
-            elif best is None or v.dt_own < best.dt_own:
+                continue
+            if not initial and v.dt_own < v._short.limit:
+                v._short.report(v, v.dt_own)
+            if best is None or v.dt_own < best.dt_own:
                 best = v
         if best is None:
             self.stop = True
@@ -1461,6 +1467,8 @@ class BatchSolver(CrashSolver):
             elif self.inc and dt < self.dt_stop * v._dt0:
                 self._finish(v, 'stopped', 'time increment %.4g below %g of the initial %.4g at t = %g' % (dt, self.dt_stop, v._dt0, t))
             else:
+                if self.inc and dt < v._short.limit:
+                    v._short.report(v, dt)
                 n = math.floor((self._T_k[k] - t) / (DT_GROWTH * dt)) - 1 if dt > 0. and math.isfinite(dt) else 0
                 free, tmin = min(free, max(n, 0)), min(tmin, t)
         self._free, self._t_host = free, tmin

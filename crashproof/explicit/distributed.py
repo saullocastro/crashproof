@@ -165,6 +165,7 @@ from .rigid import RigidBody, RigidPredictor
 from .rwall import RigidWallPlane
 from .rwall_shapes import RigidWallCylinder, RigidWallParallelogram, RigidWallSphere
 from .sensors import EnergySensor
+from .short_increment import ShortIncrement
 from .solver import _EKEYS, CrashSolver, _dissipated
 from .spring import Spring4, Spring13
 from .tied import TiedType2
@@ -1621,6 +1622,15 @@ class NodalDt:
         self.dt_node = solver._min_all(self.min_t(solver, dte))
         return self.dt_node
 
+    def where(self, solver, dte):
+        r"""``(dt, node)``: smallest nodal time step of the nodes that this process counts and the node (collective; the solver compares
+        the processes)"""
+        x = [q.reshape(-1) for q in self._candidates(solver, dte)]
+        nodes = torch.cat(([self.kin.main] if len(x) == 3 else []) + [self.rows, self.rows.new_full((1,), -1)])
+        x = torch.cat(x)
+        j = int(x.argmin())
+        return float(x[j]), int(nodes[j])
+
     def _candidates(self, solver, dte):
         r"""Nodal time steps of the nodes of the process and of the rigid bodies: list of tensors"""
         s, dt_ = solver, solver.dtype
@@ -1771,6 +1781,7 @@ class DistributedSolver(CrashSolver):
             self.nodal_dt = NodalDt(self)
             dte = [b.stable_dt() for i, b in enumerate(self.model.blocks) if i in self.nodal_dt.blocks]
             self.dt = self.dt_prev = gm.dt_factor * min(self.dt_elem, self.nodal_dt(self, dte))
+            self._short = ShortIncrement(self.dt)
         if any(getattr(w, 'needs_cycle0', False) for w in gm.walls):
             self._start_again()
         if gm.monitors:
@@ -1922,6 +1933,29 @@ class DistributedSolver(CrashSolver):
             d = self.shared.setup_blocks(self, d) if self._init else min(d, self.shared.step_dt(self))
         self._init = False
         return self._min_all(d)
+
+    def _dt_sources(self):
+        el, sh = self.loc.elems, self.shared
+        ams = self._dt_ams()
+        if ams is not None:                                    # every process has the steps of all scaled elements
+            for i, x in zip(range(len(self.global_model.blocks)) if ams.block_ids is None else ams.block_ids, ams.dt_eff):
+                yield i, self.global_model.blocks[i], None, x / self.model.dt_factor
+            return
+        for k, i in enumerate(self.loc.blocks):
+            yield i, self.global_model.blocks[i], el[i], self._dt_last[k]
+        for i in sh.replicated if sh is not None else ():
+            yield i, sh.model.blocks[i], None, sh._dt_last[i]
+
+    def _dt_contacts(self):
+        return ([], None) if self.shared is None else (self.shared.model.contacts, self.shared.mass)
+
+    def _dt_ams(self):
+        return None if self.shared is None else self.shared.model.ams
+
+    def _dt_agree(self, best):
+        out = [None] * self.size
+        dist.all_gather_object(out, best, group=self.host)
+        return min(out, key=lambda q: q['dt'])                 # the first of equal ones
 
     def _min_dt_t(self, d):
         return d if self.shared is None else self.shared.step_dt_dev(self, d)
@@ -2159,6 +2193,7 @@ class DistributedOutput:
         if s.rank == 0:
             from .agent_output import AgentOutput
             self.view = _View(s)
+            self.view._short = s._short                        # report of a very short increment
             self.out = AgentOutput(self.view, run_dir, hist_dt=hist_dt, hist_every=hist_every, fields_dt=fields_dt,
                                    fields_every=fields_every, device_check_every=device_check_every, probes=probes,
                                    attach=False, **kw)

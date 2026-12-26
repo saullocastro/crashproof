@@ -8,6 +8,14 @@ take the section "Unreleased".
 
 ### Notes for users of earlier versions of `main`
 
+- **The time increment fell towards zero in models with two kinds of joints without mass at common nodes** (springs without mass together with
+  fasteners or cohesive contacts). Each joint added the time step that the other one had in the increment before, so the increment became
+  shorter in every increment, without end. Such models now keep their increment (in a small model 5.4e-7 s instead of 5e-9 s after 1000
+  increments) and their results change. A joint now also counts at all nodes on which it acts when other joints read its time step.
+  Models with one kind of joint do not change.
+- **New warning when the increment falls below 1 % of the first one.** It names the element, joint, contact or node that sets the increment, its
+  part and what can be done; also in `solver.short_increment`, in the run folder (event `short_increment`, `summary.json`) and for
+  each design of a batch. In the device-time mode the host sees it at its next regular look.
 - **Selective mass scaling (`AMS`, `/DT/AMS`) with contacts gave wrong motions.** The first touch lasted an increment that was too long: a
   plate that fell flat on another at 8 times the element time step left with 20 times its velocity, while the energy balance looked right
   (`ALLCT` negative). `contact_dt` is now `True` by default, also for decks with `/DT/AMS`, and shortens the increment before pairs

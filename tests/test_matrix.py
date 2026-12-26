@@ -71,6 +71,9 @@ FOUND = [
     (dict(joint='tie-rupture', output='agent'), 'compiled'),
     # masses of an RBE2 in the force of a rigid wall
     (dict(kin='rbe2', wall='plane'), 'compiled'),
+    # time steps of two joints with common nodes, which added to each other in every increment
+    (dict(line='spring13-massless', joint='cohesive-contact', dt='nodal'), 'device'),
+    (dict(line='spring4-massless', joint='fasteners'), 'batch-device'),
     # time steps of joints, and of blocks with a constant one, in a batch
     (dict(solid='hex', smat='j2', joint='fasteners', delete='dt-erosion'), 'batch-torch'),
     (dict(line='spring13-massless', joint='fasteners', delete='dt-erosion', dt='mass-scaling'), 'batch-torch'),

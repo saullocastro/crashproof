@@ -39,6 +39,7 @@ import torch
 from crashproof.explicit.determinism import set_deterministic
 from crashproof.explicit.device_loads import DeviceLoads, hook_why_not, hostprop, load_why_not
 from crashproof.explicit.rbe import link_ties
+from crashproof.explicit.short_increment import ShortIncrement
 
 _EKEYS = ('ALLWK', 'ALLIE', 'ALLHG', 'ALLKE', 'ALLCT', 'ALLDMD', 'ALLPD', 'ALLCD')
 #: device-time mode: the increments between two host checks of the end time assume that the
@@ -402,6 +403,7 @@ class CrashSolver:
         if cuda_graph and not (self.device_time and self.dev.type == 'cuda'):
             raise ValueError('cuda_graph needs the device-time mode on CUDA')
         self.cuda_graph = bool(cuda_graph)
+        self._short = ShortIncrement(self.dt)
 
     def device_time_support(self):
         r"""``(True, '')`` if the model supports the device-time mode, else ``(False, reason)``"""
@@ -567,6 +569,8 @@ class CrashSolver:
             return self._step_dev(dt)
         if dt is None:
             dt = self.next_dt()
+            if dt < self._short.limit:
+                self._short.report(self, dt)
         if self.t + dt > self.model.T * (1 - 1e-12):
             dt = self.model.T - self.t
         if not dt > 0.:
@@ -729,6 +733,37 @@ class CrashSolver:
         B = list(enumerate(self.model.blocks))
         return sorted(B, key=lambda q: bool(getattr(q[1], 'dt_of_others', False)))
 
+    @property
+    def short_increment(self):
+        r"""``None``, or what set the increment when it fell below 1 % of the first one: a dict
+        (:attr:`crashproof.explicit.short_increment.ShortIncrement.found`)"""
+        return self._short.found
+
+    def _dt_sources(self):
+        r"""Last element time steps for :func:`~crashproof.explicit.short_increment.governing`: ``(number of the block, block, rows of the
+        elements or None for all, time steps)``"""
+        ams, f = self._dt_ams(), self.model.dt_factor
+        if ams is not None:                                    # the steps with the added mass contain a safety factor
+            ids = range(len(self.model.blocks)) if ams.block_ids is None else ams.block_ids
+            eff = {i: x / f for i, x in zip(ids, ams.dt_eff)}
+        for i, b in enumerate(self.model.blocks):
+            if ams is None:
+                yield i, b, None, self._dt_last[i]
+            else:
+                yield i, b, None, eff[i] if i in eff else b.stable_dt_current(self) if hasattr(b, 'stable_dt_current') else b.stable_dt()
+
+    def _dt_ams(self):
+        r"""Selective mass scaling of the whole model, or ``None``"""
+        return self.model.ams
+
+    def _dt_contacts(self):
+        r"""Contacts whose time steps limit the increment, and the nodal masses in their numbering"""
+        return self.model.contacts, self.mass
+
+    def _dt_agree(self, best):
+        r"""The answer of all processes of a decomposed run"""
+        return best
+
     def _forget_joints(self):
         r"""Infinite time steps for the blocks with ``dt_of_others``, before they are evaluated
 
@@ -878,6 +913,8 @@ class CrashSolver:
         if e:
             g.check()
         self._t_host = t
+        if self.inc and dt < self._short.limit and t < self.model.T * (1 - 1e-12):
+            self._short.report(self, dt)
         Tr = self.__dict__.get('_T_run')
         Tm = self.model.T if Tr is None else min(Tr, self.model.T)
         if self.inc and dt > 0:                    # a short increment (after a restart in a peak of the stiffness) grows back to the mean one
