@@ -80,6 +80,9 @@ FOUND = [
     (dict(line='spring4-massless', joint='cohesive-contact', delete='dt-erosion', end=1.), 'batch-compiled'),
     # restart at a very short increment: the end time is not passed
     (dict(line='spring13-massless', joint='cohesive-contact', hook='rayleigh', end=1.), 'dist2-restart'),
+    # kinetic energy of a rigid body at t = 0 after a pretension, first row of the history
+    (dict(line='beam', kin='rigid-moved', hook='pretension-line', output='agent'), 'compiled'),
+    (dict(line='beam', kin='rigid-moved', hook='pretension-line', output='agent'), 'dist2-torch'),
     # directions of the plies at the integration points of a partition
     (dict(shell='shell4fi', mat='yld2000'), 'dist2-torch'),
     # restart of a decomposed run with joints

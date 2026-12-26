@@ -1261,7 +1261,11 @@ class SharedNodes(CrashSolver):
             Accelerations and angular accelerations of the local nodes, changed in place at the shared ones.
         """
         fnet, mnet, self._a, self._wd = self._free()
+        ke = [getattr(r, 'ke', None) for r in self.model.rigid]
         self._hooks_acceleration()
+        for r, k in zip(self.model.rigid, ke):
+            if k is not None:
+                r.ke = k                # of the initial velocities; the hooks take those half an increment later
         self._put_acc(a, wd)
         self.a = self._a * (~self.presc[:, :3])
         self.wdot = self._wd * self.rot[:, None] * (~self.presc[:, 3:])

@@ -10,6 +10,7 @@ from crashproof.explicit import failure as fl
 from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening
 from crashproof.explicit.solid_materials import J2JohnsonCookSolid
 from crashproof.explicit.tabulated import TabulatedHardening, TabulatedJ2PlaneStress
+from crashproof.explicit.solver import CrashSolver
 
 torch.set_default_dtype(torch.float64)
 E, NU, RHO = 210000., 0.3, 7.85e-9
@@ -248,8 +249,10 @@ def test_time_step_erosion():
     element that is already inactive is neither changed nor counted."""
     blk = SimpleNamespace(active=torch.tensor([True, True, True, False]),
                           off=torch.ones(4), stable_dt_current=lambda s: T(1e-6, 1e-8, 5e-7, 1e-9))
+    s = SimpleNamespace(model=SimpleNamespace(blocks=[blk]), _dt_last={})
+    s.current_dt, s.drop_dt = lambda: CrashSolver.current_dt(s), lambda i, kill: CrashSolver.drop_dt(s, i, kill)
     er = fl.TimeStepErosion(1e-7, fscale=0.9, blocks=[blk])
-    er(None)
+    er(s)
     assert blk.active.tolist() == [True, False, True, False]
     assert blk.off.tolist() == [1., 0., 1., 1.]
     assert sum(er.deleted.values()) == 1
