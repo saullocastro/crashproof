@@ -786,6 +786,7 @@ class CohesiveContact:
         on = (self.active[:, None] & (self.H != 0)).reshape(-1)
         b[self.seg.reshape(-1)[on]] = True
         self.bond = b
+        self._bonded = self.active.clone()
 
     def exclude(self, sec_nodes, main_nodes):
         r"""Contact pairs to skip while bonded (see the Notes), (n,) bool tensor
@@ -920,7 +921,7 @@ class CohesiveContact:
         # penalty contacts on the same nodes: (2 / dt_I)^2 = 2 k_I / m_I of their nodal stiffness
         m = solver.mass
         for c in getattr(solver.model, 'contacts', []):
-            if hasattr(c, 'nodal_stiffness'):
+            if getattr(c, 'stifn', None) is not None:          # none before the first increment
                 kc = c.nodal_stiffness().to(self.dtype)
                 lam = lam + torch.where(m > 0, 2. * kc / m.clamp_min(1e-300), torch.zeros_like(m))
         return lam
@@ -1071,6 +1072,7 @@ class CohesiveContact:
             self.active = act & ~rel
             self.trac = torch.where(rel[:, None], torch.zeros_like(self.trac), self.trac)
             self.ese = torch.where(rel, torch.zeros_like(self.ese), self.ese)
+        if not torch.equal(self.active, self._bonded):          # released here, or deleted from outside (time-step erosion)
             self._update_bond()
 
     # -----------------------------------------------------------------------------------------

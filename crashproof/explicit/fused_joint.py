@@ -409,7 +409,7 @@ class FusedCohesiveContact(_FusedJoint, CohesiveContact):
             return self._none
         lam, m = self._work.bounds(solver), solver.mass
         for c in getattr(solver.model, 'contacts', []):
-            if hasattr(c, 'nodal_stiffness'):
+            if getattr(c, 'stifn', None) is not None:          # none before the first increment
                 lam = lam + torch.where(m > 0, 2. * c.nodal_stiffness().to(m.dtype) / m.clamp_min(1e-300), torch.zeros_like(m))
         return lam
 
