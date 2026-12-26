@@ -324,7 +324,7 @@ class RayleighDamping(_NodalControl):
     correcting the first half-step velocity; the undamped `a^0` is the previous acceleration of the
     first increment. For a single dof with stiffness `k` and mass `m` the damping ratio is `\zeta =
     \alpha / (2\omega) + \beta\omega / 2`, `\omega = \sqrt{k/m}`. The work of the damping forces
-    `f_d = m (\tilde a - a)` is added to :attr:`work` with the rule of the external work of the
+    `f_d = m (\tilde a - a)` is added to ``work`` with the rule of the external work of the
     solver, `\tfrac12 (f_d^{n} + f_d^{n+1}) \cdot \Delta t\, v^{n+1/2}`.
 
     References
@@ -523,7 +523,7 @@ class DynamicRelaxation(_NodalControl):
     so that the next half-step velocity is `v^{n+3/2} = (1 - 2\omega)\, v^{n+1/2} + (1 -
     \omega)\, a\, \Delta t` with `\omega = \beta\Delta t/T` (Radioss Reference Guide, ``/DYREL``);
     the same for the angular velocities. The work of the forces `m (\tilde a
-    - a)` goes to :attr:`work` as in :class:`RayleighDamping`.
+    - a)` goes to ``work`` as in :class:`RayleighDamping`.
 
     References
     ----------
@@ -612,7 +612,7 @@ class KineticRelaxation(_NodalControl):
     the resets would feed energy into the highest modes.
 
     The kinetic energy at `t^n` that the reset removes, as ``ALLKE`` counts it, goes to
-    :attr:`work` in the increment that starts at `t^n`. A rigid body or an RBE2 whose master or
+    ``work`` in the increment that starts at `t^n`. A rigid body or an RBE2 whose master or
     independent node is among the nodes starts from rest as a whole, spin included. Dofs with
     prescribed motion keep it.
 
