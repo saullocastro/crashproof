@@ -760,7 +760,7 @@ def _run(s, n, nodal, elements, energies, swap=None):
     for i, x in enumerate(getattr(s, 'global_model', s.model).monitors):
         if hasattr(x, 't_act'):
             out['s:%d' % i] = np.r_[float(x.active), x.t_crit, x.t_act, np.ravel(x.value)]
-        else:
+        elif hasattr(x, 'error'):
             out.update({'s:%d' % i: np.array([float(x.stop)]), 'E:s%d@%d' % (i, n): np.array([1. + x.error])})
     return out
 
