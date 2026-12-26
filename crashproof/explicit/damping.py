@@ -337,6 +337,7 @@ class RayleighDamping(_NodalControl):
     """
 
     device_hook = True                                         # device-time mode: hook_why_not
+    work = _NodalControl.work                                  # documented attribute of a public class
 
     def __init__(self, nodes=None, alpha=0., beta=0., tstart=0., tstop=INF):
         super().__init__(nodes, tstart, tstop)
