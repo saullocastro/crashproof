@@ -13,7 +13,7 @@
 # STAGE (comma list, default all): tests, check (batches against own runs), bits (default modes against commit 467a229), time
 module load 2024r1 2>/dev/null; module load python/3.11.9 2>/dev/null
 module load cuda/12.1 2>/dev/null || module load cuda/12.5 2>/dev/null
-S=/scratch/$USER; source $S/envs/gtv/bin/activate
+S=/scratch/$USER; source ${STAGE_ENV:-$S/envs/gtv/bin/activate}      # STAGE_ENV: a script that copies the environment to the node first
 export XDG_CACHE_HOME=$S/.cache PYTHONUNBUFFERED=1 PYTHONWARNINGS=ignore OMP_NUM_THREADS=2
 export FEX_BUILD_DIR=${FEX_BUILD_DIR:-$S/build_cp_fastbatch1}
 STAGE=${STAGE:-tests,check,time,bits}; has(){ [[ ,$STAGE, == *,$1,* ]]; }
@@ -29,7 +29,7 @@ echo "== batches, CUDA graphs $(date)"; timeout 600 python verif/crash/batch/che
 unset FEX_DETERMINISTIC; fi
 if has time; then echo "== time $(date)"
 # 100 increments of warm-up in the plates, a crush of 30 mm in the tubes; two series of 300 increments; nothing is started after 95 minutes
-run(){ [ $SECONDS -lt 5700 ] || { echo "skipped (time): $*"; return; }; timeout 200 python verif/crash/batch/time_batch.py $1 all $2 2 cuda 300 $3 || echo "no result: $* (code $?)"; }
+run(){ [ $SECONDS -lt 5700 ] || { echo "skipped (time): $*"; return; }; timeout 400 python verif/crash/batch/time_batch.py $1 all $2 2 cuda 300 $3 || echo "no result: $* (code $?)"; }
 for K in 1 4 8 16; do for m in plate:10 plate:30 tube:5 tube:2.5 plate:100; do for mode in graph device default; do
 [ $m$K$mode = tube:2.516default ] || run $m $K $mode                    # gave no result in 300 s (job 2329513)
 done; done; done
@@ -37,7 +37,11 @@ for mode in devsep graphsep; do run tube:5 16 $mode; done
 fi
 if has bits; then echo "== default modes against 467a229 $(date)"; export FEX_DETERMINISTIC=1
 B=$(mktemp -d $S/fastbatch_base.XXXXXX); git archive 467a229 crashproof csrc verif tests notebooks/data tools | tar x -C $B
-for q in $B .; do timeout 600 python verif/crash/batch/bitwise_base.py $q $B/$(basename $(realpath $q)).json --device cuda; done
-python verif/crash/batch/bitwise_base.py --compare $B/$(basename $B).json $B/$(basename $(realpath .)).json; rm -rf "$B"
+(cd $B && python -m crashproof.ext_build --all 2>&1 | tail -1)
+# the two versions run side by side on the same GPU; every case is written when it ends
+for q in $B .; do n=$(basename $(realpath $q)); timeout ${BITS_S:-5400} python verif/crash/batch/bitwise_base.py $q $B/$n.jsonl --device cuda > $B/$n.txt 2>&1 || echo "$n: code $?" & done; wait
+tail -n 200 $B/*.txt
+python verif/crash/batch/bitwise_base.py --compare $B/$(basename $B).jsonl $B/$(basename $(realpath .)).jsonl \
+    && { echo "BITS SAME"; rm -rf "$B"; } || echo "BITS DIFFER OR INCOMPLETE, files kept in $B"
 fi
 date; echo FASTBATCH DONE
