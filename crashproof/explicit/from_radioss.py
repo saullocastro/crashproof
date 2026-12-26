@@ -2852,7 +2852,7 @@ def _ams_from_deck(deck, dt_ams, info, blocks, issue):
     if not sel:
         issue.note('/AMS: no element part selected')
         return None
-    return AMS(dtmin=dt_ams['tmin'], tsca=dt_ams['tsca'], tol=dt_ams['tol'] or 1e-3,
+    return AMS(dtmin=dt_ams['tmin'], tsca=dt_ams['tsca'], tol=dt_ams['tol'] or 1e-5,      # 1e-3 in OpenRadioss, see AMS
                niter=dt_ams['niter'] or 1000, blocks=sel)
 
 

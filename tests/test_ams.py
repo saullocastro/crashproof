@@ -454,7 +454,7 @@ def test_from_radioss_ams(tmp_path):
     st = write_deck(str(tmp_path), name='AMS0', extra_starter=['/AMS', i10(0)],
                     extra_engine=['/DT/AMS', f20(0.67) + ' ' + f20(1e-3)])
     m = build(st, strict=False)
-    assert (m.ams.tol, m.ams.niter) == (1e-3, 1000)
+    assert (m.ams.tol, m.ams.niter) == (1e-5, 1000)
     assert sorted(m.ams.block_ids) == sorted(m.blocks.index(b) for b in m.radioss.parts.values())
     # /AMS alone: no mass scaling; /DT/AMS alone: reported
     st = write_deck(str(tmp_path), name='AMSONLY', extra_starter=['/AMS', i10(0)])

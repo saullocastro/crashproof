@@ -55,7 +55,8 @@ class AMS:
     tol : float, optional
         Convergence tolerance on the squared residual, relative to the squared residual of the
         initial (Jacobi) guess: the iterations stop when
-        `\|r_k\|^2 \le \mathrm{tol}\, \|r_0\|^2`. Default 1e-3, the OpenRadioss default.
+        `\|r_k\|^2 \le \mathrm{tol}\, \|r_0\|^2`. Default 1e-5: displacement errors below 0.2 % for 40 % to 55 % more iterations than with
+        1e-3, the default of OpenRadioss, which gave up to 5 % (table in the Notes).
     niter : int, optional
         Maximum number of iterations per increment (default 1000, the OpenRadioss default),
         limited to the number of unknowns.
@@ -248,7 +249,7 @@ class AMS:
     #: largest growth of the contact limit from one increment to the next: abrupt changes of the increment feed energy to vibrations
     GROWTH = 1.02
 
-    def __init__(self, dtmin, tsca=None, tol=1e-3, niter=1000, res_floor=1e-10, blocks=None,
+    def __init__(self, dtmin, tsca=None, tol=1e-5, niter=1000, res_floor=1e-10, blocks=None,
                  elements=None, update=True, rotary=True, contact_dt=True):
         self.dtmin = float(dtmin)
         self.tsca = None if tsca is None else float(tsca)

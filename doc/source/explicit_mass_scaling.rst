@@ -73,6 +73,10 @@ increment. The motion can then be wrong while the energy balance looks right: a
 clearly negative ``ALLCT`` is the sign. Rigid walls and nodal damping act on the
 scaled mass, and the energy balance can be judged as in other runs.
 
+The equations are solved to the tolerance ``tol``, by default 1e-5. OpenRadioss
+uses 1e-3, which gave displacement errors of up to 5 % in small impact models;
+the energy balance does not show them.
+
 
 Which to use
 ------------

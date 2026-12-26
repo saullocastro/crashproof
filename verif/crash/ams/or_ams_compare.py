@@ -149,7 +149,7 @@ def ours(X, conn, edge, centre, M, v, T, ams=None, ishell=1, load='impact', cali
     else:
         t_, f_ = pulse(0.05, v)
         loads = [Load(np.array(centre), 2, 1., Amplitude('table', t=np.array(t_), f=np.array(f_)))]
-    a = None if ams is None else AMS(dtmin=ams[1], tsca=ams[0])
+    a = None if ams is None else AMS(dtmin=ams[1], tsca=ams[0], tol=1e-3)       # tolerance of the OpenRadioss runs
     m = CrashModel(X0=X.copy(), rot=np.ones(len(X), bool), blocks=[blk], v0=v0, T=T, ams=a,
                    loads=loads, prescribed=[Prescribed(edge, (0, 1, 2, 3, 4, 5))])
     s = CrashSolver(m)

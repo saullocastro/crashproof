@@ -13,6 +13,8 @@ take the section "Unreleased".
   (`ALLCT` negative). `contact_dt` is now `True` by default, also for decks with `/DT/AMS`, and shortens the increment before pairs
   touch. **Such decks need more increments**, up to as many as without `/AMS` while a contact of full stiffness is in reach.
   `contact_dt=False` keeps the increments of before and warns when a contact needs a shorter one.
+- **The default tolerance of `AMS` is 1e-5**, before 1e-3 as in OpenRadioss, also for decks that leave it out. The displacement errors
+  of small impact models fall from up to 5 % to below 0.2 %, for 40 % to 55 % more iterations. A tolerance in the deck is used as given.
 - **Selective mass scaling with rigid walls gave wrong motions.** A wall stopped the nodes without their added mass and could raise the
   energy. The impulse now acts on the scaled mass, for walls of all shapes. In a small impact model the internal energy changed from
   6.5 to 1.6 times that of the run without mass scaling.
