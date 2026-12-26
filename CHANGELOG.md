@@ -35,6 +35,9 @@ take the section "Unreleased".
 
 ### Fixed
 
+- With conventional mass scaling (`dt_min_target`) and `RayleighDamping` the time increment shrank in every increment, without end. The damping now
+  reduces the constant increment, `solver.dt_const`, once per increment. Such runs need fewer increments and their results change; without damping
+  nothing changes. A restart file of an earlier version continues with the right increment.
 - Probes of the work, the number of nodes in contact or the mass in contact of a rigid wall read 0 in the output of a decomposed run.
 - TYPE7 with `igap=3` and `percent_mesh_size` 0 had gaps that are not numbers. It now takes the default 0.4 of the Radioss Reference Guide.
 - The energy of undamped elastic beam frames in large rotations grew: by 37 % in 3000 increments in one test lattice with the settings of `B31`

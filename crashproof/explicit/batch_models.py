@@ -32,7 +32,7 @@ import torch
 
 from .batch_contact import JoinedContact, joinable
 from .determinism import index_add
-from .device_loads import DeviceLoads
+from .device_loads import DeviceLoads, hostprop
 from .distributed import _CONSTANT, _PER_ELEMENT, BLOCKS, _torch_class
 from .handover import StateHook
 from .model import Amplitude, CrashModel, Load, Prescribed
@@ -559,6 +559,13 @@ class DesignView(CrashSolver):
     t = _view_time('_t', 1, 'Time of the design')
     dt = _view_time('_dt', 2, 'Time increment of the next increment, before the end-time truncation')
     dt_prev = _view_time('_dtp', 3, 'Last time increment')
+
+    @property
+    def dt_const(self):
+        r"""Constant increment of conventional mass scaling, not reduced for damping; ``None`` without it"""
+        x = self.batch.__dict__['_dtc']
+        return float(x[self.index]) if isinstance(x, torch.Tensor) else x
+
     inc = _view_time('_inc', 0, 'Number of increments of the design')
 
     @property
@@ -909,6 +916,7 @@ class BatchSolver(CrashSolver):
                 v.nodal_dt = NodalTimeStep(v)
         self._ready = True
         self.dt = self.dt_prev = self._next_dt_raw(initial=True)
+        self.dt_const = self.dt if model.dt_min_target else None
         for v in self.views:
             v._dt0, v.n_governed = v.dt_own, 0
             v.dt = v.dt_prev = self.dt
@@ -987,7 +995,7 @@ class BatchSolver(CrashSolver):
             self.stop = True
             return 0. if not initial else inf
         if not initial and self.model.dt_min_target:
-            return self.dt
+            return self.dt_const
         best.n_governed += 1
         self.dt = best.dt_own
         self.dt_elem = self.dt / f[best.index]
@@ -1135,6 +1143,9 @@ class BatchSolver(CrashSolver):
     # -- device-time mode ----------------------------------------------------------------------------
     t = _batch_time(0, 'Time (float); in the device-time mode the smallest one of the designs that still advance')
     dt = _batch_time(1, 'Time increment of the next increment; in the device-time mode the smallest one of the designs')
+    _store_dt = dt.fset
+    dt_const = hostprop('_dtc', 'Constant increment of conventional mass scaling, not reduced for damping, else ``None``; in the '
+                        'device-time mode the smallest one of the designs', kind=lambda x: None if x is None else float(x.min()))
     dt_prev = _batch_time(2, 'Last time increment; in the device-time mode the smallest one of the designs')
 
     @property
@@ -1193,6 +1204,7 @@ class BatchSolver(CrashSolver):
         D['_t'], D['_wk'], D['_E_t'] = vec([0.] * K), vec(self._wk_d), {}
         D['_dt'] = vec([v.dt_own for v in self.views])
         D['_dtp'] = D['_dt'].clone()
+        D['_dtc'] = D['_dt'].clone() if self.model.dt_min_target else None
         for v in self.views:
             v._ke_idx = torch.nonzero(v.ke_mask).reshape(-1)
         super()._to_device_time()
@@ -1236,7 +1248,7 @@ class BatchSolver(CrashSolver):
         r"""Time increment of each design: the operations of :meth:`CrashSolver._next_dt_dev` on its part"""
         D = self.__dict__
         if self.model.dt_min_target:
-            return D['_dt']
+            return self._dt_const_dev()
         d = torch.full((len(self.views),), math.inf, dtype=self.dtype, device=self.dev)
         one = [None] * len(self.views)                         # minima of the parts of single designs
 

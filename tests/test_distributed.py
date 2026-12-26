@@ -42,7 +42,7 @@ DEV = ('dev', 'tied25', 'bolted')
 NEW = ['shell3:t_fld/fused', 'shell3:t_b89_multi/fused', 'shell3:q_yld_duc/fused', 'shell3:b_hill_fjc/fused', 'shell3:m_duc_two/fused',
        'foam:box_f4/fused', 'foam:box_cfail/fused', 'foam:t_c12/fused']
 CASES = cd.CASES + cd.CASES2 + cd.CASES3 + cd.CASES_DEV + NEW
-RESTART = ['fixed/dev', 'hooks/fused', 'ties/all', 'contact7/fused', 'contact24/fused', 'contact25/all', 'layers/fused', 'links/fused',
+RESTART = ['fixed/dev', 'dampscaled/dev', 'hooks/fused', 'ties/all', 'contact7/fused', 'contact24/fused', 'contact25/all', 'layers/fused', 'links/fused',
            'bars/fused', 'quads/fused', 'tiesdt/all', 'sensors/fused', 'damped/all', 'kerel/fused', 'pressure/fused', 'ams/all', 'amspart/fused',
            'pretension/fused', 'tetnodal/fused', 'contact7/all', 'contact7/alldev', 'contact24/alldev', 'contact25/alldev', 'tied25/alldev', 'mixed/dev', 'press25/alldev', 'planes/alldev', 'hooks/alldev', 'damped25/alldev',
            'kerel25/alldev', 'bolted/alldev']

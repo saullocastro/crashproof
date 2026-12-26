@@ -23,6 +23,8 @@ from crashproof.explicit.damping import (DynamicRelaxation, KineticRelaxation,  
 from crashproof.explicit.model import CrashModel, Load, Prescribed  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
 from test_explicit_framework import Spring  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'verif', 'crash', 'fused'))
+import check_devloads as cdl  # noqa: E402
 
 M, K, V0 = 2.0, 50.0, 1.0
 OM = np.sqrt(K / M)
@@ -397,3 +399,123 @@ def test_damped_constrained_nodes_cuda(kind, fused):
         s.step(), c.step()
     assert torch.allclose(s.v, c.v.cpu(), rtol=1e-10, atol=1e-11)
     assert torch.allclose(s.w, c.w.cpu(), rtol=1e-10, atol=1e-11)
+
+
+# -- conventional mass scaling ----------------------------------------------------------------------
+GPU = pytest.mark.skipif(not torch.cuda.is_available(), reason='CUDA')
+MODES = ['default', 'device', pytest.param('cuda', marks=GPU), pytest.param('graph', marks=GPU)]
+ALPHA, BETA = 1e4, 1e-7
+
+
+def _scaled(damp=True, size=1., **kw):
+    r"""The scaled shell plate of ``check_devloads.py`` with Rayleigh damping"""
+    m = cdl.build('bt/scaled/table')
+    m.X0 = np.asarray(m.X0) * np.array([size, size, 1.])
+    if damp:
+        add_damping(m, RayleighDamping(alpha=ALPHA, beta=BETA, **kw))
+    return m
+
+
+def _mode(mode):
+    return dict(device='cuda' if mode in ('cuda', 'graph') else 'cpu', device_time=mode != 'default', cuda_graph=mode == 'graph')
+
+
+def _reduced(dt, first=False):
+    r"""Increment ``dt`` reduced once: `\Delta t (\sqrt{1 + \xi^2} - \xi)`, see ``RayleighDamping.limit_dt``"""
+    xi = 0.5 * ALPHA * dt + (0. if first else min(BETA, dt) / dt)
+    return dt * (np.sqrt(1. + xi * xi) - xi)
+
+
+@pytest.mark.parametrize('mode', MODES)
+def test_scaled_increment_is_reduced_once(mode):
+    r"""Conventional mass scaling with Rayleigh damping: every increment is the constant one reduced once.
+
+    The expected value is the closed form of the stability limit, equal to 1e-14 in every one of 150 increments. An increment that the
+    caller chooses does not change the following ones."""
+    s = CrashSolver(_scaled(), **_mode(mode))
+    dt = s.dt
+    assert s.dt_const == dt == pytest.approx(s.model.dt_min_target, rel=1e-12)
+    for k in range(150):
+        s.step(0.4 * dt if k == 50 else None)
+        if k != 50:
+            assert s.dt_prev == pytest.approx(_reduced(dt, k == 0), rel=1e-14)
+        assert s.dt == pytest.approx(_reduced(dt, k == 0), rel=1e-14) and s.dt_const == dt
+    assert s.dt_prev < 0.99 * dt
+
+
+@pytest.mark.parametrize('mode', MODES)
+def test_scaled_increment_outside_the_window(mode):
+    r"""The increment is the constant one again, bit for bit, after the end of the damping"""
+    T = cdl.build('bt/scaled/table').T
+    s = CrashSolver(_scaled(tstart=0.2 * T, tstop=0.5 * T), **_mode(mode))
+    dt, seen = s.dt, set()
+    while s.t < 0.9 * T:
+        s.step()
+        seen.add(s.dt_prev)
+    assert len(seen) == 2 and max(seen) == dt == s.dt_prev
+
+
+@pytest.mark.parametrize('mode', ['default', 'device', pytest.param('cuda', marks=GPU)])
+@pytest.mark.parametrize('damp', [True, False])
+def test_scaled_restart_and_old_file(damp, mode, tmp_path):
+    r"""A run continues bit for bit from a restart file, also from one of an earlier version.
+
+    Such a file has no constant increment, and with damping its increment is too small. The run continues with the constant increment of
+    the new solver. Without damping the increment of the file is the constant one."""
+    from crashproof.explicit.restart import load_restart, save_restart
+    a, b, c, d = [CrashSolver(_scaled(damp), **_mode(mode)) for _ in range(4)]
+    for _ in range(40):
+        a.step(), b.step()
+    f, g = str(tmp_path / 'new.rst'), str(tmp_path / 'old.rst')
+    save_restart(b, f)
+    x = torch.load(f, weights_only=False)
+    k = x['keys'].index((('r', 'solver'), ('a', '_dtc')))
+    del x['keys'][k], x['values'][k]
+    if damp:
+        k = x['keys'].index((('r', 'solver'), ('a', '_dt')))
+        x['values'][k] = 0.3 * x['values'][k]
+    torch.save(x, g)
+    load_restart(c, f), load_restart(d, g)
+    for _ in range(40):
+        a.step(), c.step(), d.step()
+    for q in (c, d):
+        assert q.t == a.t and q.dt == a.dt and q.dt_const == a.dt_const and torch.equal(q.u, a.u) and torch.equal(q.v, a.v)
+    assert dict(c.E) == dict(d.E) == dict(a.E)
+
+
+def test_scaled_increment_assigned():
+    r"""An increment assigned to ``solver.dt`` is the new constant one, as before without damping"""
+    for mode in ('default', 'device'):
+        s = CrashSolver(_scaled(), **_mode(mode))
+        s.step()
+        dt = s.dt = 0.5 * s.dt_const
+        s.step(), s.step()
+        assert s.dt_const == dt and s.dt_prev == pytest.approx(_reduced(dt), rel=1e-14)
+
+
+@pytest.mark.parametrize('mode', MODES)
+def test_scaled_increment_in_a_batch(mode):
+    r"""Designs with conventional mass scaling, two of them damped, in one batch.
+
+    In the device-time mode every design takes the increments of its own run, bit for bit. In the default mode all designs advance with one
+    increment, which every damping object reduces: here the constant one reduced twice, in every increment."""
+    from crashproof.explicit.batch_models import BatchSolver
+    new = lambda: [_scaled(True), _scaled(False, 1.05), _scaled(True, 0.95)]
+    ms = new()
+    for m in ms:
+        m.dt_min_target = max(x.dt_min_target for x in ms)
+    s = BatchSolver(ms, **_mode(mode))
+    dt = s.dt_const
+    if mode == 'default':
+        for k in range(60):
+            s.step()
+            assert s.dt_const == dt and s.dt_prev == pytest.approx(_reduced(_reduced(dt, k == 0), k == 0), rel=1e-14)
+        return
+    s.run()
+    for i, v in enumerate(s.views):
+        m = new()[i]
+        m.dt_min_target = ms[0].dt_min_target
+        o = CrashSolver(m, **dict(_mode(mode), cuda_graph=False))
+        o.run()
+        assert v.inc == o.inc and v.dt_const == o.dt_const
+        assert torch.equal(v.u, o.u) and torch.equal(v.v, o.v)
