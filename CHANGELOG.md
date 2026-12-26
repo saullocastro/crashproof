@@ -41,8 +41,9 @@ take the section "Unreleased".
 - A `Spring4` or `Spring13` with damping on a node that the start of the run moves (the master of a rigid body) gave velocities of 1e300 in torch;
   the compiled springs were right.
 - A `CohesiveContact` listed before the fasteners or shells of a model stopped the set-up with an error.
-- In the device-time mode a decomposed run left out the time steps of the elements between two nodes (beams, trusses, springs), so that
-  a model whose increment they govern had too large an increment.
+- **Wrong results without a message** in decomposed runs in the device-time mode with beams, trusses or springs whose nodes several processes
+  share: their time steps were left out, and their forces were evaluated with a wrong increment. In one test 97 of 131 arrays were wrong. Runs in one
+  process and decomposed runs in the default mode were right.
 - Probes of the work, the number of nodes in contact or the mass in contact of a rigid wall read 0 in the output of a decomposed run.
 - TYPE7 with `igap=3` and `percent_mesh_size` 0 had gaps that are not numbers. It now takes the default 0.4 of the Radioss Reference Guide.
 - The energy of undamped elastic beam frames in large rotations grew: by 37 % in 3000 increments in one test lattice with the settings of `B31`
