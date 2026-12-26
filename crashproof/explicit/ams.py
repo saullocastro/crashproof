@@ -32,6 +32,7 @@ import numpy as np
 import torch
 
 from .determinism import index_add
+from .rigid import contact_masses
 
 
 def _cross(a, b):
@@ -211,6 +212,9 @@ class AMS:
     ``Tmin``, tolerance and maximum iterations; defaults as printed in the engine listing).
     """
 
+    #: largest growth of the contact limit from one increment to the next: abrupt changes of the increment feed energy to vibrations
+    GROWTH = 1.02
+
     def __init__(self, dtmin, tsca=None, tol=1e-3, niter=1000, res_floor=1e-10, blocks=None,
                  elements=None, update=True, rotary=True, contact_dt=False):
         self.dtmin = float(dtmin)
@@ -226,6 +230,8 @@ class AMS:
         self.iters = self.iters_total = 0
         self.res0 = self.res = 0.
         self.converged = True
+        self.dt_touch = math.inf
+        self._touch = None                               # searches of the contacts and touch_dt
 
     # ---------------------------------------------------------------------------------------
     @staticmethod
@@ -503,11 +509,40 @@ class AMS:
             d = min(d, model.dt_factor * float(dte.min()))
         solver.dt_elem = d
         if contacts and self.contact_dt:
-            for c in model.contacts:
-                if hasattr(c, 'stable_dt'):
-                    d = min(d, model.dt_factor * float(c.stable_dt()))
+            dc = min([float(c.stable_dt()) for c in model.contacts if hasattr(c, 'stable_dt')] + [math.inf])
+            dc = min([dc] + [c.search_ahead(solver, d) for c in model.contacts if hasattr(c, 'search_ahead')])
+            dc = model.dt_factor * min(dc, self.touch_dt(solver))
+            self.dt_touch = min(dc, self.GROWTH * self.dt_touch)
+            d = min(d, self.dt_touch)
         solver.dt = d
         return d
+
+    def touch_dt(self, solver):
+        r"""Time step that the contacts need when their pairs in reach touch (before the safety factor)
+
+        Evaluated again only after a new search of the pairs.
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver, at the end of an increment.
+
+        Returns
+        -------
+        float
+            Time unit of the model; ``inf`` without a pair in reach.
+        """
+        cs = [c for c in solver.model.contacts if hasattr(c, 'touch_stiffness')]
+        key = tuple(int(c.inc_build) for c in cs)
+        if self._touch is None or self._touch[0] != key:
+            d = math.inf
+            if cs:
+                k = sum(c.touch_stiffness(solver) for c in cs)
+                on = k > 0.
+                if bool(on.any()):
+                    d = float(torch.sqrt(2. * contact_masses(solver)[on] / k[on]).min())
+            self._touch = (key, d)
+        return self._touch[1]
 
     # ---------------------------------------------------------------------------------------
     def _setup_bodies(self, solver):
