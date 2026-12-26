@@ -354,7 +354,8 @@ Shell elements
       - ``INT_7/friction`` (two variants), ``int24_block``, and the crash box ``boxbeam`` with two TYPE7
       - the differences from OpenRadioss are those of the torch contacts to all digits printed; compiled against torch at most
         1e-13 on the ``INT_7`` decks, bit for bit on ``int24_block``, and 1.2e-11 on the first 0.3 ms of the crash box
-        (contact energy; the other energies 1e-12)
+        (contact energy; the internal and kinetic energy 1.4e-13). Over its 8 ms both take 34,665 increments, with an internal energy
+        within 5.8e-3 and an external work within 5.0e-3 of OpenRadioss
     * - reproducible scatter sums on CUDA
         (:func:`~crashproof.explicit.determinism.set_deterministic`)
       - two identical runs of the plate impulse (torch shells) and of the
