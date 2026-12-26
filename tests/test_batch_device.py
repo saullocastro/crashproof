@@ -316,9 +316,22 @@ def test_graphs_are_used(name):
 def test_graphs_are_refused():
     r"""Graphs need the device-time mode and CUDA"""
     with pytest.raises(ValueError, match='device_time=True'):
-        BatchSolver(designs('bt/force/table'), cuda_graph=True)
-    with pytest.raises(ValueError, match='cuda'):
-        BatchSolver(designs('bt/force/table'), device_time=True, cuda_graph=True)
+        BatchSolver(designs('bt/force/table'), device_time=False, cuda_graph=True)
+    for kw in ({}, dict(device_time=True)):
+        with pytest.raises(ValueError, match='cuda'):
+            BatchSolver(designs('bt/force/table'), cuda_graph=True, **kw)
+
+
+def test_default_mode():
+    r"""Without an option the time increment stays on the host on the CPU, and is on the device on CUDA when all designs support it"""
+    same = lambda: designs('bt/force/table', ends=(1., 1., 1.))
+    assert not BatchSolver(same()).device_time and not BatchSolver(batch_models(same(), device_time=True)).device_time
+    if not torch.cuda.is_available():
+        pytest.skip('no CUDA')
+    assert BatchSolver(designs('bt/force/table'), device='cuda').device_time            # different end times: only in this mode
+    assert BatchSolver(batch_models(same(), device_time=True), device='cuda').device_time
+    assert not BatchSolver(batch_models(same()), device='cuda').device_time
+    assert not BatchSolver(same(), device='cuda', device_time=False).device_time
 
 
 #: self-contact of the tubes: TYPE25 of the design study, TYPE7 where all segments within the gap act, TYPE7 with friction where the closest

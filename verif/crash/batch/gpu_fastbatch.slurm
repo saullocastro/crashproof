@@ -31,7 +31,7 @@ if has time; then echo "== time $(date)"
 # 100 increments of warm-up in the plates, a crush of 30 mm in the tubes; two series of 300 increments; nothing is started after 95 minutes
 run(){ [ $SECONDS -lt 5700 ] || { echo "skipped (time): $*"; return; }; timeout 400 python verif/crash/batch/time_batch.py $1 all $2 2 cuda 300 $3 || echo "no result: $* (code $?)"; }
 for K in 1 4 8 16; do for m in plate:10 plate:30 tube:5 tube:2.5 plate:100; do for mode in graph device default; do
-[ $m$K$mode = tube:2.516default ] || run $m $K $mode                    # gave no result in 300 s (job 2329513)
+run $m $K $mode
 done; done; done
 for mode in devsep graphsep; do run tube:5 16 $mode; done
 fi

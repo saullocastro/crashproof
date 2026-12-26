@@ -13,6 +13,7 @@ the design alone in the same mode with the increments that it finds itself (``--
 
     python verif/crash/batch/check_batch.py --device-time [--device cuda] [--graph] [case ...]
 """
+import inspect
 import argparse
 import os
 import sys
@@ -68,6 +69,8 @@ def run(case, device='cpu', n=None, device_time=False, graph=False, **kw):
     kinds = (True, False, True)
     if device_time:
         kw = dict(kw, device_time=True, **(dict(cuda_graph=True) if graph else {}))
+    elif 'device_time' in inspect.signature(BatchSolver.__init__).parameters:              # versions before the device-time mode have no choice
+        kw = dict(kw, device_time=False)
     s = BatchSolver([new(v) for v in kinds], device=device, **kw)
     dts = []
     for _ in range(n):

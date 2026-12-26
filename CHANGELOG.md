@@ -83,7 +83,8 @@ General explicit solver (`crashproof.explicit`)
   models on a GPU; on a CPU separate processes are faster.
 - `BatchSolver(device_time=True)`: every design has its own time increment, end time and safety factor, as in a run of its own, and the compiled
   contacts of the designs are evaluated together. `cuda_graph=True` adds CUDA graphs. For compiled models without hooks on the host;
-  the default is unchanged. Design studies select it with the run option `batch_mode`.
+  this mode is the default on CUDA when all designs support it (`device_time=False`: one increment for all, as before). Design studies choose with
+  the run option `batch_mode`. With graphs, 16 small designs on an A100 slice take 3.5 to 12 times less time per design than one alone.
 
 Coupon solver (`crashproof.solver`, `crashproof.fused`)
 

@@ -15,6 +15,7 @@ import time
 
 import numpy as np
 import pytest
+import torch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -271,6 +272,33 @@ def test_batch_equals_single(tmp_path, builder):
             assert q[k] == pytest.approx(p[k], rel=1e-12), k
     with open(os.path.join(b.run_dir(0), 'design.json')) as f:
         assert json.load(f)['batch'] == [0, 1, 2]
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason='no CUDA')
+@pytest.mark.parametrize('mode, used', [('auto', 'device'), ('graph', 'graph')])
+def test_batch_modes_on_cuda(tmp_path, builder, mode, used):
+    r"""On a GPU the designs of a batch run in the device-time mode without an option, and with graphs on request: one batch, not runs of
+    their own"""
+    s = study(tmp_path, builder, name=mode, run=dict(compiled=True, hist_every=1, device='cuda', batch_mode=mode))
+    s.run(batch=3)
+    for i in range(3):
+        with open(os.path.join(s.run_dir(i), 'design.json')) as f:
+            rec = json.load(f)
+        assert rec['state'] == 'finished' and rec['batch'] == [0, 1, 2] and rec['batch_mode'] == used and 'note' not in rec
+
+
+def test_batch_with_graphs_is_not_split(tmp_path, builder, monkeypatch):
+    r"""``batch_mode='graph'`` gives the designs to one ``BatchSolver`` with graphs (solved here without them, on the CPU)"""
+    from crashproof.explicit import batch_models
+    seen, new = [], batch_models.BatchSolver
+
+    def solver(models, device='cpu', cuda_graph=False, **kw):
+        seen.append((len(models), device, cuda_graph, kw['device_time']))
+        return new(models, device='cpu', **kw)
+    monkeypatch.setattr(batch_models, 'BatchSolver', solver)
+    s = study(tmp_path, builder, run=dict(compiled=True, batch_mode='graph', device='cuda'))
+    s.run_batch([0, 1, 2])
+    assert seen == [(3, 'cuda', True, True)]
 
 
 def test_batch_in_device_time_mode(tmp_path, builder):

@@ -313,3 +313,11 @@ def test_design_checks_per_design(tmp_path):
     for _ in range(20):
         t.step(), ref.step()
     assert torch.equal(t.u, ref.u) and torch.equal(t.v, ref.v)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason='no CUDA')
+def test_default_mode_of_designs_that_are_not_compiled():
+    r"""On CUDA without an option: designs that the device-time mode does not support keep the time increment on the host"""
+    assert why_not([strip(), strip()], device_time=True)
+    s = BatchSolver([strip(), strip()], device='cuda')
+    assert not s.device_time

@@ -130,14 +130,16 @@ Running
 * ``script`` writes the job script of an array for Torque (``pbs``), PBS
   Professional (``pbspro``) or Slurm; it does not submit it. Each task takes
   every ``n``-th design.
-* ``--batch`` solves several designs as one model (:doc:`batching`). They
-  share the smallest time increment, so the results differ slightly from those of
-  single runs; ``design.json`` lists the designs of the batch. Designs that
-  cannot share a batch are run alone. With the run option ``batch_mode``
-  ``"device"`` every design has its own time increment and end time
+* ``--batch`` solves several designs as one model (:doc:`batching`);
+  ``design.json`` lists the designs of the batch and its mode. Designs that
+  cannot share a batch are run alone. The run option ``batch_mode`` selects the
+  mode. With ``"device"`` every design has its own time increment and end time
   (:ref:`batch-device-time`); designs that this mode does not support are
-  solved by a batch in the default mode, and ``design.json`` gives the reason.
-  ``"graph"`` adds CUDA graphs.
+  solved by a batch in the mode ``"default"``, and ``design.json`` gives the reason.
+  ``"graph"`` adds CUDA graphs, the fastest choice on a GPU. With ``"default"`` the designs
+  share the smallest time increment, so the results differ slightly from those of
+  single runs. Without the option, ``"device"`` is used on a GPU when all designs
+  support it, and ``"default"`` otherwise.
 
 On a CPU, processes with one thread each are the first choice for small
 models; :doc:`batching` has the measurements. Start one ``run`` per study at a time, or

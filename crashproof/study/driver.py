@@ -48,9 +48,9 @@ DONE = ('finished', 'stopped')
 #: run options and their defaults
 RUN = {'device': 'cpu', 'compiled': False, 'hist_dt': None, 'hist_every': None, 'fields_dt': None, 'fields_every': None,
        'fields_at_end': None, 'units': None, 'thresholds': None, 'float32_fields': False, 'probes': [], 'reader': {},
-       'time_limit': None, 'batch_mode': 'default'}
+       'time_limit': None, 'batch_mode': 'auto'}
 #: arguments of :class:`~crashproof.explicit.batch_models.BatchSolver` of each ``batch_mode``
-BATCH_MODES = {'default': {}, 'device': {'device_time': True}, 'graph': {'device_time': True, 'cuda_graph': True}}
+BATCH_MODES = {'auto': {}, 'default': {'device_time': False}, 'device': {'device_time': True}, 'graph': {'device_time': True, 'cuda_graph': True}}
 #: run options that do not change what a design is
 _NOT_HASHED = ('time_limit', 'batch_mode')
 
@@ -143,8 +143,9 @@ class Study:
         :func:`~crashproof.study.responses.crush_metrics` become responses.
     run : dict, optional
         Run options: ``device`` (``'cpu'``), ``compiled`` (compiled blocks, contacts and rigid bodies; False), ``time_limit`` (wall seconds per
-        design; a design that needs more has failed), ``batch_mode`` (``'default'``, or ``'device'`` for the device-time mode of
-        :class:`~crashproof.explicit.batch_models.BatchSolver` where the designs support it, ``'graph'`` with CUDA graphs), the options ``hist_dt``, ``hist_every``, ``fields_dt``, ``fields_every``, ``fields_at_end``, ``units`` (mass, length, time),
+        design; a design that needs more has failed), ``batch_mode`` (``'device'`` for the device-time mode of
+        :class:`~crashproof.explicit.batch_models.BatchSolver` where the designs support it, ``'graph'`` with CUDA graphs, ``'default'`` for one
+        time increment on the host; ``'auto'``, the default, is ``'device'`` on CUDA and ``'default'`` on the CPU), the options ``hist_dt``, ``hist_every``, ``fields_dt``, ``fields_every``, ``fields_at_end``, ``units`` (mass, length, time),
         ``thresholds`` and ``float32_fields`` of :class:`~crashproof.explicit.agent_output.AgentOutput`; for decks also ``reader`` (arguments of the
         deck reader) and ``probes``: a list of ``{'name', 'nodes' or 'nset', 'what', 'comp', 'reduce'}`` as
         :func:`~crashproof.explicit.agent_output.node_probe` (``nodes``: node numbers of the deck), or ``{'name', 'wall': i}`` for the force on
@@ -572,7 +573,9 @@ class Study:
         ids, mode, note = list(cases), self.run_options['batch_mode'], ''
         try:
             models = [cases[i].model for i in ids]
-            bad = why_not(models, **BATCH_MODES[mode]) if len(ids) > 1 else ['one design left']
+            if mode == 'auto':                                 # the choice of BatchSolver, which is recorded
+                mode = 'device' if str(self.run_options['device']).startswith('cuda') and not why_not(models, device_time=True) else 'default'
+            bad = why_not(models, device_time=mode != 'default') if len(ids) > 1 else ['one design left']
             if bad and len(ids) > 1 and mode != 'default':     # the default mode supports more
                 note, mode = 'batch in the default mode: ' + '; '.join(bad)[:500], 'default'
                 bad = why_not(models)

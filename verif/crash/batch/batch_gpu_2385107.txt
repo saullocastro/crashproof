@@ -1,0 +1,154 @@
+staged to /tmp/saullogiovanip.2385107 in 38 s: /tmp/saullogiovanip.2385107/gtv/bin/python, /tmp/saullogiovanip.2385107/cp_fastbatch1
+04acd57 Let the GPU job of the batches use a copy of the environment on the node
+GPU 0: NVIDIA A100 80GB PCIe (UUID: GPU-b56870bd-27c6-652b-6623-f222bbe0e40a)
+  MIG 1g.10gb     Device  0: (UUID: MIG-4e730f9c-6954-52e4-9d3d-e987a4f532be)
+Sat Dec 26 08:02:40 CET 2026
+solid_cuda        76.5 s  built or current
+shell_cuda       118.9 s  built or current
+16 of 16 modules in 164.8 s on 2 cores
+== time Sat Dec 26 08:05:29 CET 2026
+plate:10   all   cuda graph    K   1 threads  2 |     100 elements |    300 increments |    0.277 ms per increment,    0.277 ms per increment and design
+plate:10   all   cuda graph    K   1 threads  2 |     100 elements |    300 increments |    0.269 ms per increment,    0.269 ms per increment and design
+   graphs: 1 captures, 618 replays
+plate:10   all   cuda device   K   1 threads  2 |     100 elements |    300 increments |    0.892 ms per increment,    0.892 ms per increment and design
+plate:10   all   cuda device   K   1 threads  2 |     100 elements |    300 increments |    0.891 ms per increment,    0.891 ms per increment and design
+plate:10   all   cuda default  K   1 threads  2 |     100 elements |    300 increments |    1.078 ms per increment,    1.078 ms per increment and design
+plate:10   all   cuda default  K   1 threads  2 |     100 elements |    300 increments |    1.073 ms per increment,    1.073 ms per increment and design
+plate:30   all   cuda graph    K   1 threads  2 |     900 elements |    300 increments |    0.324 ms per increment,    0.324 ms per increment and design
+plate:30   all   cuda graph    K   1 threads  2 |     900 elements |    300 increments |    0.306 ms per increment,    0.306 ms per increment and design
+   graphs: 1 captures, 618 replays
+plate:30   all   cuda device   K   1 threads  2 |     900 elements |    300 increments |    0.867 ms per increment,    0.867 ms per increment and design
+plate:30   all   cuda device   K   1 threads  2 |     900 elements |    300 increments |    0.864 ms per increment,    0.864 ms per increment and design
+plate:30   all   cuda default  K   1 threads  2 |     900 elements |    300 increments |    1.093 ms per increment,    1.093 ms per increment and design
+plate:30   all   cuda default  K   1 threads  2 |     900 elements |    300 increments |    1.090 ms per increment,    1.090 ms per increment and design
+tube:5     all   cuda graph    K   1 threads  2 |     288 elements |    300 increments |    0.531 ms per increment,    0.531 ms per increment and design
+tube:5     all   cuda graph    K   1 threads  2 |     288 elements |    300 increments |    0.533 ms per increment,    0.533 ms per increment and design
+   graphs: 1 captures, 3293 replays
+tube:5     all   cuda device   K   1 threads  2 |     288 elements |    300 increments |    1.639 ms per increment,    1.639 ms per increment and design
+tube:5     all   cuda device   K   1 threads  2 |     288 elements |    300 increments |    1.639 ms per increment,    1.639 ms per increment and design
+tube:5     all   cuda default  K   1 threads  2 |     288 elements |    300 increments |    1.853 ms per increment,    1.853 ms per increment and design
+tube:5     all   cuda default  K   1 threads  2 |     288 elements |    300 increments |    1.848 ms per increment,    1.848 ms per increment and design
+tube:2.5   all   cuda graph    K   1 threads  2 |    1152 elements |    300 increments |    0.619 ms per increment,    0.619 ms per increment and design
+tube:2.5   all   cuda graph    K   1 threads  2 |    1152 elements |    300 increments |    0.619 ms per increment,    0.619 ms per increment and design
+   graphs: 1 captures, 6858 replays
+tube:2.5   all   cuda device   K   1 threads  2 |    1152 elements |    300 increments |    1.676 ms per increment,    1.676 ms per increment and design
+tube:2.5   all   cuda device   K   1 threads  2 |    1152 elements |    300 increments |    1.671 ms per increment,    1.671 ms per increment and design
+tube:2.5   all   cuda default  K   1 threads  2 |    1152 elements |    300 increments |    1.883 ms per increment,    1.883 ms per increment and design
+tube:2.5   all   cuda default  K   1 threads  2 |    1152 elements |    300 increments |    1.877 ms per increment,    1.877 ms per increment and design
+plate:100  all   cuda graph    K   1 threads  2 |   10000 elements |    300 increments |    0.764 ms per increment,    0.764 ms per increment and design
+plate:100  all   cuda graph    K   1 threads  2 |   10000 elements |    300 increments |    0.760 ms per increment,    0.760 ms per increment and design
+   graphs: 1 captures, 618 replays
+plate:100  all   cuda device   K   1 threads  2 |   10000 elements |    300 increments |    0.889 ms per increment,    0.889 ms per increment and design
+plate:100  all   cuda device   K   1 threads  2 |   10000 elements |    300 increments |    0.884 ms per increment,    0.884 ms per increment and design
+plate:100  all   cuda default  K   1 threads  2 |   10000 elements |    300 increments |    1.428 ms per increment,    1.428 ms per increment and design
+plate:100  all   cuda default  K   1 threads  2 |   10000 elements |    300 increments |    1.425 ms per increment,    1.425 ms per increment and design
+plate:10   all   cuda graph    K   4 threads  2 |     400 elements |    300 increments |    0.284 ms per increment,    0.071 ms per increment and design
+plate:10   all   cuda graph    K   4 threads  2 |     400 elements |    300 increments |    0.274 ms per increment,    0.069 ms per increment and design
+   graphs: 1 captures, 618 replays
+plate:10   all   cuda device   K   4 threads  2 |     400 elements |    300 increments |    0.829 ms per increment,    0.207 ms per increment and design
+plate:10   all   cuda device   K   4 threads  2 |     400 elements |    300 increments |    0.810 ms per increment,    0.203 ms per increment and design
+plate:10   all   cuda default  K   4 threads  2 |     400 elements |    300 increments |    1.309 ms per increment,    0.327 ms per increment and design
+plate:10   all   cuda default  K   4 threads  2 |     400 elements |    300 increments |    1.301 ms per increment,    0.325 ms per increment and design
+plate:30   all   cuda graph    K   4 threads  2 |    3600 elements |    300 increments |    0.460 ms per increment,    0.115 ms per increment and design
+plate:30   all   cuda graph    K   4 threads  2 |    3600 elements |    300 increments |    0.453 ms per increment,    0.113 ms per increment and design
+   graphs: 1 captures, 618 replays
+plate:30   all   cuda device   K   4 threads  2 |    3600 elements |    300 increments |    0.842 ms per increment,    0.210 ms per increment and design
+plate:30   all   cuda device   K   4 threads  2 |    3600 elements |    300 increments |    0.822 ms per increment,    0.206 ms per increment and design
+plate:30   all   cuda default  K   4 threads  2 |    3600 elements |    300 increments |    1.376 ms per increment,    0.344 ms per increment and design
+plate:30   all   cuda default  K   4 threads  2 |    3600 elements |    300 increments |    1.368 ms per increment,    0.342 ms per increment and design
+tube:5     all   cuda graph    K   4 threads  2 |    1152 elements |    300 increments |    0.764 ms per increment,    0.191 ms per increment and design
+tube:5     all   cuda graph    K   4 threads  2 |    1152 elements |    300 increments |    0.777 ms per increment,    0.194 ms per increment and design
+   graphs: 1 captures, 3370 replays
+tube:5     all   cuda device   K   4 threads  2 |    1152 elements |    300 increments |    1.797 ms per increment,    0.449 ms per increment and design
+tube:5     all   cuda device   K   4 threads  2 |    1152 elements |    300 increments |    1.804 ms per increment,    0.451 ms per increment and design
+tube:5     all   cuda default  K   4 threads  2 |    1152 elements |    300 increments |    3.698 ms per increment,    0.924 ms per increment and design
+tube:5     all   cuda default  K   4 threads  2 |    1152 elements |    300 increments |    3.696 ms per increment,    0.924 ms per increment and design
+tube:2.5   all   cuda graph    K   4 threads  2 |    4608 elements |    300 increments |    1.071 ms per increment,    0.268 ms per increment and design
+tube:2.5   all   cuda graph    K   4 threads  2 |    4608 elements |    300 increments |    1.083 ms per increment,    0.271 ms per increment and design
+   graphs: 1 captures, 7210 replays
+tube:2.5   all   cuda device   K   4 threads  2 |    4608 elements |    300 increments |    1.897 ms per increment,    0.474 ms per increment and design
+tube:2.5   all   cuda device   K   4 threads  2 |    4608 elements |    300 increments |    1.906 ms per increment,    0.477 ms per increment and design
+tube:2.5   all   cuda default  K   4 threads  2 |    4608 elements |    300 increments |    3.891 ms per increment,    0.973 ms per increment and design
+tube:2.5   all   cuda default  K   4 threads  2 |    4608 elements |    300 increments |    3.895 ms per increment,    0.974 ms per increment and design
+plate:100  all   cuda graph    K   4 threads  2 |   40000 elements |    300 increments |    2.352 ms per increment,    0.588 ms per increment and design
+plate:100  all   cuda graph    K   4 threads  2 |   40000 elements |    300 increments |    2.343 ms per increment,    0.586 ms per increment and design
+   graphs: 1 captures, 618 replays
+plate:100  all   cuda device   K   4 threads  2 |   40000 elements |    300 increments |    2.432 ms per increment,    0.608 ms per increment and design
+plate:100  all   cuda device   K   4 threads  2 |   40000 elements |    300 increments |    2.419 ms per increment,    0.605 ms per increment and design
+plate:100  all   cuda default  K   4 threads  2 |   40000 elements |    300 increments |    3.398 ms per increment,    0.850 ms per increment and design
+plate:100  all   cuda default  K   4 threads  2 |   40000 elements |    300 increments |    3.382 ms per increment,    0.846 ms per increment and design
+plate:10   all   cuda graph    K   8 threads  2 |     800 elements |    300 increments |    0.301 ms per increment,    0.038 ms per increment and design
+plate:10   all   cuda graph    K   8 threads  2 |     800 elements |    300 increments |    0.293 ms per increment,    0.037 ms per increment and design
+   graphs: 1 captures, 618 replays
+plate:10   all   cuda device   K   8 threads  2 |     800 elements |    300 increments |    0.842 ms per increment,    0.105 ms per increment and design
+plate:10   all   cuda device   K   8 threads  2 |     800 elements |    300 increments |    0.826 ms per increment,    0.103 ms per increment and design
+plate:10   all   cuda default  K   8 threads  2 |     800 elements |    300 increments |    1.314 ms per increment,    0.164 ms per increment and design
+plate:10   all   cuda default  K   8 threads  2 |     800 elements |    300 increments |    1.307 ms per increment,    0.163 ms per increment and design
+plate:30   all   cuda graph    K   8 threads  2 |    7200 elements |    300 increments |    0.638 ms per increment,    0.080 ms per increment and design
+plate:30   all   cuda graph    K   8 threads  2 |    7200 elements |    300 increments |    0.623 ms per increment,    0.078 ms per increment and design
+   graphs: 1 captures, 618 replays
+plate:30   all   cuda device   K   8 threads  2 |    7200 elements |    300 increments |    0.848 ms per increment,    0.106 ms per increment and design
+plate:30   all   cuda device   K   8 threads  2 |    7200 elements |    300 increments |    0.833 ms per increment,    0.104 ms per increment and design
+plate:30   all   cuda default  K   8 threads  2 |    7200 elements |    300 increments |    1.527 ms per increment,    0.191 ms per increment and design
+plate:30   all   cuda default  K   8 threads  2 |    7200 elements |    300 increments |    1.505 ms per increment,    0.188 ms per increment and design
+tube:5     all   cuda graph    K   8 threads  2 |    2304 elements |    300 increments |    1.063 ms per increment,    0.133 ms per increment and design
+tube:5     all   cuda graph    K   8 threads  2 |    2304 elements |    300 increments |    1.063 ms per increment,    0.133 ms per increment and design
+   graphs: 1 captures, 3376 replays
+tube:5     all   cuda device   K   8 threads  2 |    2304 elements |    300 increments |    2.055 ms per increment,    0.257 ms per increment and design
+tube:5     all   cuda device   K   8 threads  2 |    2304 elements |    300 increments |    2.051 ms per increment,    0.256 ms per increment and design
+tube:5     all   cuda default  K   8 threads  2 |    2304 elements |    300 increments |    5.582 ms per increment,    0.698 ms per increment and design
+tube:5     all   cuda default  K   8 threads  2 |    2304 elements |    300 increments |    5.586 ms per increment,    0.698 ms per increment and design
+tube:2.5   all   cuda graph    K   8 threads  2 |    9216 elements |    300 increments |    1.635 ms per increment,    0.204 ms per increment and design
+tube:2.5   all   cuda graph    K   8 threads  2 |    9216 elements |    300 increments |    1.639 ms per increment,    0.205 ms per increment and design
+   graphs: 1 captures, 7230 replays
+tube:2.5   all   cuda device   K   8 threads  2 |    9216 elements |    300 increments |    2.276 ms per increment,    0.284 ms per increment and design
+tube:2.5   all   cuda device   K   8 threads  2 |    9216 elements |    300 increments |    2.274 ms per increment,    0.284 ms per increment and design
+tube:2.5   all   cuda default  K   8 threads  2 |    9216 elements |    300 increments |    6.014 ms per increment,    0.752 ms per increment and design
+tube:2.5   all   cuda default  K   8 threads  2 |    9216 elements |    300 increments |    6.023 ms per increment,    0.753 ms per increment and design
+plate:100  all   cuda graph    K   8 threads  2 |   80000 elements |    300 increments |    4.614 ms per increment,    0.577 ms per increment and design
+plate:100  all   cuda graph    K   8 threads  2 |   80000 elements |    300 increments |    4.596 ms per increment,    0.574 ms per increment and design
+   graphs: 1 captures, 618 replays
+plate:100  all   cuda device   K   8 threads  2 |   80000 elements |    300 increments |    4.691 ms per increment,    0.586 ms per increment and design
+plate:100  all   cuda device   K   8 threads  2 |   80000 elements |    300 increments |    4.669 ms per increment,    0.584 ms per increment and design
+plate:100  all   cuda default  K   8 threads  2 |   80000 elements |    300 increments |    6.081 ms per increment,    0.760 ms per increment and design
+plate:100  all   cuda default  K   8 threads  2 |   80000 elements |    300 increments |    6.059 ms per increment,    0.757 ms per increment and design
+plate:10   all   cuda graph    K  16 threads  2 |    1600 elements |    300 increments |    0.361 ms per increment,    0.023 ms per increment and design
+plate:10   all   cuda graph    K  16 threads  2 |    1600 elements |    300 increments |    0.355 ms per increment,    0.022 ms per increment and design
+   graphs: 1 captures, 618 replays
+plate:10   all   cuda device   K  16 threads  2 |    1600 elements |    300 increments |    0.896 ms per increment,    0.056 ms per increment and design
+plate:10   all   cuda device   K  16 threads  2 |    1600 elements |    300 increments |    0.888 ms per increment,    0.056 ms per increment and design
+plate:10   all   cuda default  K  16 threads  2 |    1600 elements |    300 increments |    1.345 ms per increment,    0.084 ms per increment and design
+plate:10   all   cuda default  K  16 threads  2 |    1600 elements |    300 increments |    1.341 ms per increment,    0.084 ms per increment and design
+plate:30   all   cuda graph    K  16 threads  2 |   14400 elements |    300 increments |    1.008 ms per increment,    0.063 ms per increment and design
+plate:30   all   cuda graph    K  16 threads  2 |   14400 elements |    300 increments |    0.954 ms per increment,    0.060 ms per increment and design
+   graphs: 1 captures, 618 replays
+plate:30   all   cuda device   K  16 threads  2 |   14400 elements |    300 increments |    1.108 ms per increment,    0.069 ms per increment and design
+plate:30   all   cuda device   K  16 threads  2 |   14400 elements |    300 increments |    1.054 ms per increment,    0.066 ms per increment and design
+plate:30   all   cuda default  K  16 threads  2 |   14400 elements |    300 increments |    1.852 ms per increment,    0.116 ms per increment and design
+plate:30   all   cuda default  K  16 threads  2 |   14400 elements |    300 increments |    1.792 ms per increment,    0.112 ms per increment and design
+tube:5     all   cuda graph    K  16 threads  2 |    4608 elements |    300 increments |    1.712 ms per increment,    0.107 ms per increment and design
+tube:5     all   cuda graph    K  16 threads  2 |    4608 elements |    300 increments |    1.709 ms per increment,    0.107 ms per increment and design
+   graphs: 1 captures, 3388 replays
+tube:5     all   cuda device   K  16 threads  2 |    4608 elements |    300 increments |    2.558 ms per increment,    0.160 ms per increment and design
+tube:5     all   cuda device   K  16 threads  2 |    4608 elements |    300 increments |    2.541 ms per increment,    0.159 ms per increment and design
+tube:5     all   cuda default  K  16 threads  2 |    4608 elements |    300 increments |    9.511 ms per increment,    0.594 ms per increment and design
+tube:5     all   cuda default  K  16 threads  2 |    4608 elements |    300 increments |    9.517 ms per increment,    0.595 ms per increment and design
+tube:2.5   all   cuda graph    K  16 threads  2 |   18432 elements |    300 increments |    2.824 ms per increment,    0.176 ms per increment and design
+tube:2.5   all   cuda graph    K  16 threads  2 |   18432 elements |    300 increments |    2.830 ms per increment,    0.177 ms per increment and design
+   graphs: 2 captures, 7230 replays
+tube:2.5   all   cuda device   K  16 threads  2 |   18432 elements |    300 increments |    3.049 ms per increment,    0.191 ms per increment and design
+tube:2.5   all   cuda device   K  16 threads  2 |   18432 elements |    300 increments |    3.051 ms per increment,    0.191 ms per increment and design
+plate:100  all   cuda graph    K  16 threads  2 |  160000 elements |    300 increments |    9.510 ms per increment,    0.594 ms per increment and design
+plate:100  all   cuda graph    K  16 threads  2 |  160000 elements |    300 increments |    9.487 ms per increment,    0.593 ms per increment and design
+   graphs: 1 captures, 618 replays
+plate:100  all   cuda device   K  16 threads  2 |  160000 elements |    300 increments |   10.403 ms per increment,    0.650 ms per increment and design
+plate:100  all   cuda device   K  16 threads  2 |  160000 elements |    300 increments |    9.553 ms per increment,    0.597 ms per increment and design
+plate:100  all   cuda default  K  16 threads  2 |  160000 elements |    300 increments |   11.993 ms per increment,    0.750 ms per increment and design
+plate:100  all   cuda default  K  16 threads  2 |  160000 elements |    300 increments |   11.961 ms per increment,    0.748 ms per increment and design
+tube:5     all   cuda devsep   K  16 threads  2 |    4608 elements |    300 increments |    9.037 ms per increment,    0.565 ms per increment and design
+tube:5     all   cuda devsep   K  16 threads  2 |    4608 elements |    300 increments |    9.025 ms per increment,    0.564 ms per increment and design
+tube:5     all   cuda graphsep K  16 threads  2 |    4608 elements |    300 increments |    4.839 ms per increment,    0.302 ms per increment and design
+tube:5     all   cuda graphsep K  16 threads  2 |    4608 elements |    300 increments |    4.878 ms per increment,    0.305 ms per increment and design
+   graphs: 1 captures, 3388 replays
+Sat Dec 26 08:15:36 CET 2026
+FASTBATCH DONE

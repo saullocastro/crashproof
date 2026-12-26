@@ -304,7 +304,11 @@ class BatchModel(CrashModel):
         Per block of the batch, ``(design, block of the design, first row, last row + 1)`` of its parts.
     joined : int
         Number of blocks of the batch that hold elements of more than one design.
+    for_device_time : bool
+        Made with ``device_time=True``.
     """
+
+    for_device_time = False
 
     @property
     def n_designs(self):
@@ -474,7 +478,7 @@ def batch_models(models, names=None, join=True, device_time=False):
                      dt_min_target=m0.dt_min_target)
     out.blocks, out.loads, out.parts, out.join = blocks, loads, parts, bool(join)
     out.designs, out.names, out.node_offsets = models, names, off
-    out.joined = sum(len(p) > 1 for p in parts)
+    out.joined, out.for_device_time = sum(len(p) > 1 for p in parts), bool(device_time)
     out.node_groups = {'%s:%s' % (n, g): np.asarray(v) + o for n, m, o in zip(names, models, off) for g, v in m.node_groups.items()}
     return out
 
@@ -784,10 +788,11 @@ class BatchSolver(CrashSolver):
         End a design whose own time increment falls below this fraction of its initial one, since it would hold up
         all others. Default 0: never. In the device-time mode the host sees it at its next look.
     device_time : bool, optional
-        Keep the times on the device and give every design its own time increment and end time (see the Notes). Default
-        ``False``: one time increment, on the host.
+        Keep the times on the device and give every design its own time increment and end time (see the Notes). ``False``: one time
+        increment, on the host. Default ``None``: on CUDA when all designs support it (:func:`why_not`), as for a single model;
+        ``False`` on the CPU. For a ``BatchModel``, ``None`` is the mode it was made for.
     cuda_graph : bool, optional
-        Replay the increment from CUDA graphs (:class:`~crashproof.explicit.step_graph.StepGraph`). Needs ``device_time``
+        Replay the increment from CUDA graphs (:class:`~crashproof.explicit.step_graph.StepGraph`). Needs the device-time mode
         and CUDA. Default ``False``.
 
     Attributes
@@ -802,11 +807,11 @@ class BatchSolver(CrashSolver):
     NotImplementedError
         For models that cannot be solved together (:func:`why_not`), or not in the device-time mode.
     ValueError
-        For ``cuda_graph`` without ``device_time`` or without CUDA.
+        For ``cuda_graph`` with ``device_time=False`` or without CUDA.
 
     Notes
     -----
-    **Equations.** The designs have no common node, so their equations of motion are uncoupled. In the default mode the only
+    **Equations.** The designs have no common node, so their equations of motion are uncoupled. With the time increment on the host the only
     coupling is the time increment, the smallest one over the designs that still advance,
 
     .. math::
@@ -847,16 +852,23 @@ class BatchSolver(CrashSolver):
     shared too (:mod:`crashproof.explicit.batch_contact`). Measured gains and losses: :doc:`/batching`.
     """
 
-    def __init__(self, model, device='cpu', dtype=torch.float64, names=None, join=True, dt_stop=0., device_time=False,
+    def __init__(self, model, device='cpu', dtype=torch.float64, names=None, join=True, dt_stop=0., device_time=None,
                  cuda_graph=False):
         self.device_time = self._dev_ready = False
+        if cuda_graph and device_time is None:
+            device_time = True
         if cuda_graph and not device_time:
             raise ValueError('cuda_graph of a batch needs device_time=True: with the time increment on the host, its value would be fixed in '
                              'the graphs')
         if cuda_graph and torch.device(device).type != 'cuda':
             raise ValueError('cuda_graph needs device="cuda"')
         if not isinstance(model, BatchModel):
+            model = list(model)
+            if device_time is None:
+                device_time = torch.device(device).type == 'cuda' and not why_not(model, device_time=True)
             model = batch_models(model, names=names, join=join, device_time=bool(device_time))
+        elif device_time is None:
+            device_time = model.for_device_time and torch.device(device).type == 'cuda'
         if model.__dict__.get('_used'):
             raise ValueError('this BatchModel was already used by a solver')
         model._used = True

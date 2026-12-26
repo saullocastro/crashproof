@@ -12,8 +12,8 @@ Batches of general models
 -------------------------
 
 :class:`~crashproof.explicit.batch_models.BatchSolver` takes several
-:class:`~crashproof.explicit.model.CrashModel`, the *designs*, and advances them with one
-time increment, or each with its own (:ref:`batch-device-time`):
+:class:`~crashproof.explicit.model.CrashModel`, the *designs*, and advances each with its own time increment
+(:ref:`batch-device-time`; the default on CUDA when all designs support it) or all with one:
 
 .. code-block:: python
 
@@ -24,8 +24,8 @@ time increment, or each with its own (:ref:`batch-device-time`):
         s.output(k, 'runs/%d' % k, hist_dt=1e-5)      # a run folder per design
     summaries = s.run_outputs()
 
-The designs share no node, so their equations of motion are uncoupled. What they
-share is the increment, the smallest one over the designs that still advance,
+The designs share no node, so their equations of motion are uncoupled. With the time
+increment on the host (``device_time=False``, the default on the CPU) they share the increment, the smallest one over the designs that still advance,
 
 .. math::
     :label: batch-dt
@@ -72,7 +72,7 @@ that share objects. The error names the reason. A batch has no restart files.
 Own time increments
 ~~~~~~~~~~~~~~~~~~~
 
-With ``BatchSolver(models, device_time=True)`` the time and the time increment are kept on the device
+With ``BatchSolver(models, device_time=True)``, the default on CUDA when all designs support it, the time and the time increment are kept on the device
 (:ref:`compiled-device-time`), with one value per design. Design :math:`k` then advances with
 
 .. math::
@@ -144,9 +144,6 @@ The one read of the tubes is the test whether a node has moved so far that a des
 per design on the host's schedule: every 20 increments, or earlier after large displacements. In 40 increments each
 tube searched twice; an increment in which 8 of 16 tubes search has 790 launches and 51 reads.
 
-The times of the device-time mode and of the graphs on a GPU are not measured yet. ``verif/crash/batch/gpu_fastbatch.slurm`` runs the CUDA tests
-and measures both against the default mode. The tables below are for the default mode.
-
 Measured times
 ~~~~~~~~~~~~~~
 
@@ -211,54 +208,120 @@ a batch and 1.42 ms alone (torch blocks: 3.0 and 11.8 ms); eight tubes of 288 sh
 eight plates of 900 shells 4.4 and 5.1 ms. On a CPU, use processes, and a batch only when there are more
 designs than cores and the models have a few hundred elements.
 
-**On a GPU a batch pays off.** One slice of an A100 (MIG 1g.10gb), compiled blocks and contacts, ms per increment and design (job
-2329513, ``verif/crash/batch/batch_gpu_2329513.txt``; 300 increments, one series, not repeated):
+**On a GPU a batch pays off.** One slice of an A100 (MIG 1g.10gb), compiled blocks and contacts, ms per increment and design (job 2385107,
+``verif/crash/batch/batch_gpu_2385107.txt``; the faster of two series of 300 increments, which differ by at most 9 %). *Host*: one time increment
+for all designs, on the host (``device_time=False``). *Device*: ``device_time=True``, the default on CUDA when all designs support it. *Graphs*:
+``cuda_graph=True`` in addition:
 
 .. list-table::
     :header-rows: 1
 
     * - Design
+      - Mode
       - Alone
       - 4 designs
       - 8 designs
       - 16 designs
-      - Gain
     * - Plate, 100 shells
-      - 1.08
-      - 0.32
-      - 0.17
-      - 0.085
-      - 13
+      - host
+      - 1.07
+      - 0.33
+      - 0.16
+      - 0.084
+    * - Plate, 100 shells
+      - device
+      - 0.89
+      - 0.20
+      - 0.10
+      - 0.056
+    * - Plate, 100 shells
+      - graphs
+      - 0.27
+      - 0.069
+      - 0.037
+      - 0.022
     * - Plate, 900 shells
-      - 1.08
+      - host
+      - 1.09
       - 0.34
       - 0.19
-      - 0.12
-      - 9.3
+      - 0.11
+    * - Plate, 900 shells
+      - device
+      - 0.86
+      - 0.21
+      - 0.10
+      - 0.066
+    * - Plate, 900 shells
+      - graphs
+      - 0.31
+      - 0.11
+      - 0.078
+      - 0.060
     * - Plate, 10,000 shells
-      - 1.42
+      - host
+      - 1.43
       - 0.85
       - 0.76
       - 0.75
-      - 1.9
+    * - Plate, 10,000 shells
+      - device
+      - 0.88
+      - 0.60
+      - 0.58
+      - 0.60
+    * - Plate, 10,000 shells
+      - graphs
+      - 0.76
+      - 0.59
+      - 0.57
+      - 0.59
     * - Tube with self-contact, 288 shells
+      - host
       - 1.85
       - 0.92
       - 0.70
       - 0.59
-      - 3.1
+    * - Tube with self-contact, 288 shells
+      - device
+      - 1.64
+      - 0.45
+      - 0.26
+      - 0.16
+    * - Tube with self-contact, 288 shells
+      - graphs
+      - 0.53
+      - 0.19
+      - 0.13
+      - 0.11
     * - Tube with self-contact, 1,152 shells
+      - host
       - 1.88
       - 0.97
       - 0.75
-      - --
-      - 2.5 (8 designs)
+      - TODO16
+    * - Tube with self-contact, 1,152 shells
+      - device
+      - 1.67
+      - 0.47
+      - 0.28
+      - 0.19
+    * - Tube with self-contact, 1,152 shells
+      - graphs
+      - 0.62
+      - 0.27
+      - 0.20
+      - 0.18
 
-Small models gain most, because the launches of the kernels cost more than their work. With contact the gain is smaller: the contact
-kernels are launched per design. The 288-shell tubes are still faster in 8 processes on 8 CPU cores (0.43 ms, table above) than
-in a batch on this slice. The run of 16 tubes of 1,152 shells gave no result within its limit of 300 s. "Alone" is the solver with the time increment on the
-host, the mode of the batch; a design alone can also run with the time increment on the device and CUDA graphs, where its model allows it
-(:doc:`gpu_notes`).
+- **Use the graphs when the designs support them.** They are the fastest mode in every case, 1.3 to 5.5 times faster than the time increment on the host.
+- **Small models gain most from a batch**, because the launches of the kernels cost more than their work. With graphs, 16 plates of 100 shells take
+  12 times less time per design than one alone, plates of 900 shells 5 times, tubes with self-contact 3.5 to 5 times.
+- **Large models gain little.** Plates of 10,000 shells take 0.76 ms alone and 0.59 ms in a batch, and 4 designs are as good as 16: the slice is
+  then busy with the elements. A whole A100 was not measured.
+- **Shared contacts matter.** 16 tubes of 288 shells whose blocks and contacts are launched per design (``join=False``) take 0.56 ms (device) and
+  0.30 ms (graphs) instead of 0.16 and 0.11 ms.
+- With graphs, 8 or 16 tubes on this slice are faster per design than 8 processes on 8 CPU cores (0.13 and 0.11 against 0.43 ms for 288 shells;
+  0.20 and 0.18 against 0.94 ms for 1,152 shells; table above).
 
 In five cases of ``check_batch.py`` (shells, solids, TYPE25 contact, ties, hooks) all nodal, element and contact arrays on the GPU equal
 those of the own runs bit for bit; the energies agree to 6e-16.
