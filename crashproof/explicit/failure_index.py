@@ -625,9 +625,9 @@ class StrengthAssessment(object):
     that is not finite, whatever the factor. All tensors stay on the device of the solver; the results
     are copied to the host only for :meth:`fields` and :meth:`summary`.
 
-    The object only reads the state of the solver, so the run is unchanged. A restart file
-    keeps the envelope of an assessment in ``model.monitors`` or of the agent output; it continues when the new run has the same rules, whether
-    :meth:`setup` comes before or after :func:`~crashproof.explicit.restart.load_restart`. A warning says when it starts anew.
+    The object only reads the state of the solver, so the run is unchanged. A restart file keeps the envelope of an assessment in
+    ``model.monitors`` or of the agent output. The envelope continues when the new run has the same rules, whether :meth:`setup` comes
+    before or after :func:`~crashproof.explicit.restart.load_restart`. Otherwise a warning says that it starts anew.
     """
     restart_state = False
 

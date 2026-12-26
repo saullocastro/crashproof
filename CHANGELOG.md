@@ -8,6 +8,25 @@ take the section "Unreleased".
 
 ### Notes for users of earlier versions of `main`
 
+- **Selective mass scaling (`AMS`, `/DT/AMS`) with contacts gave wrong motions.** The first touch lasted an increment that was too long: a
+  plate that fell flat on another at 8 times the element time step left with 20 times its velocity, while the energy balance looked right
+  (`ALLCT` negative). `contact_dt` is now `True` by default, also for decks with `/DT/AMS`, and shortens the increment before pairs
+  touch. **Such decks need more increments**, up to as many as without `/AMS` while a contact of full stiffness is in reach.
+  `contact_dt=False` keeps the increments of before and warns when a contact needs a shorter one.
+- **Selective mass scaling with rigid walls gave wrong motions.** A wall stopped the nodes without their added mass and could raise the
+  energy. The impulse now acts on the scaled mass, for walls of all shapes. In a small impact model the internal energy changed from
+  6.5 to 1.6 times that of the run without mass scaling.
+- **Selective mass scaling with nodal damping, deletion or growing mass had a wrong `ALLWK`.** The work now belongs to the scaled mass, and
+  `ALLWK` includes the kinetic energy that added mass gains or loses when it changes. `RayleighDamping` and `DynamicRelaxation` are now in the
+  equations of the scaled mass, which changes the damped vibrations a little.
+- **Nodal damping booked work at nodes of rigid bodies**, where its force acts on nothing, also without mass scaling. `ALLWK` and the energy
+  error change (6 % in a small model); the motion does not.
+- **Joints before the elements in `model.blocks`** (springs without mass, fasteners, cohesive contacts; torch blocks only) used the time
+  steps of the elements of one increment earlier. The increments of such models change slightly; with the joints last nothing changes.
+- **`TShell8` warns at set-up** when elements are too thick for the default `length='radioss'` (square elements thicker than about 0.65 of
+  their side with the factor 0.9). The default is unchanged.
+- **Restart files keep the envelope of `StrengthAssessment`.** Before, a continued run started a new one without a message; now it warns
+  when the rules differ or the file is older.
 - **Surfaces of 3-node shells built in Python gave wrong results.** Contacts, ties, rupture ties, fasteners, cohesive contacts, pressures
   and shell edges read the `conn` of a `Shell3` block (three nodes per row) four numbers at a time. With a number of triangles divisible
   by four, the segments then joined unrelated nodes, without a message; other numbers raised an error. Triangles now repeat their third

@@ -135,8 +135,8 @@ change this:
 * conventional mass scaling to a target (``dt_min_target``) fixes the
   increment and adds mass to the elements that would need a smaller one;
 * selective mass scaling sets the increment itself
-  (``model.ams.next_dt``), by default without the contact time steps, as
-  OpenRadioss under ``/DT/AMS``;
+  (``model.ams.next_dt``), by default also limited by the contacts
+  that can touch in the next increment (:doc:`explicit_mass_scaling`);
 * objects of ``model.walls`` with a ``limit_dt`` method may shorten it last
   (Rayleigh damping shortens the increment as OpenRadioss does). With conventional
   mass scaling they do so from the fixed increment,

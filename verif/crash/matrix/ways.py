@@ -47,6 +47,10 @@ WAYS = [w for g in GROUPS.values() for w in g]
 #: largest relative difference that counts as round-off. The compiled blocks add in another order than torch, and contact, yield
 #: and failure amplify that
 ROUND = 1e-8
+#: largest error of the energy balance of rows with selective mass scaling, relative to the largest energy
+BALANCE = 0.1
+#: levels without a balance: the mass added for contacts changes the momentum; a sensor switches a loaded contact off
+NO_BALANCE = (('wall', 'mass-scaling-contact'), ('sensor', 'gate-contact'))
 #: a difference of up to this many times that of a run with coordinates disturbed by 1e-14 is a growth of round-off (``chaos``)
 SPREAD = 100.
 NODAL = cd.NODAL + ('fext', 'mext')
@@ -300,6 +304,9 @@ def group_one(row, ref, ways):
         bal = (balance(E) - refs['torch:e1']) / max(abs(E['ALLKE']) + abs(E['ALLIE']), abs(E['ALLWK']), 1e-300)
         out['torch'] = ['ok' if all(np.isfinite(r[k]).all() for k in ('n:u', 'n:v', 'E@')) else 'ERROR',
                         'increments %d, energy balance %.1e' % (r['N'][0], bal), {'balance': bal}]
+        if row.get('dt') == 'ams' and out['torch'][0] == 'ok' and abs(bal) > BALANCE and not \
+                any(row.get(f) == v for f, v in NO_BALANCE):
+            out['torch'][0] = 'DIFF'
         forms('torch', [(r, r)])
     except Exception as e:  # noqa: BLE001  (every failure is a result of the matrix)
         out['torch'] = fails(e)

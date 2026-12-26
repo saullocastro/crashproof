@@ -684,8 +684,8 @@ class CrashSolver:
         OpenRadioss with contact interfaces (:class:`crashproof.explicit.nodal_dt.NodalTimeStep`,
         element and interface stiffness of the last increment; :attr:`nodal_dt`). With conventional mass scaling to a target
         (``model.dt_min_target``) it is the constant :attr:`dt_const`. With selective mass scaling
-        it is ``model.ams.next_dt(self)`` (by default without the contact time steps, as
-        OpenRadioss under ``/DT/AMS``). Objects of ``model.walls`` with a ``limit_dt(solver, dt)``
+        it is ``model.ams.next_dt(self)`` (by default also limited by the contacts that can
+        touch in the next increment). Objects of ``model.walls`` with a ``limit_dt(solver, dt)``
         method (e.g. /DAMP, which shortens the increment as OpenRadioss does) may reduce it last, in every
         increment from the value without them. Sets and returns :attr:`dt`.
         """

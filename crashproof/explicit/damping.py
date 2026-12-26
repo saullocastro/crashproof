@@ -21,7 +21,10 @@ OpenRadioss, which counts the damping work in the external work, so the energy b
 ``ALLKE + ALLIE = ALLWK`` holds with damping. A dof with prescribed motion gets no damping force: its
 motion is given, and the reaction in ``ALLWK`` does not contain one. Nodes of rigid bodies are damped as nodes; the
 rigid bodies then overwrite their velocities (as OpenRadioss, damping a node group with rigid
-body nodes has no effect on the bodies).
+body nodes has no effect on the bodies). A force that acts on nothing does no work, so these nodes add nothing to ``work``.
+
+With selective mass scaling (:class:`~crashproof.explicit.ams.AMS`) the forces of :class:`RayleighDamping` and
+:class:`DynamicRelaxation` are part of its equations, with the coefficients of the lumped mass.
 
 Nodes of kinematic ties (:class:`~crashproof.explicit.tied.TiedType2`) and of the elements
 :class:`~crashproof.explicit.rbe.RBE2` and :class:`~crashproof.explicit.rbe.RBE3` are damped after
