@@ -1,0 +1,65 @@
+# job 2385213, gpu_devhooks.slurm, one slice of an A100 (MIG 1g.10gb)
+== time-60 10:04:21
+torch 2.4.0+cu121, NVIDIA A100 80GB PCIe MIG 1g.10gb, 2 threads
+case                    shells mode         min ms  median ms         du
+hook/none                 3600 default       1.277      1.279    0.0e+00
+hook/none                 3600 device        1.033      1.035    0.0e+00
+hook/none                 3600 graph         0.402      0.402    0.0e+00
+hook/damping              3600 default       1.715      1.717    0.0e+00
+hook/damping              3600 device        1.550      1.553    8.0e-07
+hook/damping              3600 graph         0.542      0.544    8.0e-07
+hook/relaxation           3600 default       1.385      1.387    0.0e+00
+hook/relaxation           3600 device        1.596      1.598    0.0e+00
+hook/relaxation           3600 graph         0.562      0.562    0.0e+00
+hook/sphere               3600 default       1.895      1.902    0.0e+00
+hook/sphere               3600 device        1.591      1.592    0.0e+00
+hook/sphere               3600 graph         0.555      0.556    0.0e+00
+hook/sensor               3600 default       1.279      1.282    0.0e+00
+hook/sensor               3600 device        1.426      1.431    0.0e+00
+hook/sensor               3600 graph         0.465      0.465    0.0e+00
+hook/limits               3600 default       1.337      1.339    0.0e+00
+hook/limits               3600 device        1.300      1.303    0.0e+00
+hook/limits               3600 graph         0.461      0.462    0.0e+00
+== time-120 10:04:59
+torch 2.4.0+cu121, NVIDIA A100 80GB PCIe MIG 1g.10gb, 2 threads
+case                    shells mode         min ms  median ms         du
+hook/none                14400 default       1.492      1.493    0.0e+00
+hook/none                14400 device        1.011      1.013    0.0e+00
+hook/none                14400 graph         0.758      0.758    0.0e+00
+hook/damping             14400 default       1.930      1.931    0.0e+00
+hook/damping             14400 device        1.525      1.526    3.1e-05
+hook/damping             14400 graph         0.959      0.959    3.1e-05
+hook/relaxation          14400 default       1.637      1.638    0.0e+00
+hook/relaxation          14400 device        1.568      1.570    0.0e+00
+hook/relaxation          14400 graph         0.980      0.981    0.0e+00
+hook/sphere              14400 default       2.106      2.107    0.0e+00
+hook/sphere              14400 device        1.568      1.568    0.0e+00
+hook/sphere              14400 graph         0.976      0.977    0.0e+00
+hook/sensor              14400 default       1.491      1.492    0.0e+00
+hook/sensor              14400 device        1.400      1.400    0.0e+00
+hook/sensor              14400 graph         0.827      0.828    0.0e+00
+hook/limits              14400 default       1.550      1.556    0.0e+00
+hook/limits              14400 device        1.285      1.286    0.0e+00
+hook/limits              14400 graph         0.822      0.823    0.0e+00
+== time-240 10:05:30
+torch 2.4.0+cu121, NVIDIA A100 80GB PCIe MIG 1g.10gb, 2 threads
+case                    shells mode         min ms  median ms         du
+hook/none                57600 default       2.971      2.975    0.0e+00
+hook/none                57600 device        2.480      2.480    0.0e+00
+hook/none                57600 graph         2.365      2.365    0.0e+00
+hook/damping             57600 default       3.603      3.605    0.0e+00
+hook/damping             57600 device        3.123      3.124    2.4e-06
+hook/damping             57600 graph         2.917      2.919    2.4e-06
+hook/relaxation          57600 default       3.141      3.143    0.0e+00
+hook/relaxation          57600 device        3.147      3.149    0.0e+00
+hook/relaxation          57600 graph         2.944      2.946    0.0e+00
+hook/sphere              57600 default       3.786      3.789    0.0e+00
+hook/sphere              57600 device        3.173      3.174    0.0e+00
+hook/sphere              57600 graph         2.964      2.966    0.0e+00
+hook/sensor              57600 default       2.974      2.976    0.0e+00
+hook/sensor              57600 device        2.599      2.599    0.0e+00
+hook/sensor              57600 graph         2.435      2.436    0.0e+00
+hook/limits              57600 default       3.031      3.034    0.0e+00
+hook/limits              57600 device        2.719      2.720    0.0e+00
+hook/limits              57600 graph         2.448      2.450    0.0e+00
+Sat Dec 26 10:06:39 CET 2026

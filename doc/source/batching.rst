@@ -208,7 +208,7 @@ a batch and 1.42 ms alone (torch blocks: 3.0 and 11.8 ms); eight tubes of 288 sh
 eight plates of 900 shells 4.4 and 5.1 ms. On a CPU, use processes, and a batch only when there are more
 designs than cores and the models have a few hundred elements.
 
-**On a GPU a batch pays off.** One slice of an A100 (MIG 1g.10gb), compiled blocks and contacts, ms per increment and design (job 2385107,
+**On a GPU a batch pays off.** One slice of an A100 (MIG 1g.10gb), compiled blocks and contacts, ms per increment and design (jobs 2385107 and 2386064,
 ``verif/crash/batch/batch_gpu_2385107.txt``; the faster of two series of 300 increments, which differ by at most 9 %). *Host*: one time increment
 for all designs, on the host (``device_time=False``). *Device*: ``device_time=True``, the default on CUDA when all designs support it. *Graphs*:
 ``cuda_graph=True`` in addition:
@@ -299,7 +299,7 @@ for all designs, on the host (``device_time=False``). *Device*: ``device_time=Tr
       - 1.88
       - 0.97
       - 0.75
-      - TODO16
+      - 0.64
     * - Tube with self-contact, 1,152 shells
       - device
       - 1.67

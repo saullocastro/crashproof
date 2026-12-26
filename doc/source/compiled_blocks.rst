@@ -287,6 +287,43 @@ With CUDA graphs the runs are 2.8 to 4.0 times faster than in the default mode w
 times with 57,600: what they save, the waiting of the host and the launches of the kernels, hardly grows with the model. A large plate that folds amplifies
 round-off, and the modes were up to 1.5e-4 of the displacements apart; on the CPU a change of the coordinates by `10^{-15}` gives 1.2e-4 to 4.1e-4.
 
+The same plate with nodal forces and one of the hooks (job 2385213, ``verif/crash/fused/time_devhooks_gpu_2385213.txt``):
+
+.. list-table::
+    :header-rows: 1
+    :widths: 34 22 22 22
+
+    * - Hook
+      - 3,600 shells
+      - 14,400 shells
+      - 57,600 shells
+    * - Rayleigh damping, `\alpha` and `\beta`
+      - 1.72 / 1.55 / 0.54
+      - 1.93 / 1.52 / 0.96
+      - 3.60 / 3.12 / 2.92
+    * - kinetic relaxation
+      - 1.39 / 1.60 / 0.56
+      - 1.64 / 1.57 / 0.98
+      - 3.14 / 3.15 / 2.94
+    * - sphere with friction
+      - 1.90 / 1.59 / 0.56
+      - 2.11 / 1.57 / 0.98
+      - 3.79 / 3.17 / 2.96
+    * - force switched by a velocity sensor
+      - 1.28 / 1.43 / 0.47
+      - 1.49 / 1.40 / 0.83
+      - 2.97 / 2.60 / 2.44
+    * - stop criteria ``emax``, ``dt_min``
+      - 1.34 / 1.30 / 0.46
+      - 1.55 / 1.28 / 0.82
+      - 3.03 / 2.72 / 2.45
+
+With CUDA graphs the runs are 2.5 to 3.4 times faster than in the default mode with 3,600 shells, 1.7 to 2.2 times with 14,400 and 1.1 to 1.3 times with 57,600.
+Without graphs the gain is small, and a model of 3,600 shells is slower than in the default mode with kinetic relaxation (15 %) or a sensor (11 %),
+whose operations on the device are launches of their own: use the graphs, or ``device_time=False``. All results are equal bit for bit, except with Rayleigh damping, where
+the modes are up to 3e-5 of the displacements apart after 1,100 increments. The plate folds: on the CPU a change of the velocities by `2\cdot 10^{-15}` grows
+as much, with or without damping.
+
 
 Compiled shell blocks
 ---------------------

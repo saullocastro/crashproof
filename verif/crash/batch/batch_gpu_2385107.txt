@@ -152,3 +152,7 @@ tube:5     all   cuda graphsep K  16 threads  2 |    4608 elements |    300 incr
    graphs: 1 captures, 3388 replays
 Sat Dec 26 08:15:36 CET 2026
 FASTBATCH DONE
+
+# job 2386064: the case left out of job 2385107
+tube:2.5   all   cuda default  K  16 threads  2 |   18432 elements |    300 increments |   10.278 ms per increment,    0.642 ms per increment and design
+tube:2.5   all   cuda default  K  16 threads  2 |   18432 elements |    300 increments |   10.249 ms per increment,    0.641 ms per increment and design
