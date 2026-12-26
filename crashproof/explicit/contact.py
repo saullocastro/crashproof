@@ -1676,7 +1676,7 @@ class Type7(_Interface):
                           'igap = 3, or set gap_max' % (self.name, float(gap[fine].max()), k, float(p.lms[isec][fine].min())), stacklevel=2)
         elif n and self.inacti in (0, 1000):
             warnings.warn('%s: %d of %d secondary nodes penetrate at the start, by up to %.4g with a gap of %.4g: they are pushed out with full '
-                          'force. inacti = 5 or 6 starts from the penetrated position' % (
+                          'force, unless an imported state gives them an offset. inacti = 5 or 6 starts from the penetrated position' % (
                               self.name, n, len(p.sec), float(pen.max()), float(gap[pen.argmax()])), stacklevel=2)
 
     def _release_offset(self, p, ip, pen, gap, valid):

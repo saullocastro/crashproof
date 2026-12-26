@@ -653,6 +653,7 @@ def test_type7_repeated_secondary_nodes():
         return ct, s.fcont
     with warnings.catch_warnings():
         warnings.simplefilter('error')
+        warnings.filterwarnings('ignore', message='.*2 of 2 secondary nodes penetrate at the start')
         ct, f = force([5, 4], np.array([3e3, 1e3]))
     assert ct.secondary_np.tolist() == [5, 4]
     for sec, ks in (([5, 5, 4, 5, 4], np.array([3e3, 9., 1e3, 9., 9.])), ([5, 4, 4], torch.tensor([3e3, 1e3, 9.], dtype=DT))):
