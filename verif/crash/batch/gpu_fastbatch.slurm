@@ -37,7 +37,11 @@ for mode in devsep graphsep; do run tube:5 16 $mode; done
 fi
 if has bits; then echo "== default modes against 467a229 $(date)"; export FEX_DETERMINISTIC=1
 B=$(mktemp -d $S/fastbatch_base.XXXXXX); git archive 467a229 crashproof csrc verif tests notebooks/data tools | tar x -C $B
-for q in $B .; do timeout 600 python verif/crash/batch/bitwise_base.py $q $B/$(basename $(realpath $q)).json --device cuda; done
-python verif/crash/batch/bitwise_base.py --compare $B/$(basename $B).json $B/$(basename $(realpath .)).json; rm -rf "$B"
+(cd $B && python -m crashproof.ext_build --all 2>&1 | tail -1)
+# the two versions run side by side on the same GPU; every case is written when it ends
+for q in $B .; do n=$(basename $(realpath $q)); timeout ${BITS_S:-5400} python verif/crash/batch/bitwise_base.py $q $B/$n.jsonl --device cuda > $B/$n.txt 2>&1 || echo "$n: code $?" & done; wait
+tail -n 200 $B/*.txt
+python verif/crash/batch/bitwise_base.py --compare $B/$(basename $B).jsonl $B/$(basename $(realpath .)).jsonl \
+    && { echo "BITS SAME"; rm -rf "$B"; } || echo "BITS DIFFER OR INCOMPLETE, files kept in $B"
 fi
 date; echo FASTBATCH DONE

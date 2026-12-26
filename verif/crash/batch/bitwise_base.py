@@ -2,10 +2,11 @@ r"""States of two versions of crashproof bit for bit: single runs in both modes,
 
 The first call, once for each version, runs the cases of ``check_batch.py`` (a batch of three designs and each design alone) and every
 fourth case of ``check_devloads.py`` (default and device-time mode) with the code of the folder ROOT and writes a hash of every
-array; the second compares the two files::
+array, one line for each case as soon as it ends; the second compares the two files, and fails when a case is missing in one of them
+or when either run did not reach its last line::
 
-    python verif/crash/batch/bitwise_base.py ROOT OUT.json [--device cuda] [--part I N]
-    python verif/crash/batch/bitwise_base.py --compare A.json B.json
+    python verif/crash/batch/bitwise_base.py ROOT OUT.jsonl [--device cuda] [--part I N]
+    python verif/crash/batch/bitwise_base.py --compare A.jsonl B.jsonl
 
 It needs no file of ROOT other than those of commit 467a229, the version before the device-time mode of batches.
 """
@@ -14,6 +15,7 @@ import hashlib
 import json
 import os
 import sys
+import time
 import warnings
 
 import numpy as np
@@ -24,7 +26,7 @@ def sha(x):
 
 
 def states(root, device, part, n):
-    r"""``{case|solver|array: hash}`` of part ``part`` of ``n``"""
+    r"""``(case, {case|solver|array: hash})`` of each case of part ``part`` of ``n``"""
     root = os.path.realpath(root)
     sys.path[:0] = [root] + [os.path.join(root, 'verif', 'crash', q) for q in ('batch', 'fused')]
     import check_batch as cb
@@ -33,8 +35,8 @@ def states(root, device, part, n):
     import crashproof
     from crashproof.explicit.solver import CrashSolver
     assert os.path.realpath(crashproof.__file__).startswith(root + os.sep), crashproof.__file__
-    out = {}
     for kind, c in ([('batch', c) for c in cb.CASES] + [('single', c) for c in cd.CASES[::4]])[part::n]:
+        out = {}
         try:
             if kind == 'batch':
                 for i, q in enumerate(cb.run(c, device)[1]):
@@ -47,7 +49,13 @@ def states(root, device, part, n):
                     out.update({'%s|%s|%s' % (c, 'device time' if dev else 'default', k): sha(v) for k, v in cd.state(s).items()})
         except Exception as e:  # noqa: BLE001 - an error is a result too
             out['%s|%s|error' % (c, kind)] = '%s: %s' % (type(e).__name__, e)
-    return out
+        yield '%s %s' % (kind, c), out
+
+
+def load(f):
+    r"""arrays, cases and whether the run reached its end"""
+    rows = [json.loads(q) for q in open(f)] if os.path.exists(f) else []
+    return {k: v for q in rows for k, v in q.get('arrays', {}).items()}, {q['case'] for q in rows if 'case' in q}, any('end' in q for q in rows)
 
 
 def main():
@@ -59,15 +67,22 @@ def main():
     ap.add_argument('--compare', nargs=2)
     a = ap.parse_args()
     if a.compare:
-        x, y = [json.load(open(f)) for f in a.compare]
-        bad = sorted(k for k in set(x) | set(y) if x.get(k) != y.get(k))
-        err = sorted(k for k in x if k.endswith('|error'))
+        (x, cx, ex), (y, cy, ey) = [load(f) for f in a.compare]
+        both = cx & cy
+        bad = sorted(k for k in set(x) | set(y) if k.split('|')[0] in {c.split(' ', 1)[1] for c in both} and x.get(k) != y.get(k))
+        err = sorted(k for k in set(x) | set(y) if k.endswith('|error'))
+        print('%d cases in both, %d in one only %s; runs complete: %s, %s' % (len(both), len(cx ^ cy), sorted(cx ^ cy)[:10], ex, ey))
         print('%d arrays, %d differ or are missing %s; %d cases with an error %s' % (len(x), len(bad), bad[:10], len(err), err[:5]))
-        return sys.exit(bool(bad or err))
-    out = states(a.files[0], a.device, *a.part)
+        return sys.exit(bool(bad or err or cx ^ cy or not (ex and ey and both)))
+    n, t0 = 0, time.time()
     with open(a.files[1], 'w') as f:
-        json.dump(out, f)
-    print('%d arrays of %d cases' % (len(out), len({k.split('|')[0] for k in out})), flush=True)
+        for c, out in states(a.files[0], a.device, *a.part):
+            f.write(json.dumps({'case': c, 'arrays': out}) + '\n')
+            f.flush()
+            n += len(out)
+            print('%7.0f s  %s  %d arrays' % (time.time() - t0, c, len(out)), flush=True)
+        f.write(json.dumps({'end': n}) + '\n')
+    print('%d arrays' % n, flush=True)
 
 
 if __name__ == '__main__':
