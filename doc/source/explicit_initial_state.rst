@@ -76,7 +76,9 @@ settle step. Stick friction
 forces are not carried and start at zero; the hourglass forces of the
 one-point shells are (``elements/shell/hourglass``).
 :func:`~crashproof.explicit.handover.state_from_solver` writes the state of a
-crashproof run in the same format; a beam or solid bolt preloaded in
+crashproof run in the same format, and refuses a state that the format cannot hold
+(forces of springs, fasteners and cohesive interfaces, deleted elements, damage;
+use a restart file then); a beam or solid bolt preloaded in
 crashproof, written and started again, stays at rest (kinetic energy below
 :math:`10^{-9}` of the internal energy, force drift below
 :math:`2\cdot 10^{-5}`), and so does a beam pressed on a plate through a

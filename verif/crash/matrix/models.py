@@ -9,7 +9,7 @@ it every time (fixed seeds), of 100 to 300 elements. The parts share nodes, so t
 * patch ``D`` below ``A``, joined to it by ``joint``, and patch ``F``, tied to ``A`` (``kin``);
 * a projectile ``P``, thrown at ``B``, only with a ``contact``.
 
-The key ``free`` (not a factor) takes the clamp away and adds constant forces, for the closed forms of :func:`ways.closed_form`.
+The key ``end`` shortens the run (a factor of :data:`T`). The key ``free`` (not a factor) takes the clamp away and adds constant forces, for the closed forms of :func:`ways.closed_form`.
 ``None`` leaves a factor out. :data:`FACTORS` lists the levels of each factor. Units: mm, t, s, MPa.
 """
 import os
@@ -246,7 +246,7 @@ def _base(s, r):
     if r.get('contact'):
         XP = plate(4, 3, 4.3, (1., 0., 7.4), 0.3)
         s.p = s.nodes(XP, True, (1.5e4, 0., -1e5))
-        s.P = s.shell(grid(4, 3) + s.p[0], 1., _j2(eps_max=0.05) if r.get('delete') == 'eps_max' else _j2(), ShellQEPH)
+        s.P = s.shell(grid(4, 3) + s.p[0], 1., _j2(eps_max=0.05) if r.get('delete') == 'eps_max' else _j2(), Shell4)      # not QEPH: round-off decides its yielding at an impact
 
 
 def _line(s, k):
@@ -348,8 +348,7 @@ def _load(s, k):
     elif k == 'force-smooth':
         s.loads.append(Load(row, 0, 300., Amplitude('smooth', T=8e-5)))
     elif k == 'pressure':
-        q = s.A.conn if s.A.conn.shape[1] == 4 else np.concatenate((s.A.conn, s.A.conn[:, 2:]), 1)
-        s.loads.append(Pressure(q, 10., ramp, elements=al, idel=1))
+        s.loads.append(Pressure(s.A.conn, 10., ramp, elements=al, idel=1))
     elif k == 'velocity':
         s.prescribed.append(Prescribed(row, (1, 5), 'velocity', np.array([4e3, 200.]), ramp))
     elif k == 'displacement':
@@ -403,8 +402,10 @@ def _sensor(s, k):
     d = float(np.linalg.norm(s.X[ib] - s.X[ia]))
     if k == 'gate-contact':
         x = se.DistanceSensor(ia, ib, dmin=d - 0.05, dmax=d + 0.012, name='near')
-        s.monitors.append(x)
-        s.contacts = [se.GatedContact(c, x) for c in s.contacts]
+        t = se.TimeSensor(1e-6, 5e-6)                              # on before the parts touch, off in the impact
+        g = se.AndSensor(x, t)
+        s.monitors += [x, t, g]
+        s.contacts = [se.GatedContact(c, g) for c in s.contacts]
     elif k == 'gate-load':
         x = [se.EnergySensor([s.A], iemax=20., name='IE of A'), se.TimeSensor(2e-5, 9e-5), se.VelocitySensor(ib, 5e3, tdelay=3e-6)]
         x.append(se.TimeSensor(8e-5))
@@ -474,7 +475,7 @@ def needs(r):
         return 'pretension of a line element'
     if (r.get('sensor') == 'gate-contact' or r.get('wall') == 'mass-scaling-contact') and not r.get('contact'):
         return 'acts on a contact'
-    if r.get('delete') == 'dt-damaged' and r.get('mat') not in ('hashin', 'puck', 'tsaiwu', 'ccf3d'):
+    if r.get('delete') == 'dt-damaged' and r.get('mat') not in ('hashin', 'puck'):
         return 'time step of damaged plies'
     return None
 
@@ -489,13 +490,16 @@ def build(row, scale=1., end=T):
     for k, f in ADD.items():
         if r.get(k):
             f(s, r[k])
+    if r.get('free') and r.get('kin'):                         # velocities that satisfy the constraints: a tie would overwrite others
+        s.v[(s.X[:, 2] < 5.5) & s.rot] = (0., 0., -2e4)
+        s.v[(s.X[:, 2] > 5.5) & (s.X[:, 2] < 7.2) & s.rot] = (0., 0., 1e4)
     am = np.zeros(len(s.X))
     for k, v in s.mass.items():
         am[k] = v
     if any(isinstance(b, RigidBody) for b in s.rigid) and s.walls:
         s.walls.insert(0, RigidPredictor(s.rigid))
     m = CrashModel(X0=s.X, rot=s.rot, blocks=s.blocks, rigid=s.rigid, contacts=s.contacts, walls=s.walls, loads=s.loads,
-                   prescribed=s.prescribed, monitors=s.monitors, v0=scale * s.v, added_mass=am, T=end, **s.kw)
+                   prescribed=s.prescribed, monitors=s.monitors, v0=scale * s.v, added_mass=am, T=end * row.get('end', 1.), **s.kw)
     for f in s.after:
         f(m)
     return m

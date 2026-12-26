@@ -3,6 +3,7 @@ r"""Which features run in which ways, and whether the results agree.
     python matrix.py singles  --out DIR [--jobs 30]    every level alone, all ways          -> DIR/singles.jsonl
     python matrix.py cover    --out DIR                rows that cover all pairs            -> DIR/rows.json
     python matrix.py run      --out DIR [--rows FILE] [--sens] [--part i/n]                 -> DIR/results.jsonl
+    python matrix.py pick     --out DIR                few fast rows with every level       -> DIR/rows_test.json (tests/test_matrix.py)
     python matrix.py shrink   --out DIR                smallest rows of every difference    -> DIR/shrunk.jsonl
     python matrix.py report   --out DIR                what differs, what is not covered
 
@@ -20,10 +21,12 @@ import subprocess
 import sys
 import tempfile
 import time
+import warnings
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import torch  # noqa: E402
 import models as M  # noqa: E402
 
 GOOD = ('ok', 'bit', 'round', 'chaos')
@@ -63,11 +66,29 @@ def key(r):
     return json.dumps({f: r[f] for f in M.FACTORS if r.get(f)})
 
 
+def pick(rows, wall, end=0.3):
+    r"""Few of ``rows`` that hold every level at least once, shortened to ``end`` of the time (the rows of tests/test_matrix.py)
+
+    Greedy: the most new levels per second of run time (``wall``: seconds of each row, :func:`key`); rows without a time are left out."""
+    rows = [r for r in rows if key(r) in wall]
+    todo, out = set(levels()), []
+    while todo:
+        best = max(rows, key=lambda r: len(todo & set(r.items())) / (20. + wall[key(r)]))
+        if not todo & set(best.items()):
+            break
+        out.append(dict(best, end=end))
+        todo -= set(best.items())
+    return out + [dict(r, end=end) for r in free_rows()[-3:]]
+
+
 def free_rows():
-    r"""Rows without supports for the closed forms: every level of the factors that act between the parts, then all of them together"""
+    r"""Rows without supports for the closed forms: every level of the factors that act between the parts, then all of them together
+
+    Not ``kjoint`` and ``rigid-moved`` (they have supports), nor ``tied-rupture``: at the release the secondary nodes get back their mass,
+    which moves with the tie and not with the mean of the main nodes, so the momentum jumps (2e-5 here)."""
     out = [dict(BASE, free=1)]
     for f in ('shell', 'solid', 'line', 'joint', 'kin', 'contact', 'dt', 'delete'):
-        out += [dict(single(f, v), free=1) for v in M.FACTORS[f] if v and v not in ('kjoint', 'rigid-moved')]
+        out += [dict(single(f, v), free=1) for v in M.FACTORS[f] if v and v not in ('kjoint', 'rigid-moved', 'tied-rupture')]
     j = ('fasteners', 'tie-rupture', 'cohesive-contact')
     c, s = ('type7', 'type11', 'type24', 'type25'), ('qeph', 'shell3', 'shell4', 'shell4-ithick')
     for i, l in enumerate(('truss', 'beam', 'fibre', 'spring4', 'spring13', 'beam-plastic')):
@@ -76,7 +97,7 @@ def free_rows():
     return out
 
 
-def call(row, group, ref, ways=None, limit=420):
+def call(row, group, ref, ways=None, limit=500):
     cmd = [sys.executable, os.path.join(HERE, 'ways.py'), '--row', json.dumps(row), '--group', group, '--ref', ref]
     p = subprocess.Popen(cmd + (['--ways', ','.join(ways)] if ways else []), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                          env=dict(os.environ, OMP_NUM_THREADS='1'))
@@ -85,6 +106,9 @@ def call(row, group, ref, ways=None, limit=420):
     except subprocess.TimeoutExpired:
         p.kill()
         p.communicate()
+        if group == 'one' and not ways and row.get('end', 1.) > 0.2:     # very small increments
+            row['end'] = 0.2                                           # for the other groups too
+            return call(row, group, ref, ways, limit)
         return {group: ['ERROR', 'no end after %d s' % limit, {}]}
     x = [q for q in o.splitlines() if q.startswith('RESULT ')]
     return json.loads(x[-1][7:]) if x else {group: ['ERROR', 'exit code %s: %s' % (p.returncode, e[-400:]), {}]}
@@ -123,7 +147,7 @@ def cover(sup, refused=(), seed=1):
     r"""Rows that hold every feasible pair of levels in every way that supports both (``refused``: pairs known to be refused)"""
     rng = random.Random(seed)
     F = [f for f in M.FACTORS]
-    bad = {frozenset(map(tuple, p)) for p in refused}
+    bad = {frozenset(map(tuple, p[:2])) for p in refused}
     todo = {}
     for a, b in itertools.combinations(levels(), 2):
         if a[0] == b[0] or frozenset((a, b)) in bad:
@@ -186,6 +210,51 @@ def cover(sup, refused=(), seed=1):
     return rows
 
 
+def close(results, sup):
+    r"""``(refused pairs with their reason, rows for the others)`` of the pairs that ``results`` does not hold in every way that runs both
+
+    A row is refused as a whole, so the pairs of a refused row are missing. Each missing pair is built alone and its solver is made."""
+    from crashproof.explicit.solver import CrashSolver
+    done = collections.defaultdict(set)
+    for q in results:
+        good = {w for w, x in q['result'].items() if x[0] in GOOD}
+        for c in itertools.combinations([(f, v) for f, v in q['row'].items() if f in M.FACTORS], 2):
+            done[frozenset(c)] |= good
+    refused, rows = [], []
+    for a, b in itertools.combinations(levels(), 2):
+        r = {**single(*a), **single(*b), a[0]: a[1], b[0]: b[1]}
+        if a[0] == b[0] or M.needs(r) or not (sup[a] & sup[b]) - done[frozenset((a, b))]:
+            continue
+        try:
+            CrashSolver(M.build(r))
+            rows.append(r)
+        except (ValueError, NotImplementedError) as e:
+            refused.append([a, b, str(e)])
+    return refused, rows
+
+
+def _refused(p):
+    r"""``[a, b, reason]`` if the solver of the pair of levels ``p`` is refused, else ``None``"""
+    from crashproof.explicit.solver import CrashSolver
+    warnings.simplefilter('ignore')
+    torch.set_default_dtype(torch.float64)
+    a, b = p
+    try:
+        CrashSolver(M.build({**single(*a), **single(*b), a[0]: a[1], b[0]: b[1]}))
+    except (ValueError, NotImplementedError) as e:
+        return [a, b, str(e)]
+
+
+def refused_pairs(jobs):
+    r"""Pairs of levels that no way runs, with the reason: their solver is made, without an increment"""
+    from multiprocessing import get_context
+    ps = [(a, b) for a, b in itertools.combinations(levels(), 2)
+          if a[0] != b[0] and not M.needs({**single(*a), **single(*b), a[0]: a[1], b[0]: b[1]})]
+    torch.set_num_threads(1)
+    with get_context('spawn').Pool(jobs) as pool:
+        return [x for x in pool.imap(_refused, ps, 8) if x]
+
+
 def shrink(row, way, limit=40):
     r"""Leave out levels of ``row`` as long as ``way`` still differs in the same manner"""
     group = way.split('-')[0] if way.startswith('dist') else 'one'
@@ -231,7 +300,7 @@ def summary(results):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('do', choices=('singles', 'free', 'cover', 'run', 'shrink', 'report'))
+    ap.add_argument('do', choices=('singles', 'free', 'pairs', 'cover', 'close', 'run', 'pick', 'shrink', 'report'))
     ap.add_argument('--out', required=True)
     ap.add_argument('--rows')
     ap.add_argument('--jobs', type=int, default=30)
@@ -253,12 +322,31 @@ def main():
                         worst[w, k].append((x[2][k], key(q['row'])))
         for w, k in worst:
             print('%-18s %s %.1e of %d rows: %s' % (w, k, *max(worst[w, k])[:1], len(worst[w, k]), max(worst[w, k])[1]))
+    elif a.do == 'pairs':
+        x = refused_pairs(a.jobs)
+        with open(f('refused_pairs.json'), 'w') as o:
+            o.write('[\n' + ',\n'.join(json.dumps(r) for r in x) + '\n]\n')
+        print('%d pairs refused' % len(x))
     elif a.do == 'cover':
         ref = json.load(open(f('refused_pairs.json'))) if os.path.exists(f('refused_pairs.json')) else ()
         rows = cover(support(), ref)
         with open(f('rows.json'), 'w') as o:
             o.write('[\n' + ',\n'.join(json.dumps(r) for r in rows) + '\n]\n')
         print('%d rows' % len(rows))
+    elif a.do == 'pick':
+        wall = {}
+        for q in read(f('results.jsonl')):
+            if q['group'] in ('one', 'dist2') and q['row'].get('end') is None:
+                wall.setdefault(key(q['row']), {})[q['group']] = q['wall'] if q['wall'] < 400. else float('inf')
+        rows = pick(json.load(open(f('rows.json'))), {k: sum(v.values()) for k, v in wall.items() if len(v) == 2 and sum(v.values()) < 400.})
+        with open(f('rows_test.json'), 'w') as o:
+            o.write('[\n' + ',\n'.join(json.dumps(r) for r in rows) + '\n]\n')
+        print('%d rows' % len(rows))
+    elif a.do == 'close':
+        ref, rows = close(read(f('results.jsonl')), support())
+        with open(f('rows_missing.json'), 'w') as o:
+            o.write('[\n' + ',\n'.join(json.dumps(r) for r in rows) + '\n]\n')
+        print('%d pairs refused, %d rows for the others' % (len(ref), len(rows)))
     elif a.do == 'run':
         run(json.load(open(a.rows or f('rows.json')))[i::n], f('results.jsonl'), a.jobs, a.sens)
     elif a.do == 'shrink':

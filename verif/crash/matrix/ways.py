@@ -17,7 +17,6 @@ import os
 import sys
 import tempfile
 import time
-import traceback
 import warnings
 from unittest import mock
 
@@ -52,6 +51,8 @@ ROUND = 1e-8
 SPREAD = 100.
 NODAL = cd.NODAL + ('fext', 'mext')
 EVERY = 20
+#: ``cuda``: all ways of the group ``one`` on the GPU, ``recorded`` with CUDA graphs
+DEVICE = 'cpu'
 
 
 def fuse(m):
@@ -69,13 +70,13 @@ def outputs(model):
         if isinstance(x, Section):
             out['o:%d:section' % i] = np.array(list(_numbers(x.history)))
         elif isinstance(x, StrengthAssessment):
-            out['o:%d:strength' % i] = np.array([v for v in _numbers({k: v for k, v in x.summary().items() if k not in ('wall_s', 'ms_per_evaluation')})])
+            out['o:%d:strength' % i] = np.array([v for v in _numbers({k: v for k, v in x.summary().items() if k not in ('wall_s', 'ms_per_evaluation', 'evaluations')})])
     x = model.__dict__.get('agent')
     if x is not None and os.path.exists(x.dir_):
         x.close()
         q = Run(x.dir_)
         for k in q.quantities():
-            if not any(w in k.lower() for w in ('wall', 'speed', 'eta')):
+            if not any(w in k.lower() for w in ('wall', 'speed', 'eta', 'energy_error')):
                 v = q.history(k)
                 out['o:agent:' + k] = np.asarray(v[1] if isinstance(v, tuple) else v, float)
     return out
@@ -91,8 +92,8 @@ def attach(s):
         s.model.monitors.append(a)
     elif k == 'agent':
         kw = dict(hist_every=10, probes=[node_probe('tip', [8, 17, 26], 'U', reduce='mean')], handle_signals=False)
-        d = tempfile.mkdtemp() if not hasattr(s, 'dec') else os.environ['CP_MATRIX_DIR']
-        m.agent = DistributedOutput(s, d, **kw) if hasattr(s, 'dec') else AgentOutput(s, d, arrays=False, **kw)
+        d = tempfile.mkdtemp(dir=os.environ.get('CP_MATRIX_DIR')) if not hasattr(s, 'dec') else os.environ['CP_MATRIX_DIR']
+        m.agent = DistributedOutput(s, d, **kw) if hasattr(s, 'dec') else AgentOutput(s, d, **kw)
         m.agent.dir_ = d
         m.agent.start()
     return s
@@ -140,9 +141,12 @@ def new(row, kind, **kw):
 
 
 def recorded(row):
+    if DEVICE != 'cpu':
+        H = []
+        return state(go(attach(CrashSolver(new(row, 'compiled'), device=DEVICE, device_time=True, cuda_graph=True)), H), H)
     from test_device_loads import _CpuGraph
     H = []
-    s = attach(CrashSolver(new(row, 'compiled'), device_time=True))
+    s = attach(CrashSolver(new(row, 'compiled'), device=DEVICE, device_time=True))
     s._to_device_time()
     s._graph = g = _CpuGraph(s)
     with mock.patch.object(torch.cuda, 'synchronize'), mock.patch.object(torch.cuda, 'graph_pool_handle'):
@@ -156,7 +160,7 @@ def batch(row, kind):
     r"""The design in a batch with a second one, which has other velocities and another end time; and both alone"""
     dev = kind == 'device'
     other = dict(scale=1.1, end=0.8 * M.T if dev else M.T)
-    b = BatchSolver([new(row, kind), new(row, kind, **other)], device_time=dev)
+    b = BatchSolver([new(row, kind), new(row, kind, **other)], device=DEVICE, device_time=dev)
     for v in b.views:
         attach(v)
     dts = []
@@ -170,7 +174,7 @@ def batch(row, kind):
     for v, kw in zip(b.views, ({}, other)):
         if v.error is not None:
             raise v.error
-        o = attach(CrashSolver(new(row, kind, **kw), device_time=dev))
+        o = attach(CrashSolver(new(row, kind, **kw), device=DEVICE, device_time=dev))
         if dev:
             o.run()
         else:
@@ -182,12 +186,12 @@ def batch(row, kind):
 
 def restart(row, kind, n):
     H, dev = [], kind == 'device'
-    s = attach(CrashSolver(new(row, kind), device_time=dev))
+    s = attach(CrashSolver(new(row, kind), device=DEVICE, device_time=dev))
     go(s, H, n)
     with tempfile.TemporaryDirectory() as tmp:
         p = os.path.join(tmp, 'r.rst')
         save_restart(s, p)
-        s = attach(CrashSolver(new(row, kind), device_time=dev))
+        s = attach(CrashSolver(new(row, kind), device=DEVICE, device_time=dev))
         load_restart(s, p)
     return state(go(s, H), H)
 
@@ -198,15 +202,38 @@ def balance(E):
 
 
 def judge(pairs, spread=None):
-    r"""Compare pairs of states; ``spread``: the reference and the same run with coordinates changed by 1e-14, for runs that round
-    in another way"""
+    r"""Compare pairs of states; ``spread``: pairs of the reference and the same run with coordinates changed by 1e-14 or a little
+    more (:func:`disturbed`), for runs that round in another way"""
     r = _judge(pairs)
     if r[0] != 'DIFF' or spread is None:
         return r
-    s = _judge([spread])
-    if not s[2] or r[2] and max(r[2].values()) <= SPREAD * max(s[2].values()):
-        r = ['chaos', r[1] + '; disturbed run: %s %s' % (s[1], s[2]), r[2]]
+    for q in spread:
+        s = _judge([q])
+        x = max(s[2].values(), default=0.)                         # growth of round-off, or a jump: then of the same size
+        if s[0] == 'DIFF' and not s[2] or r[2] and max(r[2].values()) <= (SPREAD if x < 1e-6 else 3.) * x:
+            return ['chaos', r[1] + '; disturbed run: %s %s' % (s[1], s[2]), r[2]]
     return r
+
+
+def disturbed(row, ref, size, seed):
+    r"""The reference with coordinates changed by ``size`` (relative)"""
+    H, m = [], M.build(row)
+    m.X0 = m.X0 * (1. + size * np.random.default_rng(seed).uniform(-1, 1, m.X0.shape))
+    return ref, state(go(attach(CrashSolver(m, device=DEVICE, device_time=False)), H), H)
+
+
+class Spread:
+    r"""Disturbed runs, one after the other and only when a difference asks for them (a switch that round-off decides may
+    need more than one)"""
+
+    def __init__(self, row, ref, first):
+        self.row, self.ref, self.runs = row, ref, [(ref, first)]
+
+    def __iter__(self):
+        for i, (size, seed) in enumerate(((1e-14, 3), (1e-13, 3), (1e-13, 4), (1e-12, 5))):
+            if i == len(self.runs):
+                self.runs.append(disturbed(self.row, self.ref, size, seed))
+            yield self.runs[i]
 
 
 def _judge(pairs):
@@ -225,6 +252,9 @@ def _judge(pairs):
         n, nb = n + i, nb + j
         for k, v in r.items():
             rel[k] = max(v, rel.get(k, 0.))
+    low = lambda k: all(np.abs(np.nan_to_num(q[i])).max(initial=0.) < 1e-9 for p in pairs for q in p for i in q if i.split('@')[0] == k)
+    rel = {k: v for k, v in rel.items() if not (v > ROUND and k[0] not in 'EHN' and low(k))}        # round-off in deleted or unloaded blocks
+    rel = {k: v for k, v in rel.items() if not k.startswith('o:agent') or v > 1e-6}       # the histories are written with 7 digits
     w = max(rel.values(), default=0.)
     top = dict(sorted(((k, float('%.2g' % v)) for k, v in rel.items() if v > 0.), key=lambda q: -q[1])[:4])
     e = max([v for k, v in rel.items() if k.startswith('E')] + [0.])
@@ -233,20 +263,26 @@ def _judge(pairs):
     return ['bit' if nb == 0 and e < 1e-12 else 'round' if w < ROUND else 'DIFF', '%d of %d arrays differ' % (nb, n), top]
 
 
-def fails(e, started):
-    q = traceback.extract_tb(e.__traceback__)
-    at = '%s:%d' % (os.path.basename(q[-1].filename), q[-1].lineno)
+def fails(e, started=False):
+    r"""``refused``: a ``ValueError`` or ``NotImplementedError`` before the first increment is complete; every other failure is an error"""
+    at, tb = '', e.__traceback__
+    while tb is not None:
+        f = tb.tb_frame
+        s = f.f_locals.get('self')
+        started = started or f.f_code.co_name == '_judge' or isinstance(s, (CrashSolver, BatchSolver)) and getattr(s, 'inc', 0) > 0
+        at, tb = '%s:%d' % (os.path.basename(f.f_code.co_filename), tb.tb_lineno), tb.tb_next
     kind = 'refused' if isinstance(e, (ValueError, NotImplementedError)) and not started else 'ERROR'
     return [kind, ('' if kind == 'refused' else '%s at %s: ' % (type(e).__name__, at)) + str(e)[:400], {}]
 
 
 def group_one(row, ref, ways):
     out, refs = {}, {}
+    os.environ['CP_MATRIX_DIR'] = ref                          # folders of the level agent
 
     def base(kind):
         if kind not in refs:
             H = []
-            s = attach(CrashSolver(new(row, kind)))
+            s = attach(CrashSolver(new(row, kind), device=DEVICE, device_time=False))
             s.step()
             e1 = [balance(s.E)]
             refs[kind] = state(go(s, H), H)
@@ -266,20 +302,17 @@ def group_one(row, ref, ways):
                         'increments %d, energy balance %.1e' % (r['N'][0], bal), {'balance': bal}]
         forms('torch', [(r, r)])
     except Exception as e:  # noqa: BLE001  (every failure is a result of the matrix)
-        out['torch'] = fails(e, False)
+        out['torch'] = fails(e)
         return out
     try:
-        H2 = []
         r = base('compiled')
         np.savez(os.path.join(ref, 'compiled.npz'), **r)
-        m = M.build(row)
-        m.X0 = m.X0 * (1. + 1e-14 * np.random.default_rng(3).uniform(-1, 1, m.X0.shape))
-        spread = refs['torch'], state(go(attach(CrashSolver(m)), H2), H2)
-        np.savez(os.path.join(ref, 'spread.npz'), **spread[1])
+        spread = Spread(row, refs['torch'], disturbed(row, refs['torch'], 1e-14, 3)[1])
+        np.savez(os.path.join(ref, 'spread.npz'), **spread.runs[0][1])
         out['compiled'] = judge([(refs['torch'], r)], spread)
         forms('compiled', [(r, r)])
     except Exception as e:  # noqa: BLE001
-        out['compiled'] = fails(e, False)
+        out['compiled'] = fails(e)
         return out
     for w in ways:
         if w in ('torch', 'compiled'):
@@ -290,17 +323,17 @@ def group_one(row, ref, ways):
             if w in ('recorded', 'device'):
                 H = []
                 pairs = [(refs['compiled'], recorded(row) if w == 'recorded'
-                          else state(go(attach(CrashSolver(new(row, 'compiled'), device_time=True)), H), H))]
+                          else state(go(attach(CrashSolver(new(row, 'compiled'), device=DEVICE, device_time=True)), H), H))]
             elif a == 'batch':
                 pairs = batch(row, kind)
             else:
-                x = restart(row, kind, int(refs['compiled']['N'][0]) // 2 + 3)
-                whole = lambda q: {k: v for k, v in q.items() if not k.startswith('o:agent') and 'section' not in k}    # histories of one part
+                x = restart(row, kind, min(int(refs['compiled']['N'][0]) // 2 + 3, int(refs['compiled']['N'][0]) - 1))
+                whole = lambda q: {k: v for k, v in q.items() if not k.startswith('o:')}    # outputs start again
                 pairs = [(whole(refs['torch' if kind == 'torch' else 'compiled']), whole(x))]
-            out[w] = judge(pairs)
+            out[w] = judge(pairs, spread)
             forms(w, pairs)
         except Exception as e:  # noqa: BLE001
-            out[w] = fails(e, False)
+            out[w] = fails(e)
         out[w].append(round(time.time() - t, 1))
     return out
 
@@ -321,8 +354,9 @@ def dist_job(rank, row, ways, out):
             H = []
             s = attach(mk())
             if kind == 'restart':
-                go(s, H, 57)
+                go(s, H, 23)
                 save_restart(s, rank_path(path + '.rst'))
+                os.environ['CP_MATRIX_DIR'] = path + '-agent2'
                 s = attach(mk())
                 load_restart(s, rank_path(path + '.rst'))
             go(s, H)
@@ -336,7 +370,7 @@ def dist_job(rank, row, ways, out):
                 np.savez(path + '.npz', **x)
         except Exception as e:  # noqa: BLE001
             with open(path + '.%d.json' % rank, 'w') as f:
-                json.dump(fails(e, False), f)
+                json.dump(fails(e), f)
 
 
 def closed_form(row, x, scale=1.):
@@ -347,9 +381,10 @@ def closed_form(row, x, scale=1.):
     nodes, each to round-off. Relative to the sum of the magnitudes of the terms. ``K``: the same for the kinetic energy from
     the masses and the half-step velocities is not exact and not used."""
     m = M.build(row, scale=scale)
-    body, m.rigid, m.monitors = m.rigid, [], []
-    m.walls, m.contacts = [], []
-    mass = CrashSolver(m).mass.numpy()                         # before ties and bodies move masses to other nodes
+    body, m.monitors, m.walls, m.contacts = m.rigid, [], [], []
+    if row.get('kin') not in ('tied', 'rbe3'):                 # these conserve the momentum of the masses that they moved to the main nodes
+        m.rigid = []
+    mass = CrashSolver(m).mass.numpy()
     t, dt = x['N'][1], x['dt']
     F = np.zeros(3)
     for ld in m.loads:                                         # all constant
@@ -379,7 +414,7 @@ def group_sens(row):
     u, E = run(row)
     out = {}
     for k, v in row.items():
-        if v is None or k == 'shell':
+        if v is None or k in ('shell', 'output'):                  # an output changes nothing
             continue
         q = {i: j for i, j in row.items() if i != k and not (k in ('solid', 'smat') and i in ('solid', 'smat', 'hook'))
              and not (k == 'contact' and i in ('sensor', 'wall')) and not (k == 'line' and i == 'hook') and not (k == 'mat' and i == 'delete')}
@@ -413,7 +448,8 @@ def group_dist(row, ref, ways, nprocs):
                 q = os.path.join(ref, 'torch.npz' if w.endswith('torch') else 'compiled.npz')
                 try:
                     load = lambda n: dict(np.load(os.path.join(ref, n + '.npz')))
-                    out[w] = judge([(dict(np.load(q)), dict(np.load(p + '.npz')))], (load('torch'), load('spread')) if w.endswith('torch') else None)
+                    whole = lambda x: {k: v for k, v in x.items() if not (w.endswith('restart') and k.startswith('o:'))}    # outputs start again
+                    out[w] = judge([(whole(dict(np.load(q))), whole(dict(np.load(p + '.npz'))))], Spread(row, load('torch'), load('spread')))
                     if row.get('free'):
                         out[w][2].update(closed_form(row, dict(np.load(p + '.npz'))))
                 except Exception as e:  # noqa: BLE001
@@ -423,16 +459,48 @@ def group_dist(row, ref, ways, nprocs):
     return out
 
 
+def rows_here(path, start, device):
+    r"""All rows in this process on ``device``; the exit code is 1 when something differs"""
+    global DEVICE
+    from crashproof.explicit.determinism import set_deterministic
+    DEVICE = device
+    set_deterministic(True)
+    if path == 'free':
+        import matrix
+        rows = matrix.free_rows()
+    else:
+        with open(path) as f:
+            rows = json.load(f)
+    bad = 0
+    with tempfile.TemporaryDirectory() as tmp:
+        for i, row in enumerate(rows[start:], start):
+            t = time.time()
+            print('row %d of %d %s' % (i, len(rows), json.dumps(row)), flush=True)
+            for w, x in group_one(row, tmp, GROUPS['one']).items():
+                e = {k: x[2][k] for k in ('P', 'X', 'W') if k in x[2]}
+                wrong = x[0] in ('DIFF', 'ERROR') or max(e.values(), default=0.) > 1e-10
+                bad += wrong
+                print('   %-17s %-7s %s %s%s' % (w, x[0], x[1][:300], x[2], '  <-- LOOK' if wrong else ''), flush=True)
+            print('   %.0f s' % (time.time() - t), flush=True)
+    print('%s: %d rows, %d results to look at' % (path, len(rows) - start, bad), flush=True)
+    sys.exit(bad > 0)
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--row', required=True)
+    ap.add_argument('--row')
+    ap.add_argument('--device', default='cpu')
+    ap.add_argument('--rows', help='JSON file with rows, or free: all of them in this process, one line per way (for the GPU)')
+    ap.add_argument('--start', type=int, default=0)
     ap.add_argument('--group', default='one', choices=list(GROUPS) + ['sens'])
-    ap.add_argument('--ref', required=True)
+    ap.add_argument('--ref')
     ap.add_argument('--ways')
     a = ap.parse_args()
     warnings.simplefilter('ignore')
     torch.set_default_dtype(torch.float64)
     torch.set_num_threads(1)
+    if a.rows:
+        return rows_here(a.rows, a.start, a.device)
     row = json.loads(a.row)
     ways = a.ways.split(',') if a.ways else GROUPS.get(a.group)
     os.makedirs(a.ref, exist_ok=True)

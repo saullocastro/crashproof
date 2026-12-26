@@ -1,0 +1,34 @@
+# Features against ways to run
+
+Finds combinations that give wrong results without a message: every part had tests, some combinations had none (shared beams in the
+device-time mode of decomposed runs, `fa1f3f8`).
+
+- `models.py`: small assemblies (100 to 300 elements, 100 to 500 increments, fixed seeds). A row is one level of each factor (shell,
+  its material, solid, its material, line element, joint, tie, contact, load, wall, damping, deletion, sensor, time step, output). The
+  parts share nodes, so the features act on common forces, masses, time steps and rotations.
+- `inventory.py`: the classes that the code defines and the level that holds each of them; what the code refuses and why; writes
+  `doc/source/what_runs.rst`.
+- `matrix.py`: the pairwise covering design (`cover`), the runs (`run`, `singles`, `free`), the smallest rows that still differ
+  (`shrink`) and the summary (`report`).
+- `ways.py`: one row in all ways: torch and compiled, default and device-time mode, recorded increment (on a GPU: CUDA graphs), batches
+  with a common and with own increments, 2 and 3 processes, restart half way.
+- `rows.json`: all rows. Every pair of levels occurs together in every way that runs both of them. `rows_test.json`: the rows of
+  `tests/test_matrix.py`.
+- `refused_pairs.json`: pairs that the solver refuses in every way, with the reason (`pairs`).
+- `gpu_matrix.slurm`: the set on a GPU.
+
+A result is `bit` (equal bit for bit), `round` (below 1e-8), `chaos` (larger, but a torch run with coordinates disturbed by 1e-14 to
+1e-12 differs as much: growth of round-off, or a switch that round-off decides), `refused` (with the reason), `DIFF` or `ERROR`
+(also a refusal after the first increment). With `--sens` each level of each row is left out once; a level that changes nothing tests
+nothing.
+
+`free` rows have no supports and constant forces. Central differences then satisfy closed forms to round-off, whatever is inside: the
+momentum at the half step is `P0 + F t`, the first moment of the masses moves by `P0 t + F t^2 / 2`, the external work is `F u`.
+They show an error that all ways have in common. With a tie or an RBE3 the masses are those that the constraint has moved to the
+main nodes.
+
+A hand-over (`handover.state_from_solver`) is not a way of the matrix: `tests/test_matrix.py` checks what it refuses. After a restart
+the outputs (sections, strength, histories) start again and are not compared.
+
+    python matrix.py pairs --out DIR; python matrix.py cover --out DIR; python matrix.py run --out DIR --jobs 30
+    python matrix.py pick --out DIR; python matrix.py shrink --out DIR

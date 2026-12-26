@@ -1,0 +1,16 @@
+[
+[["solid", "tshell"], ["smat", "polynomial"], "PolynomialHyperelastic needs the deformation gradient: use it in Hex8R, Tet4, Tet10M or Penta6"],
+[["solid", "tshell"], ["smat", "ogden"], "OgdenHyperelastic needs the deformation gradient: use it in Hex8R, Tet4, Tet10M or Penta6"],
+[["solid", "tshell"], ["smat", "arrudaboyce"], "ArrudaBoyceHyperelastic needs the deformation gradient: use it in Hex8R, Tet4, Tet10M or Penta6"],
+[["solid", "tshell"], ["smat", "viscoelastic"], "Viscoelastic on a hyperelastic material needs the deformation gradient: use it in Hex8R, Tet4, Tet10M or Penta6"],
+[["solid", "tshell"], ["smat", "mullins"], "Mullins needs the deformation gradient: use it in Hex8R, Tet4, Tet10M or Penta6"],
+[["solid", "cohesive8"], ["hook", "pretension-solid"], "pretension0: no stiffness estimate for damping_ratio; give alpha"],
+[["smat", "foam"], ["hook", "pretension-solid"], "pretension0: no stiffness estimate for damping_ratio; give alpha"],
+[["line", "kjoint"], ["dt", "ams"], "KJOINT2: not combined with selective mass scaling"],
+[["kin", "tied"], ["dt", "ams"], "TYPE2: a tied interface is not combined with selective mass scaling (model.ams)"],
+[["kin", "tied-rupture"], ["dt", "ams"], "TYPE2: a tied interface is not combined with selective mass scaling (model.ams)"],
+[["kin", "rbe2"], ["dt", "ams"], "RBE2: not combined with selective mass scaling (model.ams)"],
+[["kin", "rbe3"], ["dt", "ams"], "RBE3: not combined with selective mass scaling (model.ams)"],
+[["hook", "pretension-solid"], ["dt", "ams"], "pretension sections are not combined with selective mass scaling"],
+[["hook", "pretension-line"], ["dt", "ams"], "pretension sections are not combined with selective mass scaling"]
+]
