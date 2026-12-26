@@ -156,6 +156,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../what_runs.html">
+    What runs with what
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../installation.html">
     Installation
   </a>
@@ -168,13 +175,6 @@
   </a>
 </li>
 
-
-<li class="nav-item ">
-  <a class="nav-link nav-internal" href="../element_choice.html">
-    Choosing an element
-  </a>
-</li>
-
             <li class="nav-item dropdown">
                 <button class="btn dropdown-toggle nav-item" type="button"
                 data-bs-toggle="dropdown" aria-expanded="false"
@@ -183,6 +183,13 @@
                 </button>
                 <ul id="pst-nav-more-links" class="dropdown-menu">
                     
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
 <li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../documentation_levels.html">
     How the documentation is organised
@@ -491,6 +498,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../features.html">
     Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../what_runs.html">
+    What runs with what
   </a>
 </li>
 
@@ -1539,7 +1553,7 @@ other blocks counts with its whole mass). The constant-energy criteria of OpenRa
 </dl>
 <p class="rubric">Notes</p>
 <p>While off, <code class="docutils literal notranslate"><span class="pre">forces</span></code> is not called (the interface keeps its state, e.g. friction history,
-from its last active increment). Other attributes are those of <code class="docutils literal notranslate"><span class="pre">contact</span></code>.</p>
+from its last active increment). Other attributes are read from and written to <code class="docutils literal notranslate"><span class="pre">contact</span></code>.</p>
 <p>The switch acts on the host, in the device-time mode too: there <a class="reference internal" href="#crashproof.explicit.sensors.DeviceMonitors" title="crashproof.explicit.sensors.DeviceMonitors"><code class="xref py py-class docutils literal notranslate"><span class="pre">DeviceMonitors</span></code></a> tells the host when the sensor has changed, and the
 phases of the contact are left out while it is off. The sensor must be in <code class="docutils literal notranslate"><span class="pre">model.monitors</span></code>.</p>
 <dl class="py method">
@@ -2262,6 +2276,29 @@ implemented.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.check_sensors">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.sensors.</span></span><span class="sig-name descname"><span class="pre">check_sensors</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">items</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.check_sensors" title="Link to this definition">#</a></dt>
+<dd><p>Refuse a sensor that switches a part of the model and that nobody evaluates</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>model</strong><span class="classifier">CrashModel</span></dt><dd><p>The model, before the first increment.</p>
+</dd>
+<dt><strong>items</strong><span class="classifier">sequence, optional</span></dt><dd><p>Objects that <a class="reference internal" href="#crashproof.explicit.sensors.Controls" title="crashproof.explicit.sensors.Controls"><code class="xref py py-class docutils literal notranslate"><span class="pre">Controls</span></code></a> evaluates.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>ValueError</dt><dd><p>A sensor of a gated contact, of an amplitude or of the stop criteria (or a part of a combined one) is not in <code class="docutils literal notranslate"><span class="pre">model.monitors</span></code>
+nor among <code class="docutils literal notranslate"><span class="pre">items</span></code>, and was not evaluated before. It would keep its first state for the whole run.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="crashproof.explicit.sensors.monitor_why_not">
 <span class="sig-prename descclassname"><span class="pre">crashproof.explicit.sensors.</span></span><span class="sig-name descname"><span class="pre">monitor_why_not</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.monitor_why_not" title="Link to this definition">#</a></dt>
 <dd><p>Reason why the sensors that switch parts of a model cannot be evaluated on the device</p>
@@ -2434,6 +2471,7 @@ implemented.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.VelocitySensor.criterion_dev"><code class="docutils literal notranslate"><span class="pre">VelocitySensor.criterion_dev()</span></code></a></li>
 </ul>
 </li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.check_sensors"><code class="docutils literal notranslate"><span class="pre">check_sensors()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.monitor_why_not"><code class="docutils literal notranslate"><span class="pre">monitor_why_not()</span></code></a></li>
 </ul>
   </nav></div>

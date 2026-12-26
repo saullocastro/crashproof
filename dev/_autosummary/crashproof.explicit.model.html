@@ -154,6 +154,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../what_runs.html">
+    What runs with what
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../installation.html">
     Installation
   </a>
@@ -166,13 +173,6 @@
   </a>
 </li>
 
-
-<li class="nav-item ">
-  <a class="nav-link nav-internal" href="../element_choice.html">
-    Choosing an element
-  </a>
-</li>
-
             <li class="nav-item dropdown">
                 <button class="btn dropdown-toggle nav-item" type="button"
                 data-bs-toggle="dropdown" aria-expanded="false"
@@ -181,6 +181,13 @@
                 </button>
                 <ul id="pst-nav-more-links" class="dropdown-menu">
                     
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
 <li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../documentation_levels.html">
     How the documentation is organised
@@ -489,6 +496,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../features.html">
     Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../what_runs.html">
+    What runs with what
   </a>
 </li>
 
@@ -1113,6 +1127,31 @@ stiffness at the nodes, rigid bodies at their main nodes). Default <code class="
 </dl>
 </dd></dl>
 
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.model.quad_segments">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.model.</span></span><span class="sig-name descname"><span class="pre">quad_segments</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">segs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.model.quad_segments" title="Link to this definition">#</a></dt>
+<dd><p>Surface segments with four nodes; a triangle repeats its third node</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>segs</strong><span class="classifier">(n, 4) or (n, 3) int array</span></dt><dd><p>Nodes of the segments (0-based), e.g. the <code class="docutils literal notranslate"><span class="pre">conn</span></code> of a shell block. A flat array holds four nodes per segment.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(n, 4) int array</dt><dd></dd>
+</dl>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>ValueError</dt><dd><p>Another number of nodes per segment.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
 </section>
 
 
@@ -1173,6 +1212,7 @@ stiffness at the nodes, rigid bodies at their main nodes). Default <code class="
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.model.Load"><code class="docutils literal notranslate"><span class="pre">Load</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.model.Prescribed"><code class="docutils literal notranslate"><span class="pre">Prescribed</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.model.quad_segments"><code class="docutils literal notranslate"><span class="pre">quad_segments()</span></code></a></li>
 </ul>
   </nav></div>
 

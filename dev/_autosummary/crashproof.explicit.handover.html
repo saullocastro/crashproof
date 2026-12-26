@@ -156,6 +156,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../what_runs.html">
+    What runs with what
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../installation.html">
     Installation
   </a>
@@ -168,13 +175,6 @@
   </a>
 </li>
 
-
-<li class="nav-item ">
-  <a class="nav-link nav-internal" href="../element_choice.html">
-    Choosing an element
-  </a>
-</li>
-
             <li class="nav-item dropdown">
                 <button class="btn dropdown-toggle nav-item" type="button"
                 data-bs-toggle="dropdown" aria-expanded="false"
@@ -183,6 +183,13 @@
                 </button>
                 <ul id="pst-nav-more-links" class="dropdown-menu">
                     
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
 <li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../documentation_levels.html">
     How the documentation is organised
@@ -491,6 +498,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../features.html">
     Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../what_runs.html">
+    What runs with what
   </a>
 </li>
 
@@ -1522,7 +1536,7 @@ without the nodes whose <code class="docutils literal notranslate"><span class="
 
 <dl class="py function">
 <dt class="sig sig-object py" id="crashproof.explicit.handover.state_from_solver">
-<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.handover.</span></span><span class="sig-name descname"><span class="pre">state_from_solver</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'crashproof'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">contact</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.handover.state_from_solver" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.handover.</span></span><span class="sig-name descname"><span class="pre">state_from_solver</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'crashproof'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">contact</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">missing</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'error'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.handover.state_from_solver" title="Link to this definition">#</a></dt>
 <dd><p>The current state of a solver as a <a class="reference internal" href="#crashproof.explicit.handover.PreloadState" title="crashproof.explicit.handover.PreloadState"><code class="xref py py-class docutils literal notranslate"><span class="pre">PreloadState</span></code></a></p>
 <p>Displacements include <code class="docutils literal notranslate"><span class="pre">model.u_offset</span></code> (a run started by <a class="reference internal" href="#crashproof.explicit.handover.apply_state" title="crashproof.explicit.handover.apply_state"><code class="xref py py-func docutils literal notranslate"><span class="pre">apply_state()</span></code></a>); shell
 stresses in global axes at the section points; beam resultants in the beam local axes, with the axes and the
@@ -1552,11 +1566,21 @@ number) when the surface knows its elements. Other contact types are left out (w
 </dd>
 <dt><strong>contact</strong><span class="classifier">bool</span></dt><dd><p>Include the contact groups. Default True.</p>
 </dd>
+<dt><strong>missing</strong><span class="classifier">{‘error’, ‘skip’}</span></dt><dd><p>What to do when the format cannot hold a part of the present state (forces of springs, fasteners and cohesive interfaces, solids
+other than <a class="reference internal" href="crashproof.explicit.hex8r.html#crashproof.explicit.hex8r.Hex8R" title="crashproof.explicit.hex8r.Hex8R"><code class="xref py py-class docutils literal notranslate"><span class="pre">Hex8R</span></code></a>, deleted elements, damage): raise (default), or leave it out with a warning. A
+restart file (<a class="reference internal" href="crashproof.explicit.restart.html#module-crashproof.explicit.restart" title="crashproof.explicit.restart"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.restart</span></code></a>) holds the whole state.</p>
+</dd>
 </dl>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
 <dt>PreloadState</dt><dd><p>The state at the current time.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>NotImplementedError</dt><dd><p>A part of the state would be lost, with <code class="docutils literal notranslate"><span class="pre">missing='error'</span></code>.</p>
 </dd>
 </dl>
 </dd>

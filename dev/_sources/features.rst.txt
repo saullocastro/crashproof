@@ -6,6 +6,9 @@ that implements it and where it was checked. **The tables were checked by hand
 against the code at commit** ``5aaa0e3`` **(December 2026).** When a feature is
 added, add its row and update the commit.
 
+Which features run in the device-time mode, in batches and in several processes, and why
+others do not, is in :doc:`what_runs`, a page that a script writes from the code.
+
 How to read the columns:
 
 * *OpenRadioss*, *Abaqus*: the keyword that the readers map

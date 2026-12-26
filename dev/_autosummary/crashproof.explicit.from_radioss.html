@@ -156,6 +156,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../what_runs.html">
+    What runs with what
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../installation.html">
     Installation
   </a>
@@ -168,13 +175,6 @@
   </a>
 </li>
 
-
-<li class="nav-item ">
-  <a class="nav-link nav-internal" href="../element_choice.html">
-    Choosing an element
-  </a>
-</li>
-
             <li class="nav-item dropdown">
                 <button class="btn dropdown-toggle nav-item" type="button"
                 data-bs-toggle="dropdown" aria-expanded="false"
@@ -183,6 +183,13 @@
                 </button>
                 <ul id="pst-nav-more-links" class="dropdown-menu">
                     
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
 <li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../documentation_levels.html">
     How the documentation is organised
@@ -491,6 +498,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../features.html">
     Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../what_runs.html">
+    What runs with what
   </a>
 </li>
 
@@ -1001,7 +1015,9 @@ so mass is added only where the contacts need it. The accelerations of the incre
 divided accordingly (<span class="math notranslate nohighlight">\(a \leftarrow a\, m_{old}/m_{new}\)</span>); the added mass stays (it is
 part of the kinetic energy and the reactions from then on), as in OpenRadioss, which adds
 the interface stiffness to the nodal stiffness of its nodal time step (Radioss Theory Manual,
-General Purpose Contact (TYPE7), time step). Without contact pairs nothing is added. <code class="docutils literal notranslate"><span class="pre">added</span></code>
+General Purpose Contact (TYPE7), time step). Without contact pairs nothing is added. The mass appears with
+the velocity of its node, and its kinetic energy is not counted in <code class="docutils literal notranslate"><span class="pre">ALLWK</span></code>: the sum of the energies grows with the added mass
+(also with small increments). <code class="docutils literal notranslate"><span class="pre">added</span></code>
 (nn,) is the cumulative mass added by this hook.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.from_radioss.NodalContactMassScaling.setup">

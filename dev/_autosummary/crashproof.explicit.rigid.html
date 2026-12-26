@@ -156,6 +156,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../what_runs.html">
+    What runs with what
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../installation.html">
     Installation
   </a>
@@ -168,13 +175,6 @@
   </a>
 </li>
 
-
-<li class="nav-item ">
-  <a class="nav-link nav-internal" href="../element_choice.html">
-    Choosing an element
-  </a>
-</li>
-
             <li class="nav-item dropdown">
                 <button class="btn dropdown-toggle nav-item" type="button"
                 data-bs-toggle="dropdown" aria-expanded="false"
@@ -183,6 +183,13 @@
                 </button>
                 <ul id="pst-nav-more-links" class="dropdown-menu">
                     
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
 <li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../documentation_levels.html">
     How the documentation is organised
@@ -491,6 +498,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../features.html">
     Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../what_runs.html">
+    What runs with what
   </a>
 </li>
 
@@ -1480,7 +1494,8 @@ synchronises once, at the first call, which the solver makes in an eager increme
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
 <dt>(n,) tensor</dt><dd><p><code class="docutils literal notranslate"><span class="pre">solver.mass[idx]</span></code>, with the total mass <code class="docutils literal notranslate"><span class="pre">M</span></code> of the body at the master node of each
-<a class="reference internal" href="#crashproof.explicit.rigid.RigidBody" title="crashproof.explicit.rigid.RigidBody"><code class="xref py py-class docutils literal notranslate"><span class="pre">RigidBody</span></code></a> of <code class="docutils literal notranslate"><span class="pre">solver.model.rigid</span></code>: a rigid wall acting on a master changes
+<a class="reference internal" href="#crashproof.explicit.rigid.RigidBody" title="crashproof.explicit.rigid.RigidBody"><code class="xref py py-class docutils literal notranslate"><span class="pre">RigidBody</span></code></a> of <code class="docutils literal notranslate"><span class="pre">solver.model.rigid</span></code> and at the independent node of each
+<a class="reference internal" href="crashproof.explicit.rbe.html#crashproof.explicit.rbe.RBE2" title="crashproof.explicit.rbe.RBE2"><code class="xref py py-class docutils literal notranslate"><span class="pre">RBE2</span></code></a>: a rigid wall acting on a master changes
 the velocity of the whole body, so its impulse (and the mass a moving wall takes along)
 is that of the body (in OpenRadioss the nodal mass of the master is the body mass).</p>
 </dd>

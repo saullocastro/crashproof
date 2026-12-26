@@ -36,6 +36,7 @@ User guide
 
     overview.rst
     features.rst
+    what_runs.rst
     installation.rst
     conventions.rst
     element_choice.rst

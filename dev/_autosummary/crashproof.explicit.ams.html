@@ -156,6 +156,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../what_runs.html">
+    What runs with what
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../installation.html">
     Installation
   </a>
@@ -168,13 +175,6 @@
   </a>
 </li>
 
-
-<li class="nav-item ">
-  <a class="nav-link nav-internal" href="../element_choice.html">
-    Choosing an element
-  </a>
-</li>
-
             <li class="nav-item dropdown">
                 <button class="btn dropdown-toggle nav-item" type="button"
                 data-bs-toggle="dropdown" aria-expanded="false"
@@ -183,6 +183,13 @@
                 </button>
                 <ul id="pst-nav-more-links" class="dropdown-menu">
                     
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
 <li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../documentation_levels.html">
     How the documentation is organised
@@ -491,6 +498,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../features.html">
     Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../what_runs.html">
+    What runs with what
   </a>
 </li>
 
@@ -1073,7 +1087,9 @@ and scattered to the nodes by a segmented sum over the node-sorted element slots
 c_{ei}^2)\)</span> (<span class="math notranslate nohighlight">\(c_{ei}\)</span> the number of slots of node <code class="docutils literal notranslate"><span class="pre">i</span></code> in <code class="docutils literal notranslate"><span class="pre">e</span></code>) is the Jacobi
 preconditioner; the initial guess is <span class="math notranslate nohighlight">\(\mathbf a_0 = \mathrm{diag}(\hat{\mathbf M})^{-1}
 \mathbf f\)</span> and the conjugate-gradient iterations (Hestenes and Stiefel 1952) stop on the
-criterion of <code class="docutils literal notranslate"><span class="pre">tol</span></code> or after <code class="docutils literal notranslate"><span class="pre">niter</span></code> iterations (both as in OpenRadioss).</p>
+criterion of <code class="docutils literal notranslate"><span class="pre">tol</span></code> or after <code class="docutils literal notranslate"><span class="pre">niter</span></code> iterations (both as in OpenRadioss).
+The added mass has no resultant in an exact solution. The residual that is left changes the total momentum by an error of the order of
+<span class="math notranslate nohighlight">\(\sqrt{\mathrm{tol}}\)</span> of the largest impulse (small free assembly, 84 increments: 2.5e-3 with <code class="docutils literal notranslate"><span class="pre">tol</span> <span class="pre">=</span> <span class="pre">1e-4</span></code>, 3.7e-5 with 1e-8).</p>
 <p><strong>Constraints.</strong> Prescribed translational dofs (<code class="docutils literal notranslate"><span class="pre">solver.presc</span></code>) are eliminated: their
 accelerations (argument <code class="docutils literal notranslate"><span class="pre">acc</span></code>) enter the right-hand side through the coupling terms, and
 the reaction is the one of the scaled mass, <span class="math notranslate nohighlight">\((\hat{\mathbf M}\mathbf a - \mathbf f)_i\)</span>
@@ -1117,6 +1133,12 @@ steps.</p>
 part <span class="math notranslate nohighlight">\(\tfrac12 \mathbf v^T \Delta\mathbf M \mathbf v\)</span> beyond the lumped mass, which the
 solver adds to <code class="docutils literal notranslate"><span class="pre">ALLKE</span></code> (with the full-step velocity), as OpenRadioss includes it in its
 kinetic energy. It is not zero for an initial velocity field that is not a rigid motion.</p>
+<p><strong>Energy balance.</strong> The sum <code class="docutils literal notranslate"><span class="pre">ALLKE</span> <span class="pre">+</span> <span class="pre">ALLIE</span> <span class="pre">+</span> <span class="pre">ALLCT</span> <span class="pre">-</span> <span class="pre">ALLWK</span></code> is not constant when a contact, a rigid wall, Rayleigh damping or
+the deletion of elements acts on scaled elements, and a smaller increment does not improve it. In the small models of
+<code class="docutils literal notranslate"><span class="pre">verif/crash/matrix</span></code> it changed by 10 % to 80 % of the largest energy with a contact or a wall, by 14 % to 90 % with Rayleigh
+damping, and by more than the energy itself after deletions; without these it changed by 3 % to 4 %. With <code class="docutils literal notranslate"><span class="pre">contact_dt=False</span></code> the
+example with a TYPE7 contact stayed within 2.5 %. Do not judge such a run by its energy error; compare it with a run without
+<code class="docutils literal notranslate"><span class="pre">/AMS</span></code> or with a smaller target increment.</p>
 <p><strong>Output order in OpenRadioss.</strong> Under <code class="docutils literal notranslate"><span class="pre">/AMS</span></code> the OpenRadioss engine writes the elements
 of a <code class="docutils literal notranslate"><span class="pre">/TH/SHEL</span></code> group in its internal order, which differs from the order of the
 identifiers (the time-history file and the <code class="docutils literal notranslate"><span class="pre">th_to_csv</span></code> column titles carry the

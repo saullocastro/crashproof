@@ -156,6 +156,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../what_runs.html">
+    What runs with what
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../installation.html">
     Installation
   </a>
@@ -168,13 +175,6 @@
   </a>
 </li>
 
-
-<li class="nav-item ">
-  <a class="nav-link nav-internal" href="../element_choice.html">
-    Choosing an element
-  </a>
-</li>
-
             <li class="nav-item dropdown">
                 <button class="btn dropdown-toggle nav-item" type="button"
                 data-bs-toggle="dropdown" aria-expanded="false"
@@ -183,6 +183,13 @@
                 </button>
                 <ul id="pst-nav-more-links" class="dropdown-menu">
                     
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
 <li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../documentation_levels.html">
     How the documentation is organised
@@ -491,6 +498,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../features.html">
     Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../what_runs.html">
+    What runs with what
   </a>
 </li>
 
@@ -1247,6 +1261,18 @@ or <code class="docutils literal notranslate"><span class="pre">'failed'</span><
 <dd><p>Rows of the design in <code class="docutils literal notranslate"><span class="pre">a</span></code> of the batch</p>
 </dd></dl>
 
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.batch_models.DesignView.current_dt">
+<span class="sig-name descname"><span class="pre">current_dt</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.batch_models.DesignView.current_dt" title="Link to this definition">#</a></dt>
+<dd><p>Evaluate the element time steps of all designs on the current geometry</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.batch_models.DesignView.drop_dt">
+<span class="sig-name descname"><span class="pre">drop_dt</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">block</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kill</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.batch_models.DesignView.drop_dt" title="Link to this definition">#</a></dt>
+<dd><p>Infinite time steps for deleted elements, in the rows of the design (see <code class="xref py py-meth docutils literal notranslate"><span class="pre">CrashSolver.drop_dt()</span></code>)</p>
+</dd></dl>
+
 <dl class="py property">
 <dt class="sig sig-object py" id="crashproof.explicit.batch_models.DesignView.dt">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">dt</span></span><a class="headerlink" href="#crashproof.explicit.batch_models.DesignView.dt" title="Link to this definition">#</a></dt>
@@ -1564,6 +1590,8 @@ result is the same, without a gain.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.Ir"><code class="docutils literal notranslate"><span class="pre">DesignView.Ir</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.X0"><code class="docutils literal notranslate"><span class="pre">DesignView.X0</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.a"><code class="docutils literal notranslate"><span class="pre">DesignView.a</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.current_dt"><code class="docutils literal notranslate"><span class="pre">DesignView.current_dt()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.drop_dt"><code class="docutils literal notranslate"><span class="pre">DesignView.drop_dt()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.dt"><code class="docutils literal notranslate"><span class="pre">DesignView.dt</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.dt_const"><code class="docutils literal notranslate"><span class="pre">DesignView.dt_const</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.dt_elem"><code class="docutils literal notranslate"><span class="pre">DesignView.dt_elem</span></code></a></li>

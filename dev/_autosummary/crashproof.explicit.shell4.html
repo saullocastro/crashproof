@@ -156,6 +156,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../what_runs.html">
+    What runs with what
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../installation.html">
     Installation
   </a>
@@ -168,13 +175,6 @@
   </a>
 </li>
 
-
-<li class="nav-item ">
-  <a class="nav-link nav-internal" href="../element_choice.html">
-    Choosing an element
-  </a>
-</li>
-
             <li class="nav-item dropdown">
                 <button class="btn dropdown-toggle nav-item" type="button"
                 data-bs-toggle="dropdown" aria-expanded="false"
@@ -183,6 +183,13 @@
                 </button>
                 <ul id="pst-nav-more-links" class="dropdown-menu">
                     
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
 <li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../documentation_levels.html">
     How the documentation is organised
@@ -491,6 +498,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="../features.html">
     Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../what_runs.html">
+    What runs with what
   </a>
 </li>
 
@@ -1944,6 +1958,10 @@ hardening moduli from 0 to <span class="math notranslate nohighlight">\(E\)</spa
 (<code class="docutils literal notranslate"><span class="pre">verif/crash/shell4/qeph_hourglass_probe.py</span></code>). With 6, 7 and 10 points through the thickness
 OpenRadioss behaves differently in these runs, as if a point yielded from the start (bending factor
 <span class="math notranslate nohighlight">\(10^{-3}\)</span> in the elastic range, no criterion); this is not reproduced.</p>
+<p>The sign of the work decides between the factors 1 and <span class="math notranslate nohighlight">\(10^{-3}\)</span>, so the rule is not continuous. Where a shell without
+hourglass bending (a flat box wall at a first impact) yields within one increment, the sign is that of round-off, and runs that
+round differently (torch and compiled blocks, another number of processes) then follow different paths: the hourglass stresses
+of such elements differed by 20 % and the largest acceleration by 0.2 % in a box of 12 elements (<code class="docutils literal notranslate"><span class="pre">verif/crash/matrix</span></code>).</p>
 <p><strong>Damping.</strong> Viscous hourglass forces: the elastic forces with the strain rates in place of the
 strains and the moduli <span class="math notranslate nohighlight">\(C_{11}\)</span>, <span class="math notranslate nohighlight">\(C_{12}\)</span>, <span class="math notranslate nohighlight">\(k_s G\)</span> replaced by <span class="math notranslate nohighlight">\(v\)</span>, <span class="math notranslate nohighlight">\(\sqrt\nu\,v\)</span> and
 <span class="math notranslate nohighlight">\(d_n\sqrt{12\rho k_s G A}\)</span>, <span class="math notranslate nohighlight">\(v = d_n\sqrt{\rho C_{11} A}\)</span>; <span class="math notranslate nohighlight">\(\sqrt{12}\)</span> times larger in bending.

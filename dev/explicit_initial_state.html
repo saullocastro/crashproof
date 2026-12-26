@@ -156,6 +156,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="what_runs.html">
+    What runs with what
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="installation.html">
     Installation
   </a>
@@ -168,13 +175,6 @@
   </a>
 </li>
 
-
-<li class="nav-item ">
-  <a class="nav-link nav-internal" href="element_choice.html">
-    Choosing an element
-  </a>
-</li>
-
             <li class="nav-item dropdown">
                 <button class="btn dropdown-toggle nav-item" type="button"
                 data-bs-toggle="dropdown" aria-expanded="false"
@@ -183,6 +183,13 @@
                 </button>
                 <ul id="pst-nav-more-links" class="dropdown-menu">
                     
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
 <li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="documentation_levels.html">
     How the documentation is organised
@@ -491,6 +498,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="features.html">
     Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="what_runs.html">
+    What runs with what
   </a>
 </li>
 
@@ -900,7 +914,9 @@ settle step. Stick friction
 forces are not carried and start at zero; the hourglass forces of the
 one-point shells are (<code class="docutils literal notranslate"><span class="pre">elements/shell/hourglass</span></code>).
 <a class="reference internal" href="_autosummary/crashproof.explicit.handover.html#crashproof.explicit.handover.state_from_solver" title="crashproof.explicit.handover.state_from_solver"><code class="xref py py-func docutils literal notranslate"><span class="pre">state_from_solver()</span></code></a> writes the state of a
-crashproof run in the same format; a beam or solid bolt preloaded in
+crashproof run in the same format, and refuses a state that the format cannot hold
+(forces of springs, fasteners and cohesive interfaces, deleted elements, damage;
+use a restart file then); a beam or solid bolt preloaded in
 crashproof, written and started again, stays at rest (kinetic energy below
 <span class="math notranslate nohighlight">\(10^{-9}\)</span> of the internal energy, force drift below
 <span class="math notranslate nohighlight">\(2\cdot 10^{-5}\)</span>), and so does a beam pressed on a plate through a
