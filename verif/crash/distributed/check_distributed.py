@@ -656,10 +656,11 @@ CASES2 = ['ties/torch', 'ties/fused', 'ties/all', 'contact7/torch', 'contact7/fu
           'links/fused', 'bars/torch', 'bars/fused', 'quads/torch', 'quads/fused', 'tiesdt/torch', 'tiesdt/fused', 'tiesdt/all']
 #: contacts, rigid bodies and ties in the device-time mode
 CASES_DEV = ['contact7/alldev', 'contact24/alldev', 'contact25/alldev', 'tied25/all', 'tied25/alldev', 'mixed/dev', 'scaled/dev', 'pressfree/dev', 'press25/alldev',
-             'planes/alldev', 'hooks/alldev', 'dampfree/dev', 'dampscaled/dev', 'damped25/alldev', 'kerel25/alldev', 'bolted/alldev']
+             'planes/alldev', 'hooks/alldev', 'dampfree/dev', 'dampscaled/dev', 'damped25/alldev', 'kerel25/alldev', 'bolted/alldev',
+             'links/alldev', 'bars/dev', 'pretension/alldev']
 #: cases of ``alldev`` whose one-process run is in the device-time mode too: a smooth amplitude, a moving wall and the loaded area
 #: of a pressure agree with the time on the host to round-off only
-ONE_DEV = ('planes', 'hooks', 'press25')
+ONE_DEV = ('planes', 'hooks', 'press25', 'pretension')
 #: the same on CUDA, where a division by the time increment as a number is rounded in another way
 ONE_DEV_CUDA = ('damped25', 'kerel25', 'bolted')
 #: sensors, damping, follower pressure, selective mass scaling, pretension, nodal pressure

@@ -1178,7 +1178,11 @@ class SharedNodes(CrashSolver):
             getattr(self, k)[self._gshared] = T[:, 3 * j:3 * j + 3]
         if self.replicated:
             for i in self.replicated:
-                self.model.blocks[i].forces(self, dt)
+                b = self.model.blocks[i]
+                if isinstance(dt, torch.Tensor):               # device-time mode
+                    b.forces_dev(self, dt)
+                else:
+                    b.forces(self, dt)
             self._put(solver, ('fint', 'mint'))
 
     def contacts(self, solver, dt):
@@ -1302,7 +1306,30 @@ class SharedNodes(CrashSolver):
         float
             Before the safety factor, in the time unit of the model.
         """
-        d = np.inf
+        return min([np.inf] + [float(x.min()) for x in self._block_steps(solver) if len(x)])
+
+    def step_dt_dev(self, solver, d):
+        r"""As :meth:`step_dt`, without synchronisation
+
+        Parameters
+        ----------
+        solver : DistributedSolver
+            The solver of the process.
+        d : 0-d tensor
+            Smallest element time step of the partitioned blocks of this process, in the time unit of the model.
+
+        Returns
+        -------
+        0-d tensor
+            The smallest of ``d`` and the time steps of the replicated blocks.
+        """
+        for x in self._block_steps(solver):
+            if len(x):
+                d = torch.minimum(d, x.min())
+        return d
+
+    def _block_steps(self, solver):
+        r"""Element time steps of the replicated blocks, evaluated one after the other"""
         if self._lam:                                          # the partitioned blocks at the shared nodes
             pb = [(i, b) for i, b in enumerate(self.model.blocks) if getattr(b, 'part', False)]
             T = torch.full((self.nn, len(pb)), np.inf, dtype=self.dtype, device=self.dev)
@@ -1318,9 +1345,7 @@ class SharedNodes(CrashSolver):
             b = self.model.blocks[i]
             if hasattr(b, 'stable_dt_current'):
                 self._dt_last[i] = b.stable_dt_current(self)
-            if len(self._dt_last[i]):
-                d = min(d, float(self._dt_last[i].min()))
-        return d
+            yield self._dt_last[i]
 
     def energies(self):
         r"""Energies of the replicated blocks"""
@@ -1888,6 +1913,9 @@ class DistributedSolver(CrashSolver):
         self._init = False
         return self._min_all(d)
 
+    def _min_dt_t(self, d):
+        return d if self.shared is None else self.shared.step_dt_dev(self, d)
+
     def _any(self, flag):
         return self._min_all(0. if flag else 1.) == 0.
 
@@ -1960,7 +1988,7 @@ class DistributedSolver(CrashSolver):
         out = [sh] + ([sh.contact] if sh.contact is not None else [])
         for c in sh.model.contacts:
             out += [c] + list(c.passes)
-        return out + list(sh.model.rigid) + [sh.model.loads[i] for i in sh.follow] + list(sh.model.walls) + [b for b in sh.model.blocks if getattr(b, 'part', False)]
+        return out + list(sh.model.rigid) + [sh.model.loads[i] for i in sh.follow] + list(sh.model.walls) + list(sh.model.blocks)
 
     # -- results of the whole model ------------------------------------------------------------
     def energies(self):
