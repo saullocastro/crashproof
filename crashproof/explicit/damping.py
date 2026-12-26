@@ -176,19 +176,18 @@ class _NodalControl:
                [r for r in s.model.rigid if isinstance(r, TiedType2)]
 
     def _live_masses(self, s):
-        r"""Masses, inertias and rotation flags of the nodes of ties and RBE2/RBE3 as they are now (they
-        carry the shares of other nodes, change with the offsets and at the release of a tie)"""
-        if self.late is None:
-            return
-        from .rbe import RBE2
-        mass, Ir = s.mass.clone(), s.Ir.clone()
-        for e in self._kinematic(s):
-            if isinstance(e, RBE2):
-                mass[e.ind], Ir[e.ind] = e.M, e.I
-        i = self.idx
-        self.m = torch.where(self.late, mass[i][:, None], self.m)
-        self.I = torch.where(self.late, Ir[i][:, None], self.I)
-        self.rot = s.rot[i][:, None]
+        r"""Masses, inertias and rotation flags of the nodes as they are now: a moving wall and mass scaling add mass after
+        :meth:`setup`, and the nodes of ties and RBE2/RBE3 carry the shares of other nodes, which change with the offsets and
+        at the release of a tie"""
+        i, mass, Ir = self.idx, s.mass, s.Ir
+        if self.late is not None:
+            from .rbe import RBE2
+            mass, Ir = mass.clone(), Ir.clone()
+            for e in self._kinematic(s):
+                if isinstance(e, RBE2):
+                    mass[e.ind], Ir[e.ind] = e.M, e.I
+            self.rot = s.rot[i][:, None]
+        self.m, self.I = mass[i][:, None], Ir[i][:, None]
 
     def _free_part(self, s, k, fd):
         r"""Damping forces ``fd`` (n, 3) without the components that an RBE2 takes over from its dependent
@@ -206,8 +205,7 @@ class _NodalControl:
         r"""Damped accelerations (:meth:`_formula`) in place and the work of the damping forces, for the
         nodes outside ties and RBE2/RBE3 or (``late``) for the nodes of these"""
         i = self.idx
-        if late:
-            self._live_masses(s)
+        self._live_masses(s)
         first = [] if self.late is not None and not late else None
         for k, (acc, vel, mm) in enumerate(((a, s.v, self.m), (wd, s.w, self.I))):
             a0, v = acc[i], vel[i]
@@ -426,8 +424,8 @@ class RayleighDamping(_NodalControl):
         if s.inc == 0 and self.a_prev is None:
             # damping of the start accelerations (the cycle 0 of OpenRadioss): correct the first
             # half-step velocities v^{1/2} = v^0 + dtavg a^0 of the free dofs
+            self._live_masses(s)
             if self.late is not None:
-                self._live_masses(s)
                 for e in self._kinematic(s):               # RBE2: its a^0 is that of the whole element
                     if hasattr(e, 'start_velocity') and not e._started:
                         e.start_velocity(s, dtavg)

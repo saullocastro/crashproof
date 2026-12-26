@@ -134,6 +134,8 @@ class AMS:
     preconditioner; the initial guess is `\mathbf a_0 = \mathrm{diag}(\hat{\mathbf M})^{-1}
     \mathbf f` and the conjugate-gradient iterations (Hestenes and Stiefel 1952) stop on the
     criterion of ``tol`` or after ``niter`` iterations (both as in OpenRadioss).
+    The added mass has no resultant in an exact solution. The residual that is left changes the total momentum by an error of the order of
+    `\sqrt{\mathrm{tol}}` of the largest impulse (small free assembly, 84 increments: 2.5e-3 with ``tol = 1e-4``, 3.7e-5 with 1e-8).
 
     **Constraints.** Prescribed translational dofs (``solver.presc``) are eliminated: their
     accelerations (argument ``acc``) enter the right-hand side through the coupling terms, and
@@ -182,6 +184,13 @@ class AMS:
     part `\tfrac12 \mathbf v^T \Delta\mathbf M \mathbf v` beyond the lumped mass, which the
     solver adds to ``ALLKE`` (with the full-step velocity), as OpenRadioss includes it in its
     kinetic energy. It is not zero for an initial velocity field that is not a rigid motion.
+
+    **Energy balance.** The sum ``ALLKE + ALLIE + ALLCT - ALLWK`` is not constant when a contact, a rigid wall, Rayleigh damping or
+    the deletion of elements acts on scaled elements, and a smaller increment does not improve it. In the small models of
+    ``verif/crash/matrix`` it changed by 10 % to 80 % of the largest energy with a contact or a wall, by 14 % to 90 % with Rayleigh
+    damping, and by more than the energy itself after deletions; without these it changed by 3 % to 4 %. With ``contact_dt=False`` the
+    example with a TYPE7 contact stayed within 2.5 %. Do not judge such a run by its energy error; compare it with a run without
+    ``/AMS`` or with a smaller target increment.
 
     **Output order in OpenRadioss.** Under ``/AMS`` the OpenRadioss engine writes the elements
     of a ``/TH/SHEL`` group in its internal order, which differs from the order of the

@@ -202,9 +202,12 @@ class _BlockPart:
         r"""Not available: the batch evaluates the common block"""
         raise RuntimeError('the block of a design in a batch is evaluated by the BatchSolver')
 
-    def stable_dt_current(self, solver):
-        r"""Element time steps on the current geometry, (ne,), as those of the block of the design alone"""
-        return self._all.stable_dt_current(self._view.batch)[self._rows]
+    @property
+    def stable_dt_current(self):
+        r"""Function of the solver: element time steps on the current geometry, (ne,), as those of the block of the design alone; no
+        attribute for a block without it (:class:`~crashproof.explicit.failure.TimeStepErosion` leaves such a block alone)"""
+        f = self._all.stable_dt_current
+        return lambda solver: f(self._view.batch)[self._rows]
 
     def _hold(self):
         r"""Keep a copy of the state (the design has ended)"""
@@ -971,7 +974,8 @@ class BatchSolver(CrashSolver):
                 x = b.stable_dt_current(self)
                 if x is None:                                  # block of a design that has ended
                     continue
-                self._dt_last[i] = x
+                if not self.model.dt_min_target:               # with mass scaling they stay those of the set-up, as in a single run
+                    self._dt_last[i] = x
             else:
                 x = self._dt_last[i]
             if isinstance(k, int):

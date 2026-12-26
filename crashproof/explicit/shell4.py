@@ -1679,6 +1679,11 @@ class ShellQEPH(Shell4):
     OpenRadioss behaves differently in these runs, as if a point yielded from the start (bending factor
     `10^{-3}` in the elastic range, no criterion); this is not reproduced.
 
+    The sign of the work decides between the factors 1 and `10^{-3}`, so the rule is not continuous. Where a shell without
+    hourglass bending (a flat box wall at a first impact) yields within one increment, the sign is that of round-off, and runs that
+    round differently (torch and compiled blocks, another number of processes) then follow different paths: the hourglass stresses
+    of such elements differed by 20 % and the largest acceleration by 0.2 % in a box of 12 elements (``verif/crash/matrix``).
+
     **Damping.** Viscous hourglass forces: the elastic forces with the strain rates in place of the
     strains and the moduli `C_{11}`, `C_{12}`, `k_s G` replaced by `v`, `\sqrt\nu\,v` and
     `d_n\sqrt{12\rho k_s G A}`, `v = d_n\sqrt{\rho C_{11} A}`; `\sqrt{12}` times larger in bending.

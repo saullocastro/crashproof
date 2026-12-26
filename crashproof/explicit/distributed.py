@@ -1859,7 +1859,7 @@ class DistributedSolver(CrashSolver):
         # cos and sin of the rolling direction at the points, which the compiled shells keep: vectorised functions
         # may round differently with the position in the array (AVX-512), so they are cut from the whole block too
         pm = getattr(tb.material, 'material', tb.material)
-        ang = [x.reshape(tb.ne, -1)[sel].reshape(-1) for x in pm._angles(tb.ne * tb.N, d0)] \
+        ang = [x.reshape(tb.ne, -1)[sel].reshape(-1) for x in pm._angles(len(tb.sig.reshape(-1, tb.sig.shape[-1])), d0)] \
             if type(pm) is AnisotropicPlaneStress else []
         cls = type(lb)
 

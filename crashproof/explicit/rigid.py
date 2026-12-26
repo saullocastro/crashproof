@@ -774,18 +774,20 @@ def node_masses(solver, idx):
     -------
     (n,) tensor
         ``solver.mass[idx]``, with the total mass ``M`` of the body at the master node of each
-        :class:`RigidBody` of ``solver.model.rigid``: a rigid wall acting on a master changes
+        :class:`RigidBody` of ``solver.model.rigid`` and at the independent node of each
+        :class:`~crashproof.explicit.rbe.RBE2`: a rigid wall acting on a master changes
         the velocity of the whole body, so its impulse (and the mass a moving wall takes along)
         is that of the body (in OpenRadioss the nodal mass of the master is the body mass).
     """
     m = solver.mass[idx]
-    bodies = [r for r in getattr(solver.model, 'rigid', ()) if hasattr(r, 'M') and
-              hasattr(r, 'master')]
+    # an RBE2 has its whole mass at the independent node ``ind`` (and no ``master``)
+    bodies = [(r.__dict__['ind'] if 'ind' in r.__dict__ else r.master, r.M) for r in getattr(solver.model, 'rigid', ())
+              if hasattr(r, 'M') and ('ind' in r.__dict__ or hasattr(r, 'master'))]
     if not bodies or not len(idx):
         return m
     m = m.clone()
-    for r in bodies:
-        hit = idx == r.master
+    for main, M in bodies:
+        hit = idx == main
         if bool(hit.any()):
-            m = torch.where(hit, torch.as_tensor(r.M, dtype=m.dtype, device=m.device), m)
+            m = torch.where(hit, torch.as_tensor(M, dtype=m.dtype, device=m.device), m)
     return m

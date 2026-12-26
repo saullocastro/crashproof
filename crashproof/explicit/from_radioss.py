@@ -1128,7 +1128,9 @@ class NodalContactMassScaling:
     divided accordingly (`a \leftarrow a\, m_{old}/m_{new}`); the added mass stays (it is
     part of the kinetic energy and the reactions from then on), as in OpenRadioss, which adds
     the interface stiffness to the nodal stiffness of its nodal time step (Radioss Theory Manual,
-    General Purpose Contact (TYPE7), time step). Without contact pairs nothing is added. ``added``
+    General Purpose Contact (TYPE7), time step). Without contact pairs nothing is added. The mass appears with
+    the velocity of its node, and its kinetic energy is not counted in ``ALLWK``: the sum of the energies grows with the added mass
+    (also with small increments). ``added``
     (nn,) is the cumulative mass added by this hook.
     """
     work = 0.

@@ -84,7 +84,8 @@ def _partition(solver):
         return None
     c = 0
     for i, e in zip(solver.loc.blocks, solver.loc.elems):
-        c = zlib.crc32(np.asarray(e, np.int64).tobytes(), zlib.crc32(b'%d' % i, c))
+        x = b'' if e is None else np.asarray(e, np.int64).tobytes()         # None: a joint that every process holds whole
+        c = zlib.crc32(x, zlib.crc32(b'%d' % i, c))
     return [int(solver.rank), int(solver.size), c]
 
 

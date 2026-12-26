@@ -8,6 +8,35 @@ take the section "Unreleased".
 
 ### Notes for users of earlier versions of `main`
 
+- **Surfaces of 3-node shells built in Python gave wrong results.** Contacts, ties, rupture ties, fasteners, cohesive contacts, pressures
+  and shell edges read the `conn` of a `Shell3` block (three nodes per row) four numbers at a time. With a number of triangles divisible
+  by four, the segments then joined unrelated nodes, without a message; other numbers raised an error. Triangles now repeat their third
+  node. Surfaces with four nodes per row, as the readers of decks make them, were right.
+- **Sensors outside `model.monitors` are refused.** A gated contact, a load or a stop criterion whose sensor nobody evaluated never
+  acted in the default mode, without a message.
+- **`TimeStepErosion` deleted other elements in a batch and with compiled fasteners.** In a `BatchSolver` it judged the geometry before
+  the increment, so elements went one increment late; with compiled blocks, joints read the time steps of elements deleted in the same call.
+  All limits are now evaluated on the current geometry before the first deletion. Runs of one design with torch blocks do not change.
+- **Contact behind a cohesive contact deleted by `TimeStepErosion`:** with torch blocks the penalty contact stayed off at the deleted pairs
+  and the surfaces passed through each other. The compiled block was right.
+- **`ALLCT` of a `GatedContact` stayed 0** in the default mode when an imported state or a pretension had reset the energies of the contact,
+  and the energy error was wrong by it (also the one that `StopCriteria` reads). Forces were right.
+- **Strength in a batch:** the time in the envelope was that of another increment in the device-time mode, and plies with a reference
+  vector raised an error.
+- **The work of nodal damping left out added masses.** `RayleighDamping`, `DynamicRelaxation` and `KineticRelaxation` kept the masses of
+  the set-up. With a moving rigid wall or `NodalContactMassScaling`, `ALLWK` and the energy error were wrong (7 % to 22 % in small
+  models), and `KineticRelaxation` looked for the peak of a kinetic energy without these masses. The damped accelerations were right.
+- **Joints in a batch with conventional mass scaling:** `TimeStepErosion` compared other time steps of springs and fasteners than in a
+  single run.
+- **Errors corrected:** field output with a `TiedType2Rupture`, restart files of decomposed runs with joints, selective mass scaling with a
+  cohesive contact that has a penalty contact, a rigid wall with an `RBE2` in the model, `Shell4FI` with an anisotropic material in a
+  decomposed run, `TimeStepErosion` in a batch with blocks that have a constant time step (`Hex8R`, `Shell3`).
+- **`handover.state_from_solver` refuses a state that its file cannot hold**: forces of springs, fasteners, joints and cohesive interfaces, solids
+  other than `Hex8R`, deleted elements, damage, and the deformation of hyperelastic solids and foams. They were left out without a message.
+  `missing='skip'` leaves them out with a warning; a restart file holds the whole state.
+- **Refused with a reason now:** `StrengthAssessment.setup` and `QuasiStatic.setup` on a decomposed run (they judged one partition), and
+  selective mass scaling with a `TiedType2` (it was an `AttributeError`). `fuse_contacts` also compiles the contact inside a `GatedContact`.
+
 - **Restart files of QEPH shells.** Files written before commit 931cd0e load without an error, but the run
   continues with wrong shear hourglass stresses, because four of the stored values have a new meaning. Start such a run
   again from the beginning, or finish it with the version that wrote the file.
