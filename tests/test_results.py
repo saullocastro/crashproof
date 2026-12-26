@@ -147,6 +147,18 @@ def test_history_round_trip(run1):
         assert f.attrs['complete'] == 1 and f.attrs['n_rows'] == 41
 
 
+def test_history_copies_arrays():
+    r"""A row keeps its values when the caller changes the array in place afterwards"""
+    from crashproof.results.writer import HistoryWriter
+    h, x = HistoryWriter(None), np.array([1., 2.])
+    h.append({'f': x})
+    x[:] = 5.
+    h.append({'f': x})
+    h.update_last({'f': x})
+    x[:] = 0.
+    assert h.array('f').tolist() == [[1., 2.], [5., 5.]]
+
+
 def test_fields_round_trip(run1):
     r"""Frames of ``fields.h5`` and the mesh equal the solver arrays exactly, in double precision
 

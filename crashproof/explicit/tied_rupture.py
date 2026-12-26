@@ -359,6 +359,6 @@ class TiedType2Rupture:
             ``sig_n``, ``sig_t`` (stresses) and ``failed`` (0 or 1), each (ns,), in the units of
             the model.
         """
-        c = lambda a: a.detach().cpu().numpy()
+        c = lambda a: a.detach().cpu().numpy().copy()           # the compiled block updates its arrays in place
         return dict(force=c(self.f), dn=c(self.dn), dt=c(self.dtg), sig_n=c(self.sig_n),
                     sig_t=c(self.sig_t), failed=c(~self.active).astype(np.uint8))

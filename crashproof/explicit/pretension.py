@@ -853,7 +853,7 @@ class PretensionSection:
     # -----------------------------------------------------------------------------------------
     def history(self):
         r"""``{'force', 'target', 'delta', 'delta_dot'}`` (k,) arrays and ``locked`` (bool)"""
-        n = lambda x: x.detach().cpu().numpy()
+        n = lambda x: x.detach().cpu().numpy().copy()
         return dict(force=n(self.T), target=n(self.F), delta=n(self.delta),
                     delta_dot=n(self.delta_dot), locked=not math.isnan(self.t_locked))
 

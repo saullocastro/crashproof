@@ -1047,6 +1047,6 @@ class Fasteners:
     def history(self):
         r"""State for output: ``{name: ndarray}`` with ``force`` (ne, 3), ``moment`` (ne, 3),
         ``disp`` (ne, 3), ``damage``, ``criterion``, ``failed`` (ne,)"""
-        n = lambda a: a.detach().cpu().numpy()
+        n = lambda a: a.detach().cpu().numpy().copy()           # the compiled block updates its arrays in place
         return dict(force=n(self.f), moment=n(self.m), disp=n(self.u), damage=n(self.d),
                     criterion=n(self.crit), failed=n(~self.active).astype(np.uint8))

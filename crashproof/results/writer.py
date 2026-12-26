@@ -353,7 +353,7 @@ class HistoryWriter:
 
     def append(self, values):
         r"""Add a row: ``{name: value}``; undeclared names are declared (dimension ``'none'``),
-        missing ones get ``nan``
+        missing ones get ``nan``. Arrays are copied: a block may update its own in place later
 
         Parameters
         ----------
@@ -369,7 +369,7 @@ class HistoryWriter:
             if v is None:
                 v = np.full(spec['shape'], np.nan) if spec['shape'] else np.nan
             elif spec['shape']:
-                v = np.asarray(v, dtype=float).reshape(spec['shape'])
+                v = np.array(v, dtype=float).reshape(spec['shape'])
             else:
                 v = float(v)
             self.data[k].append(v)
@@ -394,7 +394,7 @@ class HistoryWriter:
             raise RuntimeError('no unwritten last row to update')
         for k, v in values.items():
             spec = self.cols[k]
-            self.data[k][-1] = np.asarray(v, dtype=float).reshape(spec['shape']) if spec['shape'] else float(v)
+            self.data[k][-1] = np.array(v, dtype=float).reshape(spec['shape']) if spec['shape'] else float(v)
 
     def array(self, name):
         r"""All rows of a quantity (numpy)

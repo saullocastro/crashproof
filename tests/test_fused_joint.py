@@ -382,6 +382,18 @@ def test_batch(name, mode):
         close(state(o, 2), state(v, 2), 0. if mode == 'device' else TOL)
 
 
+@pytest.mark.parametrize('name', ['tie_both', 'f_linear', 'pre_force'])
+def test_history_keeps_its_values(name):
+    r"""The arrays of ``history`` are copies: they hold the state of their increment, although the compiled joints update theirs in place"""
+    s = solver(name, True, 20)
+    x = [s.model.blocks[2].history()] + [w.history() for w in s.model.walls]
+    old = [{k: np.array(v) for k, v in h.items()} for h in x]
+    for _ in range(40):
+        s.step()
+    assert all(np.array_equal(h[k], o[k], equal_nan=True) for h, o in zip(x, old) for k in h)
+    assert not np.array_equal(x[0]['force'], s.model.blocks[2].history()['force'])
+
+
 def test_pretension_reaches_its_force():
     r"""The connectors with pretension carry the force of the card when the section locks, in the device-time mode"""
     s = solver('pre_force', device_time=True)
