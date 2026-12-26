@@ -765,7 +765,7 @@ class GatedContact:
     Notes
     -----
     While off, ``forces`` is not called (the interface keeps its state, e.g. friction history,
-    from its last active increment). Other attributes are those of ``contact``.
+    from its last active increment). Other attributes are read from and written to ``contact``.
 
     The switch acts on the host, in the device-time mode too: there :class:`DeviceMonitors` tells the host when the sensor has changed, and the
     phases of the contact are left out while it is off. The sensor must be in ``model.monitors``.
@@ -844,6 +844,11 @@ class GatedContact:
 
     def __getattr__(self, name):
         return getattr(self.__dict__['contact'], name)
+
+    def __setattr__(self, name, value):
+        # what a hook, a hand-over or a pretension writes belongs to the contact: a copy here would hide its value from then on
+        own = name in ('contact', 'sensor', 'when', 'acts') or hasattr(type(self), name)
+        object.__setattr__(self if own else self.__dict__['contact'], name, value)
 
 
 # ------------------------------------------------------------------------------------------------
