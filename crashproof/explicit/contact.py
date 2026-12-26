@@ -1473,7 +1473,9 @@ class Type7(_Interface):
     and returned to the Coulomb cone ``|F_t| <= mu |F_n|``; dissipation
     ``(F_t^* - F_t) . F_t / K`` per increment.
 
-    **Initial penetrations** are measured in :meth:`setup` on the initial configuration.
+    **Initial penetrations** are measured in :meth:`setup` on the initial configuration. A warning is given when nodes penetrate and
+    ``inacti`` is 0, and, for every ``inacti``, when the gap at such nodes is larger than their elements: this happens in the self-contact of
+    shells whose thickness is larger than their edges. ``igap`` 3 limits the gap by the mesh size.
 
     **Coupling with a cohesive interface** (:class:`~crashproof.explicit.cohesive_contact.
     CohesiveContact` ``contacts``): pairs still bonded by the interface are skipped. A node is
@@ -1655,12 +1657,27 @@ class Type7(_Interface):
         sel = _scatter_first_min(g['isec'], g['d'], len(p.sec), g['valid'])
         isec, jm = g['isec'][sel], g['jm'][sel]
         pen = g['gap'][sel] - g['d'][sel]
+        self._warn_initial_penetrations(p, isec, pen, g['gap'][sel])
         if self.inacti == 1:
             p.off[isec] = True
         elif self.inacti == 2:
             p.moff[jm] = True
         elif self.inacti in (5, 6):
             p.p0[isec] = pen
+
+    def _warn_initial_penetrations(self, p, isec, pen, gap):
+        r"""Warning for a gap larger than the elements, which pushes the neighbours of a node away at the start, and for initial
+        penetrations without a treatment"""
+        fine = (pen > 0.) & (gap > p.lms[isec])
+        n, k = int((pen > 0.).sum()), int(fine.sum())
+        if k:
+            warnings.warn('%s: the gap (up to %.4g) is larger than the elements at %d secondary nodes that are in contact at the start (smallest '
+                          'edge %.4g): neighbouring elements push each other away and the run may diverge. Limit the gap by the mesh size with '
+                          'igap = 3, or set gap_max' % (self.name, float(gap[fine].max()), k, float(p.lms[isec][fine].min())), stacklevel=2)
+        elif n and self.inacti in (0, 1000):
+            warnings.warn('%s: %d of %d secondary nodes penetrate at the start, by up to %.4g with a gap of %.4g: they are pushed out with full '
+                          'force. inacti = 5 or 6 starts from the penetrated position' % (
+                              self.name, n, len(p.sec), float(pen.max()), float(gap[pen.argmax()])), stacklevel=2)
 
     def _release_offset(self, p, ip, pen, gap, valid):
         r"""Penetration offset of the secondary nodes released by a coupled cohesive interface

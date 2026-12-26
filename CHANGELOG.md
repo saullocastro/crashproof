@@ -79,6 +79,8 @@ General explicit solver (`crashproof.explicit`)
   frequencies at the current state (`crashproof.explicit.modes.lowest_modes`). Not for decomposed runs; the frequencies not in batches.
 - Design studies, `python -m crashproof.study`: designs, runs in several processes or job arrays, tables, effects, response surfaces and Pareto
   fronts.
+- TYPE7 contact warns at the start when nodes already penetrate without a treatment (`inacti` 0), and when the gap is larger than the elements,
+  as in the self-contact of shells thicker than their edges, where the run may diverge.
 - `BatchSolver`: several general models in one run with a common time increment and a run folder per design. It pays off for small
   models on a GPU; on a CPU separate processes are faster.
 - `BatchSolver(device_time=True)`: every design has its own time increment, end time and safety factor, as in a run of its own, and the compiled

@@ -668,3 +668,31 @@ def test_type7_repeated_secondary_nodes():
     lim = ([0., 1e3], [1e9, 1e9])
     with pytest.raises(ValueError, match='repeated secondary nodes'):
         TiedType2Rupture([4, 4], np.array([[0, 1, 2, 3]]), lim, lim, 1e6, area=1.)
+
+
+def test_type7_warnings_at_the_start():
+    r"""Self-contact of a flat plate of 1 mm squares: with a gap of the thickness (2.5 mm) all nodes are in contact at the start, which is
+    named in a warning; a gap limited by the mesh size gives none and no force. A block that penetrates a plate gives the other
+    warning, unless ``inacti`` treats it."""
+    n = 6
+    x, y = np.meshgrid(np.arange(n + 1.), np.arange(n + 1.), indexing='ij')
+    X = np.stack([x.ravel(), y.ravel(), 0. * x.ravel()], 1)
+    i = (np.arange(n)[:, None] * (n + 1) + np.arange(n)[None]).ravel()
+    segs = np.stack([i, i + n + 1, i + n + 2, i + 1], 1)
+
+    def setup(X, segs, sec, **kw):
+        s, surf = _State(X, 0. * X, np.ones(len(X))), Surface(segs, 2.5, 2e5)
+        c = Type7(sec, surf, secondary_surface=surf if len(sec) == len(X) else None, **kw)
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter('always')
+            c.setup(s)
+        return [str(q.message) for q in w]
+    everything = np.arange(len(X))
+    for inacti in (1000, 5):
+        w = setup(X, segs, everything, igap=1, inacti=inacti)
+        assert len(w) == 1 and 'larger than the elements at %d secondary nodes' % len(X) in w[0] and 'igap = 3' in w[0]
+    assert setup(X, segs, everything, igap=3) == []
+    Y = np.concatenate([X, [[2.4, 2.6, 0.5], [3.3, 3.4, 9.]]])           # one node inside a gap of 1.25, one far away
+    w = setup(Y, segs, np.array([len(X), len(X) + 1]), igap=1)
+    assert len(w) == 1 and '1 of 2 secondary nodes penetrate at the start, by up to 0.75 with a gap of 1.25' in w[0]
+    assert setup(Y, segs, np.array([len(X), len(X) + 1]), igap=1, inacti=5) == []

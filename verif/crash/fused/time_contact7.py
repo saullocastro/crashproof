@@ -2,7 +2,7 @@ r"""Time per increment of the torch and the compiled TYPE7, TYPE24 and TYPE25 on
 
 The tube of the design study (``notebooks/data/tube_study``) at 8 times its impact velocity, with compiled elements and
 rigid bodies. Its self-contact is TYPE25 (that of the study), TYPE7 where all segments within the gap act, TYPE7 with friction where the
-closest one acts, or TYPE24. Each run goes on until the folds touch; then ``--steps`` increments are timed in three parts, and the
+closest one acts, or TYPE24. The wall is 2 mm thick: for smaller elements the gap of TYPE7 is limited by the mesh size (``igap`` 3). Each run goes on until the folds touch; then ``--steps`` increments are timed in three parts, and the
 fastest part counts. The table gives the time of an increment and, inside it, of the contact.
 
     python verif/crash/fused/time_contact7.py [kind ...] [--size 5] [--threads 1] [--steps 90] [--device cpu] [--mode default|dev|graph]
@@ -39,7 +39,7 @@ def model(kind, size, compiled):
         m.contacts = [Type24(s, fric=0.2, iedge=1)]
     elif kind.startswith('type7'):
         kw = dict(fric=0.2, iform=2, inacti=5) if kind.endswith('friction') else {}
-        m.contacts = [Type7(np.unique(s.segs_np), s, secondary_surface=s, igap=1, **kw)]
+        m.contacts = [Type7(np.unique(s.segs_np), s, secondary_surface=s, igap=1 if size > 2. else 3, **kw)]
     if compiled:
         assert fuse_contacts(m) == 1
     return m
