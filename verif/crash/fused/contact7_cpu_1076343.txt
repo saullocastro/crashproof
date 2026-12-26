@@ -1,0 +1,17 @@
+# verif/crash/fused/time_contact7.py --size 2.5 --threads 1 and 4, job 1076343 on hpc12 (four runs at the same time on 16 cores)
+type24          compiled cpu  default threads  1 |   1152 elements,    19 pairs, increment  1330 |    8.384 ms per increment,    1.235 ms of it in the contact
+type24          compiled cpu  default threads  4 |   1152 elements,    19 pairs, increment  1330 |    3.770 ms per increment,    0.800 ms of it in the contact
+type24          torch    cpu  default threads  1 |   1152 elements,    19 pairs, increment  1330 |   30.213 ms per increment,   22.893 ms of it in the contact
+type24          torch    cpu  default threads  4 |   1152 elements,    19 pairs, increment  1330 |   20.299 ms per increment,   16.849 ms of it in the contact
+type25          compiled cpu  default threads  1 |   1152 elements,    20 pairs, increment  1350 |    8.254 ms per increment,    1.104 ms of it in the contact
+type25          compiled cpu  default threads  4 |   1152 elements,    20 pairs, increment  1350 |    3.951 ms per increment,    0.704 ms of it in the contact
+type25          torch    cpu  default threads  1 |   1152 elements,    20 pairs, increment  1350 |   29.894 ms per increment,   22.612 ms of it in the contact
+type25          torch    cpu  default threads  4 |   1152 elements,    20 pairs, increment  1350 |   17.527 ms per increment,   14.136 ms of it in the contact
+type7           compiled cpu  default threads  1 |   1152 elements,   107 pairs, increment   470 |    9.473 ms per increment,    3.023 ms of it in the contact
+type7           compiled cpu  default threads  4 |   1152 elements,   107 pairs, increment   470 |    4.881 ms per increment,    1.835 ms of it in the contact
+type7           torch    cpu  default threads  1 |   1152 elements,   107 pairs, increment   470 |  110.716 ms per increment,  103.118 ms of it in the contact
+type7           torch    cpu  default threads  4 |   1152 elements,   107 pairs, increment   470 |   52.534 ms per increment,   48.522 ms of it in the contact
+type7/friction  compiled cpu  default threads  1 |   1152 elements,    82 pairs, increment   490 |   10.657 ms per increment,    3.330 ms of it in the contact
+type7/friction  compiled cpu  default threads  4 |   1152 elements,    82 pairs, increment   490 |    4.671 ms per increment,    1.303 ms of it in the contact
+type7/friction  torch    cpu  default threads  1 |   1152 elements,    82 pairs, increment   490 |   74.951 ms per increment,   66.722 ms of it in the contact
+type7/friction  torch    cpu  default threads  4 |   1152 elements,    82 pairs, increment   490 |   33.214 ms per increment,   29.202 ms of it in the contact
