@@ -315,6 +315,10 @@ def main():
         print('%-20s inc %5d %5d  umax %.3e  ALLKE %.3e  work %s%s  %s' % (c, r.inc, s.inc, np.abs(x['u']).max(), x['ALLKE'],
               ' '.join(w if isinstance(w, str) else '%.3e' % w for w in work), ' resets %s' % res if res else ' | '.join([''] + act), 'equal' if not bad
               else 'DIFFER %.1e in %d: %s' % (rel, len(bad), ' '.join(bad[:6]))), flush=True)
+        for k in bad if rel > 1e-9 else ():                    # an array of round-off only (a direction without load) can differ by its size
+            d, top = np.abs(np.asarray(x[k], float) - np.asarray(y[k], float)).max(), max(np.abs(x[k]).max(), 1e-300)
+            if d > 1e-9 * top:
+                print('    %-12s largest value %.3e, largest difference %.3e' % (k, top, d), flush=True)
 
 
 if __name__ == '__main__':

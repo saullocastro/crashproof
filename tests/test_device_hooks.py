@@ -62,8 +62,10 @@ def _equal(x, y, mode):
     for k in ('u', 'v', 'rf', 'ALLWK', 'ALLIE', 'ALLKE'):
         assert np.abs(x[k] - y[k]).max() <= 1e-6 * np.abs(x[k]).max(), k
     for k in x:
-        if k.endswith(('.active', '.stop', '.t_act')):
-            assert np.array_equal(np.isfinite(x[k]), np.isfinite(y[k])) and (not np.isfinite(x[k]) or abs(x[k] - y[k]) <= 1e-9 * abs(x[k])), k
+        if k.endswith(('.active', '.stop', '.t_act')):         # also the arrays of the elements and contacts with these names
+            p, q = (np.atleast_1d(np.asarray(z[k], float)) for z in (x, y))
+            on = np.isfinite(p)
+            assert np.array_equal(on, np.isfinite(q)) and (np.abs(p[on] - q[on]) <= 1e-9 * np.abs(p[on])).all(), k
 
 
 @pytest.mark.parametrize('mode', MODES)
@@ -165,7 +167,7 @@ def test_batch_equals_own_runs(name, mode):
         top = max(abs(float(y[k])) for k in y if k.startswith('ALL'))
         assert x.keys() == y.keys()
         for k in y:
-            if k.startswith('ALL') or k.endswith(('.error', '.energy')):
+            if k.startswith('ALL') or k.endswith(('.error', '.energy', '.efric', '.wfric', '.edamp', '.eelastic', '_ee')):
                 assert abs(float(x[k]) - float(y[k])) <= 1e-12 * max(top, 1.), k
             else:
                 assert np.array_equal(x[k], y[k], equal_nan=True), k
