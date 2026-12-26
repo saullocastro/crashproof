@@ -356,6 +356,11 @@ Shell elements
         1e-13 on the ``INT_7`` decks, bit for bit on ``int24_block``, and 1.2e-11 on the first 0.3 ms of the crash box
         (contact energy; the internal and kinetic energy 1.4e-13). Over its 8 ms both take 34,665 increments, with an internal energy
         within 5.8e-3 and an external work within 5.0e-3 of OpenRadioss
+    * - the same on the QA deck ``CRA2AV4`` (768 shells, TYPE7, 22,695 increments)
+      - the forces of both contacts at the states of the torch run in every increment; whole runs of both; as a measure of the
+        sensitivity, two more torch runs whose initial coordinates differ in the last bit
+      - forces at equal states: at most 1.8e-14 (relative), with the same pairs. Whole runs: the displacements differ by 3.8e-5 at the
+        end. The torch runs with the last bit changed differ by 4e-2 and 6e-2, so this model enlarges round-off strongly
     * - reproducible scatter sums on CUDA
         (:func:`~crashproof.explicit.determinism.set_deterministic`)
       - two identical runs of the plate impulse (torch shells) and of the

@@ -1,0 +1,22 @@
+# CRA2AV4 on hpc12: contact forces of Type7 and FusedType7 at the states of the torch run (job 1076365)
+Type7 FusedType7
+inc 1500, 0 with contact: largest force difference 0.0e+00, contact time step 0.0e+00, other pair counts 0
+inc 3000, 145 with contact: largest force difference 1.1e-14, contact time step 2.2e-16, other pair counts 0
+inc 4500, 1645 with contact: largest force difference 1.1e-14, contact time step 4.4e-16, other pair counts 0
+inc 6000, 3145 with contact: largest force difference 1.1e-14, contact time step 4.4e-16, other pair counts 0
+inc 7500, 4645 with contact: largest force difference 1.1e-14, contact time step 4.4e-16, other pair counts 0
+inc 9000, 6145 with contact: largest force difference 1.3e-14, contact time step 4.4e-16, other pair counts 0
+inc 10500, 7645 with contact: largest force difference 1.5e-14, contact time step 4.4e-16, other pair counts 0
+inc 12000, 9145 with contact: largest force difference 1.5e-14, contact time step 4.4e-16, other pair counts 0
+inc 13500, 10645 with contact: largest force difference 1.5e-14, contact time step 4.4e-16, other pair counts 0
+inc 15000, 12145 with contact: largest force difference 1.7e-14, contact time step 4.5e-16, other pair counts 0
+inc 16500, 13645 with contact: largest force difference 1.8e-14, contact time step 4.5e-16, other pair counts 0
+inc 18000, 15145 with contact: largest force difference 1.8e-14, contact time step 4.5e-16, other pair counts 0
+inc 19500, 16645 with contact: largest force difference 1.8e-14, contact time step 4.5e-16, other pair counts 0
+inc 21000, 18145 with contact: largest force difference 1.8e-14, contact time step 4.5e-16, other pair counts 0
+inc 22500, 19645 with contact: largest force difference 1.8e-14, contact time step 4.5e-16, other pair counts 0
+END inc 22695, 19840 with contact: largest force difference 1.8e-14, contact time step 4.5e-16, other pair counts 0
+# displacements of a torch run against a second run, relative to the largest one (job 1076364)
+compiled   inc 22500 t 19.8693 du 3.8e-05 dfcont 1.4e-03 pairs [30] [30]
+perturbed  inc 22500 t 19.8693 du 4.1e-02 dfcont 8.6e-01 pairs [30] [28]
+perturbed2 inc 22500 t 19.8693 du 5.6e-02 dfcont 3.8e-01 pairs [30] [29]
