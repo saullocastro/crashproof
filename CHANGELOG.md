@@ -35,6 +35,7 @@ take the section "Unreleased".
 
 ### Fixed
 
+- Probes of the work, the number of nodes in contact or the mass in contact of a rigid wall read 0 in the output of a decomposed run.
 - TYPE7 with `igap=3` and `percent_mesh_size` 0 had gaps that are not numbers. It now takes the default 0.4 of the Radioss Reference Guide.
 - The energy of undamped elastic beam frames in large rotations grew: by 37 % in 3000 increments in one test lattice with the settings of `B31`
   decks. The curvature increments are now taken on the axes in the middle of the increment, and the axial strain is exactly `ln(L/L0)`; before,

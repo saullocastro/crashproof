@@ -19,7 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'distributed'))
 import check_distributed as cd  # noqa: E402
 from crashproof.explicit import distributed as D  # noqa: E402
-from crashproof.explicit.agent_output import AgentOutput, node_probe  # noqa: E402
+from crashproof.explicit.agent_output import AgentOutput, Probe, node_probe  # noqa: E402
 from crashproof.explicit.model import Prescribed  # noqa: E402
 from crashproof.explicit.sensors import Controls, TimeSensor  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
@@ -33,8 +33,9 @@ OUT = {'host': dict(hist_every=20, fields_every=100, units=UNITS), 'quads': dict
        'hooks': dict(hist_every=20, fields_every=100, units=UNITS),
        'dev': dict(hist_dt=1e-5, fields_dt=4e-5, device_check_every=8, units=UNITS),
        'sensors': dict(hist_every=20, fields_every=100, units=UNITS), 'pretension': dict(hist_every=20, fields_every=100, units=UNITS),
-       'tied25': dict(hist_dt=1e-5, fields_dt=4e-5, device_check_every=8, units=UNITS)}
-DEV = ('dev', 'tied25')
+       'tied25': dict(hist_dt=1e-5, fields_dt=4e-5, device_check_every=8, units=UNITS),
+       'bolted': dict(hist_dt=1e-5, fields_dt=4e-5, device_check_every=8, units=UNITS)}
+DEV = ('dev', 'tied25', 'bolted')
 
 
 #: compiled Shell3, anisotropic shells and foams (cases of verif/crash/fused)
@@ -47,9 +48,12 @@ RESTART = ['fixed/dev', 'hooks/fused', 'ties/all', 'contact7/fused', 'contact24/
            'kerel25/alldev', 'bolted/alldev']
 
 
-def _probe(nn):
-    k = min(300, nn - 6)
-    return [node_probe('tip', [k, k + 1, k + 2], 'U', 2), node_probe('rf', np.arange(77), 'RF')]
+def _probe(m):
+    k = min(300, m.nn - 6)
+    walls = [i for i, w in enumerate(m.walls) if hasattr(type(w), 'ncontact')]
+    return [node_probe('tip', [k, k + 1, k + 2], 'U', 2), node_probe('rf', np.arange(77), 'RF')] + \
+        [Probe('wall%d_%s' % (i, q), lambda s, i=i, q=q: float(getattr(s.model.walls[i], q)))
+         for i in walls for q in ('work', 'ncontact', 'm_contact')]
 
 
 def _ping(rank):
@@ -59,7 +63,7 @@ def _ping(rank):
 
 
 def _model_out(mode):
-    m = getattr(cd, mode)() if mode in ('hooks', 'quads', 'sensors', 'pretension', 'tied25') else cd.mixed(loads=mode == 'host')
+    m = getattr(cd, mode)() if mode in ('hooks', 'quads', 'sensors', 'pretension', 'tied25', 'bolted') else cd.mixed(loads=mode == 'host')
     m.T = 1e-4
     if mode == 'sensors':                  # the stop criterion ends the run before m.T
         late = TimeSensor(6e-5)
@@ -72,15 +76,15 @@ def _out(rank, tmp):
     n = torch.distributed.get_world_size()
     for mode, kw in OUT.items():
         m = _model_out(mode)
-        s = D.DistributedSolver(m, fuse='all' if mode == 'tied25' else True, device_time=mode in DEV)
-        summ = D.DistributedOutput(s, os.path.join(tmp, 'out_%s_%d' % (mode, n)), probes=_probe(m.nn), **kw).run()
+        s = D.DistributedSolver(m, fuse='all' if mode in ('tied25', 'bolted') else True, device_time=mode in DEV)
+        summ = D.DistributedOutput(s, os.path.join(tmp, 'out_%s_%d' % (mode, n)), probes=_probe(m), **kw).run()
         assert (summ is None) == (rank > 0)
 
 
 def _ref_out(tmp):
     for mode, kw in OUT.items():
-        s = CrashSolver(cd._fuse(_model_out(mode), mode == 'tied25'), device_time=mode in DEV)
-        AgentOutput(s, os.path.join(tmp, 'out_%s_1' % mode), probes=_probe(s.model.nn), **kw).run()
+        s = CrashSolver(cd._fuse(_model_out(mode), mode in ('tied25', 'bolted')), device_time=mode in DEV)
+        AgentOutput(s, os.path.join(tmp, 'out_%s_1' % mode), probes=_probe(s.model), **kw).run()
 
 
 def _jobs(rank, tmp):
@@ -228,8 +232,8 @@ def test_run_folder(runs, mode, nprocs):
     r"""The run folder written by several processes equals the one of ``AgentOutput`` in one
     process.
 
-    Fields and histories are equal bit for bit except the wall-clock time, and the energies, which
-    agree to 1e-11 relative. The model part of the manifest, the eroded elements, the time increment
+    Fields and histories, with the results of rigid walls and pretension sections, are equal bit for
+    bit except the wall-clock time, and the energies, which agree to 1e-11 relative. The model part of the manifest, the eroded elements, the time increment
     and the mass in the summary are equal, and the folder passes ``validate``."""
     h5py = pytest.importorskip('h5py')
     from crashproof.results import validate
@@ -254,6 +258,8 @@ def test_run_folder(runs, mode, nprocs):
             assert np.allclose(x[k], y[k], rtol=1e-11, atol=1e-11 * np.nanmax(np.abs(x[k])), equal_nan=True), k
         else:                                                  # nan: the target of a locked pretension section
             assert np.array_equal(x[k], y[k], equal_nan=True), k
+    if mode in ('hooks', 'pretension', 'bolted'):              # results of the hooks, copied to the output of process 0
+        assert any(np.any(x[k] != 0.) for k in x if k.endswith('_work'))
     ma, mb = (json.load(open(os.path.join(d, 'manifest.json'))) for d in (a, b))
     assert ma['model'] == mb['model']
     dd = mb['solver']['distributed']

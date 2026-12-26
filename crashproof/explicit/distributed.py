@@ -2164,7 +2164,11 @@ class DistributedOutput:
                 for k in _HOOK_RESULTS:                        # compiled bodies keep them in their group
                     if k in y.__dict__ or isinstance(getattr(type(y), k, None), property):
                         q = getattr(y, k)
-                        x.__dict__[k] = q.detach().cpu().clone() if isinstance(q, torch.Tensor) else q
+                        q = q.detach().cpu().clone() if isinstance(q, torch.Tensor) else q
+                        if getattr(getattr(type(x), k, None), 'fset', None) is not None:
+                            setattr(x, k, q)                   # a hostprop keeps the number under another name
+                        else:
+                            x.__dict__[k] = q
         for k, x in (nd or {}).items():
             setattr(v, k, torch.as_tensor(x))
         for b, d in zip(v.model.blocks, el):
