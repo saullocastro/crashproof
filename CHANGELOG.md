@@ -40,6 +40,7 @@ take the section "Unreleased".
   nothing changes. A restart file of an earlier version continues with the right increment.
 - A `Spring4` or `Spring13` with damping on a node that the start of the run moves (the master of a rigid body) gave velocities of 1e300 in torch;
   the compiled springs were right.
+- A `CohesiveContact` listed before the fasteners or shells of a model stopped the set-up with an error.
 - In the device-time mode a decomposed run left out the time steps of the elements between two nodes (beams, trusses, springs), so that
   a model whose increment they govern had too large an increment.
 - Probes of the work, the number of nodes in contact or the mass in contact of a rigid wall read 0 in the output of a decomposed run.
