@@ -1,4 +1,4 @@
-staged to /tmp/saullogiovanip.2385107 in 38 s: /tmp/saullogiovanip.2385107/gtv/bin/python, /tmp/saullogiovanip.2385107/cp_fastbatch1
+staged to /tmp/USER in 38 s: /tmp/USER/gtv/bin/python, /tmp/USER/cp_fastbatch1
 04acd57 Let the GPU job of the batches use a copy of the environment on the node
 GPU 0: NVIDIA A100 80GB PCIe (UUID: GPU-b56870bd-27c6-652b-6623-f222bbe0e40a)
   MIG 1g.10gb     Device  0: (UUID: MIG-4e730f9c-6954-52e4-9d3d-e987a4f532be)

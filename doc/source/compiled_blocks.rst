@@ -95,7 +95,50 @@ the contact). The contacts have other gaps, so compare the columns, not the rows
       - 17.5 (14.1)
       - 4.0 (0.7)
 
-The times on a GPU have not been measured yet.
+The same tubes on one slice of an A100 (MIG 1g.10gb, job 2385109, ``verif/crash/fused/contact7_gpu_2385109.txt``), whole increment in
+milliseconds. The torch contact keeps the time increment on the host; the compiled one uses the device-time mode, the default on CUDA:
+
+.. list-table::
+    :header-rows: 1
+
+    * - Contact
+      - 288 shells: torch
+      - compiled
+      - with CUDA graphs
+      - 1,152 shells: torch
+      - compiled
+      - with CUDA graphs
+    * - TYPE7, every segment within the gap acts
+      - 6.21
+      - 1.66
+      - 0.77
+      - 8.34
+      - 1.64
+      - 0.89
+    * - TYPE7 with friction, the closest segment acts
+      - 5.26
+      - 1.68
+      - 0.69
+      - 6.73
+      - 1.67
+      - 0.90
+    * - TYPE24
+      - 8.69
+      - 1.88
+      - 0.84
+      - 8.69
+      - 1.86
+      - 0.90
+    * - TYPE25
+      - 6.87
+      - 1.70
+      - 0.73
+      - 6.88
+      - 1.68
+      - 0.77
+
+The increment is 3.1 to 5.1 times faster with the compiled contact, and 7.5 to 10.3 times with CUDA graphs. On the same slice two processes
+give the state of one bit for bit, and the crash box with TYPE7 agrees with torch to 2e-11.
 
 .. _compiled-device-time:
 

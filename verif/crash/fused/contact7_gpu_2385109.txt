@@ -1,0 +1,166 @@
+staged to /tmp/USER in 36 s: /tmp/USER/gtv/bin/python, /tmp/USER/cp_contact7
+5d98274 Let the GPU job of the contacts use a copy of the environment on the node
+GPU 0: NVIDIA A100 80GB PCIe (UUID: GPU-b56870bd-27c6-652b-6623-f222bbe0e40a)
+  MIG 1g.10gb     Device  0: (UUID: MIG-4e730f9c-6954-52e4-9d3d-e987a4f532be)
+Sat Dec 26 09:19:22 CET 2026
+solid_cuda       107.7 s  built or current
+shell_cuda       175.0 s  built or current
+16 of 16 modules in 283.6 s on 2 cores
+== tests Sat Dec 26 09:24:53 CET 2026
+...................                                                      [100%]
+============================= slowest 5 durations ==============================
+3.69s call     tests/test_fused_contact7.py::test_runs_repeat_bit_for_bit[type7_blend_own-cuda]
+3.08s call     tests/test_fused_contact7.py::test_restart[type24_sym_edges_idel-cuda]
+1.90s call     tests/test_fused_contact7.py::test_restart[type7_blend_own-cuda]
+1.85s call     tests/test_fused_contact7.py::test_restart[type7_stick_ifric1_idel-cuda]
+1.72s call     tests/test_fused_contact7.py::test_restart[type7_viscous-cuda]
+19 passed, 78 deselected in 38.87s
+..............                                                           [100%]
+============================= slowest 5 durations ==============================
+7.90s call     tests/test_batch_device.py::test_blocks[contact25/all-cuda]
+6.58s call     tests/test_batch_device.py::test_joined_contacts[type24-cuda]
+6.06s call     tests/test_batch_device.py::test_joined_contacts[type24-graph]
+5.76s call     tests/test_batch_device.py::test_joined_contacts[type25-cuda]
+5.69s call     tests/test_batch_device.py::test_joined_contacts[type7/friction-cuda]
+14 passed, 154 deselected in 95.91s (0:01:35)
+........                                                                 [100%]
+8 passed, 46 deselected in 107.51s (0:01:47)
+== two processes on this slice Sat Dec 26 09:29:52 CET 2026
+one process: 7 s
+2 processes: 52 s
+contact7/all   2 processes:  96 arrays,   0 differ; energies 1.9e-15; deleted 12/112 0/63 0/24; contact pairs at the end [3, 4]; interface nodes, corners, elements [33, 124, 100, 99]
+contact7/alldev 2 processes:  96 arrays,   0 differ; energies 1.9e-15; deleted 12/112 0/63 0/24; contact pairs at the end [3, 4]; interface nodes, corners, elements [33, 124, 100, 99]
+contact24/all  2 processes: 111 arrays,   0 differ; energies 9.9e-16; deleted 11/112 0/63 0/24 0/18; contact pairs at the end [1, 3]; interface nodes, corners, elements [38, 140, 109, 108]
+contact24/alldev 2 processes: 111 arrays,   0 differ; energies 9.9e-16; deleted 11/112 0/63 0/24 0/18; contact pairs at the end [1, 3]; interface nodes, corners, elements [38, 140, 109, 108]
+device cuda, backend gloo, 1 threads: all bitwise equal
+== TYPE25, rigid bodies and ties against 41f16d4 Sat Dec 26 09:31:38 CET 2026
+graph1.tube: 1 captures, 198 replays, contact buffers [9], rebound nodal arrays of the contact: []
+graph1.impact: 1 captures, 298 replays, contact buffers [9], rebound nodal arrays of the contact: []
+graph1.mixed: 1 captures, 298 replays, contact buffers [9], rebound nodal arrays of the contact: []
+9094 arrays, device cuda, from /scratch/USER/contact7_base.Ud4u8I -> /scratch/USER/contact7_base.Ud4u8I/old.npz
+graph1.tube: 1 captures, 198 replays, contact buffers [9], rebound nodal arrays of the contact: []
+graph1.impact: 1 captures, 298 replays, contact buffers [9], rebound nodal arrays of the contact: []
+graph1.mixed: 1 captures, 298 replays, contact buffers [9], rebound nodal arrays of the contact: []
+9094 arrays, device cuda, from /tmp/USER/cp_contact7 -> /scratch/USER/contact7_base.Ud4u8I/new.npz
+{'contact': 5016, 'graph0': 1508, 'graph1': 1508, 'rigid': 302, 'tied': 760} arrays, 0 differ, 0 in one file only
+/scratch/USER/contact7_base.Ud4u8I/new.npz: graphs off against on: 1508 arrays, 0 differ []
+== crash box with TYPE7 Sat Dec 26 09:37:31 CET 2026
+boxbeam                Type7                     617 increments,  18.900 ms each | IE 2.89e-02 KE 2.99e-02 ROT 2.75e-01 WK 2.12e-02 CONT 1.51e-01 HG 1.44e-01 INTER.FN 2.67e-02 PART.HE 1.44e-01 PART.IE 2.89e-02 PART.KE 1.13e-01 PART.MASS 1.73e-06 PART.XMOM 2.21e-01 PART.YMOM 1.63e-01 PART.ZMOM 1.20e-01
+boxbeam                FusedType7                617 increments,  11.657 ms each | IE 2.89e-02 KE 2.99e-02 ROT 2.75e-01 WK 2.12e-02 CONT 1.51e-01 HG 1.44e-01 INTER.FN 2.67e-02 PART.HE 1.44e-01 PART.IE 2.89e-02 PART.KE 1.13e-01 PART.MASS 1.73e-06 PART.XMOM 2.21e-01 PART.YMOM 1.63e-01 PART.ZMOM 1.20e-01
+boxbeam                torch against compiled: largest 1.6e-11 | IE 2.0e-14 KE 1.2e-13 ROT 3.0e-12 WK 3.5e-14 CONT 1.6e-11 HG 8.4e-14 INTER.FN 4.4e-14 PART.HE 8.4e-14 PART.IE 2.0e-14 PART.KE 4.5e-13 PART.MASS 0.0e+00 PART.XMOM 5.3e-13 PART.YMOM 1.5e-12 PART.ZMOM 2.1e-13
+== time Sat Dec 26 09:38:20 CET 2026
+type7           torch    cuda default threads  1 |    288 elements,    48 pairs, increment   940 |    6.211 ms per increment,    4.624 ms of it in the contact
+type7           compiled cuda default threads  1 |    288 elements,    48 pairs, increment   940 |    1.634 ms per increment,    0.000 ms of it in the contact
+type7/friction  torch    cuda default threads  1 |    288 elements,    34 pairs, increment   980 |    5.256 ms per increment,    3.668 ms of it in the contact
+type7/friction  compiled cuda default threads  1 |    288 elements,    34 pairs, increment   980 |    1.661 ms per increment,    0.000 ms of it in the contact
+type24          torch    cuda default threads  1 |    288 elements,    30 pairs, increment   980 |    8.685 ms per increment,    7.094 ms of it in the contact
+type24          compiled cuda default threads  1 |    288 elements,    33 pairs, increment   980 |    1.858 ms per increment,    0.000 ms of it in the contact
+type25          torch    cuda default threads  1 |    288 elements,    37 pairs, increment   980 |    6.873 ms per increment,    5.281 ms of it in the contact
+type25          compiled cuda default threads  1 |    288 elements,    39 pairs, increment   980 |    1.681 ms per increment,    0.000 ms of it in the contact
+type7           compiled cuda dev     threads  1 |    288 elements,    48 pairs, increment   940 |    1.661 ms per increment
+type7/friction  compiled cuda dev     threads  1 |    288 elements,    34 pairs, increment   980 |    1.675 ms per increment
+type24          compiled cuda dev     threads  1 |    288 elements,    33 pairs, increment   980 |    1.884 ms per increment
+type25          compiled cuda dev     threads  1 |    288 elements,    39 pairs, increment   980 |    1.701 ms per increment
+type7           compiled cuda graph   threads  1 |    288 elements,    48 pairs, increment   940 |    0.769 ms per increment
+type7/friction  compiled cuda graph   threads  1 |    288 elements,    34 pairs, increment   980 |    0.691 ms per increment
+type24          compiled cuda graph   threads  1 |    288 elements,    33 pairs, increment   980 |    0.841 ms per increment
+type25          compiled cuda graph   threads  1 |    288 elements,    39 pairs, increment   980 |    0.733 ms per increment
+type7           torch    cuda default threads  1 |   1152 elements,   134 pairs, increment   680 |    8.336 ms per increment,    6.733 ms of it in the contact
+type7           compiled cuda default threads  1 |   1152 elements,   139 pairs, increment   680 |    1.639 ms per increment,    0.000 ms of it in the contact
+type7/friction  torch    cuda default threads  1 |   1152 elements,    92 pairs, increment   700 |    6.730 ms per increment,    5.129 ms of it in the contact
+type7/friction  compiled cuda default threads  1 |   1152 elements,    92 pairs, increment   700 |    1.670 ms per increment,    0.000 ms of it in the contact
+type24          torch    cuda default threads  1 |   1152 elements,    48 pairs, increment  1540 |    8.688 ms per increment,    7.096 ms of it in the contact
+type24          compiled cuda default threads  1 |   1152 elements,    48 pairs, increment  1540 |    1.864 ms per increment,    0.000 ms of it in the contact
+type25          torch    cuda default threads  1 |   1152 elements,    49 pairs, increment  1560 |    6.883 ms per increment,    5.289 ms of it in the contact
+type25          compiled cuda default threads  1 |   1152 elements,    49 pairs, increment  1560 |    1.678 ms per increment,    0.000 ms of it in the contact
+type7           compiled cuda dev     threads  1 |   1152 elements,   139 pairs, increment   680 |    1.643 ms per increment
+type7/friction  compiled cuda dev     threads  1 |   1152 elements,    92 pairs, increment   700 |    1.666 ms per increment
+type24          compiled cuda dev     threads  1 |   1152 elements,    48 pairs, increment  1540 |    1.864 ms per increment
+type25          compiled cuda dev     threads  1 |   1152 elements,    49 pairs, increment  1560 |    1.681 ms per increment
+type7           compiled cuda graph   threads  1 |   1152 elements,   139 pairs, increment   680 |    0.890 ms per increment
+type7/friction  compiled cuda graph   threads  1 |   1152 elements,    92 pairs, increment   700 |    0.902 ms per increment
+type24          compiled cuda graph   threads  1 |   1152 elements,    48 pairs, increment  1540 |    0.896 ms per increment
+type25          compiled cuda graph   threads  1 |   1152 elements,    49 pairs, increment  1560 |    0.773 ms per increment
+Traceback (most recent call last):
+  File "/tmp/USER/cp_contact7/verif/crash/fused/time_contact7.py", line 103, in <module>
+    main()
+  File "/tmp/USER/cp_contact7/verif/crash/fused/time_contact7.py", line 96, in main
+    t, tc, ne, pairs, inc = measure(kind, a.size, compiled, a.steps, a.device, a.mode)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/USER/cp_contact7/verif/crash/fused/time_contact7.py", line 57, in measure
+    s.step()
+  File "/tmp/USER/cp_contact7/crashproof/explicit/solver.py", line 572, in step
+    c.forces(self, dt)
+  File "/tmp/USER/cp_contact7/crashproof/explicit/contact.py", line 1309, in forces
+    g = self._narrow(p, x, ip, jm)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/USER/cp_contact7/crashproof/explicit/contact.py", line 1027, in _narrow
+    blend = blended_projection(xp, xs, tri, gb)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/USER/cp_contact7/crashproof/explicit/contact.py", line 262, in blended_projection
+    return _chunked(blended_projection, p, xs, tri, gap)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/USER/cp_contact7/crashproof/explicit/contact.py", line 161, in _chunked
+    return tuple(torch.cat(z, 0) for z in zip(*outs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/USER/cp_contact7/crashproof/explicit/contact.py", line 161, in <genexpr>
+    return tuple(torch.cat(z, 0) for z in zip(*outs))
+                 ^^^^^^^^^^^^^^^
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 614.00 MiB. GPU 0 has a total capacity of 9.50 GiB of which 139.19 MiB is free. Including non-PyTorch memory, this process has 9.33 GiB memory in use. Of the allocated memory 8.58 GiB is allocated by PyTorch, and 652.79 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://pytorch.org/docs/stable/notes/cuda.html#environment-variables)
+no result: 1.25 default (code 1)
+Traceback (most recent call last):
+  File "/tmp/USER/cp_contact7/verif/crash/fused/time_contact7.py", line 103, in <module>
+    main()
+  File "/tmp/USER/cp_contact7/verif/crash/fused/time_contact7.py", line 96, in main
+    t, tc, ne, pairs, inc = measure(kind, a.size, compiled, a.steps, a.device, a.mode)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/USER/cp_contact7/verif/crash/fused/time_contact7.py", line 74, in measure
+    s.step()
+  File "/tmp/USER/cp_contact7/crashproof/explicit/solver.py", line 529, in step
+    return self._step_dev(dt)
+           ^^^^^^^^^^^^^^^^^^
+  File "/tmp/USER/cp_contact7/crashproof/explicit/solver.py", line 834, in _step_dev
+    self._dev_rebuild(self._flags_wait(ev))
+  File "/tmp/USER/cp_contact7/crashproof/explicit/solver.py", line 933, in _dev_rebuild
+    c.rebuild_dev(self, self._ph_dt)
+  File "/tmp/USER/cp_contact7/crashproof/explicit/fused_contact.py", line 718, in rebuild_dev
+    self._rebuild(solver, float(dt))
+  File "/tmp/USER/cp_contact7/crashproof/explicit/fused_contact.py", line 392, in _rebuild
+    self._build_gather()
+  File "/tmp/USER/cp_contact7/crashproof/explicit/fused_contact.py", line 864, in _build_gather
+    self._sort_gather(node, key, 8 * (len(cj) + 1), torch.cat([i] + [k] * 4),
+  File "/tmp/USER/cp_contact7/crashproof/explicit/fused_contact.py", line 525, in _sort_gather
+    order = torch.sort(node * nkey + key, stable=True)[1]
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 648.00 MiB. GPU 0 has a total capacity of 9.50 GiB of which 463.19 MiB is free. Including non-PyTorch memory, this process has 9.01 GiB memory in use. Of the allocated memory 8.25 GiB is allocated by PyTorch, and 663.33 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://pytorch.org/docs/stable/notes/cuda.html#environment-variables)
+no result: 1.25 dev (code 1)
+Traceback (most recent call last):
+  File "/tmp/USER/cp_contact7/verif/crash/fused/time_contact7.py", line 103, in <module>
+    main()
+  File "/tmp/USER/cp_contact7/verif/crash/fused/time_contact7.py", line 96, in main
+    t, tc, ne, pairs, inc = measure(kind, a.size, compiled, a.steps, a.device, a.mode)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/USER/cp_contact7/verif/crash/fused/time_contact7.py", line 74, in measure
+    s.step()
+  File "/tmp/USER/cp_contact7/crashproof/explicit/solver.py", line 529, in step
+    return self._step_dev(dt)
+           ^^^^^^^^^^^^^^^^^^
+  File "/tmp/USER/cp_contact7/crashproof/explicit/solver.py", line 819, in _step_dev
+    g.step()
+  File "/tmp/USER/cp_contact7/crashproof/explicit/step_graph.py", line 288, in step
+    s._dev_rebuild(s._flags_wait(ev))
+  File "/tmp/USER/cp_contact7/crashproof/explicit/solver.py", line 933, in _dev_rebuild
+    c.rebuild_dev(self, self._ph_dt)
+  File "/tmp/USER/cp_contact7/crashproof/explicit/fused_contact.py", line 718, in rebuild_dev
+    self._rebuild(solver, float(dt))
+  File "/tmp/USER/cp_contact7/crashproof/explicit/fused_contact.py", line 392, in _rebuild
+    self._build_gather()
+  File "/tmp/USER/cp_contact7/crashproof/explicit/fused_contact.py", line 864, in _build_gather
+    self._sort_gather(node, key, 8 * (len(cj) + 1), torch.cat([i] + [k] * 4),
+  File "/tmp/USER/cp_contact7/crashproof/explicit/fused_contact.py", line 525, in _sort_gather
+    order = torch.sort(node * nkey + key, stable=True)[1]
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 648.00 MiB. GPU 0 has a total capacity of 9.50 GiB of which 189.19 MiB is free. Including non-PyTorch memory, this process has 9.28 GiB memory in use. Of the allocated memory 8.25 GiB is allocated by PyTorch, with 2.00 MiB allocated in private pools (e.g., CUDA Graphs), and 915.29 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://pytorch.org/docs/stable/notes/cuda.html#environment-variables)
+no result: 1.25 graph (code 1)
+Sat Dec 26 09:41:29 CET 2026
+CONTACT7 DONE
