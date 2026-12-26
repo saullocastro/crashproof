@@ -1027,6 +1027,39 @@ def monitor_why_not(model):
     return None
 
 
+def check_sensors(model):
+    r"""Refuse a sensor that switches a part of the model and that nobody evaluates
+
+    Parameters
+    ----------
+    model : CrashModel
+        The model, before the first increment.
+
+    Raises
+    ------
+    ValueError
+        A sensor of a gated contact, of an amplitude or of the stop criteria (or a part of a combined one) is not in ``model.monitors``
+        and was not evaluated before (:class:`Controls` does it at the start). It would keep its first state for the whole run.
+    """
+    used = []
+    for what, xs in (('a load', model.loads), ('a prescribed motion', model.prescribed), ('an amplitude of model.walls', model.walls)):
+        used += [(what, x.amplitude.sensor) for x in xs if hasattr(getattr(x, 'amplitude', None), 'sensor')]
+    for c in model.contacts:
+        c = getattr(c, 'x', c)                                 # wrapped for one design of a batch
+        while isinstance(c, GatedContact):
+            used.append(('contact %s' % type(c.contact).__name__, c.sensor))
+            c = c.contact
+    for x in model.monitors:
+        if isinstance(x, StopCriteria):
+            used += [('the stop criteria', q) for q in x.sensors]
+    while used:
+        what, x = used.pop()
+        if isinstance(x, Sensor):
+            if not any(x is q for q in model.monitors) and not x.active and np.isnan(np.asarray(x.value, float)).all():
+                raise ValueError('%s: the sensor %s is not in model.monitors, so it is never evaluated' % (what, x.name or type(x).__name__))
+            used += [(what, q) for q in _parts(x)]
+
+
 class DeviceMonitors:
     r"""Sensors and stop criteria of a model in the device-time mode
 
