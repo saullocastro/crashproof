@@ -19,8 +19,7 @@ solver is created::
     solver = CrashSolver(model, device='cuda')
 
 What is not covered stays in torch, and the two kinds work in one model. The
-following have no compiled version: quadratic beams, joints, fasteners, the
-cohesive contact, ties with rupture, RBE2 and RBE3, ``Type11`` contacts, rigid walls, pressure loads and selective mass scaling. The compiled code is always
+following have no compiled version: quadratic beams, kinematic joints, RBE2 and RBE3, ``Type11`` contacts, rigid walls, pressure loads and selective mass scaling. The compiled code is always
 in double precision. :ref:`performance-compiled-inventory` has the same coverage as
 tables of blocks and materials, next to the timings.
 
@@ -43,8 +42,8 @@ source) compiles the search, the pair forces and the nodal sums of three contact
       - Stays in torch
     * - :class:`~crashproof.explicit.contact.Type7`
       - all options: ``istf``, ``igap`` 0 to 3, both projections, friction with its filters (``iform`` 1 and 2), ``inacti``,
-        damping, ``idel``, start and stop time
-      - coupled with a cohesive interface
+        damping, ``idel``, start and stop time, coupling with cohesive interfaces
+      - --
     * - :class:`~crashproof.explicit.contact_extra.Type24`
       - all options, with edges and node groups
       - coupled with a cohesive interface
@@ -711,7 +710,8 @@ Compiled joints
 ---------------
 
 One spot weld or fastener in torch keeps the whole model out of the device-time mode and of CUDA graphs.
-:mod:`~crashproof.explicit.fused_joint` (``csrc/fex_joint.h``) compiles the joints between surfaces;
+A cohesive interface between two layers does the same.
+:mod:`~crashproof.explicit.fused_joint` (``csrc/fex_joint.h``, ``csrc/fex_cohcon.h``) compiles the joints between surfaces;
 :func:`~crashproof.explicit.fused_shell.fuse_model` switches them with the line blocks.
 
 .. list-table::
@@ -730,27 +730,34 @@ One spot weld or fastener in torch keeps the whole model out of the device-time 
     * - ``Spring4``, ``Spring13`` without mass (``SPRINGA``, ``DASHPOTA``)
       - all laws
       - --
+    * - ``CohesiveContact`` (``*COHESIVE BEHAVIOR``)
+      - all options: every ``offset``, ``frame_terms``, ``combine_dt``; the coupled ``Type7``, given or automatic
+      - another law than ``BilinearTractionSeparation``; a coupled ``Type24`` or ``Type25``
 
 **Loops.** A tie is one loop over the secondary nodes. A fastener takes two: over its couplings (rotation, centre and inertia of
 each cloud of nodes), then over the connectors, which distribute their force and moment to the clouds. Each joint writes its
-nodal forces into rows of its own, and a last loop over the nodes adds them in the order of the torch block.
+nodal forces into rows of its own, and a last loop over the nodes adds them in the order of the torch block. A cohesive interface
+is one loop over its pairs, and its node loop also renews the flag that says whether a node is still bonded.
 
 **Time step.** A joint without mass gets its time step from the masses of its nodes. Fasteners and springs add the largest bound
 :math:`(2/\Delta t_e)^2` of the other elements at them. The torch blocks search these elements in every increment, on the host. The
 compiled ones list them once (:class:`~crashproof.explicit.fused_joint.NodeBounds`); the bounds are the same bit for bit.
+A cohesive interface adds the row sums of its own stiffness, from the closed-form gradient of the separation: torch
+differentiates it automatically, which takes most of its time.
 
 **Rupture** is decided in the kernel, in the increment of the criterion: the host is not asked, and the joint carries no force from
-that increment on.
+that increment on. The compiled ``Type7`` reads the bonded flags in the same increment. It skips the pairs that are bonded and gives a
+released node its penetration offset (:class:`~crashproof.explicit.contact.Type7`), so that the contact starts without force.
 
-**Agreement** (``tests/test_fused_joint.py``, 17 cases, CPU). One increment from the same state gives the forces, states and
+**Agreement** (``tests/test_fused_joint.py``, 26 cases, CPU). One increment from the same state gives the forces, states and
 time steps of the torch blocks to 1e-12 of the largest entry. Dashpots agree to 1e-11, because their force
 :math:`C\,\Delta x/\Delta t` has the round-off of a length over a small elongation. In runs of 300 increments the same joints break in the
 same increments, and the largest difference is below 1e-8. The device-time mode, a recorded increment that is repeated, a restart half way,
 another number of threads and a batch of designs reproduce the default mode bit for bit; so do 2 and 3 processes
-(``links``, ``bars`` and ``pretension`` of ``verif/crash/distributed/check_distributed.py``).
+(``links``, ``bars``, ``layers`` and ``pretension`` of ``verif/crash/distributed/check_distributed.py``).
 
 **Times** of the forces and time steps of the joints alone, in microseconds per joint and increment
-(``verif/crash/fused/time_joints.py``; hpc12, node shared with other jobs, median of 20 calls):
+(``verif/crash/fused/time_joints.py``; hpc12, node shared with other jobs, median of 20 calls, 12 for the cohesive interface):
 
 .. list-table::
     :header-rows: 1
@@ -781,5 +788,15 @@ another number of threads and a batch of designs reproduce the default mode bit 
       - 0.91
       - 3.04
       - 0.84
+    * - ``CohesiveContact``, ``offset`` ``'filtered'``, 7381 pairs
+      - 28.3
+      - 2.2
+      - 14.8
+      - 1.0
+    * - ``CohesiveContact``, ``'normals'``, 7381 pairs
+      - 95.2
+      - 11.9
+      - 43.2
+      - 3.6
 
 The time step of the springs without mass remains in torch operations, so they gain least. The gain on a GPU has not been measured.

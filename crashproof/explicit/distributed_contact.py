@@ -34,7 +34,9 @@ the host does not wait for any number. The gather kernel of one process then add
 node is a candidate too, so the processes exchange these faces before a search.
 
 **Compiled Type7** (:class:`_Rows7`). Several pairs of a node can act, so the messages hold the rows of candidate pairs instead of entities. The
-kernel works on the common lists and leaves out the nodes of the other processes.
+kernel works on the common lists and leaves out the nodes of the other processes. Coupled with a cohesive interface it reads the
+bonded nodes of the copy of the interface that every process has; the penetration offsets of released nodes belong to the process
+of the node, and ``n_release_offset`` and ``max_release_offset`` count its own nodes.
 
 **Device-time mode.** :meth:`DividedContacts.pre_dev`, :meth:`~DividedContacts.rebuild_dev` and
 :meth:`~DividedContacts.post_dev` are the phases of :class:`~crashproof.explicit.fused_contact.CompiledContact` for all interfaces.
@@ -51,7 +53,7 @@ import torch.distributed as dist
 
 from .contact import Type7, Type25, segmented_sum
 from .contact_extra import Type11, Type24
-from .fused_contact import NOUT, NR7, FusedType7, FusedType24, FusedType25
+from .fused_contact import _NPASS, NOUT, NR7, FusedType7, FusedType24, FusedType25
 
 __all__ = ['DividedContacts', 'divisible', 'ordered_sum']
 
@@ -63,8 +65,7 @@ _BASE = 1 << 32
 def divisible(contact, model):
     r"""Whether an interface can be divided among the processes
 
-    It is one of the types of the module notes and is not coupled with a cohesive interface of the
-    model.
+    It is one of the types of the module notes. Coupled with a cohesive interface of the model, it must be a compiled Type7.
 
     Parameters
     ----------
@@ -78,8 +79,8 @@ def divisible(contact, model):
     bool
         ``True`` if the interface can be divided.
     """
-    return type(contact) in _TYPES and not getattr(contact, 'cohesive_links', None) \
-        and not any(hasattr(b, 'layer_contacts') for b in model.blocks)
+    linked = getattr(contact, 'cohesive_links', None) or any(c is contact for b in model.blocks for c in getattr(b, 'contacts', None) or ())
+    return type(contact) in _TYPES and (not linked or type(contact) is FusedType7)
 
 
 def ordered_sum(idx, val, n):
@@ -260,8 +261,8 @@ class _DividedCompiled7(_DividedCompiled):
     def _start(self):
         r"""The kernels leave out the nodes of other processes, and the gather"""
         p = self.passes[0]
-        p._ftensors[-1] = p._own
-        self._kz.set_type7(self._gap_rule(), *p._ftensors[-4:])
+        p._ftensors[_NPASS + 3] = p._own
+        self._bind_extra(self._kz, p._ftensors)
         self._kz.split = True
         self._rows = _Rows7(self)
 

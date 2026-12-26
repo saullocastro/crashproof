@@ -34,6 +34,9 @@ constexpr int R7_KN = 7;     // nodal stiffness of the pair
 constexpr int NR7 = 8;
 // column of out used by TYPE7 only: sum of the normal forces Fn of the pairs of the node
 constexpr int O7_FNS = 0;
+// with a coupled cohesive interface: 1 for a node released in this increment, and its largest penetration
+constexpr int O7_REL = 1;
+constexpr int O7_PREL = 2;
 
 // Interface settings (constant over a run), Type7 attributes of the same names. iform 1 viscous, 2
 // incremental friction; blend: projection of OpenRadioss; multi: every pair within the gap acts.
@@ -48,6 +51,11 @@ struct Pass7 {
     const bool* own = nullptr;       // (nsec,) decomposed run: nodes that this process evaluates; null: all
     int32_t* on = nullptr;           // (ncand,) 1: the pair carries a force
     double* rows = nullptr;          // (ncand, NR7)
+    // coupled cohesive interfaces, null without: bit l of a node is set while interface l bonds it on its secondary
+    // (lbs) or main side (lbm)
+    const int32_t *lbs = nullptr, *lbm = nullptr;     // (nn,)
+    double* pc = nullptr;            // (nsec,) penetration offset of a released node; null: no offset
+    int8_t* cbond = nullptr;         // (nsec,) 1: bonded in the last increment, 2: no increment yet
 };
 
 // Geometry of one pair: distance d, gap, penetration p, reduced initial penetration p0n, normal n, weights of the main nodes
@@ -124,18 +132,21 @@ FEX_HD inline double blend_segment(const double* p, const double (*xs)[3], bool 
 // Parameters:
 //   P, A, E, N  interface settings, pass and solver arrays
 //   xp          (3,) position of the secondary node [length]
+//   pc          offset of a node released by a cohesive interface, subtracted from p and g [length]; negative: return p and
+//               the validity before the offsets of the history (pc, p0)
 //   g           out
 // Notes:
 //   Closest projection: d the distance to the closest point, n the direction from it to the node, p = g -
 //   d. Blended projection: n and the weights of blend_segment, d = g - p. An offset p_imp of a hand-over
 //   is added to p (blended: its positive part extends the gap, its negative part is added).
 //   inacti 5, 6: p0n = min(p0, 0.95 p0 + 0.05 p') and at least 0, with p' = p (5) or p + 0.05 (g -
-//   p) (6); then p and g are both reduced by p0n. The pair is valid while p > 0.
+//   p) (6); then p and g are both reduced by p0n. The pair is valid while p > 0. A pair is skipped while a coupled cohesive
+//   interface bonds one of its sides on the secondary and the other on the main side.
 // References:
-//   contact.py, _Interface._narrow, _Interface._import_offset and Type7._pass_forces (torch
-//   reference).
+//   contact.py, _Interface._narrow, _cohesive_excl, _Interface._import_offset, Type7._release_offset and
+//   Type7._pass_forces (torch reference).
 FEX_HD inline void t7_pair(const T7Params& P, const PassArrays& A, const Pass7& E, const NodeArrays& N, int i, int j,
-                           const double* xp, Pair7& g) {
+                           const double* xp, double pc, Pair7& g) {
     const int32_t* m = A.main + 4 * j;
     const bool tri = m[2] == m[3];
     double xs[4][3];
@@ -162,7 +173,19 @@ FEX_HD inline void t7_pair(const T7Params& P, const PassArrays& A, const Pass7& 
         pen = (gap - g.d) + pim;
     }
     g.valid = pen > 0 && !A.off[i] && !A.moff[j] && !A.dsec[i] && !A.dmain[j];
+    if (E.lbs) {
+        const int sn = A.sec[i];
+        const int32_t s = E.lbs[m[0]] | E.lbs[m[1]] | E.lbs[m[2]] | E.lbs[m[3]], b = E.lbm[m[0]] | E.lbm[m[1]] | E.lbm[m[2]] | E.lbm[m[3]];
+        g.valid = g.valid && !((E.lbs[sn] & b) | (E.lbm[sn] & s));
+    }
     g.p0n = 0.;
+    g.pen = pen;
+    if (pc < 0.) return;
+    if (pc > 0.) {
+        pen = pen - pc;
+        gap = gap - pc;
+        g.valid = g.valid && pen > 0;
+    }
     if (P.inacti == 5 || P.inacti == 6) {
         const double p0 = A.p0[i];
         double p0n = p0;
@@ -280,10 +303,12 @@ FEX_HD inline void t7_force(const T7Params& P, const PassArrays& A, const NodeAr
 // Notes:
 //   multi: every valid pair acts; otherwise the valid pair of smallest d, the first one on ties. sel is the
 //   candidate that acts (multi: the first one), -1 without contact. A node without contact forgets its friction
-//   force, its initial penetration (inacti 5, 6) and the offset of a hand-over. A node of another
+//   force, its initial penetration (inacti 5, 6) and the offset of a hand-over. With a coupled cohesive interface a first
+//   loop finds the largest penetration pm of the node; its offset is pm in the increment of its release, afterwards
+//   min(pc, pm). A node of another
 //   process (own) gets an empty row of out; the rows of its pairs are left for the received ones.
 // References:
-//   contact.py, Type7._pass_forces (torch reference).
+//   contact.py, Type7._pass_forces and Type7._release_offset (torch reference).
 FEX_HD inline void t7_secondary(const T7Params& P, const PassArrays& A, const Pass7& E, const NodeArrays& N, int i,
                                 double dt, double alpha) {
     double o[NOUT];
@@ -297,9 +322,25 @@ FEX_HD inline void t7_secondary(const T7Params& P, const PassArrays& A, const Pa
         Pair7 best, g;
         best.d = INFINITY;
         best.p0n = 0.;
+        double pc = 0.;
+        if (E.pc) {
+            double pm = 0.;
+            for (int k = k0; k < k1; k++) {
+                t7_pair(P, A, E, N, i, A.cj[k], xp, -1., g);
+                if (g.valid) pm = dmax(pm, g.pen);
+            }
+            const bool bonded = (E.lbs[A.sec[i]] | E.lbm[A.sec[i]]) != 0, fresh = E.cbond[i] == 1 && !bonded;
+            pc = fresh ? pm : dmin(E.pc[i], pm);
+            E.pc[i] = pc;
+            E.cbond[i] = bonded;
+            if (fresh) {
+                o[O7_REL] = 1.;
+                o[O7_PREL] = pm;
+            }
+        }
         for (int k = k0; k < k1; k++) {
             E.on[k] = 0;
-            t7_pair(P, A, E, N, i, A.cj[k], xp, g);
+            t7_pair(P, A, E, N, i, A.cj[k], xp, pc, g);
             if (!g.valid) continue;
             if (P.multi) {
                 t7_force(P, A, N, i, A.cj[k], g, dt, alpha, o, E.rows + (int64_t)NR7 * k);

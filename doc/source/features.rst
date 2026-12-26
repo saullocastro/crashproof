@@ -423,9 +423,9 @@ Constraints, walls and contact
       - --
       - ``*COHESIVE BEHAVIOR``
       - :class:`~crashproof.explicit.cohesive_contact.CohesiveContact`
-      - no
+      - yes
       - yes, repeated
-      - Constraints; ``test_cohesive_contact``
+      - Constraints; ``test_cohesive_contact``, ``test_fused_joint``
 
 
 Loads, mass scaling, state and output

@@ -8,6 +8,7 @@
 #pragma once
 #include "fex_line.h"
 #include "fex_joint.h"
+#include "fex_cohcon.h"
 
 namespace fexl {
 
@@ -24,5 +25,8 @@ void loop_tie(const TieParams& P, const TieArrays& S, double dt, double t1);
 void loop_tie_dt(const TieParams& P, const TieArrays& S);
 void loop_fast(const FastParams& P, const FastArrays& S, double dt, double t1);
 void loop_fast_dt(const FastParams& P, const FastArrays& S);
+void loop_cc(const CcParams& P, const CcArrays& S, double dt);
+void loop_cc_rows(const CcParams& P, const CcArrays& S);
+void loop_cc_dt(const CcParams& P, const CcArrays& S);
 
 }  // namespace fexl

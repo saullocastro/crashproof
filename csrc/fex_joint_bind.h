@@ -1,17 +1,18 @@
 // =======================================================================================
-// fex_joint_bind.h: host-side packing of the joints of fex_joint.h, shared by the CPU and CUDA bindings of the
+// fex_joint_bind.h: host-side packing of the joints of fex_joint.h and fex_cohcon.h, shared by the CPU and CUDA bindings of the
 // line extension (fex_line_cpu.cpp, fex_line_cuda.cpp).
 //
-// TieBase and FastBase keep the tensors of one block (so that the pointers stay valid) and its settings, written by
+// TieBase, FastBase and CcBase keep the tensors of one block (so that the pointers stay valid) and its settings, written by
 // crashproof/explicit/fused_joint.py. Needs torch: host code only.
 // =======================================================================================
 #pragma once
 #include "fex_line_bind.h"
 #include "fex_joint.h"
+#include "fex_cohcon.h"
 
 namespace fexl {
 
-constexpr int NTIE = 16, NTIE_T = 25, NFAST = 35, NFAST_T = 33;
+constexpr int NTIE = 16, NTIE_T = 25, NFAST = 35, NFAST_T = 33, NCC = 18, NCC_T = 32;
 
 // TieBase: tensors and settings of a TiedType2Rupture block.
 //   T   0 sec 1 seg 2 nlist 3 nptr 4 nadj (int32) 5 H 6 A 7 k 8 d0 9 side 10 tab 11 f 12 delta 13 dn 14 dtg 15 sig_n
@@ -99,6 +100,65 @@ struct FastBase {
     FastArrays with_mass(const torch::Tensor& X0, const torch::Tensor& u, const torch::Tensor& mass, const torch::Tensor& lam) const {
         FastArrays S = A;
         S.X0 = node(X0); S.uu = node(u); S.mass = node(mass); S.lam = lam.numel() ? node(lam) : nullptr;
+        return S;
+    }
+};
+
+// CcBase: tensors and settings of a CohesiveContact block.
+//   T   0 tab (ne, Lf) 1 nlist 2 nptr 3 nadj 4 rtab (ne, Lr) 5 rlist 6 rptr 7 radj (int32) 8 H 9 area 10 cref 11 rw (ne, Lr)
+//       12 wk (ne, K) 13 q (ne, K, 3) 14 wm (ne, 4, Km) 15 qm (ne, 4, Km, 3) 16 p_s 17 p_m 18 delta 19 trac 20 kappa 21 D
+//       22 eint 23 ese 24 failed 25 active (bool) 26 bond (nn,; bool) 27 fe (ne, Lf, 3) 28 mom (ne, 2, 3) 29 lam_t 30 lam_r
+//       (nn,) 31 dte
+//   p   0 ne 1 Lf 2 Ls 3 Lr 4 K 5 Km 6 normals 7 frame 8 kmax 9 mixed 10 EN 11 ES 12 GIC 13 GIIC 14 d0n 15 d0s 16 eta 17 alpha
+struct CcBase {
+    std::vector<torch::Tensor> T;
+    CcParams P;
+    CcArrays A;
+    CcBase(std::vector<torch::Tensor> t, std::vector<double> p) : T(t) {
+        TORCH_CHECK((int)T.size() == NCC_T && (int)p.size() == NCC, "fex_joint: cohesive contact tensors or settings");
+        const int64_t n = P.ne = (int)p[0], L = P.Lf = (int)p[1];
+        P.Ls = (int)p[2]; P.Lr = (int)p[3]; P.K = (int)p[4]; P.Km = (int)p[5]; P.normals = (int)p[6]; P.frame = (int)p[7];
+        P.kmax = p[8];
+        TORCH_CHECK(L == 5 + (P.normals ? 4 * P.K + 16 * P.Km : 0), "fex_joint: rows of a cohesive pair");
+        P.law = fexv::CohParams{};
+        P.law.mixed = (int)p[9]; P.law.EN = p[10]; P.law.ES = p[11]; P.law.GIC = p[12]; P.law.GIIC = p[13];
+        P.law.d0n = p[14]; P.law.d0s = p[15]; P.law.eta = p[16]; P.law.alpha = p[17];
+        A = CcArrays{};
+        A.nb = (int)T[1].numel(); A.nr = (int)T[5].numel();
+        A.tab = ptr<int32_t>(T[0], L * n); A.nlist = ptr<int32_t>(T[1], A.nb); A.nptr = ptr<int32_t>(T[2], A.nb + 1);
+        A.nadj = ptr<int32_t>(T[3], L * n);
+        A.rtab = ptr<int32_t>(T[4], P.Lr * n); A.rlist = ptr<int32_t>(T[5], A.nr); A.rptr = ptr<int32_t>(T[6], A.nr + 1);
+        A.radj = ptr<int32_t>(T[7], T[7].numel());
+        A.H = ptr<double>(T[8], 4 * n); A.area = ptr<double>(T[9], n); A.cref = ptr<double>(T[10], 3 * n);
+        A.rw = ptr<double>(T[11], P.Lr * n);
+        const int64_t k = P.normals ? P.K * n : 0, m = P.normals ? 4 * P.Km * n : 0;
+        A.wk = ptr<double>(T[12], k); A.q = ptr<double>(T[13], 3 * k); A.wm = ptr<double>(T[14], m); A.qm = ptr<double>(T[15], 3 * m);
+        A.ps = ptr<double>(T[16], 3 * n); A.pm = ptr<double>(T[17], 3 * n); A.delta = ptr<double>(T[18], 3 * n);
+        A.trac = ptr<double>(T[19], 3 * n); A.kappa = ptr<double>(T[20], n); A.D = ptr<double>(T[21], n);
+        A.eint = ptr<double>(T[22], n); A.ese = ptr<double>(T[23], n);
+        A.failed = ptr<bool>(T[24], n); A.active = ptr<bool>(T[25], n); A.bond = ptr<bool>(T[26], T[26].numel());
+        A.fe = ptr<double>(T[27], 3 * L * n); A.mom = ptr<double>(T[28], 6 * n);
+        A.lamt = ptr<double>(T[29], T[26].numel()); A.lamr = ptr<double>(T[30], T[26].numel()); A.dte = ptr<double>(T[31], n);
+    }
+    // w, mint: rotation rates and moments, or empty for a model without rotations
+    CcArrays with_nodes(const torch::Tensor& X0, const torch::Tensor& u, const torch::Tensor& w, const torch::Tensor& fint,
+                        const torch::Tensor& mint) const {
+        CcArrays S = A;
+        S.X0 = node(X0); S.u = node(u); S.fint = node(fint);
+        S.w = w.numel() ? node(w) : nullptr;
+        S.mint = mint.numel() && P.Lr ? node(mint) : nullptr;
+        return S;
+    }
+    // x: positions (nn, 3)
+    CcArrays with_mass(const torch::Tensor& x, const torch::Tensor& mass, const torch::Tensor& Ir) const {
+        CcArrays S = A;
+        S.X0 = node(x); S.mass = node(mass); S.Ir = node(Ir);
+        return S;
+    }
+    // lam: largest element bound at the nodes (nn,), or empty
+    CcArrays with_lam(const torch::Tensor& lam) const {
+        CcArrays S = A;
+        S.lam = lam.numel() ? node(lam) : nullptr;
         return S;
     }
 };

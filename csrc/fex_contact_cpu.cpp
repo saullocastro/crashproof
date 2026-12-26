@@ -22,6 +22,7 @@
 // and Type7Kernels(params) with the same functions (without set_xcap) and
 //   set_type7(gap, lms, lmm, pimp, own)        gap rule and arrays of the one pass
 //   set_rows(on, rows)                         result rows of the candidate pairs
+//   set_links(lbs, lbm, pc, cbond)             nodes bonded by coupled cohesive interfaces, offsets of released nodes
 //   set_gaps(rules)                            gap rule of each design (batch)
 //   split                                      forces without the gather (decomposed runs)
 // Each secondary entity writes only its own history and output rows and each node sums in a
@@ -115,6 +116,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("add_pass", &Type7Kernels::add_pass)
         .def("set_type7", &Type7Kernels::set_type7)
         .def("set_rows", &Type7Kernels::set_rows)
+        .def("set_links", &Type7Kernels::set_links)
         .def("set_gaps", &Type7Kernels::set_gaps)
         .def("set_designs", &Type7Kernels::set_designs)
         .def("set_candidates", &Type7Kernels::set_candidates)

@@ -508,8 +508,9 @@ Solid, cohesive and line elements
       - < 1e-8 of the largest entry of every state (torch blocks), CPU; restart and thread count bitwise;
         the same tests on a MIG slice (``fused/lines_gpu_2316583.txt``) for 36 of the sets, without
         ``shear_axes='section'``
-    * - compiled joints (:mod:`~crashproof.explicit.fused_joint`): TiedType2Rupture, Fasteners, their pretension, and springs without mass
-      - two sheets torn apart, 17 option sets with rupture, one with a contact, a rigid body and damping; device-time mode, restart,
+    * - compiled joints (:mod:`~crashproof.explicit.fused_joint`): TiedType2Rupture, Fasteners, their pretension, springs without mass, and
+        CohesiveContact with its layer contact
+      - two sheets torn apart or pressed together, 26 option sets with rupture, two with a contact, a rigid body and damping; device-time mode, restart,
         batches, sections, thread count (``tests/test_fused_joint.py``)
       - one increment < 1e-12 (dashpots 1e-11), runs < 1e-8 of the largest entry (torch blocks), CPU; the others bitwise
     * - damping, shaped rigid walls, pretension, sensors and stop criteria with the time on the device
@@ -1724,7 +1725,8 @@ increments, all element states at the end, the time increments.
         relaxation; a joint with pretension of a bolt and two beams and damping: device-time mode, 2 and 4 processes; restart in this mode with 2
       - bit for bit
       - not covered
-    * - the TYPE7 and TYPE24 models with compiled contacts, default and device-time mode; restart with 2 processes
+    * - the TYPE7 and TYPE24 models and the sheets with a cohesive interface and its layer contact, with compiled contacts, default and
+        device-time mode, 2 and 3 processes; restart with 2
       - bit for bit
       - not covered
     * - sheets joined by trusses (with a gap, plastic, to failure) and integrated beams (pipe, I and rectangle, to failure) (132; 10 and 30)

@@ -114,7 +114,8 @@ GPUs. Restrict the secondary nodes of a wall to those that can reach it.
   and adds in the order of one process.
 
 A contact coupled to a cohesive interface (:class:`~crashproof.explicit.cohesive_contact.CohesiveContact`)
-is not divided but evaluated whole in every process.
+is divided if it is a compiled ``Type7``: every process has the whole interface, so it knows which nodes are bonded. Any other
+coupled contact is evaluated whole in every process, and the device-time mode refuses it.
 
 **Damping.** Rayleigh damping and dynamic relaxation act node by node: every
 process damps its own nodes, and all processes damp the shared ones alike. Kinetic

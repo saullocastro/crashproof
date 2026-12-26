@@ -1,4 +1,4 @@
-// fex_joint_loops.cpp: CPU loops of the joints (fex_joint.h), see fex_line_loops.h
+// fex_joint_loops.cpp: CPU loops of the joints (fex_joint.h, fex_cohcon.h), see fex_line_loops.h
 #include "fex_line_loops.h"
 
 namespace {
@@ -45,5 +45,38 @@ void loop_fast_dt(const FastParams& P, const FastArrays& S) {
     for (int c = 0; c < P.nc; c++) coupling_dt(P, S, c);
 #pragma omp parallel for schedule(static) if (P.ne > NPAR)
     for (int e = 0; e < P.ne; e++) fastener_dt(P, S, e);
+}
+// loop_cc: forces of a CohesiveContact block.
+// Notes: pairs, then the node gathers of the forces (with the bonded flags) and of the moments; static OpenMP schedules.
+// References:
+//   cohesive_contact.py, CohesiveContact.forces (torch reference).
+void loop_cc(const CcParams& P, const CcArrays& S, double dt) {
+#pragma omp parallel for schedule(static) if (P.ne > NPAR)
+    for (int e = 0; e < P.ne; e++) cc_pair(P, S, e, dt);
+#pragma omp parallel for schedule(static) if (P.ne > NPAR)
+    for (int j = 0; j < S.nb; j++) cc_gather(P, S, j);
+    if (!S.mint) return;
+#pragma omp parallel for schedule(static) if (P.ne > NPAR)
+    for (int j = 0; j < S.nr; j++) cc_gather_m(P, S, j);
+}
+// loop_cc_rows: row sums of the time step of a CohesiveContact block.
+// Notes: writes S.lamt and S.lamr at the nodes of the block; S.fe and S.mom are work arrays.
+// References:
+//   cohesive_contact.py, CohesiveContact._row_sums (torch reference).
+void loop_cc_rows(const CcParams& P, const CcArrays& S) {
+#pragma omp parallel for schedule(static) if (P.ne > NPAR)
+    for (int e = 0; e < P.ne; e++) cc_sums(P, S, e, S.fe + (int64_t)3 * P.Lf * e, S.mom + 6 * e);
+#pragma omp parallel for schedule(static) if (P.ne > NPAR)
+    for (int j = 0; j < S.nb; j++) cc_lam(S, j);
+#pragma omp parallel for schedule(static) if (P.ne > NPAR)
+    for (int j = 0; j < S.nr; j++) cc_lam_r(P, S, j);
+}
+// loop_cc_dt: time steps of a CohesiveContact block from its row sums.
+// Notes: writes S.dte.
+// References:
+//   cohesive_contact.py, CohesiveContact._dt_pairs (torch reference).
+void loop_cc_dt(const CcParams& P, const CcArrays& S) {
+#pragma omp parallel for schedule(static) if (P.ne > NPAR)
+    for (int e = 0; e < P.ne; e++) cc_dt(P, S, e);
 }
 }  // namespace fexl

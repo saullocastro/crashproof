@@ -10,6 +10,7 @@
 //                      dt(X0, u)
 //   TieBlock(T, p): forces(X0, u, v, fint, dt, t1), forces_dev(X0, u, v, fint, dtv), dt(mass)
 //   FastenerBlock(T, p): forces(X0, u, v, fint, pd, dt, t1), forces_dev(X0, u, v, fint, pd, dtv), dt(X0, u, mass, lam)
+//   CohesiveBlock(T, p): forces(X0, u, w, fint, mint, dt, t1), forces_dev(X0, u, w, fint, mint, dtv), rows(x, mass, Ir), dt(lam)
 // with dtv = [dt, t1], t1 the time at the end of the increment, for the last two (fex_joint_bind.h), and dtv = [dt, alpha] and T, p in the layouts of fex_line_bind.h.
 // =======================================================================================
 #define FEX_TORCH_LIGHT
@@ -100,19 +101,33 @@ struct FastenerBlock : fexl::FastBase {
     void dt(Tensor X0, Tensor u, Tensor mass, Tensor lam) { fexl::loop_fast_dt(P, with_mass(X0, u, mass, lam)); }
 };
 
+struct CohesiveBlock : fexl::CcBase {
+    using fexl::CcBase::CcBase;
+    void forces(Tensor X0, Tensor u, Tensor w, Tensor fint, Tensor mint, double dt, double) {
+        fexl::loop_cc(P, with_nodes(X0, u, w, fint, mint), dt);
+    }
+    void forces_dev(Tensor X0, Tensor u, Tensor w, Tensor fint, Tensor mint, Tensor dtv) {
+        const double* d = values(dtv);
+        forces(X0, u, w, fint, mint, d[0], d[1]);
+    }
+    void rows(Tensor x, Tensor mass, Tensor Ir) { fexl::loop_cc_rows(P, with_mass(x, mass, Ir)); }
+    void dt(Tensor lam) { fexl::loop_cc_dt(P, with_lam(lam)); }
+};
+
 // def_block: Python class of the block type B.
 // Notes: module_local, so the CPU and CUDA modules can both be loaded in one process.
 // References: none (binding).
 template <class B>
-void def_block(pybind11::module_& m, const char* name) {
-    pybind11::class_<B>(m, name, pybind11::module_local())
+pybind11::class_<B> def_block(pybind11::module_& m, const char* name) {
+    return pybind11::class_<B>(m, name, pybind11::module_local())
         .def(pybind11::init<std::vector<Tensor>, std::vector<double>>())
         .def("forces", &B::forces)
         .def("forces_dev", &B::forces_dev)
         .def("dt", &B::dt);
 }
 
-// PYBIND11_MODULE: Python classes TrussBlock, BeamBlock, FibreBlock, SpringBlock, TieBlock and FastenerBlock of the module.
+// PYBIND11_MODULE: Python classes TrussBlock, BeamBlock, FibreBlock, SpringBlock, TieBlock, FastenerBlock and
+// CohesiveBlock of the module.
 // Notes: see def_block.
 // References: none (binding).
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
@@ -122,4 +137,5 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     def_block<SpringBlock>(m, "SpringBlock");
     def_block<TieBlock>(m, "TieBlock");
     def_block<FastenerBlock>(m, "FastenerBlock");
+    def_block<CohesiveBlock>(m, "CohesiveBlock").def("rows", &CohesiveBlock::rows);
 }

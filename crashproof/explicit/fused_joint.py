@@ -4,23 +4,25 @@ Compiled joints (:mod:`crashproof.explicit.fused_joint`)
 
 :class:`FusedTiedType2Rupture` and :class:`FusedFasteners` are
 :class:`~crashproof.explicit.tied_rupture.TiedType2Rupture` (spot welds and glue with rupture) and
-:class:`~crashproof.explicit.fastener.Fasteners` (point fasteners) whose ``forces`` and ``stable_dt_current`` run in the
-extension of the line blocks (``csrc/fex_joint.h``, one thread per joint, CPU with OpenMP or CUDA) instead of
-vectorised torch. :func:`~crashproof.explicit.fused_line.fuse_lines` switches the blocks of a model, together
+:class:`~crashproof.explicit.fastener.Fasteners` (point fasteners), :class:`FusedCohesiveContact` is
+:class:`~crashproof.explicit.cohesive_contact.CohesiveContact` (cohesive interface between two layers). Their ``forces`` and
+``stable_dt_current`` run in the extension of the line blocks (``csrc/fex_joint.h``, ``csrc/fex_cohcon.h``, one thread per joint,
+CPU with OpenMP or CUDA) instead of vectorised torch. :func:`~crashproof.explicit.fused_line.fuse_lines` switches the blocks of a model, together
 with the springs, also those without mass. The results equal those of the torch blocks to round-off.
 
-Supported (:func:`why_not` gives the reason when a block is not): every option of the two blocks, and the
+Supported (:func:`why_not` gives the reason when a block is not): every option of the three blocks, and the
 pretension of a cut through a fastener (:class:`~crashproof.explicit.pretension.FastenerCut`). Not supported:
-subclasses of :class:`~crashproof.explicit.fastener.FastenerLaw`; other precisions than ``float64``.
+subclasses of :class:`~crashproof.explicit.fastener.FastenerLaw`; traction-separation laws other than
+:class:`~crashproof.explicit.cohesive.BilinearTractionSeparation`; other precisions than ``float64``.
 
 Notes
 -----
 **Loops.** The ties take one loop over the ties; the fasteners one over their couplings (rotation, centre and inertia of
-each cloud of nodes) and one over the connectors. Both write the nodal forces of each joint into its own rows; a
+each cloud of nodes) and one over the connectors; the cohesive interface one over its pairs. All write the nodal forces of each joint into its own rows; a
 last loop adds the rows to ``solver.fint`` in the order of the ``index_add_`` calls of the torch blocks. So the sums do not
 depend on the threads and need no atomic operations. The state is updated in place.
 
-**Time steps.** A joint without mass takes its time step from the masses of its nodes and, for fasteners and springs, from the
+**Time steps.** A joint without mass takes its time step from the masses of its nodes and, except the ties, from the
 largest bound `(2/\Delta t_e)^2` of the other elements at them. :class:`NodeBounds` finds the elements at the nodes of the
 joints once, and reads only their time steps in the following increments, without the host.
 
@@ -29,19 +31,21 @@ that the joints run in CUDA graphs. A joint that breaks does so in the kernel, i
 
 References
 ----------
-The formulations are those of the torch blocks; see :class:`~crashproof.explicit.tied_rupture.TiedType2Rupture` and
-:class:`~crashproof.explicit.fastener.Fasteners` for the theory and the literature.
+The formulations are those of the torch blocks; see :class:`~crashproof.explicit.tied_rupture.TiedType2Rupture`,
+:class:`~crashproof.explicit.fastener.Fasteners` and :class:`~crashproof.explicit.cohesive_contact.CohesiveContact` for the theory and the literature.
 """
 import math
 
 import numpy as np
 import torch
 
+from .cohesive import BilinearTractionSeparation
+from .cohesive_contact import CohesiveContact
 from .device_loads import Derived
 from .fastener import FastenerLaw, Fasteners
 from .tied_rupture import TiedType2Rupture
 
-__all__ = ['FusedTiedType2Rupture', 'FusedFasteners', 'NodeBounds', 'why_not']
+__all__ = ['FusedTiedType2Rupture', 'FusedFasteners', 'FusedCohesiveContact', 'NodeBounds', 'why_not']
 
 
 def why_not(block):
@@ -59,6 +63,8 @@ def why_not(block):
     """
     if isinstance(block, Fasteners) and type(block.law) is not FastenerLaw:
         return 'fastener law %s has no compiled version' % type(block.law).__name__
+    if isinstance(block, CohesiveContact) and type(block.material) is not BilinearTractionSeparation:
+        return 'traction-separation law %s has no compiled version' % type(block.material).__name__
     return ''
 
 
@@ -76,6 +82,8 @@ class NodeBounds:
     clamp : bool, optional
         Count a missing node (``-1``) of an element as node 0, as :class:`~crashproof.explicit.fastener.Fasteners` does.
         Default ``False``: leave it out.
+    names : tuple of str, optional
+        Attributes of a block that may hold its connectivity, the first one that is set counts.
 
     Notes
     -----
@@ -87,8 +95,8 @@ class NodeBounds:
 
     restart_state = False
 
-    def __init__(self, nodes, nn, skip, clamp=False):
-        self.nodes, self.skip, self.clamp = torch.unique(nodes), skip, clamp
+    def __init__(self, nodes, nn, skip, clamp=False, names=('c', 'conn')):
+        self.nodes, self.skip, self.clamp, self.names = torch.unique(nodes), skip, clamp, names
         self.lam = torch.zeros(nn, dtype=torch.float64, device=nodes.device)
         self.key, self.rows, self.table = None, [], None
 
@@ -100,8 +108,7 @@ class NodeBounds:
         at = []
         for i, n in self.key:
             b = blocks[i]
-            conn = getattr(b, 'c', None)
-            conn = getattr(b, 'conn', None) if conn is None else conn
+            conn = next((x for x in (getattr(b, k, None) for k in self.names) if x is not None), None)
             if conn is None:
                 continue
             conn = np.asarray(conn.cpu() if isinstance(conn, torch.Tensor) else conn)
@@ -178,6 +185,7 @@ class _FusedJoint:
             raise NotImplementedError('%s: %s' % (type(self).__name__, r))
         if solver.dtype != torch.float64:
             raise NotImplementedError('the compiled joints work in float64')
+        self._blk = None
         super().setup(solver)
         from .fused_line import _ext
         f64 = dict(dtype=torch.float64, device=self.dev)
@@ -324,4 +332,88 @@ class FusedFasteners(_FusedJoint, Fasteners):
         """
         lam = self._lam_elements(solver) if self.combine_dt else self._none
         self._blk.dt(solver.X0.contiguous(), solver.u.contiguous(), solver.mass.contiguous(), lam)
+        return self.dte
+
+
+class FusedCohesiveContact(_FusedJoint, CohesiveContact):
+    r"""Compiled :class:`~crashproof.explicit.cohesive_contact.CohesiveContact` (same parameters)
+
+    Every choice of ``offset``, ``frame_terms`` and ``combine_dt`` is compiled. ``bond`` is updated in place in each
+    increment, with the forces, so that the contacts coupled with the interface see a release at once, without the host.
+    """
+
+    _blk = None
+
+    def _tensors(self, f64):
+        r"""Tensors, class and settings of the compiled block (``CcBase`` of ``csrc/fex_joint_bind.h``)"""
+        ne, dev, L = self.ne, self.dev, self.material
+        i32 = lambda a: a.to(torch.int32).contiguous()
+        row = lambda *a: torch.cat([x.reshape(ne, -1) for x in a], 1)
+        nrm, turn = self.offset == 'normals', self.offset in ('rotations', 'filtered')
+        parts = [self.sec, self.seg] + ([self.sseg, self.mseg] if nrm else [])
+        rot = [self.rn_s, self.rn_m] if turn else []
+
+        def lists(parts, keep=None):
+            tab = row(*parts) if parts else torch.zeros(ne, 0, dtype=torch.long, device=dev)
+            k, first = np.arange(tab.numel()).reshape(tab.shape), 0
+            idx, rows = [np.zeros(0, np.int64)], [np.zeros(0, np.int64)]
+            for x in parts:                                     # the order of the index_add calls of the torch block
+                n = x.reshape(ne, -1).shape[1]
+                idx.append(x.reshape(-1).cpu().numpy())
+                rows.append(k[:, first:first + n].reshape(-1))
+                first += n
+            idx, rows = np.concatenate(idx), np.concatenate(rows)
+            if keep is not None:
+                q = keep.reshape(-1).cpu().numpy()[rows]
+                idx, rows = idx[q], rows[q]
+            return tab, [i32(tab)] + _gather(idx, rows, dev)
+
+        self._rw = row(self.rw_s, self.rw_m).contiguous() if turn else torch.zeros(ne, 0, **f64)
+        tab, T = lists(parts)
+        rtab, R = lists(rot, self._rw != 0)
+        self.fe, self._mom = torch.zeros(ne, tab.shape[1], 3, **f64), torch.zeros(ne, 2, 3, **f64)
+        self._work = Derived(bounds=NodeBounds(torch.cat([tab.reshape(-1), rtab.reshape(-1)]), self.nn,
+                                               lambda b: isinstance(b, CohesiveContact), clamp=True, names=('conn',)))
+        T += R + self._state('H', 'area', 'cref') + [self._rw]
+        T += self._state('wk', 'q', 'wm', 'qm') if nrm else [self._none] * 4
+        T += self._state('p_s', 'p_m', 'delta', 'trac', 'kappa', 'D', 'eint', 'ese', 'failed', 'active', 'bond')
+        T += [self.fe, self._mom] + self._state('lam_t', 'lam_r') + [self.dte]
+        p = [ne, tab.shape[1], self.rn_s.shape[1] if turn else 0, rtab.shape[1], self.wk.shape[1] if nrm else 0,
+             self.wm.shape[2] if nrm else 0, nrm, self.frame_terms, L.kmax]
+        return T, 'CohesiveBlock', p + [0 if L.mixed == 'bk' else 1, L.EN, L.ES, L.GIC, L.GIIC, L.d0n, L.d0s, L.eta, L.alpha]
+
+    def _nodes(self, s):
+        r"""Arrays of the solver for ``forces``; empty rotation rates and moments for a solver without rotations"""
+        w, mint = getattr(s, 'w', None), getattr(s, 'mint', None)
+        return (s.X0.contiguous(), s.u.contiguous(), self._none if w is None else w.contiguous(), s.fint,
+                self._none if mint is None else mint)
+
+    def _update_bond(self):
+        r"""Bonded flags of the nodes from ``active``, in the memory of the kernels"""
+        bond = self.__dict__.get('bond')
+        super()._update_bond()
+        if self._blk is not None:
+            self.bond = bond.copy_(self.bond)
+
+    def _row_sums(self, x, m, Ir):
+        r"""Largest row sums ``lam_t``, ``lam_r`` of the scaled stiffness per node, for the nodal masses ``m`` and inertias ``Ir``"""
+        if self._blk is None:                                   # last line of the set-up of the torch block
+            super()._row_sums(x, m, Ir)
+            return
+        self._blk.rows(x.contiguous(), m.contiguous(), Ir.contiguous())
+        self._m = m
+
+    def _lam_elements(self, solver):
+        r"""Largest `(2/\Delta t_e)^2` of the other elements at each node of the interface plus the bound of the contacts (nn,)"""
+        if not getattr(solver, '_dt_last', None):
+            return self._none
+        lam, m = self._work.bounds(solver), solver.mass
+        for c in getattr(solver.model, 'contacts', []):
+            if hasattr(c, 'nodal_stiffness'):
+                lam = lam + torch.where(m > 0, 2. * c.nodal_stiffness().to(m.dtype) / m.clamp_min(1e-300), torch.zeros_like(m))
+        return lam
+
+    def _dt_pairs(self, lam_e=None):
+        r"""Time step of each pair (ne,) from the row sums and, if given, the bounds ``lam_e`` of the other elements (nn,)"""
+        self._blk.dt(self._none if lam_e is None else lam_e.contiguous())
         return self.dte

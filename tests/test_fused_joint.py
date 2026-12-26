@@ -3,7 +3,8 @@ against the torch blocks.
 
 Two clamped sheets of compiled shells, 4 mm apart, whose free ends are torn off each other, are joined by the block of each case:
 ties with rupture (:data:`TIES`), point fasteners (:data:`FAST`), springs and dashpots without mass (:data:`SPRINGS`), fasteners with
-pretension (:data:`BOLTS`), and all of them together with a contact, a rigid body, damping and a sensor (:data:`MIXED`).
+pretension (:data:`BOLTS`), a cohesive interface, also with the contact of its released layers (:data:`COHESIVE`), and several of
+them together with a contact, a rigid body, damping and a sensor (:data:`MIXED`).
 
 - the forces, states and time steps of one increment from the same state (1e-12), and whole runs with rupture (:data:`TOL`);
 - rupture in the same increment;
@@ -13,6 +14,7 @@ pretension (:data:`BOLTS`), and all of them together with a contact, a rigid bod
 import math
 import os
 import sys
+from types import SimpleNamespace
 from unittest import mock
 
 import numpy as np
@@ -23,10 +25,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from crashproof.explicit import fused_joint as fj  # noqa: E402
 from crashproof.explicit import fused_line as fl  # noqa: E402
 from crashproof.explicit.batch_models import BatchSolver  # noqa: E402
+from crashproof.explicit.cohesive import BilinearTractionSeparation  # noqa: E402
+from crashproof.explicit.cohesive_contact import CohesiveContact  # noqa: E402
 from crashproof.explicit.contact import Type7, Surface  # noqa: E402
 from crashproof.explicit.damping import RayleighDamping, add_damping  # noqa: E402
 from crashproof.explicit.fastener import FastenerLaw, Fasteners  # noqa: E402
-from crashproof.explicit.fused_contact import fuse_contacts  # noqa: E402
+from crashproof.explicit.fused_contact import CompiledContact, fuse_contacts  # noqa: E402
 from crashproof.explicit.fused_rigid import fuse_rigid  # noqa: E402
 from crashproof.explicit.fused_shell import fuse_model  # noqa: E402
 from crashproof.explicit.model import Amplitude, CrashModel, Prescribed  # noqa: E402
@@ -48,8 +52,9 @@ E, NU, RHO = 2.1e5, 0.3, 7.85e-9
 N = 300
 #: state of the joints that is compared
 STATE = ('f', 'm', 'u', 'phi', 'd', 'crit', 'ubar0', 'ubar_max', 'F0', 'eint', 'edis', 'ese', 't_fail', 'initiated', 'active', 'R',
-         'xprev', '_Fn_old', 'delta', 'dn', 'dtg', 'sig_n', 'sig_t', 'sig_eq', '_fn_old', '_fs_old', 'dl', 'ey')
-JOINTS = (Fasteners, TiedType2Rupture, Spring4, Spring13)
+         'xprev', '_Fn_old', 'delta', 'dn', 'dtg', 'sig_n', 'sig_t', 'sig_eq', '_fn_old', '_fs_old', 'dl', 'ey',
+         'p_s', 'p_m', 'trac', 'kappa', 'D', 'failed', 'bond', 'lam_t', 'lam_r')
+JOINTS = (Fasteners, TiedType2Rupture, Spring4, Spring13, CohesiveContact)
 
 SN, ST = ([0., 0.2, 1.], [300., 320., 200.]), ([0., 0.3, 1.], [250., 260., 150.])
 
@@ -93,6 +98,23 @@ def springs(kind):
     return make
 
 
+def coh(law=None, **kw):
+    r"""Cohesive interface between the two sheets, damaged at 30 MPa and released at 0.2 mm"""
+    q = dict(EN=1e3, ES=8e2, TN=30., TS=30., GIC=3., GIIC=4., eta=1.6)
+    q.update(law or {})
+    opt = dict(dsearch=8., layer_contact=False)
+    opt.update(kw)
+    return lambda a, b: [CohesiveContact(b.conn, a.conn, BilinearTractionSeparation(**q), **opt)]
+
+
+def coh_two(a, b):
+    r"""Two interfaces, one per half of the upper sheet, coupled with one contact"""
+    ct = Type7(np.unique(b.conn), Surface(a.conn, thick=4., kseg=E * 1.), igap=1000, gap_min=4., vis_s=0.05, fric=0.2)
+    law = dict(TS=8., GIIC=0.8)
+    half = lambda i: SimpleNamespace(conn=b.conn[i])
+    return coh(law, offset='normals', contacts=[ct])(a, half(slice(0, 16))) + coh(law, contacts=[ct])(a, half(slice(16, None)))
+
+
 TIES = {'tie_both': tie(), 'tie_sum': tie(rupt=1, sr=([0., 1e6, 1e8], [1., 1.1, 1.5]), scale_rate=2., scale_stress=0.9, scale_dist=1.5),
         'tie_open': tie(isym=1, ifiltr=1, alpha=0.6, dt_max=0.3), 'tie_const': tie(sn=([0.], [150.]), st=([0.], [120.])),
         'tie_stiff': tie(k=2e5, sn=([0.], [1e6]), st=([0.], [1e6]), dn_max=1e20, dt_max=1e20)}
@@ -104,11 +126,17 @@ FAST = {'f_elastic': fast(5e3, 3e3, 2e4, 3e4), 'f_linear': fast(5e3, 3e3, du_f=0
         'f_partial': fast(5e3, 3e3, 2e4, 3e4, du_f=0.2, motion=(1, 2, 3, 4, 5, 6), affected=(1, 2, 3), **SHEAR),
         'f_layers': fast(5e3, 3e3, 1e3, 1e3, surfaces=1, du_f=0.3, combine_dt=False, weighting='linear', **SHEAR)}
 SPRINGS = {'s4': springs('s4'), 's13': springs('s13')}
+LAYERS = dict(t_main=4., t_sec=4., layer_contact='auto', law=dict(TS=8., GIIC=0.8))
+COHESIVE = {'c_filtered': coh(), 'c_rotations': coh(offset='rotations', combine_dt=False), 'c_main': coh(offset='main', law=dict(mixed='power')),
+            'c_normals': coh(offset='normals'), 'c_noframe': coh(frame_terms=False), 'c_layers': coh(**LAYERS), 'c_closest': coh(**LAYERS),
+            'c_two': coh_two, 'c_mixed': coh(**LAYERS)}
+#: layers that are pressed together while the interface shears off, with the automatic contact between them
+PRESSED = ('c_layers', 'c_closest', 'c_two', 'c_mixed')
 BOLTS = ('pre_force', 'pre_adjust')
-MIXED = ('mixed',)
-CASES = list(TIES) + list(FAST) + list(SPRINGS) + list(BOLTS) + list(MIXED)
+MIXED = ('mixed', 'c_mixed')
+CASES = list(TIES) + list(FAST) + list(SPRINGS) + list(COHESIVE) + list(BOLTS) + ['mixed']
 #: cases that lose joints in the increments compared
-BREAK = ('tie_both', 'tie_sum', 'tie_open', 'tie_const', 'f_linear', 'f_exp', 'f_energy', 'f_none', 'f_layers', 's4', 's13', 'mixed')
+BREAK = ('tie_both', 'tie_sum', 'tie_open', 'tie_const', 'f_linear', 'f_exp', 'f_energy', 'f_none', 'f_layers', 's4', 's13', 'mixed') + tuple(COHESIVE)
 #: largest difference of a run of ``N`` increments from the torch blocks, over the largest entry of each quantity
 TOL = 1e-8
 
@@ -130,7 +158,9 @@ def sheets(speed=8e4, nx=8, ny=4, h=4., t=1.):
 
 
 def model(name, fused=True, **kw):
-    r"""Model of the case ``name``, its joints in torch or compiled; everything else is compiled"""
+    r"""Model of the case ``name``, its joints and the contact of its layers in torch or compiled; everything else is compiled"""
+    if name in PRESSED:
+        kw['speed'] = -0.5 * kw.get('speed', 8e4)
     m = sheets(**kw)
     a, b = m.blocks
     if name in BOLTS:
@@ -140,8 +170,11 @@ def model(name, fused=True, **kw):
         q = PretensionSection(FastenerCut(m.blocks[2], [0, 2]), (300., 200.), amplitude=ramp(2e-5), t_lock=6e-5, damping_ratio=0.2) \
             if name == 'pre_force' else PretensionSection(FastenerCut(m.blocks[2], [1]), mode='adjust', adjust=0.05, amplitude=ramp(5e-5))
         add_pretension(m, q)
-    elif name == 'mixed':
-        m.blocks += tie()(a, b) + fast(5e3, 3e3, du_f=0.2, **SHEAR)(a, b) + springs('s4')(a, b)
+    elif name in MIXED:
+        if name in COHESIVE:
+            m.blocks += COHESIVE[name](a, b) + fast(5e3, 3e3, du_f=0.2, **SHEAR)(a, b)
+        else:
+            m.blocks += tie()(a, b) + fast(5e3, 3e3, du_f=0.2, **SHEAR)(a, b) + springs('s4')(a, b)
         n = len(m.X0) // 2
         end = np.nonzero(m.X0[n:, 0] > 31.)[0] + n
         m.rigid = [RigidBody(end[0], end[1:], mass=1e-6)]
@@ -149,12 +182,19 @@ def model(name, fused=True, **kw):
         m.monitors = [TimeSensor(2e-5, 1e-4)]
         add_damping(m, RayleighDamping(alpha=2e3))
     else:
-        m.blocks += {**TIES, **FAST, **SPRINGS}[name](a, b)
+        m.blocks += {**TIES, **FAST, **SPRINGS, **COHESIVE}[name](a, b)
+    layers = [c for q in m.blocks if isinstance(q, CohesiveContact) for c in q.layer_contacts(m) or q.contacts]
+    layers = list(dict.fromkeys(layers))
+    m.contacts = list(m.contacts) + layers
+    for c in layers:
+        c.projection = 'closest' if name == 'c_closest' else c.projection
     keep = [] if fused else [q for q in m.blocks if type(q) in JOINTS]
     blocks, m.blocks = m.blocks, [q for q in m.blocks if not any(q is k for k in keep)]
     assert fuse_model(m, strict=True) == len(m.blocks)
     m.blocks = blocks
-    fuse_contacts(m)
+    if fused or not layers:
+        fuse_contacts(m)
+        assert all(isinstance(c, CompiledContact) for c in m.contacts)
     fuse_rigid(m)
     return m
 
@@ -177,6 +217,10 @@ def state(s, first=0):
     for i, w in enumerate(s.model.walls):
         out.update({'w%d.%s' % (i, k): getattr(w, k) for k in ('T', 'delta', 'delta_dot', 'ddot') if hasattr(w, k)})
         out['w%d.work' % i] = torch.tensor([float(w.work)])
+    for i, c in enumerate(s.model.contacts):
+        if getattr(c, 'cohesive_links', None):
+            out.update({'c%d.%s' % (i, k): torch.tensor([float(getattr(c, k, 0.))]) for k in ('energy', 'n_release_offset', 'max_release_offset')})
+            out['c%d.pc' % i] = getattr(c.passes[0], 'pc', torch.zeros(len(c.passes[0].sec)))
     out['E'] = torch.tensor([float(s.E[k]) for k in sorted(s.E)] + [float(s.t), float(s.dt)])
     return {k: v.detach().cpu().clone() for k, v in out.items()}
 
@@ -281,7 +325,7 @@ def test_restart(name, mode, tmp_path):
         close(ref, state(s), tol)
 
 
-@pytest.mark.parametrize('name', ['tie_both', 'f_linear', 's13', 'mixed'])
+@pytest.mark.parametrize('name', ['tie_both', 'f_linear', 's13', 'mixed', 'c_normals', 'c_mixed'])
 def test_threads(name):
     r"""The results do not depend on the number of threads (more joints than the smallest parallel loop)"""
     n0, out = torch.get_num_threads(), []
@@ -347,13 +391,16 @@ def test_pretension_reaches_its_force():
     assert np.abs(T - [300., 200.]).max() < 30., T
 
 
-def test_element_bounds():
+@pytest.mark.parametrize('name', MIXED)
+def test_element_bounds(name):
     r"""The largest bounds of the other elements at the nodes of the joints are those of the torch blocks bit for bit"""
-    s, c = solver('mixed', False, 50), solver('mixed', True, 50)
+    s, c = solver(name, False, 50), solver(name, True, 50)
     for a, b in zip(s.model.blocks[2:], c.model.blocks[2:]):
         c._dt_last = dict(s._dt_last)
         if isinstance(a, Fasteners):
             x, y, nd = a._lam_elements(s), b._lam_elements(c), a.cn[a.cw > 0]
+        elif isinstance(a, CohesiveContact):
+            x, y, nd = a._lam_elements(s), b._lam_elements(c), torch.cat([a.rn_s.reshape(-1), a.rn_m.reshape(-1)])
         elif isinstance(a, Spring4):
             x, y, nd = a._lam_nodes(s), b._lam_nodes(c), a._dtconn.reshape(-1)
         else:
@@ -367,9 +414,13 @@ def test_why_not():
         pass
     m = sheets()
     a, b = m.blocks
-    m.blocks = [Fasteners([[6., 3., 2.]], [a.conn, b.conn], MyLaw(5e3, 3e3))] + tie()(a, b) + fast(5e3, 3e3)(a, b)
+    m.blocks = [Fasteners([[6., 3., 2.]], [a.conn, b.conn], MyLaw(5e3, 3e3))] + tie()(a, b) + fast(5e3, 3e3)(a, b) + coh()(a, b)
     rep = []
-    assert fuse_model(m, report=rep) == 2 and [r[:2] for r in rep] == [(0, 'Fasteners')] and 'MyLaw' in rep[0][2]
-    assert [type(q) for q in m.blocks[1:]] == [fj.FusedTiedType2Rupture, fj.FusedFasteners]
+    assert fuse_model(m, report=rep) == 3 and [r[:2] for r in rep] == [(0, 'Fasteners')] and 'MyLaw' in rep[0][2]
+    assert [type(q) for q in m.blocks[1:]] == [fj.FusedTiedType2Rupture, fj.FusedFasteners, fj.FusedCohesiveContact]
+    m.blocks = coh()(a, b)
+    m.blocks[0].material = type('MySeparation', (BilinearTractionSeparation,), {})(1e3, 30., 30., 3., 4.)
+    assert 'MySeparation' in fl.why_not(m.blocks[0])
+    m.blocks = [Fasteners([[6., 3., 2.]], [a.conn, b.conn], MyLaw(5e3, 3e3))]
     with pytest.raises(NotImplementedError, match='MyLaw'):
         fl.fuse_lines(m, strict=True)

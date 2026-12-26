@@ -500,8 +500,9 @@ stays in torch, with the reason in the report of ``fuse_model`` and from
     * - ``Truss``, ``Beam``, ``FibreBeam``
       - ``QuadraticBeam``; released ends of a plastic ``Beam``, of one with ``twist_axial`` and of
         ``FibreBeam``
-    * - ``Spring4``, ``Spring13``, ``Fasteners``, ``TiedType2Rupture``
-      - ``KJoint2``; ``Fasteners`` with a law of the user
+    * - ``Spring4``, ``Spring13``, ``Fasteners``, ``TiedType2Rupture``, ``CohesiveContact``
+      - ``KJoint2``; ``Fasteners`` with a law of the user; ``CohesiveContact`` with another law than
+        ``BilinearTractionSeparation``
 
 .. list-table:: Materials and failure
     :header-rows: 1

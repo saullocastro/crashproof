@@ -1,5 +1,5 @@
 // =======================================================================================
-// fex_joint_k.cu: CUDA kernels of the joints of fex_joint.h: one thread per tie, coupling or connector, then one thread
+// fex_joint_k.cu: CUDA kernels of the joints of fex_joint.h and fex_cohcon.h: one thread per tie, coupling or connector, then one thread
 // per block node for the gather (no atomics, fixed order of the sums). Launched through fex_line_launch.h.
 // =======================================================================================
 #include "fex_line_launch.h"
@@ -7,6 +7,9 @@
 static_assert(sizeof(fexl::FastParams) + sizeof(fexl::FastArrays) + 2 * sizeof(double) + sizeof(void*) <= 4096,
               "fex_joint: kernel parameters above 4 KB");
 static_assert(sizeof(fexl::TieParams) + sizeof(fexl::TieArrays) + 2 * sizeof(double) + sizeof(void*) <= 4096,
+              "fex_joint: kernel parameters above 4 KB");
+
+static_assert(sizeof(fexl::CcParams) + sizeof(fexl::CcArrays) + sizeof(double) + sizeof(void*) <= 4096,
               "fex_joint: kernel parameters above 4 KB");
 
 namespace {
@@ -70,6 +73,55 @@ __global__ void k_gather3(const int32_t* nlist, const int32_t* nptr, const int32
                           double* fint, int nb) {
     if (item() < nb) fexl::gather_joint(nlist, nptr, nadj, fe, s, fint, item());
 }
+// k_cc: kernel of cc_pair, one thread per pair.
+// Notes: the increment comes from dtv, if given, or from the value.
+// References:
+//   cohesive_contact.py, CohesiveContact.forces (torch reference).
+__global__ void k_cc(fexl::CcParams P, fexl::CcArrays S, double dt, const double* dtv) {
+    if (item() < P.ne) fexl::cc_pair(P, S, item(), dtv ? dtv[0] : dt);
+}
+// k_cc_gather: kernel of cc_gather, one thread per block node.
+// Notes: no atomics.
+// References:
+//   cohesive_contact.py, CohesiveContact.forces and _update_bond (torch reference).
+__global__ void k_cc_gather(fexl::CcParams P, fexl::CcArrays S) {
+    if (item() < S.nb) fexl::cc_gather(P, S, item());
+}
+// k_cc_gather_m: kernel of cc_gather_m, one thread per node of the rotation lists.
+// Notes: no atomics.
+// References:
+//   cohesive_contact.py, CohesiveContact.forces (torch reference).
+__global__ void k_cc_gather_m(fexl::CcParams P, fexl::CcArrays S) {
+    if (item() < S.nr) fexl::cc_gather_m(P, S, item());
+}
+// k_cc_sums: kernel of cc_sums, one thread per pair.
+// Notes: writes S.fe and S.mom.
+// References:
+//   cohesive_contact.py, CohesiveContact._row_sums (torch reference).
+__global__ void k_cc_sums(fexl::CcParams P, fexl::CcArrays S) {
+    if (item() < P.ne) fexl::cc_sums(P, S, item(), S.fe + (int64_t)3 * P.Lf * item(), S.mom + 6 * item());
+}
+// k_cc_lam: kernel of cc_lam, one thread per block node.
+// Notes: writes S.lamt.
+// References:
+//   cohesive_contact.py, CohesiveContact._row_sums (torch reference).
+__global__ void k_cc_lam(fexl::CcArrays S) {
+    if (item() < S.nb) fexl::cc_lam(S, item());
+}
+// k_cc_lam_r: kernel of cc_lam_r, one thread per node of the rotation lists.
+// Notes: writes S.lamr.
+// References:
+//   cohesive_contact.py, CohesiveContact._row_sums (torch reference).
+__global__ void k_cc_lam_r(fexl::CcParams P, fexl::CcArrays S) {
+    if (item() < S.nr) fexl::cc_lam_r(P, S, item());
+}
+// k_cc_dt: kernel of cc_dt, one thread per pair.
+// Notes: writes S.dte.
+// References:
+//   cohesive_contact.py, CohesiveContact._dt_pairs (torch reference).
+__global__ void k_cc_dt(fexl::CcParams P, fexl::CcArrays S) {
+    if (item() < P.ne) fexl::cc_dt(P, S, item());
+}
 }  // namespace
 
 namespace fexl {
@@ -104,5 +156,32 @@ void launch_fast(const FastParams& P, const FastArrays& S, double dt, double t1,
 void launch_fast_dt(const FastParams& P, const FastArrays& S, cudaStream_t st) {
     k_coupling_dt<<<blocks(P.nc, BE), BE, 0, st>>>(P, S);
     k_fast_dt<<<blocks(P.ne, BE), BE, 0, st>>>(P, S);
+}
+// launch_cc: pair kernel and node gathers of a CohesiveContact block.
+// Notes: two or three launches on the stream st, no synchronisation; an empty launch is left out.
+// References:
+//   cohesive_contact.py, CohesiveContact.forces (torch reference).
+void launch_cc(const CcParams& P, const CcArrays& S, double dt, const double* dtv, cudaStream_t st) {
+    if (!P.ne) return;
+    k_cc<<<blocks(P.ne, BE), BE, 0, st>>>(P, S, dt, dtv);
+    k_cc_gather<<<blocks(S.nb, BN), BN, 0, st>>>(P, S);
+    if (S.mint && S.nr) k_cc_gather_m<<<blocks(S.nr, BN), BN, 0, st>>>(P, S);
+}
+// launch_cc_rows: row sums of the time step of a CohesiveContact block.
+// Notes: two or three launches on the stream st.
+// References:
+//   cohesive_contact.py, CohesiveContact._row_sums (torch reference).
+void launch_cc_rows(const CcParams& P, const CcArrays& S, cudaStream_t st) {
+    if (!P.ne) return;
+    k_cc_sums<<<blocks(P.ne, BE), BE, 0, st>>>(P, S);
+    k_cc_lam<<<blocks(S.nb, BN), BN, 0, st>>>(S);
+    if (S.nr) k_cc_lam_r<<<blocks(S.nr, BN), BN, 0, st>>>(P, S);
+}
+// launch_cc_dt: time steps of a CohesiveContact block from its row sums.
+// Notes: one launch on the stream st.
+// References:
+//   cohesive_contact.py, CohesiveContact._dt_pairs (torch reference).
+void launch_cc_dt(const CcParams& P, const CcArrays& S, cudaStream_t st) {
+    if (P.ne) k_cc_dt<<<blocks(P.ne, BE), BE, 0, st>>>(P, S);
 }
 }  // namespace fexl

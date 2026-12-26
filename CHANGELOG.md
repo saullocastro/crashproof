@@ -80,6 +80,9 @@ General explicit solver (`crashproof.explicit`)
 - Spot welds and fasteners have compiled versions (CPU and CUDA): `TiedType2Rupture`, `Fasteners`, also with pretension, and springs and
   dashpots without mass. `fuse_model(model)` switches them, so that models with them can use the device-time mode and CUDA graphs; their
   results change by round-off.
+- `CohesiveContact` has a compiled version too (CPU and CUDA), with the `Type7` between the released layers, given or automatic. On the CPU it
+  takes 6 to 14 times less time than in torch. In decomposed runs this contact is now divided among the processes, and the device-time
+  mode takes such models.
 - TYPE7 and TYPE24 contacts have compiled versions (CPU and CUDA). `fuse_contacts(model)` now switches them as well as TYPE25, so results of
   such models change by round-off, and on CUDA they use the device-time mode by default. `fuse_contacts(model, report=[...])` lists the
   contacts that stay in torch, and why.
