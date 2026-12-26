@@ -18,6 +18,7 @@ import numpy as np
 import torch
 
 from crashproof.explicit.admas import grnod_indices, unknown_blocks
+from crashproof.explicit.device_loads import Derived, hostprop, to_device_scalars
 from crashproof.explicit.rigid import node_masses
 from crashproof.explicit.rwall import RigidWallPlane, _RW1, _RW2, _RW3_FIXED, _RW3_MOVING, _RW4
 from crashproof.radioss import _card, _layout
@@ -35,7 +36,12 @@ class _ShapedWall(RigidWallPlane):
     nodes, pointing to the allowed side), :meth:`_in_contact` (contact mask from the predicted
     relative position) and :meth:`_search_distance` (distance outside the wall in the initial
     configuration, for ``d_search``).
+
+    In the device-time mode :meth:`update_velocity_dev` does the operations of :meth:`update_velocity` with device scalars; the
+    reaction on the node of a moving wall is that of :class:`~crashproof.explicit.rwall.RigidWallPlane`.
     """
+
+    _vnw_old = hostprop('_vnw', 'Normal velocity of the wall in the last increment')
 
     def __init__(self, M=(0., 0., 0.), M1=None, M2=None, diameter=0., **kw):
         super().__init__(M1=np.zeros(3) if M1 is None else M1, M=M, **kw)
@@ -49,6 +55,10 @@ class _ShapedWall(RigidWallPlane):
     # --- geometry (subclasses) ---------------------------------------------------------------
     def _geometry_setup(self, M):
         raise NotImplementedError
+
+    def _geometry_tensors(self, to):
+        r"""Constants of the shape on the device (``to``: array to tensor)"""
+        return Derived()
 
     def _search_distance(self, xr):
         raise NotImplementedError
@@ -84,7 +94,7 @@ class _ShapedWall(RigidWallPlane):
         self.slaves = torch.as_tensor(np.nonzero(sel)[0], device=dev)
         self.n = torch.as_tensor(self._n0, dtype=dt_, device=dev)
         self.xM = torch.as_tensor(M, dtype=dt_, device=dev)
-        self._to = lambda a: torch.as_tensor(a, dtype=dt_, device=dev)
+        self._geo = self._geometry_tensors(lambda a: torch.as_tensor(a, dtype=dt_, device=dev))
         if self.node is not None:
             solver.mass[self.node] += self.mass
             if self.v0 is not None:
@@ -111,6 +121,47 @@ class _ShapedWall(RigidWallPlane):
             if solver.t + dt > solver.model.T * (1 - 1e-12):
                 dt = solver.model.T - solver.t
         idx = self.slaves
+        m = node_masses(solver, idx)         # body mass at rigid-body masters
+        con, vnew, work, vnw = self._shape_impact(solver, m, dtavg, dt)
+        self._vnw_old = float(vnw)
+        self.m_contact = float(m[con].sum())
+        self.ncontact = int(con.sum())
+        self.work -= float(work)
+        solver.v[idx] = vnew
+
+    def start_dev(self, solver):
+        r"""As :meth:`RigidWallPlane.start_dev <crashproof.explicit.rwall.RigidWallPlane.start_dev>`
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        """
+        super().start_dev(solver)
+        to_device_scalars(self, ('_vnw',), solver)
+
+    def update_velocity_dev(self, solver, dtavg, dt):
+        r"""As :meth:`update_velocity`, without synchronisation
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        dtavg, dt : 0-d tensors
+            Averaged increment and increment, in the time unit of the model.
+        """
+        D, m = self.__dict__, self._masses_dev(solver)
+        con, vnew, work, D['_vnw'] = self._shape_impact(solver, m, dtavg, dt)
+        D['_m_contact'] = torch.where(con, m, torch.zeros_like(m)).sum()
+        D['_ncontact'] = con.sum()
+        D['_work'] = D['_work'] - work
+        solver.v.index_copy_(0, self.slaves, vnew)
+
+    def _shape_impact(self, solver, m, dtavg, dt):
+        r"""Velocities of the secondary nodes (masses ``m``) after the wall, with its forces and impulses (both modes of the solver)
+
+        Returns the nodes in contact, their new velocities, the work taken from them and the normal velocity of the wall."""
+        idx = self.slaves
         if self.node is not None:
             vw = solver.v[self.node].clone()
             xw = solver.X0[self.node] + solver.u[self.node]
@@ -126,8 +177,6 @@ class _ShapedWall(RigidWallPlane):
         n = self._normal(xr)
         rn = (r * n).sum(-1)
         con = self._in_contact(xr, xp, r, n, rn, dt, solver)
-        self._vnw_old = float(vw @ self.n)
-        m = node_masses(solver, idx)         # body mass at rigid-body masters
         vnew = v - rn[:, None] * n
         back = self._return_velocity(xr, dt)
         # friction limit: the whole normal impulse, that of the return onto the plane included
@@ -150,11 +199,8 @@ class _ShapedWall(RigidWallPlane):
         self.imp_t = self.imp_t + Pt_sum
         self.fn, self.ft = Pn_sum / dtavg, Pt_sum / dtavg
         self._fw = self.fn + self.ft
-        self.m_contact = float(m[con].sum())
-        self.ncontact = int(con.sum())
         vold = v - dtavg * solver.a[idx]
-        self.work -= float((0.5 * (vold + vnew) * imp).sum())
-        solver.v[idx] = vnew
+        return con, vnew, (0.5 * (vold + vnew) * imp).sum(), vw @ self.n
 
 
 class RigidWallCylinder(_ShapedWall):
@@ -188,6 +234,8 @@ class RigidWallCylinder(_ShapedWall):
     node (the axis keeps its direction).
     """
 
+    device_hook = True                                         # device-time mode: hook_why_not
+
     def __init__(self, M1, diameter, M=(0., 0., 0.), **kw):
         super().__init__(M=M, M1=M1, diameter=diameter, **kw)
 
@@ -199,9 +247,12 @@ class RigidWallCylinder(_ShapedWall):
         self._e_np = e / ne
         self._n0 = self._e_np            # reference direction (axis)
 
+    def _geometry_tensors(self, to):
+        return Derived(e=to(self._e_np))
+
     def _perp(self, xr):
         if torch.is_tensor(xr):
-            e = self._to(self._e_np)
+            e = self._geo.e
             return xr - (xr @ e)[:, None] * e
         return xr - (xr @ self._e_np)[:, None] * self._e_np
 
@@ -236,6 +287,8 @@ class RigidWallSphere(_ShapedWall):
     As :class:`RigidWallCylinder` with the normal `n = (x - x_c)/|x - x_c|` of the current
     position and the contact test `|x - x_c + (v - v_w)\Delta t| \le R` on the predicted one.
     """
+
+    device_hook = True                                         # device-time mode: hook_why_not
 
     def __init__(self, diameter, M=(0., 0., 0.), **kw):
         super().__init__(M=M, M1=None, diameter=diameter, **kw)
@@ -285,6 +338,8 @@ class RigidWallParallelogram(_ShapedWall):
     and ``wallopt`` of ``verif/crash/conventions``). A moving wall translates with its node.
     """
 
+    device_hook = True                                         # device-time mode: hook_why_not
+
     def __init__(self, M1, M2, M=(0., 0., 0.), **kw):
         super().__init__(M=M, M1=M1, M2=M2, **kw)
 
@@ -297,6 +352,11 @@ class RigidWallParallelogram(_ShapedWall):
             raise ValueError('rigid wall %r: degenerate parallelogram' % self.name)
         self._n0 = n / nn
 
+    def _geometry_tensors(self, to):
+        l1, l2 = to(self._l1), to(self._l2)
+        s12 = torch.linalg.cross(l1, l2)
+        return Derived(l1=l1, l2=l2, s12=s12, S=float(s12 @ s12))
+
     def _search_distance(self, xr):
         return xr @ self._n0
 
@@ -308,15 +368,13 @@ class RigidWallParallelogram(_ShapedWall):
         d0 = xr @ nw
         d = d0 + rn * dt
         if self.node is not None:
-            dvw = abs(float(solver.v[self.node] @ nw) - self._vnw_old)
+            speed = torch.maximum(rn.abs(), (solver.v[self.node] @ nw - self.__dict__['_vnw']).abs())
         else:
-            dvw = 0.
-        tol = 2. * dt * torch.clamp(rn.abs(), min=dvw) if solver.inc else 0.
+            speed = rn.abs()
+        tol = 2. * dt * speed if solver.inc else 0.
         # parallelogram coordinates of the projection of the predicted point
         q = xp - d[:, None] * nw
-        l1, l2 = self._to(self._l1), self._to(self._l2)
-        s12 = torch.linalg.cross(l1, l2)
-        S = float(s12 @ s12)
+        l1, l2, s12, S = self._geo.l1, self._geo.l2, self._geo.s12, self._geo.S
         b = (torch.linalg.cross(l1.expand_as(q), q) @ s12) / S
         a = (torch.linalg.cross(q, l2.expand_as(q)) @ s12) / S
         inside = (a >= 0.) & (a <= 1.) & (b >= 0.) & (b <= 1.)
