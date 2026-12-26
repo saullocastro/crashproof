@@ -13,18 +13,89 @@ solver is created::
 
     report = []
     fuse_model(model, report=report)     # shells, solids, cohesive and line elements
-    fuse_contacts(model)                 # Type25
+    fuse_contacts(model, report=report)  # Type7, Type24, Type25
     fuse_rigid(model, report=report)     # rigid bodies and TYPE2 ties
     print('\n'.join(map(str, report)))   # what stays in torch, and why
     solver = CrashSolver(model, device='cuda')
 
 What is not covered stays in torch, and the two kinds work in one model. The
 following have no compiled version: quadratic beams, joints, fasteners, the
-cohesive contact, ties with rupture, RBE2 and RBE3, the contacts other than
-``Type25``, rigid walls, pressure loads and selective mass scaling. The compiled code is always
+cohesive contact, ties with rupture, RBE2 and RBE3, ``Type11`` contacts, rigid walls, pressure loads and selective mass scaling. The compiled code is always
 in double precision. :ref:`performance-compiled-inventory` has the same coverage as
 tables of blocks and materials, next to the timings.
 
+
+.. _compiled-contacts:
+
+Compiled contacts
+-----------------
+
+:mod:`~crashproof.explicit.fused_contact` (``csrc/fex_contact.h``, ``csrc/fex_contact7.h``, CPU and CUDA from one
+source) compiles the search, the pair forces and the nodal sums of three contacts.
+:func:`~crashproof.explicit.fused_contact.fuse_contacts` switches them in place.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 14 50 36
+
+    * - Contact
+      - Compiled
+      - Stays in torch
+    * - :class:`~crashproof.explicit.contact.Type7`
+      - all options: ``istf``, ``igap`` 0 to 3, both projections, friction with its filters (``iform`` 1 and 2), ``inacti``,
+        damping, ``idel``, start and stop time
+      - coupled with a cohesive interface; ``igap`` 3 without ``percent_mesh_size`` and ``secondary_surface``
+    * - :class:`~crashproof.explicit.contact_extra.Type24`
+      - all options, with edges and node groups
+      - coupled with a cohesive interface
+    * - :class:`~crashproof.explicit.contact.Type25`
+      - all options
+      - --
+
+Subclasses of these types stay in torch too. ``report`` receives the reason of every contact that is not switched
+(:func:`~crashproof.explicit.fused_contact.why_not`); with ``strict=True`` it is an error. All three run in the device-time mode, with
+CUDA graphs, in a joined launch of a batch (:doc:`batching`) and in a decomposed run (:doc:`explicit_distributed`).
+
+The compiled contacts search in the same increments as the torch ones and take the same pairs. The pair forces differ by
+round-off, because torch takes the closest points with matrix products that add in another order. In the test cases the largest difference
+over a run is below 1e-12 (relative). Two equal runs are equal bit for bit, for any number of threads: a loop over the
+nodes adds the pair forces in a fixed order.
+
+A tube of 1,152 shells with self-contact, compiled elements and rigid bodies, timed over 90 increments after the first folds touch
+(``verif/crash/fused/time_contact7.py``, CPU of hpc12, four runs side by side; milliseconds per increment, in brackets the part of
+the contact). The contacts have other gaps, so compare the columns, not the rows:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 36 16 16 16 16
+
+    * - Contact
+      - Torch, 1 thread
+      - Compiled, 1 thread
+      - Torch, 4 threads
+      - Compiled, 4 threads
+    * - TYPE7, every segment within the gap acts
+      - 110.7 (103.1)
+      - 9.5 (3.0)
+      - 52.5 (48.5)
+      - 4.9 (1.8)
+    * - TYPE7 with friction, the closest segment acts
+      - 75.0 (66.7)
+      - 10.7 (3.3)
+      - 33.2 (29.2)
+      - 4.7 (1.3)
+    * - TYPE24
+      - 30.2 (22.9)
+      - 8.4 (1.2)
+      - 20.3 (16.8)
+      - 3.8 (0.8)
+    * - TYPE25
+      - 29.9 (22.6)
+      - 8.3 (1.1)
+      - 17.5 (14.1)
+      - 4.0 (0.7)
+
+The times on a GPU have not been measured yet.
 
 .. _compiled-device-time:
 

@@ -342,6 +342,19 @@ Shell elements
         (``bitwise_build.py``, groups ``contact rigid tied graph``)
       - bitwise equal: 7,648 arrays on the CPU, 9,094 on CUDA; graphs = device
         time in all 1,508 arrays; one capture per run
+    * - compiled TYPE7 and TYPE24 (:class:`~crashproof.explicit.fused_contact.FusedType7`,
+        :class:`~crashproof.explicit.fused_contact.FusedType24`)
+      - 26 cases of TYPE7 and 12 of TYPE24 against torch over whole runs: all stiffness and gap options, both projections,
+        friction with its filters, initial penetrations, damping, deletion, start and stop time, nodal and contact time step
+        (``tests/test_fused_contact7.py``); the closed forms of ``tests/test_contact.py`` with the compiled class; restart;
+        device-time mode; crushing tubes in a batch (``tests/test_batch_device.py``)
+      - at most 1e-12 (relative) against torch; equal runs, runs with other thread numbers, the device-time mode, and
+        designs of a batch against their own runs: bit for bit (CPU). CUDA: not run yet
+    * - the same on verification decks (``verif/crash/fused/check_contact_decks.py``)
+      - ``INT_7/friction`` (two variants), ``int24_block``, and the crash box ``boxbeam`` with two TYPE7
+      - the differences from OpenRadioss are those of the torch contacts to all digits printed; compiled against torch at most
+        1e-13 on the ``INT_7`` decks, bit for bit on ``int24_block``, and 1.2e-11 on the first 0.3 ms of the crash box
+        (contact energy; the other energies 1e-12)
     * - reproducible scatter sums on CUDA
         (:func:`~crashproof.explicit.determinism.set_deterministic`)
       - two identical runs of the plate impulse (torch shells) and of the
@@ -1684,6 +1697,9 @@ increments, all element states at the end, the time increments.
       - bit for bit
       - at most 1e-12
     * - the TYPE25 model, alone and with a second interface, a tied stiffener and a rigid body with fixed rotations, device-time mode (199 and 217; 33 and 72, 38 and 81); restart in this mode with 2 processes
+      - bit for bit
+      - not covered
+    * - the TYPE7 and TYPE24 models with compiled contacts, default and device-time mode; restart with 2 processes
       - bit for bit
       - not covered
     * - sheets joined by trusses (with a gap, plastic, to failure) and integrated beams (pipe, I and rectangle, to failure) (132; 10 and 30)

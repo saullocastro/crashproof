@@ -39,8 +39,8 @@ ends a design whose own increment collapses.
 
 **What is evaluated together.** The nodal operations, and the shell and solid blocks at the
 same position of the models that have the same class, options and
-material values. Thicknesses and meshes may differ. With ``device_time=True`` also the compiled TYPE25 contacts at
-the same position with the same settings (:mod:`crashproof.explicit.batch_contact`). All other blocks (beams, springs, cohesive elements, ...), the
+material values. Thicknesses and meshes may differ. With ``device_time=True`` also the compiled TYPE7, TYPE24 and TYPE25
+contacts at the same position with the same type and settings (:mod:`crashproof.explicit.batch_contact`); the gaps of a TYPE7 may differ. All other blocks (beams, springs, cohesive elements, ...), the
 contacts, walls, rigid bodies, ties and follower loads are evaluated per
 design, in its own node numbers. There is no contact between designs, so they may lie at the same place: also in a joined
 contact each design searches its own candidates among its own segments.

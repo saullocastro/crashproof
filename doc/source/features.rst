@@ -23,7 +23,7 @@ How to read the columns:
   among the processes. "Yes, repeated" means that every process evaluates the
   whole object, so it does not get faster with more GPUs.
   With contacts, the device-time mode and CUDA graphs (``nccl``) need every contact
-  to be a compiled TYPE25.
+  to be a compiled TYPE7, TYPE24 or TYPE25.
 * *Verified in*: the section of :doc:`explicit_verification` and the main unit
   tests in ``tests/``.
 
@@ -395,9 +395,9 @@ Constraints, walls and contact
       - ``/INTER/TYPE7``
       - ``*CONTACT PAIR``
       - :class:`~crashproof.explicit.contact.Type7`
-      - no
       - yes
-      - Constraints; ``test_contact``
+      - yes
+      - Constraints; ``test_contact``, ``test_fused_contact7``
     * - Penalty contact, stiffness-based, with edges
       - ``/INTER/TYPE25``
       - ``*CONTACT``
@@ -416,9 +416,9 @@ Constraints, walls and contact
       - ``/INTER/TYPE24``
       - --
       - :class:`~crashproof.explicit.contact_extra.Type24`
-      - no
       - yes
-      - Constraints; ``test_contact_extra``
+      - yes
+      - Constraints; ``test_contact_extra``, ``test_fused_contact7``
     * - Cohesive contact
       - --
       - ``*COHESIVE BEHAVIOR``

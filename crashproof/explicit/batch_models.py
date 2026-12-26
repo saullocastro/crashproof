@@ -834,7 +834,7 @@ class BatchSolver(CrashSolver):
     others. An error raised inside a joined element block cannot be given to one design and ends the batch.
 
     **Cost.** Nodal operations and joined blocks run once per increment for all designs. Contacts, walls and
-    rigid bodies run per design, so on a GPU their launches are not shared. In the device-time mode the compiled TYPE25 contacts are
+    rigid bodies run per design, so on a GPU their launches are not shared. In the device-time mode the compiled contacts are
     shared too (:mod:`crashproof.explicit.batch_contact`). Measured gains and losses: :doc:`/batching`.
     """
 

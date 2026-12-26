@@ -33,7 +33,8 @@ The compiled blocks, contact, rigid bodies and ties are subclasses of the torch
 objects, with the same parameters and state. Three functions switch a model in
 place, before the solver is created:
 :func:`~crashproof.explicit.fused_shell.fuse_model` (shells, solids and cohesive
-elements), :func:`~crashproof.explicit.fused_contact.fuse_contacts` (Type25) and
+elements), :func:`~crashproof.explicit.fused_contact.fuse_contacts` (Type7, Type24 and
+Type25) and
 :func:`~crashproof.explicit.fused_rigid.fuse_rigid` (rigid bodies and, with
 ``ties=True``, TYPE2 ties). The increment, the output and the restart files do
 not change. :doc:`compiled_blocks` lists what is covered.

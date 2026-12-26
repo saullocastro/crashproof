@@ -37,7 +37,7 @@ node is a candidate too, so the processes exchange these faces before a search.
 kernel works on the common lists and leaves out the nodes of the other processes.
 
 **Device-time mode.** :meth:`DividedContacts.pre_dev`, :meth:`~DividedContacts.rebuild_dev` and
-:meth:`~DividedContacts.post_dev` are the phases of :class:`~crashproof.explicit.fused_contact.FusedType25` for all interfaces.
+:meth:`~DividedContacts.post_dev` are the phases of :class:`~crashproof.explicit.fused_contact.CompiledContact` for all interfaces.
 The host waits only for the flags of the displacement test, as in one process. The index lists of the messages keep their
 memory (:class:`_List`), so that the messages can be part of a CUDA graph.
 

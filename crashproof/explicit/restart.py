@@ -25,8 +25,8 @@ storage (``block.X0`` and ``solver.X0``) share it again after loading.
 :mod:`~crashproof.explicit.fused_contact`) work on the memory they were given when the solver was
 built. A restored value of such a tensor is therefore copied into that memory and the attribute
 keeps its tensor (:class:`_Bound`); the candidate and gather lists of a compiled contact are
-rebuilt from the saved candidates (:meth:`FusedType25.restored
-<crashproof.explicit.fused_contact.FusedType25.restored>`). The kernel-side attributes
+rebuilt from the saved candidates (:meth:`CompiledContact.restored
+<crashproof.explicit.fused_contact.CompiledContact.restored>`). The kernel-side attributes
 :data:`KERNEL_KEEP` are not written. A file of a torch run can be continued with compiled blocks
 and contacts (to round-off); a file with compiled contacts or rigid bodies needs them compiled in
 the new model too.

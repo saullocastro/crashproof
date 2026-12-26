@@ -115,7 +115,7 @@ the interface nodes are exchanged as the forces are, between the two halves of t
 that are not penalty interfaces; section force monitors (:class:`~crashproof.explicit.sections.Section`), ``VTKWriter``, ``Controls`` and unknown monitors; follower loads
 other than ``Pressure``; mass scaling with blocks or links that it does not know; a preloaded state
 (:func:`~crashproof.explicit.handover.apply_state`) or an initial state of a deck; models without a solid or shell block. A model with contacts
-runs in the device-time mode if all of them are compiled Type25, and CUDA graphs need ``nccl``. The partition is fixed: no rebalancing when elements are
+runs in the device-time mode if all of them are compiled Type7, Type24 or Type25, and CUDA graphs need ``nccl``. The partition is fixed: no rebalancing when elements are
 deleted.
 
 References

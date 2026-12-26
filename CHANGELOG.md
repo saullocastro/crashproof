@@ -61,6 +61,9 @@ General explicit solver (`crashproof.explicit`)
 - Readers of OpenRadioss and Abaqus/Explicit decks, which refuse what they cannot reproduce and list every approximation.
 - A torch reference and compiled versions for CPU and CUDA of the most used parts, with the same results to round-off. Line elements
   included; `fuse_model(model, lines=False)` keeps those in torch.
+- TYPE7 and TYPE24 contacts have compiled versions (CPU and CUDA). `fuse_contacts(model)` now switches them as well as TYPE25, so results of
+  such models change by round-off, and on CUDA they use the device-time mode by default. `fuse_contacts(model, report=[...])` lists the
+  contacts that stay in torch, and why.
 - Decomposed runs on several processes or GPUs, for models that do not fit in the memory of one.
 - Run folders in JSON and HDF5 with quality checks, and VTK files.
 - Design checks: reserve factors with their envelope over time (maximum stress, maximum strain, Tsai-Wu, Hashin, Puck, von Mises;
@@ -71,7 +74,7 @@ General explicit solver (`crashproof.explicit`)
 - `BatchSolver`: several general models in one run with a common time increment and a run folder per design. It pays off for small
   models on a GPU; on a CPU separate processes are faster.
 - `BatchSolver(device_time=True)`: every design has its own time increment, end time and safety factor, as in a run of its own, and the compiled
-  TYPE25 contacts of the designs are evaluated together. `cuda_graph=True` adds CUDA graphs. For compiled models without hooks on the host;
+  contacts of the designs are evaluated together. `cuda_graph=True` adds CUDA graphs. For compiled models without hooks on the host;
   the default is unchanged. Design studies select it with the run option `batch_mode`.
 
 Coupon solver (`crashproof.solver`, `crashproof.fused`)
@@ -84,7 +87,7 @@ Documentation
 
 ### Known limits
 
-- A batch has no restart files, and its device-time mode refuses models with TYPE7, TYPE11 or TYPE24 contact, which are not compiled.
+- A batch has no restart files, and its device-time mode refuses models with TYPE11 contact, which is not compiled.
 - Decomposition saves memory, not time: one GPU is faster for every model that fits on it.
 - `ROTARY INERTIA` of Abaqus beams: a node has one inertia for all axes, which lowers bending frequencies of short thick beams by up to 5 %.
 - Released ends of `B31` and `PIPE31` of Abaqus decks (`*RELEASE`) run in torch, also in a compiled model.
