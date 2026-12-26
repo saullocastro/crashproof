@@ -313,7 +313,7 @@ for all designs, on the host (``device_time=False``). *Device*: ``device_time=Tr
       - 0.20
       - 0.18
 
-- **Use the graphs when the designs support them.** They are the fastest mode in every case, 1.3 to 5.5 times faster than the time increment on the host.
+- **Use the graphs when the designs support them.** They are the fastest mode in every case, 1.3 to 5.6 times faster than the time increment on the host.
 - **Small models gain most from a batch**, because the launches of the kernels cost more than their work. With graphs, 16 plates of 100 shells take
   12 times less time per design than one alone, plates of 900 shells 5 times, tubes with self-contact 3.5 to 5 times.
 - **Large models gain little.** Plates of 10,000 shells take 0.76 ms alone and 0.59 ms in a batch, and 4 designs are as good as 16: the slice is
