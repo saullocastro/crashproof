@@ -849,8 +849,7 @@ solver is created:</p>
 </pre></div>
 </div>
 <p>What is not covered stays in torch, and the two kinds work in one model. The
-following have no compiled version: quadratic beams, joints, fasteners, the
-cohesive contact, ties with rupture, RBE2 and RBE3, <code class="docutils literal notranslate"><span class="pre">Type11</span></code> contacts, rigid walls, pressure loads and selective mass scaling. The compiled code is always
+following have no compiled version: quadratic beams, kinematic joints, RBE2 and RBE3, <code class="docutils literal notranslate"><span class="pre">Type11</span></code> contacts, rigid walls, pressure loads and selective mass scaling. The compiled code is always
 in double precision. <a class="reference internal" href="performance.html#performance-compiled-inventory"><span class="std std-ref">What is compiled</span></a> has the same coverage as
 tables of blocks and materials, next to the timings.</p>
 <section id="compiled-contacts">
@@ -873,8 +872,8 @@ source) compiles the search, the pair forces and the nodal sums of three contact
 <tbody>
 <tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.contact.html#crashproof.explicit.contact.Type7" title="crashproof.explicit.contact.Type7"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type7</span></code></a></p></td>
 <td><p>all options: <code class="docutils literal notranslate"><span class="pre">istf</span></code>, <code class="docutils literal notranslate"><span class="pre">igap</span></code> 0 to 3, both projections, friction with its filters (<code class="docutils literal notranslate"><span class="pre">iform</span></code> 1 and 2), <code class="docutils literal notranslate"><span class="pre">inacti</span></code>,
-damping, <code class="docutils literal notranslate"><span class="pre">idel</span></code>, start and stop time</p></td>
-<td><p>coupled with a cohesive interface</p></td>
+damping, <code class="docutils literal notranslate"><span class="pre">idel</span></code>, start and stop time, coupling with cohesive interfaces</p></td>
+<td><p>–</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.contact_extra.html#crashproof.explicit.contact_extra.Type24" title="crashproof.explicit.contact_extra.Type24"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type24</span></code></a></p></td>
 <td><p>all options, with edges and node groups</p></td>
@@ -1042,8 +1041,8 @@ evaluated on the device too.</p>
 <td></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.pretension.html#crashproof.explicit.pretension.PretensionSection" title="crashproof.explicit.pretension.PretensionSection"><code class="xref py py-class docutils literal notranslate"><span class="pre">PretensionSection</span></code></a></p></td>
-<td><p>cuts through solids, shells, beams and springs; force, adjustment, lock</p></td>
-<td><p>cuts through fasteners: default mode</p></td>
+<td><p>cuts through solids, shells, beams, springs and fasteners; force, adjustment, lock</p></td>
+<td></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.sensors.html#crashproof.explicit.sensors.Sensor" title="crashproof.explicit.sensors.Sensor"><code class="xref py py-class docutils literal notranslate"><span class="pre">Sensor</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.sensors.html#crashproof.explicit.sensors.StopCriteria" title="crashproof.explicit.sensors.StopCriteria"><code class="xref py py-class docutils literal notranslate"><span class="pre">StopCriteria</span></code></a></p></td>
 <td><p>all of the module, also combined</p></td>
@@ -1439,7 +1438,7 @@ the compiled model with torch ties and makes the device-time mode possible.</p>
 <section id="compiled-line-blocks">
 <span id="explicit-compiled-lines"></span><h2>Compiled line blocks<a class="headerlink" href="#compiled-line-blocks" title="Link to this heading">#</a></h2>
 <p><a class="reference internal" href="_autosummary/crashproof.explicit.fused_line.html#module-crashproof.explicit.fused_line" title="crashproof.explicit.fused_line"><code class="xref py py-mod docutils literal notranslate"><span class="pre">fused_line</span></code></a> (<code class="docutils literal notranslate"><span class="pre">csrc/fex_line.h</span></code>, CPU and CUDA from one source) compiles the
-elements between two nodes. <a class="reference internal" href="_autosummary/crashproof.explicit.fused_shell.html#crashproof.explicit.fused_shell.fuse_model" title="crashproof.explicit.fused_shell.fuse_model"><code class="xref py py-func docutils literal notranslate"><span class="pre">fuse_model()</span></code></a> switches them with the
+elements between two nodes, and the joints of the next section. <a class="reference internal" href="_autosummary/crashproof.explicit.fused_shell.html#crashproof.explicit.fused_shell.fuse_model" title="crashproof.explicit.fused_shell.fuse_model"><code class="xref py py-func docutils literal notranslate"><span class="pre">fuse_model()</span></code></a> switches them with the
 shells and solids; <code class="docutils literal notranslate"><span class="pre">lines=False</span></code> leaves them in torch.</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <colgroup>
@@ -1468,8 +1467,8 @@ rate, Johnson-Cook failure, <code class="docutils literal notranslate"><span cla
 <td><p>–</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Spring4</span></code>, <code class="docutils literal notranslate"><span class="pre">Spring13</span></code></p></td>
-<td><p>all laws, with a mass</p></td>
-<td><p>springs without mass: their time step needs the time steps of the other blocks</p></td>
+<td><p>all laws, with and without mass</p></td>
+<td><p>–</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">QuadraticBeam</span></code>, <code class="docutils literal notranslate"><span class="pre">KJoint2</span></code></p></td>
 <td><p>–</p></td>
@@ -1733,6 +1732,197 @@ device-time mode and with CUDA graphs included.</p>
 <p>In the tube 34 and 198 welds take the same time. Compiling them saves 2.8 to 3.6 ms per increment; the device-time
 mode and CUDA graphs, which one torch block would rule out, save another 1.1 ms.</p>
 </section>
+<section id="compiled-joints">
+<span id="explicit-compiled-joints"></span><h2>Compiled joints<a class="headerlink" href="#compiled-joints" title="Link to this heading">#</a></h2>
+<p>One spot weld or fastener in torch keeps the whole model out of the device-time mode and of CUDA graphs.
+A cohesive interface between two layers does the same.
+<a class="reference internal" href="_autosummary/crashproof.explicit.fused_joint.html#module-crashproof.explicit.fused_joint" title="crashproof.explicit.fused_joint"><code class="xref py py-mod docutils literal notranslate"><span class="pre">fused_joint</span></code></a> (<code class="docutils literal notranslate"><span class="pre">csrc/fex_joint.h</span></code>, <code class="docutils literal notranslate"><span class="pre">csrc/fex_cohcon.h</span></code>) compiles the joints between surfaces;
+<a class="reference internal" href="_autosummary/crashproof.explicit.fused_shell.html#crashproof.explicit.fused_shell.fuse_model" title="crashproof.explicit.fused_shell.fuse_model"><code class="xref py py-func docutils literal notranslate"><span class="pre">fuse_model()</span></code></a> switches them with the line blocks.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 35.0%" />
+<col style="width: 35.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Joint</p></th>
+<th class="head"><p>Compiled</p></th>
+<th class="head"><p>Stays in torch</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">TiedType2Rupture</span></code> (<code class="docutils literal notranslate"><span class="pre">/INTER/TYPE2</span></code>, <code class="docutils literal notranslate"><span class="pre">Spotflag</span></code> 20-22)</p></td>
+<td><p>all options: both criteria, stress and rate curves, filter, <code class="docutils literal notranslate"><span class="pre">isym</span></code></p></td>
+<td><p>–</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Fasteners</span></code> (<code class="docutils literal notranslate"><span class="pre">*FASTENER</span></code>)</p></td>
+<td><p>all options of <code class="docutils literal notranslate"><span class="pre">FastenerLaw</span></code>, several layers, pretension of a <a class="reference internal" href="_autosummary/crashproof.explicit.pretension.html#crashproof.explicit.pretension.FastenerCut" title="crashproof.explicit.pretension.FastenerCut"><code class="xref py py-class docutils literal notranslate"><span class="pre">FastenerCut</span></code></a></p></td>
+<td><p>a subclass of <code class="docutils literal notranslate"><span class="pre">FastenerLaw</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Spring4</span></code>, <code class="docutils literal notranslate"><span class="pre">Spring13</span></code> without mass (<code class="docutils literal notranslate"><span class="pre">SPRINGA</span></code>, <code class="docutils literal notranslate"><span class="pre">DASHPOTA</span></code>)</p></td>
+<td><p>all laws</p></td>
+<td><p>–</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">CohesiveContact</span></code> (<code class="docutils literal notranslate"><span class="pre">*COHESIVE</span> <span class="pre">BEHAVIOR</span></code>)</p></td>
+<td><p>all options: every <code class="docutils literal notranslate"><span class="pre">offset</span></code>, <code class="docutils literal notranslate"><span class="pre">frame_terms</span></code>, <code class="docutils literal notranslate"><span class="pre">combine_dt</span></code>; the coupled <code class="docutils literal notranslate"><span class="pre">Type7</span></code>, given or automatic</p></td>
+<td><p>another law than <code class="docutils literal notranslate"><span class="pre">BilinearTractionSeparation</span></code>; a coupled <code class="docutils literal notranslate"><span class="pre">Type24</span></code> or <code class="docutils literal notranslate"><span class="pre">Type25</span></code></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>Loops.</strong> A tie is one loop over the secondary nodes. A fastener takes two: over its couplings (rotation, centre and inertia of
+each cloud of nodes), then over the connectors, which distribute their force and moment to the clouds. Each joint writes its
+nodal forces into rows of its own, and a last loop over the nodes adds them in the order of the torch block. A cohesive interface
+is one loop over its pairs, and its node loop also renews the flag that says whether a node is still bonded.</p>
+<p><strong>Time step.</strong> A joint without mass gets its time step from the masses of its nodes. Fasteners and springs add the largest bound
+<span class="math notranslate nohighlight">\((2/\Delta t_e)^2\)</span> of the other elements at them. The torch blocks search these elements in every increment, on the host. The
+compiled ones list them once (<a class="reference internal" href="_autosummary/crashproof.explicit.fused_joint.html#crashproof.explicit.fused_joint.NodeBounds" title="crashproof.explicit.fused_joint.NodeBounds"><code class="xref py py-class docutils literal notranslate"><span class="pre">NodeBounds</span></code></a>); the bounds are the same bit for bit.
+A cohesive interface adds the row sums of its own stiffness, from the closed-form gradient of the separation: torch
+differentiates it automatically, which takes most of its time.</p>
+<p><strong>Rupture</strong> is decided in the kernel, in the increment of the criterion: the host is not asked, and the joint carries no force from
+that increment on. The compiled <code class="docutils literal notranslate"><span class="pre">Type7</span></code> reads the bonded flags in the same increment. It skips the pairs that are bonded and gives a
+released node its penetration offset (<a class="reference internal" href="_autosummary/crashproof.explicit.contact.html#crashproof.explicit.contact.Type7" title="crashproof.explicit.contact.Type7"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type7</span></code></a>), so that the contact starts without force.</p>
+<p><strong>Agreement</strong> (<code class="docutils literal notranslate"><span class="pre">tests/test_fused_joint.py</span></code>, 26 cases, CPU). One increment from the same state gives the forces, states and
+time steps of the torch blocks to 1e-12 of the largest entry. Dashpots agree to 1e-11, because their force
+<span class="math notranslate nohighlight">\(C\,\Delta x/\Delta t\)</span> has the round-off of a length over a small elongation. In runs of 300 increments the same joints break in the
+same increments, and the largest difference is below 1e-8. The device-time mode, a recorded increment that is repeated, a restart half way,
+another number of threads and a batch of designs reproduce the default mode bit for bit; so do 2 and 3 processes
+(<code class="docutils literal notranslate"><span class="pre">links</span></code>, <code class="docutils literal notranslate"><span class="pre">bars</span></code>, <code class="docutils literal notranslate"><span class="pre">layers</span></code> and <code class="docutils literal notranslate"><span class="pre">pretension</span></code> of <code class="docutils literal notranslate"><span class="pre">verif/crash/distributed/check_distributed.py</span></code>).</p>
+<p><strong>Times</strong> of the forces and time steps of the joints alone, in microseconds per joint and increment
+(<code class="docutils literal notranslate"><span class="pre">verif/crash/fused/time_joints.py</span></code>; hpc12, node shared with other jobs, median of 20 calls, 12 for the cohesive interface):</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 15.0%" />
+<col style="width: 15.0%" />
+<col style="width: 15.0%" />
+<col style="width: 15.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Joint</p></th>
+<th class="head"><p>torch, 1 thread</p></th>
+<th class="head"><p>compiled, 1 thread</p></th>
+<th class="head"><p>torch, 4 threads</p></th>
+<th class="head"><p>compiled, 4 threads</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">TiedType2Rupture</span></code>, 3687 ties</p></td>
+<td><p>1.68</p></td>
+<td><p>0.26</p></td>
+<td><p>1.36</p></td>
+<td><p>0.07</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Fasteners</span></code>, 1102 connectors</p></td>
+<td><p>20.9</p></td>
+<td><p>3.5</p></td>
+<td><p>16.6</p></td>
+<td><p>2.0</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Spring4</span></code> without mass, 6145</p></td>
+<td><p>1.23</p></td>
+<td><p>0.57</p></td>
+<td><p>1.35</p></td>
+<td><p>0.60</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Spring13</span></code> and <code class="docutils literal notranslate"><span class="pre">Spring4</span></code> without mass, 6145</p></td>
+<td><p>2.51</p></td>
+<td><p>0.91</p></td>
+<td><p>3.04</p></td>
+<td><p>0.84</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">CohesiveContact</span></code>, <code class="docutils literal notranslate"><span class="pre">offset</span></code> <code class="docutils literal notranslate"><span class="pre">'filtered'</span></code>, 7381 pairs</p></td>
+<td><p>28.3</p></td>
+<td><p>2.2</p></td>
+<td><p>14.8</p></td>
+<td><p>1.0</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">CohesiveContact</span></code>, <code class="docutils literal notranslate"><span class="pre">'normals'</span></code>, 7381 pairs</p></td>
+<td><p>95.2</p></td>
+<td><p>11.9</p></td>
+<td><p>43.2</p></td>
+<td><p>3.6</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The time step of the springs without mass remains in torch operations, so they gain least.</p>
+<p>On one slice of an A100 (MIG 1g.10gb, job 2393778, <code class="docutils literal notranslate"><span class="pre">verif/crash/fused/time_joints_gpu_2393778.txt</span></code>): the joints alone as above, and a whole increment of
+the model with them in milliseconds, with the joints in torch, and compiled in the device-time mode without and with CUDA graphs:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 35.0%" />
+<col style="width: 13.0%" />
+<col style="width: 13.0%" />
+<col style="width: 13.0%" />
+<col style="width: 13.0%" />
+<col style="width: 13.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Joint</p></th>
+<th class="head"><p>joints, torch</p></th>
+<th class="head"><p>joints, compiled</p></th>
+<th class="head"><p>model, torch</p></th>
+<th class="head"><p>model, device time</p></th>
+<th class="head"><p>model, graphs</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">TiedType2Rupture</span></code>, 3687 ties</p></td>
+<td><p>0.35</p></td>
+<td><p>0.016</p></td>
+<td><p>2.68</p></td>
+<td><p>1.01</p></td>
+<td><p>0.76</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Fasteners</span></code>, 1102 connectors</p></td>
+<td><p>4.58</p></td>
+<td><p>0.320</p></td>
+<td><p>6.68</p></td>
+<td><p>1.25</p></td>
+<td><p>1.03</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Spring4</span></code> without mass, 6145</p></td>
+<td><p>0.79</p></td>
+<td><p>0.317</p></td>
+<td><p>6.26</p></td>
+<td><p>3.19</p></td>
+<td><p>1.32</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Spring13</span></code> and <code class="docutils literal notranslate"><span class="pre">Spring4</span></code> without mass, 6145</p></td>
+<td><p>1.53</p></td>
+<td><p>0.523</p></td>
+<td><p>–</p></td>
+<td><p>–</p></td>
+<td><p>–</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">CohesiveContact</span></code>, <code class="docutils literal notranslate"><span class="pre">'filtered'</span></code>, 7381 pairs</p></td>
+<td><p>1.22</p></td>
+<td><p>0.112</p></td>
+<td><p>10.40</p></td>
+<td><p>1.70</p></td>
+<td><p>1.50</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">CohesiveContact</span></code>, <code class="docutils literal notranslate"><span class="pre">'normals'</span></code>, 7381 pairs</p></td>
+<td><p>4.72</p></td>
+<td><p>0.425</p></td>
+<td><p>36.49</p></td>
+<td><p>4.01</p></td>
+<td><p>3.82</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">CohesiveContact</span></code> with the contact of the layers, 7381 pairs</p></td>
+<td><p>–</p></td>
+<td><p>–</p></td>
+<td><p>42.27</p></td>
+<td><p>2.28</p></td>
+<td><p>1.98</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>A model whose joints ran in torch takes 3.5 to 21 times less time per increment with graphs. Part of this is the mode itself, which joints in torch
+did not allow.</p>
+</section>
 </section>
 
 
@@ -1787,6 +1977,7 @@ mode and CUDA graphs, which one torch block would rule out, save another 1.1 ms.
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#compiled-shell-blocks">Compiled shell blocks</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#compiled-solid-blocks">Compiled solid blocks</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#compiled-line-blocks">Compiled line blocks</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#compiled-joints">Compiled joints</a></li>
 </ul>
   </nav></div>
 

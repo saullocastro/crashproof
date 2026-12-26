@@ -53,7 +53,7 @@
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
     <link rel="next" title="crashproof.explicit.fused_rigid" href="crashproof.explicit.fused_rigid.html" />
-    <link rel="prev" title="crashproof.explicit.fused_line" href="crashproof.explicit.fused_line.html" />
+    <link rel="prev" title="crashproof.explicit.fused_joint" href="crashproof.explicit.fused_joint.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
@@ -829,6 +829,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_shell.html">crashproof.explicit.fused_shell</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_solid.html">crashproof.explicit.fused_solid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_line.html">crashproof.explicit.fused_line</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">crashproof.explicit.fused_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
@@ -992,8 +993,8 @@ cheap: on the crash tube it holds the pairs within <code class="docutils literal
 <p><strong>Difference from torch.</strong> The operations of a pair are the same, but torch takes the closest points and the sums of the energies
 with vectorised products, which round in another order. The difference is of the order of 1e-16 per operation. Two segments at
 exactly the same distance of a node can then be chosen differently, with the same force to round-off.</p>
-<p>Supported: all options of the three torch classes, in float64, for exactly these classes (not their subclasses). A TYPE7 or
-TYPE24 that acts together with a cohesive interface stays in torch, and so does a TYPE7 with <code class="docutils literal notranslate"><span class="pre">igap</span></code> 3 that has neither
+<p>Supported: all options of the three torch classes, in float64, for exactly these classes (not their subclasses). A TYPE7 acts
+together with cohesive interfaces; a TYPE24 that does stays in torch, and so does a TYPE7 with <code class="docutils literal notranslate"><span class="pre">igap</span></code> 3 that has neither
 <code class="docutils literal notranslate"><span class="pre">percent_mesh_size</span></code> nor <code class="docutils literal notranslate"><span class="pre">secondary_surface</span></code>. <a class="reference internal" href="#crashproof.explicit.fused_contact.why_not" title="crashproof.explicit.fused_contact.why_not"><code class="xref py py-func docutils literal notranslate"><span class="pre">why_not()</span></code></a> gives the reason. The energies (<code class="docutils literal notranslate"><span class="pre">energy</span></code>, <code class="docutils literal notranslate"><span class="pre">efric</span></code>,
 <code class="docutils literal notranslate"><span class="pre">wfric</span></code>, <code class="docutils literal notranslate"><span class="pre">edamp</span></code>, <code class="docutils literal notranslate"><span class="pre">eelastic</span></code> and the edge-to-edge parts), <code class="docutils literal notranslate"><span class="pre">dt_contact</span></code> and <code class="docutils literal notranslate"><span class="pre">npairs</span></code> are kept on the device and read
 back (one synchronisation) only when the attribute is read. The only per-increment host synchronisation inside
@@ -1068,7 +1069,7 @@ the current candidates.</p>
 <dt class="sig sig-object py" id="crashproof.explicit.fused_contact.CompiledContact.forces">
 <span class="sig-name descname"><span class="pre">forces</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_contact.CompiledContact.forces" title="Link to this definition">#</a></dt>
 <dd><p>Add the contact forces at the current configuration to <code class="docutils literal notranslate"><span class="pre">solver.fcont</span></code> (compiled;
-see <code class="xref py py-meth docutils literal notranslate"><span class="pre">Type25.forces</span></code>; the torch path with a coupled cohesive interface)</p>
+see <code class="xref py py-meth docutils literal notranslate"><span class="pre">Type25.forces</span></code>; the torch path for a TYPE24 or TYPE25 with a coupled cohesive interface)</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
@@ -1269,6 +1270,19 @@ whatever its distance. <code class="docutils literal notranslate"><span class="p
 pair (force, weights of the main nodes, nodal stiffness) and a flag of the pairs that act. The gather adds the rows of a
 node in the order of the candidate pairs, the order of the torch sum. <code class="docutils literal notranslate"><span class="pre">out</span></code> of the pass holds the sums over the pairs of each
 secondary node, <code class="docutils literal notranslate"><span class="pre">sel</span></code> its first acting candidate.</p>
+<p>With coupled cohesive interfaces (<code class="docutils literal notranslate"><span class="pre">cohesive_links</span></code>) the kernels skip the bonded pairs and keep the penetration offset of the
+released nodes (Notes of <a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.Type7" title="crashproof.explicit.contact.Type7"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type7</span></code></a>): the bonded nodes of interface l are bit l of two
+integers per node, one for each side, set on the device from <code class="docutils literal notranslate"><span class="pre">bond</span></code> and <code class="docutils literal notranslate"><span class="pre">side</span></code> before the kernels.</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_contact.FusedType7.max_release_offset">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">max_release_offset</span></span><a class="headerlink" href="#crashproof.explicit.fused_contact.FusedType7.max_release_offset" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_contact.FusedType7.n_release_offset">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">n_release_offset</span></span><a class="headerlink" href="#crashproof.explicit.fused_contact.FusedType7.n_release_offset" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
 </dd></dl>
 
 <dl class="py function">
@@ -1353,12 +1367,12 @@ subclasses) and the classes of this module, unless <a class="reference internal"
                   
 <div class="prev-next-area">
     <a class="left-prev"
-       href="crashproof.explicit.fused_line.html"
+       href="crashproof.explicit.fused_joint.html"
        title="previous page">
       <i class="fa-solid fa-angle-left"></i>
       <div class="prev-next-info">
         <p class="prev-next-subtitle">previous</p>
-        <p class="prev-next-title">crashproof.explicit.fused_line</p>
+        <p class="prev-next-title">crashproof.explicit.fused_joint</p>
       </div>
     </a>
     <a class="right-next"
@@ -1416,7 +1430,11 @@ subclasses) and the classes of this module, unless <a class="reference internal"
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_contact.FusedType24"><code class="docutils literal notranslate"><span class="pre">FusedType24</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_contact.FusedType25"><code class="docutils literal notranslate"><span class="pre">FusedType25</span></code></a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_contact.FusedType7"><code class="docutils literal notranslate"><span class="pre">FusedType7</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_contact.FusedType7"><code class="docutils literal notranslate"><span class="pre">FusedType7</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_contact.FusedType7.max_release_offset"><code class="docutils literal notranslate"><span class="pre">FusedType7.max_release_offset</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_contact.FusedType7.n_release_offset"><code class="docutils literal notranslate"><span class="pre">FusedType7.n_release_offset</span></code></a></li>
+</ul>
+</li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_contact.fuse_contacts"><code class="docutils literal notranslate"><span class="pre">fuse_contacts()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_contact.supported"><code class="docutils literal notranslate"><span class="pre">supported()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_contact.why_not"><code class="docutils literal notranslate"><span class="pre">why_not()</span></code></a></li>

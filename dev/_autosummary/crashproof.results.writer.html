@@ -831,6 +831,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_shell.html">crashproof.explicit.fused_shell</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_solid.html">crashproof.explicit.fused_solid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_line.html">crashproof.explicit.fused_line</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
@@ -1123,7 +1124,7 @@ the summary), <code class="docutils literal notranslate"><span class="pre">title
 <dt class="sig sig-object py" id="crashproof.results.writer.HistoryWriter.append">
 <span class="sig-name descname"><span class="pre">append</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.results.writer.HistoryWriter.append" title="Link to this definition">#</a></dt>
 <dd><p>Add a row: <code class="docutils literal notranslate"><span class="pre">{name:</span> <span class="pre">value}</span></code>; undeclared names are declared (dimension <code class="docutils literal notranslate"><span class="pre">'none'</span></code>),
-missing ones get <code class="docutils literal notranslate"><span class="pre">nan</span></code></p>
+missing ones get <code class="docutils literal notranslate"><span class="pre">nan</span></code>. Arrays are copied: a block may update its own in place later</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">

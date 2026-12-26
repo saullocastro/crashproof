@@ -1366,7 +1366,8 @@ coverage) of the blocks of the crash solver. A block is switched as a whole by
 <a class="reference internal" href="_autosummary/crashproof.explicit.fused_shell.html#crashproof.explicit.fused_shell.fuse_model" title="crashproof.explicit.fused_shell.fuse_model"><code class="xref py py-func docutils literal notranslate"><span class="pre">fuse_model()</span></code></a>; what it cannot take
 stays in torch, with the reason in the report of <code class="docutils literal notranslate"><span class="pre">fuse_model</span></code> and from
 <code class="docutils literal notranslate"><span class="pre">why_not</span></code> of <a class="reference internal" href="_autosummary/crashproof.explicit.fused_shell.html#module-crashproof.explicit.fused_shell" title="crashproof.explicit.fused_shell"><code class="xref py py-mod docutils literal notranslate"><span class="pre">fused_shell</span></code></a>,
-<a class="reference internal" href="_autosummary/crashproof.explicit.fused_solid.html#module-crashproof.explicit.fused_solid" title="crashproof.explicit.fused_solid"><code class="xref py py-mod docutils literal notranslate"><span class="pre">fused_solid</span></code></a> and <a class="reference internal" href="_autosummary/crashproof.explicit.fused_line.html#module-crashproof.explicit.fused_line" title="crashproof.explicit.fused_line"><code class="xref py py-mod docutils literal notranslate"><span class="pre">fused_line</span></code></a>.</p>
+<a class="reference internal" href="_autosummary/crashproof.explicit.fused_solid.html#module-crashproof.explicit.fused_solid" title="crashproof.explicit.fused_solid"><code class="xref py py-mod docutils literal notranslate"><span class="pre">fused_solid</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.fused_line.html#module-crashproof.explicit.fused_line" title="crashproof.explicit.fused_line"><code class="xref py py-mod docutils literal notranslate"><span class="pre">fused_line</span></code></a> and
+<a class="reference internal" href="_autosummary/crashproof.explicit.fused_joint.html#module-crashproof.explicit.fused_joint" title="crashproof.explicit.fused_joint"><code class="xref py py-mod docutils literal notranslate"><span class="pre">fused_joint</span></code></a>.</p>
 <div class="pst-scrollable-table-container"><table class="table" id="id1">
 <caption><span class="caption-text">Element blocks</span><a class="headerlink" href="#id1" title="Link to this table">#</a></caption>
 <colgroup>
@@ -1392,8 +1393,9 @@ stays in torch, with the reason in the report of <code class="docutils literal n
 <td><p><code class="docutils literal notranslate"><span class="pre">QuadraticBeam</span></code>; released ends of a plastic <code class="docutils literal notranslate"><span class="pre">Beam</span></code>, of one with <code class="docutils literal notranslate"><span class="pre">twist_axial</span></code> and of
 <code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Spring4</span></code>, <code class="docutils literal notranslate"><span class="pre">Spring13</span></code> with mass</p></td>
-<td><p>springs without mass; <code class="docutils literal notranslate"><span class="pre">KJoint2</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Spring4</span></code>, <code class="docutils literal notranslate"><span class="pre">Spring13</span></code>, <code class="docutils literal notranslate"><span class="pre">Fasteners</span></code>, <code class="docutils literal notranslate"><span class="pre">TiedType2Rupture</span></code>, <code class="docutils literal notranslate"><span class="pre">CohesiveContact</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">KJoint2</span></code>; <code class="docutils literal notranslate"><span class="pre">Fasteners</span></code> with a law of the user; <code class="docutils literal notranslate"><span class="pre">CohesiveContact</span></code> with another law than
+<code class="docutils literal notranslate"><span class="pre">BilinearTractionSeparation</span></code></p></td>
 </tr>
 </tbody>
 </table>

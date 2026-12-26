@@ -831,6 +831,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_shell.html">crashproof.explicit.fused_shell</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_solid.html">crashproof.explicit.fused_solid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_line.html">crashproof.explicit.fused_line</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
@@ -1029,7 +1030,9 @@ forces of their nodes.</p>
 </dd>
 <dt><strong>mass, Ir</strong><span class="classifier">(nn,) tensors</span></dt><dd><p>Lumped mass and lumped isotropic rotary inertia (after mass scaling).</p>
 </dd>
-<dt><a class="reference internal" href="#crashproof.explicit.solver.CrashSolver.dt" title="crashproof.explicit.solver.CrashSolver.dt"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dt</span></code></a><span class="classifier">float</span></dt><dd><p>Time increment of the next (current) increment, before the end-time truncation</p>
+<dt><a class="reference internal" href="#crashproof.explicit.solver.CrashSolver.dt" title="crashproof.explicit.solver.CrashSolver.dt"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dt</span></code></a><span class="classifier">float</span></dt><dd><p>Time increment of the next (current) increment, before the end-time truncation.</p>
+</dd>
+<dt><a class="reference internal" href="#crashproof.explicit.solver.CrashSolver.dt_const" title="crashproof.explicit.solver.CrashSolver.dt_const"><code class="xref py py-obj docutils literal notranslate"><span class="pre">dt_const</span></code></a><span class="classifier">float or None</span></dt><dd><p>Constant increment of conventional mass scaling, not reduced for damping; <code class="docutils literal notranslate"><span class="pre">None</span></code> without <code class="docutils literal notranslate"><span class="pre">model.dt_min_target</span></code></p>
 </dd>
 <dt><strong>nodal_dt</strong><span class="classifier">NodalTimeStep or None</span></dt><dd><p>The nodal time step of OpenRadioss with contact interfaces
 (<a class="reference internal" href="crashproof.explicit.nodal_dt.html#crashproof.explicit.nodal_dt.NodalTimeStep" title="crashproof.explicit.nodal_dt.NodalTimeStep"><code class="xref py py-class docutils literal notranslate"><span class="pre">crashproof.explicit.nodal_dt.NodalTimeStep</span></code></a>), when <code class="docutils literal notranslate"><span class="pre">model.dt_nodal</span></code> is set
@@ -1088,7 +1091,13 @@ synchronisation per increment)</p>
 <dl class="py property">
 <dt class="sig sig-object py" id="crashproof.explicit.solver.CrashSolver.dt">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">dt</span></span><a class="headerlink" href="#crashproof.explicit.solver.CrashSolver.dt" title="Link to this definition">#</a></dt>
-<dd><p>Time increment of the next (current) increment, before the end-time truncation</p>
+<dd><p>Time increment of the next (current) increment, before the end-time truncation. A value assigned with conventional mass scaling is also the new constant increment, <a class="reference internal" href="#crashproof.explicit.solver.CrashSolver.dt_const" title="crashproof.explicit.solver.CrashSolver.dt_const"><code class="xref py py-attr docutils literal notranslate"><span class="pre">dt_const</span></code></a></p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.solver.CrashSolver.dt_const">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">dt_const</span></span><a class="headerlink" href="#crashproof.explicit.solver.CrashSolver.dt_const" title="Link to this definition">#</a></dt>
+<dd><p>Constant increment of conventional mass scaling, not reduced for damping; <code class="docutils literal notranslate"><span class="pre">None</span></code> without <code class="docutils literal notranslate"><span class="pre">model.dt_min_target</span></code></p>
 </dd></dl>
 
 <dl class="py property">
@@ -1107,11 +1116,11 @@ the contact time steps (<code class="docutils literal notranslate"><span class="
 recomputes it every cycle; with <code class="docutils literal notranslate"><span class="pre">model.dt_nodal</span></code> also the nodal time step of
 OpenRadioss with contact interfaces (<a class="reference internal" href="crashproof.explicit.nodal_dt.html#crashproof.explicit.nodal_dt.NodalTimeStep" title="crashproof.explicit.nodal_dt.NodalTimeStep"><code class="xref py py-class docutils literal notranslate"><span class="pre">crashproof.explicit.nodal_dt.NodalTimeStep</span></code></a>,
 element and interface stiffness of the last increment; <code class="xref py py-attr docutils literal notranslate"><span class="pre">nodal_dt</span></code>). With conventional mass scaling to a target
-(<code class="docutils literal notranslate"><span class="pre">model.dt_min_target</span></code>) the increment stays at <a class="reference internal" href="#crashproof.explicit.solver.CrashSolver.dt" title="crashproof.explicit.solver.CrashSolver.dt"><code class="xref py py-attr docutils literal notranslate"><span class="pre">dt</span></code></a>. With selective mass scaling
+(<code class="docutils literal notranslate"><span class="pre">model.dt_min_target</span></code>) it is the constant <a class="reference internal" href="#crashproof.explicit.solver.CrashSolver.dt_const" title="crashproof.explicit.solver.CrashSolver.dt_const"><code class="xref py py-attr docutils literal notranslate"><span class="pre">dt_const</span></code></a>. With selective mass scaling
 it is <code class="docutils literal notranslate"><span class="pre">model.ams.next_dt(self)</span></code> (by default without the contact time steps, as
 OpenRadioss under <code class="docutils literal notranslate"><span class="pre">/DT/AMS</span></code>). Objects of <code class="docutils literal notranslate"><span class="pre">model.walls</span></code> with a <code class="docutils literal notranslate"><span class="pre">limit_dt(solver,</span> <span class="pre">dt)</span></code>
-method (e.g. /DAMP, which shortens the increment as OpenRadioss does) may reduce it last.
-Sets and returns <a class="reference internal" href="#crashproof.explicit.solver.CrashSolver.dt" title="crashproof.explicit.solver.CrashSolver.dt"><code class="xref py py-attr docutils literal notranslate"><span class="pre">dt</span></code></a>.</p>
+method (e.g. /DAMP, which shortens the increment as OpenRadioss does) may reduce it last, in every
+increment from the value without them. Sets and returns <a class="reference internal" href="#crashproof.explicit.solver.CrashSolver.dt" title="crashproof.explicit.solver.CrashSolver.dt"><code class="xref py py-attr docutils literal notranslate"><span class="pre">dt</span></code></a>.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1261,6 +1270,7 @@ Abaqus dissipates by viscoelasticity.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.CrashSolver.E"><code class="docutils literal notranslate"><span class="pre">CrashSolver.E</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.CrashSolver.device_time_support"><code class="docutils literal notranslate"><span class="pre">CrashSolver.device_time_support()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.CrashSolver.dt"><code class="docutils literal notranslate"><span class="pre">CrashSolver.dt</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.CrashSolver.dt_const"><code class="docutils literal notranslate"><span class="pre">CrashSolver.dt_const</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.CrashSolver.dt_prev"><code class="docutils literal notranslate"><span class="pre">CrashSolver.dt_prev</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.CrashSolver.next_dt"><code class="docutils literal notranslate"><span class="pre">CrashSolver.next_dt()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.CrashSolver.run"><code class="docutils literal notranslate"><span class="pre">CrashSolver.run()</span></code></a></li>

@@ -831,6 +831,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_shell.html">crashproof.explicit.fused_shell</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_solid.html">crashproof.explicit.fused_solid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_line.html">crashproof.explicit.fused_line</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
@@ -1098,6 +1099,12 @@ shared too (<a class="reference internal" href="crashproof.explicit.batch_contac
 </dd></dl>
 
 <dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.batch_models.BatchSolver.dt_const">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">dt_const</span></span><a class="headerlink" href="#crashproof.explicit.batch_models.BatchSolver.dt_const" title="Link to this definition">#</a></dt>
+<dd><p>Constant increment of conventional mass scaling, not reduced for damping, else <code class="docutils literal notranslate"><span class="pre">None</span></code>; in the device-time mode the smallest one of the designs</p>
+</dd></dl>
+
+<dl class="py property">
 <dt class="sig sig-object py" id="crashproof.explicit.batch_models.BatchSolver.dt_prev">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">dt_prev</span></span><a class="headerlink" href="#crashproof.explicit.batch_models.BatchSolver.dt_prev" title="Link to this definition">#</a></dt>
 <dd><p>Last time increment; in the device-time mode the smallest one of the designs</p>
@@ -1244,6 +1251,12 @@ or <code class="docutils literal notranslate"><span class="pre">'failed'</span><
 <dt class="sig sig-object py" id="crashproof.explicit.batch_models.DesignView.dt">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">dt</span></span><a class="headerlink" href="#crashproof.explicit.batch_models.DesignView.dt" title="Link to this definition">#</a></dt>
 <dd><p>Time increment of the next increment, before the end-time truncation</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.batch_models.DesignView.dt_const">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">dt_const</span></span><a class="headerlink" href="#crashproof.explicit.batch_models.DesignView.dt_const" title="Link to this definition">#</a></dt>
+<dd><p>Constant increment of conventional mass scaling, not reduced for damping; <code class="docutils literal notranslate"><span class="pre">None</span></code> without it</p>
 </dd></dl>
 
 <dl class="py property">
@@ -1538,6 +1551,7 @@ result is the same, without a gain.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.BatchSolver"><code class="docutils literal notranslate"><span class="pre">BatchSolver</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.BatchSolver.device_time_support"><code class="docutils literal notranslate"><span class="pre">BatchSolver.device_time_support()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.BatchSolver.dt"><code class="docutils literal notranslate"><span class="pre">BatchSolver.dt</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.BatchSolver.dt_const"><code class="docutils literal notranslate"><span class="pre">BatchSolver.dt_const</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.BatchSolver.dt_prev"><code class="docutils literal notranslate"><span class="pre">BatchSolver.dt_prev</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.BatchSolver.next_dt"><code class="docutils literal notranslate"><span class="pre">BatchSolver.next_dt()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.BatchSolver.output"><code class="docutils literal notranslate"><span class="pre">BatchSolver.output()</span></code></a></li>
@@ -1551,6 +1565,7 @@ result is the same, without a gain.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.X0"><code class="docutils literal notranslate"><span class="pre">DesignView.X0</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.a"><code class="docutils literal notranslate"><span class="pre">DesignView.a</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.dt"><code class="docutils literal notranslate"><span class="pre">DesignView.dt</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.dt_const"><code class="docutils literal notranslate"><span class="pre">DesignView.dt_const</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.dt_elem"><code class="docutils literal notranslate"><span class="pre">DesignView.dt_elem</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.dt_prev"><code class="docutils literal notranslate"><span class="pre">DesignView.dt_prev</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.fadd"><code class="docutils literal notranslate"><span class="pre">DesignView.fadd</span></code></a></li>

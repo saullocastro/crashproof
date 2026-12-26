@@ -114,7 +114,8 @@ GPUs. Restrict the secondary nodes of a wall to those that can reach it.
   and adds in the order of one process.
 
 A contact coupled to a cohesive interface (:class:`~crashproof.explicit.cohesive_contact.CohesiveContact`)
-is not divided but evaluated whole in every process.
+is divided if it is a compiled ``Type7``: every process has the whole interface, so it knows which nodes are bonded. Any other
+coupled contact is evaluated whole in every process, and the device-time mode refuses it.
 
 **Damping.** Rayleigh damping and dynamic relaxation act node by node: every
 process damps its own nodes, and all processes damp the shared ones alike. Kinetic
@@ -148,7 +149,7 @@ summed like the forces, and those of tied nodes, RBE2 and RBE3 are moved as in o
 
 **Device-time mode.** The time step and the loop stay on the device (``device_time=True``) for the models that
 one process can run in this mode, if every contact is a compiled Type7, Type24 or Type25 (``fuse='all'``), with their loads, driven motions,
-rigid walls, damping, pretension and conventional mass scaling. Sensors and stop criteria are evaluated by the host after every increment, so a
+rigid walls, damping, pretension and conventional mass scaling. Springs, beams, trusses and joints must have a compiled version. Sensors and stop criteria are evaluated by the host after every increment, so a
 load, motion or contact switched by a sensor is refused in this mode. The host does not wait
 for the device within an increment: the smallest time step, the search tests and the deletion flags of the contact
 surfaces are reduced on the device. The lists of ghosts and of exchanged contact rows are filled up to a fixed

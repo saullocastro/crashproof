@@ -54,7 +54,7 @@
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="crashproof.explicit.fused_contact" href="crashproof.explicit.fused_contact.html" />
+    <link rel="next" title="crashproof.explicit.fused_joint" href="crashproof.explicit.fused_joint.html" />
     <link rel="prev" title="crashproof.explicit.fused_solid" href="crashproof.explicit.fused_solid.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
@@ -831,6 +831,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_shell.html">crashproof.explicit.fused_shell</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_solid.html">crashproof.explicit.fused_solid</a></li>
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">crashproof.explicit.fused_line</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
@@ -968,11 +969,12 @@ with any rate definition and filter, heating;</p></li>
 <code class="docutils literal notranslate"><span class="pre">scf</span></code> (Abaqus B31), <code class="docutils literal notranslate"><span class="pre">shear_axes</span></code>, <code class="docutils literal notranslate"><span class="pre">twist_axial</span></code>, strain rate, Johnson-Cook failure; released ends for
 elastic beams with <code class="docutils literal notranslate"><span class="pre">shear_axes='chord'</span></code> and without <code class="docutils literal notranslate"><span class="pre">twist_axial</span></code>;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code> without released ends, all other options;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">Spring4</span></code> and <code class="docutils literal notranslate"><span class="pre">Spring13</span></code> with a mass, every law of <a class="reference internal" href="crashproof.explicit.spring.html#crashproof.explicit.spring.SpringLaw" title="crashproof.explicit.spring.SpringLaw"><code class="xref py py-class docutils literal notranslate"><span class="pre">SpringLaw</span></code></a>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Spring4</span></code> and <code class="docutils literal notranslate"><span class="pre">Spring13</span></code>, with and without mass, every law of <a class="reference internal" href="crashproof.explicit.spring.html#crashproof.explicit.spring.SpringLaw" title="crashproof.explicit.spring.SpringLaw"><code class="xref py py-class docutils literal notranslate"><span class="pre">SpringLaw</span></code></a>;</p></li>
+<li><p>the joints <a class="reference internal" href="crashproof.explicit.tied_rupture.html#crashproof.explicit.tied_rupture.TiedType2Rupture" title="crashproof.explicit.tied_rupture.TiedType2Rupture"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedType2Rupture</span></code></a> and
+<a class="reference internal" href="crashproof.explicit.fastener.html#crashproof.explicit.fastener.Fasteners" title="crashproof.explicit.fastener.Fasteners"><code class="xref py py-class docutils literal notranslate"><span class="pre">Fasteners</span></code></a>, whose compiled versions are in <a class="reference internal" href="crashproof.explicit.fused_joint.html#module-crashproof.explicit.fused_joint" title="crashproof.explicit.fused_joint"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.fused_joint</span></code></a>.</p></li>
 </ul>
 <p>Not supported: released ends of plastic beams, of beams with <code class="docutils literal notranslate"><span class="pre">twist_axial</span></code> or <code class="docutils literal notranslate"><span class="pre">shear_axes='section'</span></code> (<code class="docutils literal notranslate"><span class="pre">*RELEASE</span></code> on
-the <code class="docutils literal notranslate"><span class="pre">B31</span></code> of Abaqus decks) and of <code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code>, which are solved by an iteration over the element; springs without mass,
-whose time step needs the time steps of the other blocks; subclasses of the blocks and of their materials; other
+the <code class="docutils literal notranslate"><span class="pre">B31</span></code> of Abaqus decks) and of <code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code>, which are solved by an iteration over the element; subclasses of the blocks and of their materials; other
 precisions than <code class="docutils literal notranslate"><span class="pre">float64</span></code>.</p>
 <section id="notes">
 <h3>Notes<a class="headerlink" href="#notes" title="Link to this heading">#</a></h3>
@@ -1045,14 +1047,14 @@ once over the points of an element.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="crashproof.explicit.fused_line.fuse_lines">
 <span class="sig-prename descclassname"><span class="pre">crashproof.explicit.fused_line.</span></span><span class="sig-name descname"><span class="pre">fuse_lines</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">strict</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_line.fuse_lines" title="Link to this definition">#</a></dt>
-<dd><p>Switch the trusses, beams and springs of a model to their compiled versions, in place</p>
+<dd><p>Switch the trusses, beams, springs, fasteners, ties with rupture and cohesive interfaces of a model to their compiled versions, in place</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>model</strong><span class="classifier">CrashModel</span></dt><dd><p>Model, before the solver is created.</p>
 </dd>
 <dt><strong>strict</strong><span class="classifier">bool, optional</span></dt><dd><p>Raise <code class="docutils literal notranslate"><span class="pre">NotImplementedError</span></code> for a block of these types (<code class="docutils literal notranslate"><span class="pre">Truss</span></code>, <code class="docutils literal notranslate"><span class="pre">Beam</span></code>, <code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code>, <code class="docutils literal notranslate"><span class="pre">Spring4</span></code>,
-<code class="docutils literal notranslate"><span class="pre">Spring13</span></code>) without compiled version. Default <code class="docutils literal notranslate"><span class="pre">False</span></code>: such blocks stay in torch.</p>
+<code class="docutils literal notranslate"><span class="pre">Spring13</span></code>, <code class="docutils literal notranslate"><span class="pre">Fasteners</span></code>, <code class="docutils literal notranslate"><span class="pre">TiedType2Rupture</span></code>, <code class="docutils literal notranslate"><span class="pre">CohesiveContact</span></code>) without compiled version. Default <code class="docutils literal notranslate"><span class="pre">False</span></code>: such blocks stay in torch.</p>
 </dd>
 </dl>
 </dd>
@@ -1129,11 +1131,11 @@ once over the points of an element.</p>
       </div>
     </a>
     <a class="right-next"
-       href="crashproof.explicit.fused_contact.html"
+       href="crashproof.explicit.fused_joint.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">crashproof.explicit.fused_contact</p>
+        <p class="prev-next-title">crashproof.explicit.fused_joint</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>

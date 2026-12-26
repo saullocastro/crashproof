@@ -945,7 +945,9 @@ increment and adds mass to the elements that would need a smaller one;</p></li>
 (<code class="docutils literal notranslate"><span class="pre">model.ams.next_dt</span></code>), by default without the contact time steps, as
 OpenRadioss under <code class="docutils literal notranslate"><span class="pre">/DT/AMS</span></code>;</p></li>
 <li><p>objects of <code class="docutils literal notranslate"><span class="pre">model.walls</span></code> with a <code class="docutils literal notranslate"><span class="pre">limit_dt</span></code> method may shorten it last
-(Rayleigh damping shortens the increment as OpenRadioss does).</p></li>
+(Rayleigh damping shortens the increment as OpenRadioss does). With conventional
+mass scaling they do so from the fixed increment,
+<a class="reference internal" href="_autosummary/crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver.dt_const" title="crashproof.explicit.solver.CrashSolver.dt_const"><code class="xref py py-attr docutils literal notranslate"><span class="pre">dt_const</span></code></a>, in every step.</p></li>
 </ul>
 <p>The increment is also shortened to end exactly at <code class="docutils literal notranslate"><span class="pre">model.T</span></code>.
 <a class="reference internal" href="explicit_mass_scaling.html"><span class="doc">Mass scaling</span></a> explains when to use which mass scaling.</p>

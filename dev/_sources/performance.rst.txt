@@ -482,7 +482,8 @@ coverage) of the blocks of the crash solver. A block is switched as a whole by
 :func:`~crashproof.explicit.fused_shell.fuse_model`; what it cannot take
 stays in torch, with the reason in the report of ``fuse_model`` and from
 ``why_not`` of :mod:`~crashproof.explicit.fused_shell`,
-:mod:`~crashproof.explicit.fused_solid` and :mod:`~crashproof.explicit.fused_line`.
+:mod:`~crashproof.explicit.fused_solid`, :mod:`~crashproof.explicit.fused_line` and
+:mod:`~crashproof.explicit.fused_joint`.
 
 .. list-table:: Element blocks
     :header-rows: 1
@@ -499,8 +500,9 @@ stays in torch, with the reason in the report of ``fuse_model`` and from
     * - ``Truss``, ``Beam``, ``FibreBeam``
       - ``QuadraticBeam``; released ends of a plastic ``Beam``, of one with ``twist_axial`` and of
         ``FibreBeam``
-    * - ``Spring4``, ``Spring13`` with mass
-      - springs without mass; ``KJoint2``
+    * - ``Spring4``, ``Spring13``, ``Fasteners``, ``TiedType2Rupture``, ``CohesiveContact``
+      - ``KJoint2``; ``Fasteners`` with a law of the user; ``CohesiveContact`` with another law than
+        ``BilinearTractionSeparation``
 
 .. list-table:: Materials and failure
     :header-rows: 1

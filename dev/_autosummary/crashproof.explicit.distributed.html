@@ -831,6 +831,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_shell.html">crashproof.explicit.fused_shell</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_solid.html">crashproof.explicit.fused_solid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_line.html">crashproof.explicit.fused_line</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
@@ -1671,6 +1672,28 @@ the replicated blocks are added in place.</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.distributed.SharedNodes.step_dt_dev">
+<span class="sig-name descname"><span class="pre">step_dt_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">d</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.distributed.SharedNodes.step_dt_dev" title="Link to this definition">#</a></dt>
+<dd><p>As <a class="reference internal" href="#crashproof.explicit.distributed.SharedNodes.step_dt" title="crashproof.explicit.distributed.SharedNodes.step_dt"><code class="xref py py-meth docutils literal notranslate"><span class="pre">step_dt()</span></code></a>, without synchronisation</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">DistributedSolver</span></dt><dd><p>The solver of the process.</p>
+</dd>
+<dt><strong>d</strong><span class="classifier">0-d tensor</span></dt><dd><p>Smallest element time step of the partitioned blocks of this process, in the time unit of the model.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>0-d tensor</dt><dd><p>The smallest of <code class="docutils literal notranslate"><span class="pre">d</span></code> and the time steps of the replicated blocks.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.distributed.SharedNodes.table">
 <span class="sig-name descname"><span class="pre">table</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">xs</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rows</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">here</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.distributed.SharedNodes.table" title="Link to this definition">#</a></dt>
 <dd><p>Table that is the same in every process, each row from the process that counts it</p>
@@ -1881,6 +1904,7 @@ process group, and wait for them</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.distributed.SharedNodes.start_again"><code class="docutils literal notranslate"><span class="pre">SharedNodes.start_again()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.distributed.SharedNodes.start_dev"><code class="docutils literal notranslate"><span class="pre">SharedNodes.start_dev()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.distributed.SharedNodes.step_dt"><code class="docutils literal notranslate"><span class="pre">SharedNodes.step_dt()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.distributed.SharedNodes.step_dt_dev"><code class="docutils literal notranslate"><span class="pre">SharedNodes.step_dt_dev()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.distributed.SharedNodes.table"><code class="docutils literal notranslate"><span class="pre">SharedNodes.table()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.distributed.SharedNodes.velocity"><code class="docutils literal notranslate"><span class="pre">SharedNodes.velocity()</span></code></a></li>
 </ul>

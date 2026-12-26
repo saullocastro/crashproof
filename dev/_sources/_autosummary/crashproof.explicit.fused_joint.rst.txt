@@ -1,0 +1,6 @@
+﻿crashproof.explicit.fused\_joint
+================================
+
+.. automodule:: crashproof.explicit.fused_joint
+    :members:
+    :show-inheritance:

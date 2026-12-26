@@ -138,7 +138,9 @@ change this:
   (``model.ams.next_dt``), by default without the contact time steps, as
   OpenRadioss under ``/DT/AMS``;
 * objects of ``model.walls`` with a ``limit_dt`` method may shorten it last
-  (Rayleigh damping shortens the increment as OpenRadioss does).
+  (Rayleigh damping shortens the increment as OpenRadioss does). With conventional
+  mass scaling they do so from the fixed increment,
+  :attr:`~crashproof.explicit.solver.CrashSolver.dt_const`, in every step.
 
 The increment is also shortened to end exactly at ``model.T``.
 :doc:`explicit_mass_scaling` explains when to use which mass scaling.
