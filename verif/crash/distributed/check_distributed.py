@@ -619,11 +619,11 @@ MODELS = {'sensors': (sensors, 300), 'damped': (damped, 300), 'dampfree': (dampf
 CASES = ['hooks/torch', 'hooks/fused', 'mixed/torch', 'mixed/fused', 'fixed/dev', 'scaled/fused', 'ply/torch', 'ply/fused', 'ply/dev',
          'shells/torch', 'solids/torch', 'solids/fused', 'solids/dev', 'tet10/fused']
 #: ties, contacts and connectors
-CASES2 = ['ties/torch', 'ties/fused', 'ties/all', 'contact7/torch', 'contact7/fused', 'contact11/fused', 'contact24/torch',
+CASES2 = ['ties/torch', 'ties/fused', 'ties/all', 'contact7/torch', 'contact7/fused', 'contact7/all', 'contact11/fused', 'contact24/torch',
           'contact24/fused', 'contact24/all', 'contact25/torch', 'contact25/fused', 'contact25/all', 'layers/torch', 'layers/fused',
           'links/fused', 'bars/torch', 'bars/fused', 'quads/torch', 'quads/fused', 'tiesdt/torch', 'tiesdt/fused', 'tiesdt/all']
 #: contacts, rigid bodies and ties in the device-time mode
-CASES_DEV = ['contact25/alldev', 'tied25/all', 'tied25/alldev', 'mixed/dev', 'scaled/dev', 'pressfree/dev', 'press25/alldev',
+CASES_DEV = ['contact7/alldev', 'contact24/alldev', 'contact25/alldev', 'tied25/all', 'tied25/alldev', 'mixed/dev', 'scaled/dev', 'pressfree/dev', 'press25/alldev',
              'planes/alldev']
 #: cases of ``alldev`` whose one-process run is in the device-time mode too: a smooth amplitude, a moving wall and the loaded area
 #: of a pressure agree with the time on the host to round-off only

@@ -5,7 +5,7 @@ Contacts of a decomposed model (:mod:`crashproof.explicit.distributed_contact`)
 :class:`DividedContacts` evaluates the contacts of the
 :class:`~crashproof.explicit.distributed.SharedNodes` of a
 :class:`~crashproof.explicit.distributed.DistributedSolver`. The interfaces of :func:`divisible` (Type7, Type11,
-Type24, Type25 and the compiled Type25) are divided over the processes; any other one is evaluated whole in every
+Type24, Type25 and the compiled Type7, Type24 and Type25) are divided over the processes; any other one is evaluated whole in every
 process.
 
 Notes
@@ -26,11 +26,15 @@ another process holds, with the number of pass and secondary entity; the receive
 number and adds them in this order. A secondary entity belongs to one process, so the order is that of
 one process and the sum is equal bit for bit if the terms are.
 
-**Compiled Type25** (:class:`_Rows`). The compiled search gives every process the candidates of all secondary entities, the same
+**Compiled Type24 and Type25** (:class:`_Rows`). The compiled search gives every process the candidates of all secondary entities, the same
 lists everywhere. A process evaluates its own entities and sends the result of an entity (force, weights, stiffness and the
 position of the selected pair in the common list) to the processes that hold a node of one of its candidate pairs. Which
 entities these are is known to both sides from the common lists, so between two searches the messages have a fixed size and
-the host does not wait for any number. The gather kernel of one process then adds the rows over the common lists.
+the host does not wait for any number. The gather kernel of one process then adds the rows over the common lists. The remembered solid face of a Type24
+node is a candidate too, so the processes exchange these faces before a search.
+
+**Compiled Type7** (:class:`_Rows7`). Several pairs of a node can act, so the messages hold the rows of candidate pairs instead of entities. The
+kernel works on the common lists and leaves out the nodes of the other processes.
 
 **Device-time mode.** :meth:`DividedContacts.pre_dev`, :meth:`~DividedContacts.rebuild_dev` and
 :meth:`~DividedContacts.post_dev` are the phases of :class:`~crashproof.explicit.fused_contact.FusedType25` for all interfaces.
@@ -47,11 +51,11 @@ import torch.distributed as dist
 
 from .contact import Type7, Type25, segmented_sum
 from .contact_extra import Type11, Type24
-from .fused_contact import NOUT, FusedType25, _ext
+from .fused_contact import NOUT, NR7, FusedType7, FusedType24, FusedType25
 
 __all__ = ['DividedContacts', 'divisible', 'ordered_sum']
 
-_TYPES = (Type7, Type11, Type24, Type25, FusedType25)
+_TYPES = (Type7, Type11, Type24, Type25, FusedType7, FusedType24, FusedType25)
 _CLASSES = {}
 _BASE = 1 << 32
 
@@ -183,7 +187,16 @@ class _Divided:
 
 
 class _DividedCompiled(_Divided):
-    r"""Mixin of a divided :class:`~crashproof.explicit.fused_contact.FusedType25`"""
+    r"""Mixin of a divided :class:`~crashproof.explicit.fused_contact.FusedType25` or
+    :class:`~crashproof.explicit.fused_contact.FusedType24`"""
+
+    def _rebuild(self, solver, dt):
+        if isinstance(self, Type24):                           # the faces that the nodes of other processes remember
+            for p in self.passes:
+                if p.kind == 'ns':
+                    h = torch.where(p._own, p.hseg, torch.full_like(p.hseg, -1))
+                    p.hseg.copy_(self._div.sh.reduce(h, dist.ReduceOp.MAX))
+        super()._rebuild(solver, dt)
 
     def _set_cand(self, p, cnt, cj, cptr=None):
         r"""Keep the candidates of all secondary entities (``p._full``) and give the kernel those of this process"""
@@ -241,6 +254,35 @@ class _DividedCompiled(_Divided):
         self.u_prev.copy_(solver.u)
 
 
+class _DividedCompiled7(_DividedCompiled):
+    r"""Mixin of a divided :class:`~crashproof.explicit.fused_contact.FusedType7`"""
+
+    def _start(self):
+        r"""The kernels leave out the nodes of other processes, and the gather"""
+        p = self.passes[0]
+        p._ftensors[-1] = p._own
+        self._kz.set_type7(self._gap_rule(), *p._ftensors[-4:])
+        self._kz.split = True
+        self._rows = _Rows7(self)
+
+    def _set_cand(self, p, cnt, cj, cptr=None):
+        super(_DividedCompiled, self)._set_cand(p, cnt, cj, cptr)
+        k = p._own[p.cand[0]]                                  # pairs of this process, for the lists of the ghosts
+        p.cand = (p.cand[0][k], p.cand[1][k])
+
+    @staticmethod
+    def _own_cand(p):
+        c = p.__dict__.get('_cand32')
+        if c is None or p.cand is None:
+            return False
+        k = p._own[c[2].long()]
+        return torch.equal(c[2].long()[k], p.cand[0]) and torch.equal(c[1].long()[k], p.cand[1])
+
+    def _build_gather(self):
+        super(_DividedCompiled, self)._build_gather()
+        self._rows.lists()
+
+
 class _List:
     r"""Index list in memory that stays where it is while the list fits
 
@@ -254,7 +296,8 @@ class _List:
     Notes
     -----
     The two sides of a message set lists of the same length at the same time, so their sizes ``cap`` stay equal. An
-    empty list keeps the entries of the previous one: they are valid rows, sent and written without effect.
+    empty list keeps the entries of the previous one: they are valid rows, sent and written without effect. Where the rows change
+    their meaning from one list to the next, ``spare`` is a row that nobody reads.
     """
 
     def __init__(self, dev):
@@ -263,12 +306,14 @@ class _List:
     def __len__(self):
         return len(self.idx)
 
-    def set(self, new):
+    def set(self, new, spare=None):
         r"""Replace the entries
 
         Parameters
         ----------
         new : (n,) long tensor
+        spare : int, optional
+            Entry of an empty list. Default ``None``: the previous entries.
         """
         n = len(new)
         if n > len(self.idx):
@@ -277,6 +322,8 @@ class _List:
         if n:
             self.idx[:n] = new
             self.idx[n:] = new[-1]
+        elif spare is not None:
+            self.idx.fill_(spare)
 
 
 class _Rows:
@@ -306,7 +353,7 @@ class _Rows:
         self.out = torch.zeros(n, NOUT, dtype=torch.float64, device=c.dev)
         self.sel = torch.full((n,), -1, dtype=torch.int32, device=c.dev)
         self.shift = torch.zeros(n, dtype=torch.int32, device=c.dev)
-        self.kz = _ext(c.dev).Type25Kernels(c._params())
+        self.kz = c._new_kernels()
         self.send = [_List(c.dev) for _ in range(c._div.sh.size)]
         self.recv = [_List(c.dev) for _ in range(c._div.sh.size)]
         self.at, i = [], 0
@@ -339,7 +386,7 @@ class _Rows:
             fj.copy_(cj)
             fi.copy_(ci)
             self.kz.set_candidates(p._kidx, fp, p._bufs['fj'], p._bufs['fi'])
-            p._cand32 = (fp, fj, fi)                           # read by FusedType25._build_gather
+            p._cand32 = (fp, fj, fi)                           # read by CompiledContact._build_gather
             sec, mn, cl = p.sec.reshape(n, -1), p.main[cj.long()], ci.long()
             owner = d.owner[sec[:, 0]]
             for q in range(size):                              # entities of which process q needs the result
@@ -376,6 +423,59 @@ class _Rows:
             self.out[i, :m] = x[:, :m]
             self.sel[i] = x[:, m].to(torch.int32)
         self.kz.gather(f, stifn)
+
+
+class _Rows7:
+    r"""Rows of the candidate pairs of a divided :class:`~crashproof.explicit.fused_contact.FusedType7`: the messages between the
+    processes and the sum by the gather of its kernels
+
+    Parameters
+    ----------
+    contact : _DividedCompiled7
+        After the start of the division.
+    """
+    #: made again from the candidates (:meth:`_DividedCompiled.restored`)
+    restart_state = False
+
+    def __init__(self, contact):
+        self.c, size = contact, contact._div.sh.size
+        self.send, self.recv = [_List(contact.dev) for _ in range(size)], [_List(contact.dev) for _ in range(size)]
+
+    gen = _Rows.gen
+
+    def lists(self):
+        r"""After a search: the pairs to send and to receive. The last row of the buffers is spare"""
+        c, d = self.c, self.c._div
+        p, rank = c.passes[0], d.sh.rank
+        _, cj, ci = p._cand32
+        sec, mn = p.sec[ci.long()], p.main[cj.long()]
+        owner, spare = d.owner[sec], len(p._bufs['on']) - 1
+        for q in range(d.sh.size):
+            if q != rank:
+                self.send[q].set(torch.nonzero((owner == rank) & (d.has[q][sec] | d.has[q][mn].any(1))).reshape(-1), spare)
+                self.recv[q].set(torch.nonzero((owner == q) & (d.has[rank][sec] | d.has[rank][mn].any(1))).reshape(-1), spare)
+
+    def gather(self, f, stifn):
+        r"""Exchange the rows and add them at the nodes
+
+        Parameters
+        ----------
+        f : (nn, 3) tensor
+            Contact forces, written; complete at the nodes of this process.
+        stifn : (nn,) tensor
+            Interface stiffness of the nodes, written.
+        """
+        b = self.c.passes[0]._bufs
+        on, rows = b['on'], b['rows'].reshape(-1, NR7)
+        send = [torch.cat((rows[q.idx], on[q.idx, None].to(rows.dtype)), 1) for q in self.send]
+        for q, x in self.c._div._p2p(send, [len(q) for q in self.recv], NR7 + 1).items():
+            i = self.recv[q].idx
+            rows[i], on[i] = x[:, :NR7], x[:, NR7].to(torch.int32)
+        self.c._kz.gather(f, stifn)
+
+
+#: mixin of a divided interface by its type; all others: :class:`_Divided`
+_MIXIN = {FusedType7: _DividedCompiled7, FusedType24: _DividedCompiled, FusedType25: _DividedCompiled}
 
 
 def undivided_type(contact):
@@ -445,7 +545,7 @@ class DividedContacts:
         for c in cs:
             T = type(c)
             if T not in _CLASSES:
-                _CLASSES[T] = type('Divided' + T.__name__, (_DividedCompiled if T is FusedType25 else _Divided, T),
+                _CLASSES[T] = type('Divided' + T.__name__, (_MIXIN.get(T, _Divided), T),
                                    {'__module__': __name__})
             c.__class__ = _CLASSES[T]
             c._div, c._flag, c._on = self, True, True
@@ -453,6 +553,8 @@ class DividedContacts:
             for p in c.passes:
                 p._own = self.owner[p.sec.reshape(len(p.sec), -1)[:, 0]] == sh.rank
                 p._own_idx = torch.nonzero(p._own).reshape(-1)
+            if isinstance(c, _DividedCompiled7):
+                c._start()
         self._gsend, self._grecv = [[_List(dev) for _ in range(sh.size)] for _ in range(2)]
         self._ghost_lists()
 
