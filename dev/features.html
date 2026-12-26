@@ -843,14 +843,14 @@ there is no mapping.</p></li>
 objects that only read or prescribe nodal quantities, it works beside
 compiled blocks. “No” means that it runs in torch, also in a model with
 compiled blocks. The limits are in <a class="reference internal" href="compiled_blocks.html"><span class="doc">What runs compiled</span></a>. A “no” also keeps a
-model out of the device-time mode and of CUDA graphs, except for pressure loads
-and planar rigid walls (<a class="reference internal" href="compiled_blocks.html#compiled-device-time"><span class="std std-ref">Device-time mode: loads, motions and walls</span></a>).</p></li>
+model out of the device-time mode and of CUDA graphs, except for pressure loads, rigid walls, damping and
+pretension (<a class="reference internal" href="compiled_blocks.html#compiled-device-time"><span class="std std-ref">Device-time mode: what runs in it</span></a>).</p></li>
 <li><p><em>Several GPUs</em>: accepted by the domain decomposition
 (<a class="reference internal" href="explicit_distributed.html"><span class="doc">Several GPUs: domain decomposition</span></a>). “Yes” alone means that the work is divided
 among the processes. “Yes, repeated” means that every process evaluates the
 whole object, so it does not get faster with more GPUs.
 With contacts, the device-time mode and CUDA graphs (<code class="docutils literal notranslate"><span class="pre">nccl</span></code>) need every contact
-to be a compiled TYPE25.</p></li>
+to be a compiled TYPE7, TYPE24 or TYPE25.</p></li>
 <li><p><em>Verified in</em>: the section of <a class="reference internal" href="explicit_verification.html"><span class="doc">Verification of the general solver</span></a> and the main unit
 tests in <code class="docutils literal notranslate"><span class="pre">tests/</span></code>.</p></li>
 </ul>
@@ -1304,9 +1304,9 @@ beam, tabulated hardening.</p>
 <td><p><code class="docutils literal notranslate"><span class="pre">/INTER/TYPE7</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">*CONTACT</span> <span class="pre">PAIR</span></code></p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.contact.html#crashproof.explicit.contact.Type7" title="crashproof.explicit.contact.Type7"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type7</span></code></a></p></td>
-<td><p>no</p></td>
 <td><p>yes</p></td>
-<td><p>Constraints; <code class="docutils literal notranslate"><span class="pre">test_contact</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>Constraints; <code class="docutils literal notranslate"><span class="pre">test_contact</span></code>, <code class="docutils literal notranslate"><span class="pre">test_fused_contact7</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>Penalty contact, stiffness-based, with edges</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/INTER/TYPE25</span></code></p></td>
@@ -1328,9 +1328,9 @@ beam, tabulated hardening.</p>
 <td><p><code class="docutils literal notranslate"><span class="pre">/INTER/TYPE24</span></code></p></td>
 <td><p>–</p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.contact_extra.html#crashproof.explicit.contact_extra.Type24" title="crashproof.explicit.contact_extra.Type24"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type24</span></code></a></p></td>
-<td><p>no</p></td>
 <td><p>yes</p></td>
-<td><p>Constraints; <code class="docutils literal notranslate"><span class="pre">test_contact_extra</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>Constraints; <code class="docutils literal notranslate"><span class="pre">test_contact_extra</span></code>, <code class="docutils literal notranslate"><span class="pre">test_fused_contact7</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p>Cohesive contact</p></td>
 <td><p>–</p></td>
@@ -1429,7 +1429,7 @@ beam, tabulated hardening.</p>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.damping.html#crashproof.explicit.damping.RayleighDamping" title="crashproof.explicit.damping.RayleighDamping"><code class="xref py py-class docutils literal notranslate"><span class="pre">RayleighDamping</span></code></a></p></td>
 <td><p>no</p></td>
 <td><p>yes</p></td>
-<td><p>Constraints (at ties, RBE2, RBE3); <code class="docutils literal notranslate"><span class="pre">test_damping</span></code></p></td>
+<td><p>Constraints (at ties, RBE2, RBE3); <code class="docutils literal notranslate"><span class="pre">test_damping</span></code>, <code class="docutils literal notranslate"><span class="pre">test_device_hooks</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p>Dynamic and kinetic relaxation</p></td>
 <td><p>–</p></td>
@@ -1437,7 +1437,7 @@ beam, tabulated hardening.</p>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.damping.html#crashproof.explicit.damping.DynamicRelaxation" title="crashproof.explicit.damping.DynamicRelaxation"><code class="xref py py-class docutils literal notranslate"><span class="pre">DynamicRelaxation</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.damping.html#crashproof.explicit.damping.KineticRelaxation" title="crashproof.explicit.damping.KineticRelaxation"><code class="xref py py-class docutils literal notranslate"><span class="pre">KineticRelaxation</span></code></a></p></td>
 <td><p>no</p></td>
 <td><p>yes; kinetic: repeated</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">test_damping</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_damping</span></code>, <code class="docutils literal notranslate"><span class="pre">test_device_hooks</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>Initial stress, strain, thickness</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/INISHE</span></code>, <code class="docutils literal notranslate"><span class="pre">/INISH3</span></code>, <code class="docutils literal notranslate"><span class="pre">/INIBRI</span></code>, <code class="docutils literal notranslate"><span class="pre">/INISTA</span></code></p></td>
@@ -1476,8 +1476,8 @@ beam, tabulated hardening.</p>
 <td><p>–</p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.sensors.html#crashproof.explicit.sensors.Sensor" title="crashproof.explicit.sensors.Sensor"><code class="xref py py-class docutils literal notranslate"><span class="pre">Sensor</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.sensors.html#crashproof.explicit.sensors.StopCriteria" title="crashproof.explicit.sensors.StopCriteria"><code class="xref py py-class docutils literal notranslate"><span class="pre">StopCriteria</span></code></a></p></td>
 <td><p>yes</p></td>
-<td><p>yes, repeated</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">test_sensors</span></code></p></td>
+<td><p>yes, repeated; those that switch a part: not in the device-time mode</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_sensors</span></code>, <code class="docutils literal notranslate"><span class="pre">test_device_hooks</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p>Restart</p></td>
 <td><p>–</p></td>
@@ -1527,13 +1527,13 @@ beam, tabulated hardening.</p>
 <td><p>no; one design per process</p></td>
 <td><p>Closed forms; <code class="docutils literal notranslate"><span class="pre">test_study</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>Batch of several models with one time increment (<a class="reference internal" href="batching.html"><span class="doc">Batching</span></a>)</p></td>
+<tr class="row-even"><td><p>Batch of several models with one time increment, or each with its own (<a class="reference internal" href="batching.html"><span class="doc">Batching</span></a>)</p></td>
 <td><p>–</p></td>
 <td><p>–</p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.batch_models.html#crashproof.explicit.batch_models.BatchSolver" title="crashproof.explicit.batch_models.BatchSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">BatchSolver</span></code></a></p></td>
 <td><p>yes; compiled blocks shared, hooks per design</p></td>
 <td><p>no</p></td>
-<td><p>Own runs; <code class="docutils literal notranslate"><span class="pre">test_batch_models</span></code></p></td>
+<td><p>Own runs; <code class="docutils literal notranslate"><span class="pre">test_batch_models</span></code>, <code class="docutils literal notranslate"><span class="pre">test_batch_device</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>VTK files</p></td>
 <td><p>–</p></td>

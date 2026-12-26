@@ -953,10 +953,16 @@ threads. A worker that dies costs the design that it was running.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">script</span></code> writes the job script of an array for Torque (<code class="docutils literal notranslate"><span class="pre">pbs</span></code>), PBS
 Professional (<code class="docutils literal notranslate"><span class="pre">pbspro</span></code>) or Slurm; it does not submit it. Each task takes
 every <code class="docutils literal notranslate"><span class="pre">n</span></code>-th design.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">--batch</span></code> solves several designs as one model (<a class="reference internal" href="batching.html"><span class="doc">Batching</span></a>). They
+<li><p><code class="docutils literal notranslate"><span class="pre">--batch</span></code> solves several designs as one model (<a class="reference internal" href="batching.html"><span class="doc">Batching</span></a>);
+<code class="docutils literal notranslate"><span class="pre">design.json</span></code> lists the designs of the batch and its mode. Designs that
+cannot share a batch are run alone. The run option <code class="docutils literal notranslate"><span class="pre">batch_mode</span></code> selects the
+mode. With <code class="docutils literal notranslate"><span class="pre">&quot;device&quot;</span></code> every design has its own time increment and end time
+(<a class="reference internal" href="batching.html#batch-device-time"><span class="std std-ref">Own time increments</span></a>); designs that this mode does not support are
+solved by a batch in the mode <code class="docutils literal notranslate"><span class="pre">&quot;default&quot;</span></code>, and <code class="docutils literal notranslate"><span class="pre">design.json</span></code> gives the reason.
+<code class="docutils literal notranslate"><span class="pre">&quot;graph&quot;</span></code> adds CUDA graphs, the fastest choice on a GPU. With <code class="docutils literal notranslate"><span class="pre">&quot;default&quot;</span></code> the designs
 share the smallest time increment, so the results differ slightly from those of
-single runs; <code class="docutils literal notranslate"><span class="pre">design.json</span></code> lists the designs of the batch. Designs that
-cannot share a batch are run alone.</p></li>
+single runs. Without the option, <code class="docutils literal notranslate"><span class="pre">&quot;device&quot;</span></code> is used on a GPU when all designs
+support it, and <code class="docutils literal notranslate"><span class="pre">&quot;default&quot;</span></code> otherwise.</p></li>
 </ul>
 <p>On a CPU, processes with one thread each are the first choice for small
 models; <a class="reference internal" href="batching.html"><span class="doc">Batching</span></a> has the measurements. Start one <code class="docutils literal notranslate"><span class="pre">run</span></code> per study at a time, or

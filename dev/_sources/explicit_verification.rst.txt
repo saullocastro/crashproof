@@ -342,6 +342,27 @@ Shell elements
         (``bitwise_build.py``, groups ``contact rigid tied graph``)
       - bitwise equal: 7,648 arrays on the CPU, 9,094 on CUDA; graphs = device
         time in all 1,508 arrays; one capture per run
+    * - compiled TYPE7 and TYPE24 (:class:`~crashproof.explicit.fused_contact.FusedType7`,
+        :class:`~crashproof.explicit.fused_contact.FusedType24`)
+      - 26 cases of TYPE7 and 12 of TYPE24 against torch over whole runs: all stiffness and gap options, both projections,
+        friction with its filters, initial penetrations, damping, deletion, start and stop time, nodal and contact time step
+        (``tests/test_fused_contact7.py``); the closed forms of ``tests/test_contact.py`` with the compiled class; restart;
+        device-time mode; crushing tubes in a batch (``tests/test_batch_device.py``)
+      - at most 1e-12 (relative) against torch; equal runs, runs with other thread numbers, the device-time mode, and
+        designs of a batch against their own runs: bit for bit (CPU). The same tests on a slice of an A100, with and without CUDA
+        graphs, pass; there two processes give the state of one, and TYPE25, ties and rigid bodies that of the version before,
+        bit for bit (``fused/contact7_gpu_2385109.txt``)
+    * - the same on verification decks (``verif/crash/fused/check_contact_decks.py``)
+      - ``INT_7/friction`` (two variants), ``int24_block``, and the crash box ``boxbeam`` with two TYPE7
+      - the differences from OpenRadioss are those of the torch contacts to all digits printed; compiled against torch at most
+        1e-13 on the ``INT_7`` decks, bit for bit on ``int24_block``, and 1.2e-11 on the first 0.3 ms of the crash box
+        (contact energy; the internal and kinetic energy 1.4e-13). Over its 8 ms both take 34,665 increments, with an internal energy
+        within 5.8e-3 and an external work within 5.0e-3 of OpenRadioss
+    * - the same on the QA deck ``CRA2AV4`` (768 shells, TYPE7, 22,695 increments)
+      - the forces of both contacts at the states of the torch run in every increment; whole runs of both; as a measure of the
+        sensitivity, two more torch runs whose initial coordinates differ in the last bit
+      - forces at equal states: at most 1.8e-14 (relative), with the same pairs. Whole runs: the displacements differ by 3.8e-5 at the
+        end. The torch runs with the last bit changed differ by 4e-2 and 6e-2, so this model enlarges round-off strongly
     * - reproducible scatter sums on CUDA
         (:func:`~crashproof.explicit.determinism.set_deterministic`)
       - two identical runs of the plate impulse (torch shells) and of the
@@ -489,6 +510,14 @@ Solid, cohesive and line elements
       - < 1e-8 of the largest entry of every state (torch blocks), CPU; restart and thread count bitwise;
         the same tests on a MIG slice (``fused/lines_gpu_2316583.txt``) for 36 of the sets, without
         ``shear_axes='section'``
+    * - damping, shaped rigid walls, pretension, sensors and stop criteria with the time on the device
+        (:ref:`compiled-device-time`)
+      - 117 complete runs of plates, blocks, rigid bodies, a crushed tube, an impact with ties and element deletion, and a bolted joint, against the
+        default mode; restart half way in both modes; three designs in a batch against their own runs; two processes against one;
+        the recorded increment repeated on the CPU (``tests/test_device_hooks.py``, ``verif/crash/fused/check_devhooks.py``)
+      - every state, reset, lock and switching time and reason of a stop bit for bit on the CPU; energies of a batch to 1e-12.
+        The same tests pass on a slice of an A100, with and without CUDA graphs: the modes agree there to 1e-6 (divisions by the time increment
+        round otherwise), graphs and batches with the own runs bit for bit, sums over the pairs of a contact to 1e-12
     * - compiled solid blocks (:mod:`~crashproof.explicit.fused_solid`):
         Hex8R, TShell8, Tet4, Tet10M, Penta6, Cohesive8
       - single elements per material (elastic, J2 Johnson-Cook with every
@@ -1684,6 +1713,13 @@ increments, all element states at the end, the time increments.
       - bit for bit
       - at most 1e-12
     * - the TYPE25 model, alone and with a second interface, a tied stiffener and a rigid body with fixed rotations, device-time mode (199 and 217; 33 and 72, 38 and 81); restart in this mode with 2 processes
+      - bit for bit
+      - not covered
+    * - the first model with rigid bodies, planes and a sphere, and with damping; the TYPE25 model with ties and damping or kinetic
+        relaxation; a joint with pretension of a bolt and two beams and damping: device-time mode, 2 and 4 processes; restart in this mode with 2
+      - bit for bit
+      - not covered
+    * - the TYPE7 and TYPE24 models with compiled contacts, default and device-time mode; restart with 2 processes
       - bit for bit
       - not covered
     * - sheets joined by trusses (with a gap, plastic, to failure) and integrated beams (pipe, I and rectangle, to failure) (132; 10 and 30)

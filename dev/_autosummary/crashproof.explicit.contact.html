@@ -851,6 +851,7 @@
 </ul>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.batch_models.html">crashproof.explicit.batch_models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.batch_contact.html">crashproof.explicit.batch_contact</a></li>
 </ul>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.radioss.html">crashproof.radioss</a></li>
@@ -1369,13 +1370,15 @@ their stiffness <code class="docutils literal notranslate"><span class="pre">Ks<
 </dd>
 <dt><strong>igap</strong><span class="classifier">int</span></dt><dd><p>0 or 1000 constant gap <code class="docutils literal notranslate"><span class="pre">gap_min</span></code>; 1 <code class="docutils literal notranslate"><span class="pre">max(gap_min,</span> <span class="pre">gs</span> <span class="pre">+</span> <span class="pre">gm)</span></code>; 2
 <code class="docutils literal notranslate"><span class="pre">max(gap_min,</span> <span class="pre">min(fscale_gap</span> <span class="pre">(gs</span> <span class="pre">+</span> <span class="pre">gm),</span> <span class="pre">gap_max))</span></code>; 3 as 2, also bounded by
-<code class="docutils literal notranslate"><span class="pre">percent_mesh_size</span> <span class="pre">(gs_l</span> <span class="pre">+</span> <span class="pre">gm_l)</span></code>. Default 1000.</p>
+<code class="docutils literal notranslate"><span class="pre">percent_mesh_size</span> <span class="pre">(gs_l</span> <span class="pre">+</span> <span class="pre">gm_l)</span></code>, the smallest edges at the secondary node and of the main segment, which
+needs <code class="docutils literal notranslate"><span class="pre">secondary_surface</span></code>. Default 1000.</p>
 </dd>
 <dt><strong>gap_min</strong><span class="classifier">float</span></dt><dd><p>Minimum gap (0: default <code class="docutils literal notranslate"><span class="pre">min(t_m,</span> <span class="pre">l_min</span> <span class="pre">/</span> <span class="pre">2)</span></code> with shells among the main segments,
 <code class="docutils literal notranslate"><span class="pre">t_m</span></code> the mean main thickness for <code class="docutils literal notranslate"><span class="pre">igap</span></code> 0/1000 and the smallest for the others,
 <code class="docutils literal notranslate"><span class="pre">l_min</span></code> the smallest main edge; <code class="docutils literal notranslate"><span class="pre">l_min</span> <span class="pre">/</span> <span class="pre">10</span></code> for solid main segments only).</p>
 </dd>
-<dt><strong>fscale_gap, gap_max, percent_mesh_size</strong><span class="classifier">float</span></dt><dd><p>Gap scale factor (0 means 1), maximum gap (0: none) and mesh-size fraction of <code class="docutils literal notranslate"><span class="pre">igap</span></code> 2, 3.</p>
+<dt><strong>fscale_gap, gap_max, percent_mesh_size</strong><span class="classifier">float</span></dt><dd><p>Gap scale factor (0 means 1) and maximum gap (0: none) of <code class="docutils literal notranslate"><span class="pre">igap</span></code> 2 and 3, and mesh-size fraction of <code class="docutils literal notranslate"><span class="pre">igap</span></code> 3
+(0 means 0.4, the default of the Radioss Reference Guide, <code class="docutils literal notranslate"><span class="pre">/INTER/TYPE7</span></code>).</p>
 </dd>
 <dt><strong>fric</strong><span class="classifier">float</span></dt><dd><p>Coulomb friction coefficient. Default 0.</p>
 </dd>
@@ -1479,7 +1482,9 @@ with <code class="docutils literal notranslate"><span class="pre">m_s</span></co
 incremental formulation <code class="docutils literal notranslate"><span class="pre">F_t^*</span> <span class="pre">=</span> <span class="pre">F_t^{old}</span> <span class="pre">-</span> <span class="pre">alpha</span> <span class="pre">K</span> <span class="pre">v_r</span> <span class="pre">dt</span></code> projected on the tangent plane
 and returned to the Coulomb cone <code class="docutils literal notranslate"><span class="pre">|F_t|</span> <span class="pre">&lt;=</span> <span class="pre">mu</span> <span class="pre">|F_n|</span></code>; dissipation
 <code class="docutils literal notranslate"><span class="pre">(F_t^*</span> <span class="pre">-</span> <span class="pre">F_t)</span> <span class="pre">.</span> <span class="pre">F_t</span> <span class="pre">/</span> <span class="pre">K</span></code> per increment.</p>
-<p><strong>Initial penetrations</strong> are measured in <a class="reference internal" href="#crashproof.explicit.contact.Type7.setup" title="crashproof.explicit.contact.Type7.setup"><code class="xref py py-meth docutils literal notranslate"><span class="pre">setup()</span></code></a> on the initial configuration.</p>
+<p><strong>Initial penetrations</strong> are measured in <a class="reference internal" href="#crashproof.explicit.contact.Type7.setup" title="crashproof.explicit.contact.Type7.setup"><code class="xref py py-meth docutils literal notranslate"><span class="pre">setup()</span></code></a> on the initial configuration. A warning is given when nodes penetrate by more than
+1 % of the gap and <code class="docutils literal notranslate"><span class="pre">inacti</span></code> is 0, and, for every <code class="docutils literal notranslate"><span class="pre">inacti</span></code>, when the gap at such nodes is larger than their elements: this happens in the self-contact of
+shells whose thickness is larger than their edges. <code class="docutils literal notranslate"><span class="pre">igap</span></code> 3 limits the gap by the mesh size.</p>
 <p><strong>Coupling with a cohesive interface</strong> (<code class="xref py py-class docutils literal notranslate">
 <span class="pre">CohesiveContact</span></code> <code class="docutils literal notranslate"><span class="pre">contacts</span></code>): pairs still bonded by the interface are skipped. A node is
 released while its layers may already lie within the contact gap (the bonded geometry
@@ -1536,6 +1541,12 @@ and Engineering, 51, 107-137. <a class="reference external" href="https://doi.or
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>ValueError</dt><dd><p>A secondary node is not on the secondary surface, or <code class="docutils literal notranslate"><span class="pre">igap</span></code> is 3 without this surface: its edges limit the gap.</p>
 </dd>
 </dl>
 </dd>

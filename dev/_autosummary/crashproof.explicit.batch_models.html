@@ -54,7 +54,7 @@
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="crashproof.radioss" href="crashproof.radioss.html" />
+    <link rel="next" title="crashproof.explicit.batch_contact" href="crashproof.explicit.batch_contact.html" />
     <link rel="prev" title="crashproof.explicit.modes" href="crashproof.explicit.modes.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
@@ -851,6 +851,7 @@
 </ul>
 <ul class="current nav bd-sidenav">
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">crashproof.explicit.batch_models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.batch_contact.html">crashproof.explicit.batch_contact</a></li>
 </ul>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.radioss.html">crashproof.radioss</a></li>
@@ -953,7 +954,7 @@
 <section id="batches-of-general-models-crashproof-explicit-batch-models">
 <h2>Batches of general models (<a class="reference internal" href="#module-crashproof.explicit.batch_models" title="crashproof.explicit.batch_models"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.batch_models</span></code></a>)<a class="headerlink" href="#batches-of-general-models-crashproof-explicit-batch-models" title="Link to this heading">#</a></h2>
 <p>Several <a class="reference internal" href="crashproof.explicit.model.html#crashproof.explicit.model.CrashModel" title="crashproof.explicit.model.CrashModel"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrashModel</span></code></a> (<em>designs</em>) solved together by one
-<a class="reference internal" href="#crashproof.explicit.batch_models.BatchSolver" title="crashproof.explicit.batch_models.BatchSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">BatchSolver</span></code></a>, with one time increment. The nodal operations and the element blocks that
+<a class="reference internal" href="#crashproof.explicit.batch_models.BatchSolver" title="crashproof.explicit.batch_models.BatchSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">BatchSolver</span></code></a>, with one time increment or, in the device-time mode, each with its own. The nodal operations and the element blocks that
 the designs have in common are evaluated for all designs at once; the rigid bodies, walls, contacts,
 ties, follower loads, monitors and all other blocks of a design are evaluated for it alone, in its
 own node numbers. Designs never interact: there is no contact between them, and they may occupy
@@ -991,6 +992,8 @@ other designs read the common block after the set-up.</p>
 </dd>
 <dt><strong>joined</strong><span class="classifier">int</span></dt><dd><p>Number of blocks of the batch that hold elements of more than one design.</p>
 </dd>
+<dt><strong>for_device_time</strong><span class="classifier">bool</span></dt><dd><p>Made with <code class="docutils literal notranslate"><span class="pre">device_time=True</span></code>.</p>
+</dd>
 </dl>
 </dd>
 </dl>
@@ -1004,9 +1007,9 @@ other designs read the common block after the set-up.</p>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="crashproof.explicit.batch_models.BatchSolver">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.batch_models.</span></span><span class="sig-name descname"><span class="pre">BatchSolver</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'cpu'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtype</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">torch.float64</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">names</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">join</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt_stop</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.batch_models.BatchSolver" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.batch_models.</span></span><span class="sig-name descname"><span class="pre">BatchSolver</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'cpu'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtype</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">torch.float64</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">names</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">join</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt_stop</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device_time</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cuda_graph</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.batch_models.BatchSolver" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference internal" href="crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver" title="crashproof.explicit.solver.CrashSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrashSolver</span></code></a></p>
-<p><a class="reference internal" href="crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver" title="crashproof.explicit.solver.CrashSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrashSolver</span></code></a> of several designs with one time increment</p>
+<p><a class="reference internal" href="crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver" title="crashproof.explicit.solver.CrashSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrashSolver</span></code></a> of several designs</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
@@ -1018,10 +1021,18 @@ other designs read the common block after the set-up.</p>
 </dd>
 <dt><strong>names</strong><span class="classifier">list of str, optional</span></dt><dd><p>Names of the designs, when <code class="docutils literal notranslate"><span class="pre">model</span></code> is a list. Default: their numbers.</p>
 </dd>
-<dt><strong>join</strong><span class="classifier">bool, optional</span></dt><dd><p>As <a class="reference internal" href="#crashproof.explicit.batch_models.batch_models" title="crashproof.explicit.batch_models.batch_models"><code class="xref py py-func docutils literal notranslate"><span class="pre">batch_models()</span></code></a>, when <code class="docutils literal notranslate"><span class="pre">model</span></code> is a list. Default <code class="docutils literal notranslate"><span class="pre">True</span></code>.</p>
+<dt><strong>join</strong><span class="classifier">bool, optional</span></dt><dd><p>As <a class="reference internal" href="#crashproof.explicit.batch_models.batch_models" title="crashproof.explicit.batch_models.batch_models"><code class="xref py py-func docutils literal notranslate"><span class="pre">batch_models()</span></code></a>, when <code class="docutils literal notranslate"><span class="pre">model</span></code> is a list. Default <code class="docutils literal notranslate"><span class="pre">True</span></code>: like blocks and, in the device-time mode, like
+compiled contacts of several designs are evaluated together.</p>
 </dd>
 <dt><strong>dt_stop</strong><span class="classifier">float, optional</span></dt><dd><p>End a design whose own time increment falls below this fraction of its initial one, since it would hold up
-all others. Default 0: never.</p>
+all others. Default 0: never. In the device-time mode the host sees it at its next look.</p>
+</dd>
+<dt><strong>device_time</strong><span class="classifier">bool, optional</span></dt><dd><p>Keep the times on the device and give every design its own time increment and end time (see the Notes). <code class="docutils literal notranslate"><span class="pre">False</span></code>: one time
+increment, on the host. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: on CUDA when all designs support it (<a class="reference internal" href="#crashproof.explicit.batch_models.why_not" title="crashproof.explicit.batch_models.why_not"><code class="xref py py-func docutils literal notranslate"><span class="pre">why_not()</span></code></a>), as for a single model;
+<code class="docutils literal notranslate"><span class="pre">False</span></code> on the CPU. For a <code class="docutils literal notranslate"><span class="pre">BatchModel</span></code>, <code class="docutils literal notranslate"><span class="pre">None</span></code> is the mode it was made for.</p>
+</dd>
+<dt><strong>cuda_graph</strong><span class="classifier">bool, optional</span></dt><dd><p>Replay the increment from CUDA graphs (<a class="reference internal" href="crashproof.explicit.step_graph.html#crashproof.explicit.step_graph.StepGraph" title="crashproof.explicit.step_graph.StepGraph"><code class="xref py py-class docutils literal notranslate"><span class="pre">StepGraph</span></code></a>). Needs the device-time mode
+and CUDA. Default <code class="docutils literal notranslate"><span class="pre">False</span></code>.</p>
 </dd>
 </dl>
 </dd>
@@ -1029,19 +1040,21 @@ all others. Default 0: never.</p>
 <dd class="field-even"><dl class="simple">
 <dt><strong>views</strong><span class="classifier">list of DesignView</span></dt><dd><p>The designs.</p>
 </dd>
-<dt><a class="reference internal" href="crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver.E" title="crashproof.explicit.solver.CrashSolver.E"><code class="xref py py-obj docutils literal notranslate"><span class="pre">E</span></code></a><span class="classifier">dict</span></dt><dd><p>Energies (dict of floats; in the device-time mode read from the device, one</p>
+<dt><a class="reference internal" href="crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver.E" title="crashproof.explicit.solver.CrashSolver.E"><code class="xref py py-obj docutils literal notranslate"><span class="pre">E</span></code></a><span class="classifier">dict</span></dt><dd><p>Energies of all designs together (dict of floats)</p>
 </dd>
 </dl>
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt>NotImplementedError</dt><dd><p>For models that cannot be solved together (<a class="reference internal" href="#crashproof.explicit.batch_models.why_not" title="crashproof.explicit.batch_models.why_not"><code class="xref py py-func docutils literal notranslate"><span class="pre">why_not()</span></code></a>).</p>
+<dt>NotImplementedError</dt><dd><p>For models that cannot be solved together (<a class="reference internal" href="#crashproof.explicit.batch_models.why_not" title="crashproof.explicit.batch_models.why_not"><code class="xref py py-func docutils literal notranslate"><span class="pre">why_not()</span></code></a>), or not in the device-time mode.</p>
+</dd>
+<dt>ValueError</dt><dd><p>For <code class="docutils literal notranslate"><span class="pre">cuda_graph</span></code> with <code class="docutils literal notranslate"><span class="pre">device_time=False</span></code> or without CUDA.</p>
 </dd>
 </dl>
 </dd>
 </dl>
 <p class="rubric">Notes</p>
-<p><strong>Equations.</strong> The designs have no common node, so their equations of motion are uncoupled. The only
+<p><strong>Equations.</strong> The designs have no common node, so their equations of motion are uncoupled. With the time increment on the host the only
 coupling is the time increment, the smallest one over the designs that still advance,</p>
 <div class="math notranslate nohighlight">
 \[\Delta t = f \min_k \Delta t_k\]</div>
@@ -1051,14 +1064,45 @@ kernels give an element the same result at any position of its block (the compil
 with the torch blocks. A run of the design alone with its own, larger increments differs by the time integration error,
 and in a crush with folding contact these differences may grow, as they do between any two runs with
 different increments.</p>
+<p><strong>Device-time mode.</strong> Nothing couples the designs: design <span class="math notranslate nohighlight">\(k\)</span> advances from its time <span class="math notranslate nohighlight">\(t_k\)</span> with its own increment</p>
+<div class="math notranslate nohighlight">
+\[\Delta t_k = \min(f_k \Delta t_k^{\mathrm{stable}}, T_k - t_k)\]</div>
+<p>where <span class="math notranslate nohighlight">\(T_k\)</span> is its end time, so it takes the increments of its own run in this mode, and its nodes, elements and contacts are
+equal to those of that run bit for bit. The external work is added over the nodes in another order and agrees to
+round-off. All designs advance by one increment at a time, so at a given increment their times differ. The times, increments
+and works are tensors with one row per design. The host reads them at most every <code class="docutils literal notranslate"><span class="pre">CHECK_EVERY</span></code> increments, and at every
+increment that may be the last one of a design. A design that has failed is therefore found late, but its last finite
+increment and time are kept on the device; its fields after that are not usable. Probes, histories and monitors read what they need when
+they need it.</p>
+<p><strong>CUDA graphs.</strong> The increment of all designs is captured in three graphs, as that of a single model. The graphs are captured again
+when a design ends, because its launches leave them, and the last one when a contact needs larger buffers for its candidates.
+An increment given by the caller (<code class="docutils literal notranslate"><span class="pre">step(dt)</span></code>) runs without the graphs.</p>
 <p><strong>End of a design.</strong> A design ends before the others when one of its monitors stops it, when its own increment falls below
 <code class="docutils literal notranslate"><span class="pre">dt_stop</span></code>, or when it fails: energies that are not finite, or an error in one of its contacts, walls,
 rigid bodies or monitors. Its view then keeps copies of the last state, its nodes are held in place and its time steps no
 longer count. The rows of a failed design are set to finite values, so that they cannot reach a sum of the
 others. An error raised inside a joined element block cannot be given to one design and ends the batch.</p>
 <p><strong>Cost.</strong> Nodal operations and joined blocks run once per increment for all designs. Contacts, walls and
-rigid bodies run per design, so on a GPU their launches are not shared. The device-time mode and CUDA graphs are not
-available. Measured gains and losses: <a class="reference internal" href="../batching.html"><span class="doc">Batching</span></a>.</p>
+rigid bodies run per design, so on a GPU their launches are not shared. In the device-time mode the compiled contacts are
+shared too (<a class="reference internal" href="crashproof.explicit.batch_contact.html#module-crashproof.explicit.batch_contact" title="crashproof.explicit.batch_contact"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.batch_contact</span></code></a>). Measured gains and losses: <a class="reference internal" href="../batching.html"><span class="doc">Batching</span></a>.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.batch_models.BatchSolver.device_time_support">
+<span class="sig-name descname"><span class="pre">device_time_support</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.batch_models.BatchSolver.device_time_support" title="Link to this definition">#</a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">(True,</span> <span class="pre">'')</span></code> if all designs support the device-time mode, else <code class="docutils literal notranslate"><span class="pre">(False,</span> <span class="pre">reason)</span></code></p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.batch_models.BatchSolver.dt">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">dt</span></span><a class="headerlink" href="#crashproof.explicit.batch_models.BatchSolver.dt" title="Link to this definition">#</a></dt>
+<dd><p>Time increment of the next increment; in the device-time mode the smallest one of the designs</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.batch_models.BatchSolver.dt_prev">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">dt_prev</span></span><a class="headerlink" href="#crashproof.explicit.batch_models.BatchSolver.dt_prev" title="Link to this definition">#</a></dt>
+<dd><p>Last time increment; in the device-time mode the smallest one of the designs</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.batch_models.BatchSolver.next_dt">
 <span class="sig-name descname"><span class="pre">next_dt</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.batch_models.BatchSolver.next_dt" title="Link to this definition">#</a></dt>
@@ -1132,6 +1176,12 @@ get the <a class="reference internal" href="#crashproof.explicit.batch_models.De
 propagates. The wall times in the folders are those of the batch.</p>
 </dd></dl>
 
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.batch_models.BatchSolver.t">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">t</span></span><a class="headerlink" href="#crashproof.explicit.batch_models.BatchSolver.t" title="Link to this definition">#</a></dt>
+<dd><p>Time (float); in the device-time mode the smallest one of the designs that still advance</p>
+</dd></dl>
+
 </dd></dl>
 
 <dl class="py class">
@@ -1167,7 +1217,7 @@ or <code class="docutils literal notranslate"><span class="pre">'failed'</span><
 </dd>
 <dt><strong>dt_own</strong><span class="classifier">float</span></dt><dd><p>Time increment that the design alone would have taken in the last increment.</p>
 </dd>
-<dt><strong>n_governed</strong><span class="classifier">int</span></dt><dd><p>Number of increments in which this design had the smallest time step of the batch.</p>
+<dt><strong>n_governed</strong><span class="classifier">int</span></dt><dd><p>Number of increments in which this design had the smallest time step of the batch (default mode).</p>
 </dd>
 </dl>
 </dd>
@@ -1191,9 +1241,21 @@ or <code class="docutils literal notranslate"><span class="pre">'failed'</span><
 </dd></dl>
 
 <dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.batch_models.DesignView.dt">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">dt</span></span><a class="headerlink" href="#crashproof.explicit.batch_models.DesignView.dt" title="Link to this definition">#</a></dt>
+<dd><p>Time increment of the next increment, before the end-time truncation</p>
+</dd></dl>
+
+<dl class="py property">
 <dt class="sig sig-object py" id="crashproof.explicit.batch_models.DesignView.dt_elem">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">dt_elem</span></span><a class="headerlink" href="#crashproof.explicit.batch_models.DesignView.dt_elem" title="Link to this definition">#</a></dt>
 <dd><p>Smallest element time step of the design (before the safety factor)</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.batch_models.DesignView.dt_prev">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">dt_prev</span></span><a class="headerlink" href="#crashproof.explicit.batch_models.DesignView.dt_prev" title="Link to this definition">#</a></dt>
+<dd><p>Last time increment</p>
 </dd></dl>
 
 <dl class="py property">
@@ -1218,6 +1280,12 @@ or <code class="docutils literal notranslate"><span class="pre">'failed'</span><
 <dt class="sig sig-object py" id="crashproof.explicit.batch_models.DesignView.fint">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">fint</span></span><a class="headerlink" href="#crashproof.explicit.batch_models.DesignView.fint" title="Link to this definition">#</a></dt>
 <dd><p>Rows of the design in <code class="docutils literal notranslate"><span class="pre">fint</span></code> of the batch</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.batch_models.DesignView.inc">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">inc</span></span><a class="headerlink" href="#crashproof.explicit.batch_models.DesignView.inc" title="Link to this definition">#</a></dt>
+<dd><p>Number of increments of the design</p>
 </dd></dl>
 
 <dl class="py property">
@@ -1311,6 +1379,12 @@ or <code class="docutils literal notranslate"><span class="pre">'failed'</span><
 </dd></dl>
 
 <dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.batch_models.DesignView.t">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">t</span></span><a class="headerlink" href="#crashproof.explicit.batch_models.DesignView.t" title="Link to this definition">#</a></dt>
+<dd><p>Time of the design</p>
+</dd></dl>
+
+<dl class="py property">
 <dt class="sig sig-object py" id="crashproof.explicit.batch_models.DesignView.th">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">th</span></span><a class="headerlink" href="#crashproof.explicit.batch_models.DesignView.th" title="Link to this definition">#</a></dt>
 <dd><p>Rows of the design in <code class="docutils literal notranslate"><span class="pre">th</span></code> of the batch</p>
@@ -1344,7 +1418,7 @@ or <code class="docutils literal notranslate"><span class="pre">'failed'</span><
 
 <dl class="py function">
 <dt class="sig sig-object py" id="crashproof.explicit.batch_models.batch_models">
-<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.batch_models.</span></span><span class="sig-name descname"><span class="pre">batch_models</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">models</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">names</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">join</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.batch_models.batch_models" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.batch_models.</span></span><span class="sig-name descname"><span class="pre">batch_models</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">models</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">names</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">join</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device_time</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.batch_models.batch_models" title="Link to this definition">#</a></dt>
 <dd><p>One model of several designs without common nodes</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -1355,6 +1429,9 @@ and cannot be used alone afterwards.</p>
 <dt><strong>names</strong><span class="classifier">list of str, optional</span></dt><dd><p>Names of the designs. Default: their numbers.</p>
 </dd>
 <dt><strong>join</strong><span class="classifier">bool, optional</span></dt><dd><p>Evaluate like blocks of several designs as one block. Default <code class="docutils literal notranslate"><span class="pre">True</span></code>.</p>
+</dd>
+<dt><strong>device_time</strong><span class="classifier">bool, optional</span></dt><dd><p>For the device-time mode of <a class="reference internal" href="#crashproof.explicit.batch_models.BatchSolver" title="crashproof.explicit.batch_models.BatchSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">BatchSolver</span></code></a>: the designs may have different end times and safety factors.
+Default <code class="docutils literal notranslate"><span class="pre">False</span></code>.</p>
 </dd>
 </dl>
 </dd>
@@ -1384,12 +1461,14 @@ result is the same, without a gain.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="crashproof.explicit.batch_models.why_not">
-<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.batch_models.</span></span><span class="sig-name descname"><span class="pre">why_not</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">models</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.batch_models.why_not" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.batch_models.</span></span><span class="sig-name descname"><span class="pre">why_not</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">models</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">device_time</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.batch_models.why_not" title="Link to this definition">#</a></dt>
 <dd><p>Reasons why <code class="docutils literal notranslate"><span class="pre">models</span></code> cannot be solved in one batch</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>models</strong><span class="classifier">list of CrashModel</span></dt><dd><p>The designs, not used by a solver before.</p>
+</dd>
+<dt><strong>device_time</strong><span class="classifier">bool, optional</span></dt><dd><p>For the device-time mode, where each design has its own time increment and end time. Default <code class="docutils literal notranslate"><span class="pre">False</span></code>.</p>
 </dd>
 </dl>
 </dd>
@@ -1424,11 +1503,11 @@ result is the same, without a gain.</p>
       </div>
     </a>
     <a class="right-next"
-       href="crashproof.radioss.html"
+       href="crashproof.explicit.batch_contact.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">crashproof.radioss</p>
+        <p class="prev-next-title">crashproof.explicit.batch_contact</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>
@@ -1457,21 +1536,28 @@ result is the same, without a gain.</p>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.BatchSolver"><code class="docutils literal notranslate"><span class="pre">BatchSolver</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.BatchSolver.device_time_support"><code class="docutils literal notranslate"><span class="pre">BatchSolver.device_time_support()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.BatchSolver.dt"><code class="docutils literal notranslate"><span class="pre">BatchSolver.dt</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.BatchSolver.dt_prev"><code class="docutils literal notranslate"><span class="pre">BatchSolver.dt_prev</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.BatchSolver.next_dt"><code class="docutils literal notranslate"><span class="pre">BatchSolver.next_dt()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.BatchSolver.output"><code class="docutils literal notranslate"><span class="pre">BatchSolver.output()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.BatchSolver.run"><code class="docutils literal notranslate"><span class="pre">BatchSolver.run()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.BatchSolver.run_outputs"><code class="docutils literal notranslate"><span class="pre">BatchSolver.run_outputs()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.BatchSolver.t"><code class="docutils literal notranslate"><span class="pre">BatchSolver.t</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView"><code class="docutils literal notranslate"><span class="pre">DesignView</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.Ir"><code class="docutils literal notranslate"><span class="pre">DesignView.Ir</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.X0"><code class="docutils literal notranslate"><span class="pre">DesignView.X0</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.a"><code class="docutils literal notranslate"><span class="pre">DesignView.a</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.dt"><code class="docutils literal notranslate"><span class="pre">DesignView.dt</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.dt_elem"><code class="docutils literal notranslate"><span class="pre">DesignView.dt_elem</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.dt_prev"><code class="docutils literal notranslate"><span class="pre">DesignView.dt_prev</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.fadd"><code class="docutils literal notranslate"><span class="pre">DesignView.fadd</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.fcont"><code class="docutils literal notranslate"><span class="pre">DesignView.fcont</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.fext"><code class="docutils literal notranslate"><span class="pre">DesignView.fext</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.fint"><code class="docutils literal notranslate"><span class="pre">DesignView.fint</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.inc"><code class="docutils literal notranslate"><span class="pre">DesignView.inc</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.ke_mask"><code class="docutils literal notranslate"><span class="pre">DesignView.ke_mask</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.mass"><code class="docutils literal notranslate"><span class="pre">DesignView.mass</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.mcont"><code class="docutils literal notranslate"><span class="pre">DesignView.mcont</span></code></a></li>
@@ -1484,6 +1570,7 @@ result is the same, without a gain.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.rot"><code class="docutils literal notranslate"><span class="pre">DesignView.rot</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.run"><code class="docutils literal notranslate"><span class="pre">DesignView.run()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.step"><code class="docutils literal notranslate"><span class="pre">DesignView.step()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.t"><code class="docutils literal notranslate"><span class="pre">DesignView.t</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.th"><code class="docutils literal notranslate"><span class="pre">DesignView.th</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.u"><code class="docutils literal notranslate"><span class="pre">DesignView.u</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.batch_models.DesignView.v"><code class="docutils literal notranslate"><span class="pre">DesignView.v</span></code></a></li>

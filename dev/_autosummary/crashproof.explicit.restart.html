@@ -849,6 +849,7 @@
 </ul>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.batch_models.html">crashproof.explicit.batch_models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.batch_contact.html">crashproof.explicit.batch_contact</a></li>
 </ul>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.radioss.html">crashproof.radioss</a></li>
@@ -971,7 +972,7 @@ storage (<code class="docutils literal notranslate"><span class="pre">block.X0</
 <a class="reference internal" href="crashproof.explicit.fused_contact.html#module-crashproof.explicit.fused_contact" title="crashproof.explicit.fused_contact"><code class="xref py py-mod docutils literal notranslate"><span class="pre">fused_contact</span></code></a>) work on the memory they were given when the solver was
 built. A restored value of such a tensor is therefore copied into that memory and the attribute
 keeps its tensor (<code class="xref py py-class docutils literal notranslate"><span class="pre">_Bound</span></code>); the candidate and gather lists of a compiled contact are
-rebuilt from the saved candidates (<a class="reference internal" href="crashproof.explicit.fused_contact.html#crashproof.explicit.fused_contact.FusedType25.restored" title="crashproof.explicit.fused_contact.FusedType25.restored"><code class="xref py py-meth docutils literal notranslate"><span class="pre">FusedType25.restored</span></code></a>). The kernel-side attributes
+rebuilt from the saved candidates (<a class="reference internal" href="crashproof.explicit.fused_contact.html#crashproof.explicit.fused_contact.CompiledContact.restored" title="crashproof.explicit.fused_contact.CompiledContact.restored"><code class="xref py py-meth docutils literal notranslate"><span class="pre">CompiledContact.restored</span></code></a>). The kernel-side attributes
 <a class="reference internal" href="#crashproof.explicit.restart.KERNEL_KEEP" title="crashproof.explicit.restart.KERNEL_KEEP"><code class="xref py py-data docutils literal notranslate"><span class="pre">KERNEL_KEEP</span></code></a> are not written. A file of a torch run can be continued with compiled blocks
 and contacts (to round-off); a file with compiled contacts or rigid bodies needs them compiled in
 the new model too.</p>

@@ -851,6 +851,7 @@
 </ul>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.batch_models.html">crashproof.explicit.batch_models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.batch_contact.html">crashproof.explicit.batch_contact</a></li>
 </ul>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.radioss.html">crashproof.radioss</a></li>
@@ -980,6 +981,9 @@ and inertia that include the shares of the secondary or dependent nodes. The dep
 follow the damped accelerations. A tied secondary node, the reference node of an RBE3 and the
 coupled components of an RBE2 dependent node have no equation of motion of their own: damping them
 alone has no effect.</p>
+<p><strong>Device-time mode.</strong> All three run in the device-time mode of the solver with the operations of the default mode: the time
+increment, the work, the time window and, for <a class="reference internal" href="#crashproof.explicit.damping.KineticRelaxation" title="crashproof.explicit.damping.KineticRelaxation"><code class="xref py py-class docutils literal notranslate"><span class="pre">KineticRelaxation</span></code></a>, the decision to start from rest are tensors on the
+device, and the host reads none of them (<a class="reference internal" href="../compiled_blocks.html#compiled-device-time"><span class="std std-ref">Device-time mode: what runs in it</span></a>).</p>
 </section>
 <dl class="py class">
 <dt class="sig sig-object py" id="crashproof.explicit.damping.DynamicRelaxation">
@@ -1008,7 +1012,7 @@ alone has no effect.</p>
 <p>so that the next half-step velocity is <span class="math notranslate nohighlight">\(v^{n+3/2} = (1 - 2\omega)\, v^{n+1/2} + (1 -
 \omega)\, a\, \Delta t\)</span> with <span class="math notranslate nohighlight">\(\omega = \beta\Delta t/T\)</span> (Radioss Reference Guide, <code class="docutils literal notranslate"><span class="pre">/DYREL</span></code>);
 the same for the angular velocities. The work of the forces <span class="math notranslate nohighlight">\(m (\tilde a
-- a)\)</span> goes to <code class="xref py py-attr docutils literal notranslate"><span class="pre">work</span></code> as in <a class="reference internal" href="#crashproof.explicit.damping.RayleighDamping" title="crashproof.explicit.damping.RayleighDamping"><code class="xref py py-class docutils literal notranslate"><span class="pre">RayleighDamping</span></code></a>.</p>
+- a)\)</span> goes to <code class="docutils literal notranslate"><span class="pre">work</span></code> as in <a class="reference internal" href="#crashproof.explicit.damping.RayleighDamping" title="crashproof.explicit.damping.RayleighDamping"><code class="xref py py-class docutils literal notranslate"><span class="pre">RayleighDamping</span></code></a>.</p>
 <p class="rubric">References</p>
 <p>Altair Engineering, Radioss Reference Guide, <code class="docutils literal notranslate"><span class="pre">/DYREL</span></code>.</p>
 <dl class="py method">
@@ -1063,7 +1067,7 @@ changed in place.</p>
 </dd>
 <dt class="field-even">Attributes<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
-<dt><strong>resets</strong><span class="classifier">list of float</span></dt><dd><p>Times at which the velocities were set to zero.</p>
+<dt><code class="xref py py-obj docutils literal notranslate"><span class="pre">resets</span></code><span class="classifier">list of float</span></dt><dd><p>Times at which the velocities were set to zero (list of float)</p>
 </dd>
 </dl>
 </dd>
@@ -1084,11 +1088,31 @@ displacement never exceeds <span class="math notranslate nohighlight">\(u^n\)</s
 gives <span class="math notranslate nohighlight">\(u^{n+1} = (1 - \omega^2\Delta t^2)\, u^n\)</span>, which grows for <span class="math notranslate nohighlight">\(\omega\Delta t &gt; \sqrt 2\)</span>, so
 the resets would feed energy into the highest modes.</p>
 <p>The kinetic energy at <span class="math notranslate nohighlight">\(t^n\)</span> that the reset removes, as <code class="docutils literal notranslate"><span class="pre">ALLKE</span></code> counts it, goes to
-<code class="xref py py-attr docutils literal notranslate"><span class="pre">work</span></code> in the increment that starts at <span class="math notranslate nohighlight">\(t^n\)</span>. A rigid body or an RBE2 whose master or
+<code class="docutils literal notranslate"><span class="pre">work</span></code> in the increment that starts at <span class="math notranslate nohighlight">\(t^n\)</span>. A rigid body or an RBE2 whose master or
 independent node is among the nodes starts from rest as a whole, spin included. Dofs with
 prescribed motion keep it.</p>
 <p class="rubric">References</p>
 <p>Altair Engineering, Radioss Reference Guide, <code class="docutils literal notranslate"><span class="pre">/KEREL</span></code>.</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.damping.KineticRelaxation.ke_prev">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">ke_prev</span></span><a class="headerlink" href="#crashproof.explicit.damping.KineticRelaxation.ke_prev" title="Link to this definition">#</a></dt>
+<dd><p>Kinetic energy of the nodes in the last increment, 0 after a reset</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.damping.KineticRelaxation.start_dev">
+<span class="sig-name descname"><span class="pre">start_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.damping.KineticRelaxation.start_dev" title="Link to this definition">#</a></dt>
+<dd><p>Prepare the device-time mode: device scalars, a list of times, and the bodies and nodes that a reset changes</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.damping.KineticRelaxation.update_acceleration">
 <span class="sig-name descname"><span class="pre">update_acceleration</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">a</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wd</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.damping.KineticRelaxation.update_acceleration" title="Link to this definition">#</a></dt>
@@ -1125,6 +1149,12 @@ prescribed motion keep it.</p>
 
 </dd></dl>
 
+<dl class="py data">
+<dt class="sig sig-object py" id="crashproof.explicit.damping.MAX_RESETS">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.damping.</span></span><span class="sig-name descname"><span class="pre">MAX_RESETS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">65536</span></span><a class="headerlink" href="#crashproof.explicit.damping.MAX_RESETS" title="Link to this definition">#</a></dt>
+<dd><p>device-time mode: number of resets of a <a class="reference internal" href="#crashproof.explicit.damping.KineticRelaxation" title="crashproof.explicit.damping.KineticRelaxation"><code class="xref py py-class docutils literal notranslate"><span class="pre">KineticRelaxation</span></code></a> whose times are kept between two reads of <code class="docutils literal notranslate"><span class="pre">resets</span></code></p>
+</dd></dl>
+
 <dl class="py class">
 <dt class="sig sig-object py" id="crashproof.explicit.damping.RayleighDamping">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.damping.</span></span><span class="sig-name descname"><span class="pre">RayleighDamping</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">nodes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">alpha</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">beta</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tstart</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tstop</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">inf</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.damping.RayleighDamping" title="Link to this definition">#</a></dt>
@@ -1146,7 +1176,7 @@ z, rx, ry, rz, global axes).</p>
 </dd>
 <dt class="field-even">Attributes<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
-<dt><strong>work</strong><span class="classifier">float</span></dt><dd><p>Work of the damping forces (negative), included in <code class="docutils literal notranslate"><span class="pre">ALLWK</span></code>.</p>
+<dt><a class="reference internal" href="#crashproof.explicit.damping.RayleighDamping.work" title="crashproof.explicit.damping.RayleighDamping.work"><code class="xref py py-obj docutils literal notranslate"><span class="pre">work</span></code></a><span class="classifier">float</span></dt><dd><p>Work of the damping forces (negative), included in <code class="docutils literal notranslate"><span class="pre">ALLWK</span></code></p>
 </dd>
 </dl>
 </dd>
@@ -1169,7 +1199,7 @@ damped in the same way, with a zero previous acceleration (as the cycle 0 of Ope
 correcting the first half-step velocity; the undamped <span class="math notranslate nohighlight">\(a^0\)</span> is the previous acceleration of the
 first increment. For a single dof with stiffness <span class="math notranslate nohighlight">\(k\)</span> and mass <span class="math notranslate nohighlight">\(m\)</span> the damping ratio is <span class="math notranslate nohighlight">\(\zeta =
 \alpha / (2\omega) + \beta\omega / 2\)</span>, <span class="math notranslate nohighlight">\(\omega = \sqrt{k/m}\)</span>. The work of the damping forces
-<span class="math notranslate nohighlight">\(f_d = m (\tilde a - a)\)</span> is added to <code class="xref py py-attr docutils literal notranslate"><span class="pre">work</span></code> with the rule of the external work of the
+<span class="math notranslate nohighlight">\(f_d = m (\tilde a - a)\)</span> is added to <code class="docutils literal notranslate"><span class="pre">work</span></code> with the rule of the external work of the
 solver, <span class="math notranslate nohighlight">\(\tfrac12 (f_d^{n} + f_d^{n+1}) \cdot \Delta t\, v^{n+1/2}\)</span>.</p>
 <p class="rubric">References</p>
 <p>Altair Engineering, Radioss Reference Guide, <code class="docutils literal notranslate"><span class="pre">/DAMP</span></code>.</p>
@@ -1204,13 +1234,13 @@ changed in place.</p>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
 </dd>
-<dt><strong>dt</strong><span class="classifier">float</span></dt><dd><p>Increment of the solver (safety factor applied), in the time unit of the model.</p>
+<dt><strong>dt</strong><span class="classifier">float or 0-d tensor</span></dt><dd><p>Increment of the solver (safety factor applied), in the time unit of the model.</p>
 </dd>
 </dl>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
-<dt>float</dt><dd><p>The reduced increment (see Notes) while the damping is active, else <code class="docutils literal notranslate"><span class="pre">dt</span></code>.</p>
+<dt>float or 0-d tensor</dt><dd><p>The reduced increment (see Notes) while the damping is active, else <code class="docutils literal notranslate"><span class="pre">dt</span></code>.</p>
 </dd>
 </dl>
 </dd>
@@ -1276,6 +1306,12 @@ changed in place.</p>
 </dl>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.damping.RayleighDamping.work">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">work</span></span><a class="headerlink" href="#crashproof.explicit.damping.RayleighDamping.work" title="Link to this definition">#</a></dt>
+<dd><p>Work of the damping forces (negative), included in <code class="docutils literal notranslate"><span class="pre">ALLWK</span></code></p>
 </dd></dl>
 
 </dd></dl>
@@ -1390,16 +1426,20 @@ the y, z, xx, yy, zz dofs (the first line then holds x). <code class="docutils l
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.KineticRelaxation"><code class="docutils literal notranslate"><span class="pre">KineticRelaxation</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.KineticRelaxation.ke_prev"><code class="docutils literal notranslate"><span class="pre">KineticRelaxation.ke_prev</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.KineticRelaxation.start_dev"><code class="docutils literal notranslate"><span class="pre">KineticRelaxation.start_dev()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.KineticRelaxation.update_acceleration"><code class="docutils literal notranslate"><span class="pre">KineticRelaxation.update_acceleration()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.KineticRelaxation.update_velocity"><code class="docutils literal notranslate"><span class="pre">KineticRelaxation.update_velocity()</span></code></a></li>
 </ul>
 </li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.MAX_RESETS"><code class="docutils literal notranslate"><span class="pre">MAX_RESETS</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.RayleighDamping"><code class="docutils literal notranslate"><span class="pre">RayleighDamping</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.RayleighDamping.after_kinematics"><code class="docutils literal notranslate"><span class="pre">RayleighDamping.after_kinematics()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.RayleighDamping.limit_dt"><code class="docutils literal notranslate"><span class="pre">RayleighDamping.limit_dt()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.RayleighDamping.setup"><code class="docutils literal notranslate"><span class="pre">RayleighDamping.setup()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.RayleighDamping.update_acceleration"><code class="docutils literal notranslate"><span class="pre">RayleighDamping.update_acceleration()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.RayleighDamping.update_velocity"><code class="docutils literal notranslate"><span class="pre">RayleighDamping.update_velocity()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.RayleighDamping.work"><code class="docutils literal notranslate"><span class="pre">RayleighDamping.work</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.add_damping"><code class="docutils literal notranslate"><span class="pre">add_damping()</span></code></a></li>

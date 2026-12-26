@@ -851,6 +851,7 @@
 </ul>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.batch_models.html">crashproof.explicit.batch_models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.batch_contact.html">crashproof.explicit.batch_contact</a></li>
 </ul>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.radioss.html">crashproof.radioss</a></li>
@@ -993,14 +994,18 @@ With the interval <span class="math notranslate nohighlight">\(t_j \le t &lt; t_
 <p>The operations and their order are those of the host functions (<code class="docutils literal notranslate"><span class="pre">numpy.interp</span></code> for the linear one), so constant and
 linear amplitudes are equal bit for bit on the CPU. The host takes <span class="math notranslate nohighlight">\(\xi^3\)</span> from the power function of the C library, the
 device from <span class="math notranslate nohighlight">\(\xi\,\xi\,\xi\)</span>. The two can differ in the last bits, a relative difference of about 2e-16.</p>
+<p>An amplitude switched by a sensor (<a class="reference internal" href="crashproof.explicit.sensors.html#crashproof.explicit.sensors.SensorAmplitude" title="crashproof.explicit.sensors.SensorAmplitude"><code class="xref py py-class docutils literal notranslate"><span class="pre">SensorAmplitude</span></code></a>) is evaluated at <span class="math notranslate nohighlight">\(t - t_{act}\)</span>, or <span class="math notranslate nohighlight">\(t\)</span>, while
+the sensor is active, else it has its value <code class="docutils literal notranslate"><span class="pre">off_value</span></code>. State and time <span class="math notranslate nohighlight">\(t_{act}\)</span> are those that the sensor keeps on the device.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.device_loads.AmplitudeTable.add">
-<span class="sig-name descname"><span class="pre">add</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">amp</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.device_loads.AmplitudeTable.add" title="Link to this definition">#</a></dt>
-<dd><p>Add an amplitude, once per object</p>
+<span class="sig-name descname"><span class="pre">add</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">amp</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">design</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.device_loads.AmplitudeTable.add" title="Link to this definition">#</a></dt>
+<dd><p>Add an amplitude, once per object (and design)</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>amp</strong><span class="classifier">Amplitude</span></dt><dd><p>The amplitude; see <a class="reference internal" href="#crashproof.explicit.device_loads.amplitude_why_not" title="crashproof.explicit.device_loads.amplitude_why_not"><code class="xref py py-func docutils literal notranslate"><span class="pre">amplitude_why_not()</span></code></a>.</p>
+</dd>
+<dt><strong>design</strong><span class="classifier">int, optional</span></dt><dd><p>In a batch of designs with increments of their own, the design whose times the row is evaluated at.</p>
 </dd>
 </dl>
 </dd>
@@ -1034,7 +1039,7 @@ device from <span class="math notranslate nohighlight">\(\xi\,\xi\,\xi\)</span>.
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>times</strong><span class="classifier">list of 0-d tensors</span></dt><dd><p>The times, as many as columns of <code class="xref py py-attr docutils literal notranslate"><span class="pre">A</span></code>.</p>
+<dt><strong>times</strong><span class="classifier">list of 0-d tensors</span></dt><dd><p>The times, as many as columns of <code class="xref py py-attr docutils literal notranslate"><span class="pre">A</span></code>; in a batch (n,) tensors with the times of the designs.</p>
 </dd>
 </dl>
 </dd>
@@ -1145,6 +1150,27 @@ loads of a node are added in their order in the model.</p>
 
 </dd></dl>
 
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.device_loads.FixedSum">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.device_loads.</span></span><span class="sig-name descname"><span class="pre">FixedSum</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">idx</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">table</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.device_loads.FixedSum" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Sums of the rows with the same number, for the same numbers in every increment</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>idx</strong><span class="classifier">(m,) int64 tensor</span></dt><dd><p>Number of each row, below <code class="docutils literal notranslate"><span class="pre">n</span></code>.</p>
+</dd>
+<dt><strong>n</strong><span class="classifier">int</span></dt><dd><p>Number of sums.</p>
+</dd>
+<dt><strong>table</strong><span class="classifier">bool, optional</span></dt><dd><p>Add with a table of the rows of each sum, filled up with zeros. Default: on CUDA, where an indexed addition has no fixed order
+and its reproducible version asks the device for the largest number. <code class="docutils literal notranslate"><span class="pre">False</span></code>: <code class="docutils literal notranslate"><span class="pre">index_add_</span></code>, as the default mode of the
+solver on the CPU, in the order of the rows.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py function">
 <dt class="sig sig-object py" id="crashproof.explicit.device_loads.amplitude_why_not">
 <span class="sig-prename descclassname"><span class="pre">crashproof.explicit.device_loads.</span></span><span class="sig-name descname"><span class="pre">amplitude_why_not</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">amp</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.device_loads.amplitude_why_not" title="Link to this definition">#</a></dt>
@@ -1163,6 +1189,31 @@ loads of a node are added in their order in the model.</p>
 </dl>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.device_loads.hook_why_not">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.device_loads.</span></span><span class="sig-name descname"><span class="pre">hook_why_not</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.device_loads.hook_why_not" title="Link to this definition">#</a></dt>
+<dd><p>Reason why the hooks in <code class="docutils literal notranslate"><span class="pre">model.walls</span></code> cannot run on the device</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>model</strong><span class="classifier">CrashModel</span></dt><dd><p>The model.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>str or None</dt><dd><p>The reason, <code class="docutils literal notranslate"><span class="pre">None</span></code> if they can.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>A class says so by <code class="docutils literal notranslate"><span class="pre">device_hook</span> <span class="pre">=</span> <span class="pre">True</span></code> in its own body. The attribute is not inherited, since a subclass may have an
+update of its own that reads the device. The hook then has the methods <code class="docutils literal notranslate"><span class="pre">start_dev(solver)</span></code>,
+<code class="docutils literal notranslate"><span class="pre">update_velocity_dev(solver,</span> <span class="pre">dtavg,</span> <span class="pre">dt)</span></code>, <code class="docutils literal notranslate"><span class="pre">update_acceleration_dev(solver,</span> <span class="pre">a,</span> <span class="pre">wd)</span></code> and <code class="docutils literal notranslate"><span class="pre">work_t()</span></code>; its <code class="docutils literal notranslate"><span class="pre">limit_dt</span></code> and
+<code class="docutils literal notranslate"><span class="pre">after_kinematics</span></code>, if any, take device scalars too. A method <code class="docutils literal notranslate"><span class="pre">device_why_not(model)</span></code> may add a reason of the object.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -1248,7 +1299,9 @@ loads of a node are added in their order in the model.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.device_loads.DeviceLoads.velocities"><code class="docutils literal notranslate"><span class="pre">DeviceLoads.velocities()</span></code></a></li>
 </ul>
 </li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.device_loads.FixedSum"><code class="docutils literal notranslate"><span class="pre">FixedSum</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.device_loads.amplitude_why_not"><code class="docutils literal notranslate"><span class="pre">amplitude_why_not()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.device_loads.hook_why_not"><code class="docutils literal notranslate"><span class="pre">hook_why_not()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.device_loads.load_why_not"><code class="docutils literal notranslate"><span class="pre">load_why_not()</span></code></a></li>
 </ul>
   </nav></div>

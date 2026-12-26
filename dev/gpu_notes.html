@@ -877,7 +877,8 @@ module takes 44 s instead of 455 s (job <code class="docutils literal notranslat
 <code class="docutils literal notranslate"><span class="pre">fex_shell_cuda.cpp</span></code>, <code class="docutils literal notranslate"><span class="pre">fex_contact_cuda.cpp</span></code> and <code class="docutils literal notranslate"><span class="pre">fex_rigid_cuda.cpp</span></code>;
 kernels <code class="docutils literal notranslate"><span class="pre">fex_shell_k0.cu</span></code> to <code class="docutils literal notranslate"><span class="pre">fex_shell_k3.cu</span></code> (one per section kind,
 from <code class="docutils literal notranslate"><span class="pre">fex_shell_k.cuh</span></code>), <code class="docutils literal notranslate"><span class="pre">fex_contact_k.cu</span></code> and <code class="docutils literal notranslate"><span class="pre">fex_rigid_k.cu</span></code>
-(the line elements, added later, have <code class="docutils literal notranslate"><span class="pre">fex_line_cuda.cpp</span></code> and <code class="docutils literal notranslate"><span class="pre">fex_line_k.cu</span></code>);
+(added later: <code class="docutils literal notranslate"><span class="pre">fex_line_cuda.cpp</span></code> and <code class="docutils literal notranslate"><span class="pre">fex_line_k.cu</span></code> for the line elements, <code class="docutils literal notranslate"><span class="pre">fex_contact7_k.cu</span></code> for the pair
+kernels of TYPE7, which belong to the contact module and are not in the times below);
 launch functions in <code class="docutils literal notranslate"><span class="pre">fex_*_launch.h</span></code>. Built from scratch on two CPU cores of
 the same DelftBlue GPU node, in one job (<code class="docutils literal notranslate"><span class="pre">bs_gpu_2208781</span></code>; the old modules
 were built last, with the torch headers partly in the file cache):</p>
@@ -951,16 +952,18 @@ current is loaded in less than half a second (<a class="reference internal" href
 <section id="what-keeps-the-host-waiting">
 <h2>What keeps the host waiting<a class="headerlink" href="#what-keeps-the-host-waiting" title="Link to this heading">#</a></h2>
 <p>A GPU runs an increment fast only when the host does not wait for a result in
-between. Since the loads, prescribed motions, planar rigid walls and
+between. Since the loads, prescribed motions, rigid walls, damping, pretension, sensors and
 conventional mass scaling are evaluated on the device, a model with them can run
 in the device-time mode, which is the default on CUDA when the model
-supports it (<a class="reference internal" href="compiled_blocks.html#compiled-device-time"><span class="std std-ref">Device-time mode: loads, motions and walls</span></a>). What still makes the host wait:</p>
+supports it (<a class="reference internal" href="compiled_blocks.html#compiled-device-time"><span class="std std-ref">Device-time mode: what runs in it</span></a>). What still makes the host wait:</p>
 <ul class="simple">
-<li><p>a sensor, a stop criterion or another monitor that reads the time or the
-energies in every increment;</p></li>
+<li><p>a sensor without delay that switches a contact or stops the run, and a limit of the energy error or of the time increment in
+<a class="reference internal" href="_autosummary/crashproof.explicit.sensors.html#crashproof.explicit.sensors.StopCriteria" title="crashproof.explicit.sensors.StopCriteria"><code class="xref py py-class docutils literal notranslate"><span class="pre">StopCriteria</span></code></a>: one wait per increment. A sensor that switches a load or a prescribed motion costs none, and one with <code class="docutils literal notranslate"><span class="pre">tmin</span></code>
+or <code class="docutils literal notranslate"><span class="pre">tdelay</span></code> only a few (<a class="reference internal" href="compiled_blocks.html#compiled-device-time"><span class="std std-ref">Device-time mode: what runs in it</span></a>);</p></li>
+<li><p>a monitor of the user that reads the time, a sensor or the energies in every increment;</p></li>
 <li><p>output by time (<code class="docutils literal notranslate"><span class="pre">hist_dt</span></code>), which reads the time every
 <code class="docutils literal notranslate"><span class="pre">device_check_every</span></code> increments;</p></li>
-<li><p>the search of the contacts, once per increment, for its flags.</p></li>
+<li><p>the search of the contacts (TYPE7, TYPE24 and TYPE25 alike), once per increment, for its flags.</p></li>
 </ul>
 <p>All amplitudes of a model are evaluated together, so many loads with
 different amplitudes cost about as much as one. With CUDA graphs the

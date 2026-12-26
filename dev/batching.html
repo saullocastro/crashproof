@@ -851,8 +851,8 @@ as one of its ways to run.</p>
 <section id="batches-of-general-models">
 <h2>Batches of general models<a class="headerlink" href="#batches-of-general-models" title="Link to this heading">#</a></h2>
 <p><a class="reference internal" href="_autosummary/crashproof.explicit.batch_models.html#crashproof.explicit.batch_models.BatchSolver" title="crashproof.explicit.batch_models.BatchSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">BatchSolver</span></code></a> takes several
-<a class="reference internal" href="_autosummary/crashproof.explicit.model.html#crashproof.explicit.model.CrashModel" title="crashproof.explicit.model.CrashModel"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrashModel</span></code></a>, the <em>designs</em>, and advances them with one
-time increment:</p>
+<a class="reference internal" href="_autosummary/crashproof.explicit.model.html#crashproof.explicit.model.CrashModel" title="crashproof.explicit.model.CrashModel"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrashModel</span></code></a>, the <em>designs</em>, and advances each with its own time increment
+(<a class="reference internal" href="#batch-device-time"><span class="std std-ref">Own time increments</span></a>; the default on CUDA when all designs support it) or all with one:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.batch_models</span><span class="w"> </span><span class="kn">import</span> <span class="n">BatchSolver</span>
 
 <span class="n">s</span> <span class="o">=</span> <span class="n">BatchSolver</span><span class="p">([</span><span class="n">build</span><span class="p">(</span><span class="n">t</span><span class="o">=</span><span class="n">t</span><span class="p">)</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.5</span><span class="p">,</span> <span class="mf">2.0</span><span class="p">)],</span> <span class="n">device</span><span class="o">=</span><span class="s1">'cuda'</span><span class="p">)</span>
@@ -861,8 +861,8 @@ time increment:</p>
 <span class="n">summaries</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">run_outputs</span><span class="p">()</span>
 </pre></div>
 </div>
-<p>The designs share no node, so their equations of motion are uncoupled. What they
-share is the increment, the smallest one over the designs that still advance,</p>
+<p>The designs share no node, so their equations of motion are uncoupled. With the time
+increment on the host (<code class="docutils literal notranslate"><span class="pre">device_time=False</span></code>, the default on the CPU) they share the increment, the smallest one over the designs that still advance,</p>
 <div class="math notranslate nohighlight" id="equation-batch-dt">
 <span class="eqno">(1)<a class="headerlink" href="#equation-batch-dt" title="Link to this equation">#</a></span>\[\Delta t = f \min_k \Delta t_k\]</div>
 <p>with the smallest element, contact and nodal time step <span class="math notranslate nohighlight">\(\Delta t_k\)</span> of design
@@ -871,9 +871,11 @@ all others; <code class="docutils literal notranslate"><span class="pre">n_gover
 ends a design whose own increment collapses.</p>
 <p><strong>What is evaluated together.</strong> The nodal operations, and the shell and solid blocks at the
 same position of the models that have the same class, options and
-material values. Thicknesses and meshes may differ. All other blocks (beams, springs, cohesive elements, …), the
+material values. Thicknesses and meshes may differ. With <code class="docutils literal notranslate"><span class="pre">device_time=True</span></code> also the compiled TYPE7, TYPE24 and TYPE25
+contacts at the same position with the same type and settings (<a class="reference internal" href="_autosummary/crashproof.explicit.batch_contact.html#module-crashproof.explicit.batch_contact" title="crashproof.explicit.batch_contact"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.batch_contact</span></code></a>); the gaps of a TYPE7 may differ. All other blocks (beams, springs, cohesive elements, …), the
 contacts, walls, rigid bodies, ties and follower loads are evaluated per
-design, in its own node numbers. There is no contact between designs, so they may lie at the same place.</p>
+design, in its own node numbers. There is no contact between designs, so they may lie at the same place: also in a joined
+contact each design searches its own candidates among its own segments.</p>
 <p><strong>Agreement.</strong> At the same increments a design moves as in its own run. This was checked for all cases of
 <code class="docutils literal notranslate"><span class="pre">verif/crash/distributed</span></code> (46 combinations of elements, contacts, ties, rigid bodies, walls,
 sensors, damping and pressure, torch and compiled) with
@@ -889,10 +891,84 @@ run folders work on it.</p>
 longer takes part; the others continue. A failure is an energy that is not
 finite, or an error raised by a contact, wall, rigid body, load or monitor of the
 design. An error raised inside a joined element block ends the batch.</p>
-<p><strong>Refused.</strong> Different end times or safety factors, selective mass scaling, bolt
+<p><strong>Refused.</strong> Different end times or safety factors (in the default mode), selective mass scaling, bolt
 pretension, initial states of a deck, section forces, state hand-over, and models
-that share objects. The error names the reason. The device-time mode and CUDA graphs are not
-available in a batch.</p>
+that share objects. The error names the reason. A batch has no restart files.</p>
+<section id="own-time-increments">
+<span id="batch-device-time"></span><h3>Own time increments<a class="headerlink" href="#own-time-increments" title="Link to this heading">#</a></h3>
+<p>With <code class="docutils literal notranslate"><span class="pre">BatchSolver(models,</span> <span class="pre">device_time=True)</span></code>, the default on CUDA when all designs support it, the time and the time increment are kept on the device
+(<a class="reference internal" href="compiled_blocks.html#compiled-device-time"><span class="std std-ref">Device-time mode: what runs in it</span></a>), with one value per design. Design <span class="math notranslate nohighlight">\(k\)</span> then advances with</p>
+<div class="math notranslate nohighlight" id="equation-batch-dt-own">
+<span class="eqno">(2)<a class="headerlink" href="#equation-batch-dt-own" title="Link to this equation">#</a></span>\[\Delta t_k = \min(f_k \, \Delta t_k^{\mathrm{stable}},\; T_k - t_k)\]</div>
+<p>to its own end time <span class="math notranslate nohighlight">\(T_k\)</span> with its own safety factor <span class="math notranslate nohighlight">\(f_k\)</span>, and does not slow down the others. Amplitudes
+are evaluated at the time of each design. The designs take the increments of their own runs, so the result of a design does not
+depend on the batch it is in: in <code class="docutils literal notranslate"><span class="pre">test_batch_device</span></code> all arrays equal those of the own runs in the device-time mode bit for bit, for designs of
+different size that end at different increments. The energies agree to 1e-12, because the work is added in another order.</p>
+<p>The host reads one small table of all designs at most every 64 increments, and at each increment that may be the last
+one of a design. A design that fails between two looks keeps the number and the time of its last finite
+increment. Monitors, probes and histories of a design read its state when they are due; a monitor that looks at every
+increment costs a synchronisation per increment.</p>
+<p>The mode needs what the device-time mode of a single model needs: compiled blocks, contacts and rigid bodies, and
+no hooks on the host. Damping, all rigid walls, sensors and stop criteria run in it, each design with its own. When a sensor of one design needs a
+look of the host, one read covers all designs that are due. Contacts switched by a sensor are not joined with those of other designs. Pretension is
+refused in a batch, as in the default mode. The error names the design and the part that does not fit. With conventional mass scaling
+the designs need the same target increment.</p>
+<p><strong>CUDA graphs.</strong> With <code class="docutils literal notranslate"><span class="pre">cuda_graph=True</span></code> in addition, the increment of all designs is replayed from three CUDA graphs
+(<a class="reference internal" href="compiled_blocks.html"><span class="doc">What runs compiled</span></a>). The graphs are captured again when a design ends, and the graph of the contact forces also when
+a contact needs larger buffers. Contact searches stay on the host. Without <code class="docutils literal notranslate"><span class="pre">device_time=True</span></code> the option is refused: the
+value of the time increment on the host would be fixed in the graphs. On the CPU, <code class="docutils literal notranslate"><span class="pre">test_batch_device</span></code> records the operations of an increment and
+repeats them until all designs have ended: the results equal the own runs bit for bit, and no operation reads a tensor on the host.</p>
+<p><strong>Launches per increment.</strong> Counted on the CPU for clamped plates of 100 shells and tubes of 72 shells with self-contact
+(<code class="docutils literal notranslate"><span class="pre">verif/crash/batch/count_launches.py</span></code>; an increment without contact search; every tensor operation counts as
+one launch):</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Design</p></th>
+<th class="head"><p>Mode</p></th>
+<th class="head"><p>Launches, 1 design</p></th>
+<th class="head"><p>4 designs</p></th>
+<th class="head"><p>16 designs</p></th>
+<th class="head"><p>Host reads, 1 / 4 / 16 designs</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Plate</p></td>
+<td><p>default</p></td>
+<td><p>107</p></td>
+<td><p>145</p></td>
+<td><p>145</p></td>
+<td><p>14 / 11 / 11</p></td>
+</tr>
+<tr class="row-odd"><td><p>Plate</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">device_time</span></code></p></td>
+<td><p>129</p></td>
+<td><p>115</p></td>
+<td><p>126</p></td>
+<td><p>0 / 0 / 0</p></td>
+</tr>
+<tr class="row-even"><td><p>Tube</p></td>
+<td><p>default</p></td>
+<td><p>164</p></td>
+<td><p>340</p></td>
+<td><p>892</p></td>
+<td><p>17 / 23 / 59</p></td>
+</tr>
+<tr class="row-odd"><td><p>Tube</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">device_time</span></code></p></td>
+<td><p>197</p></td>
+<td><p>186</p></td>
+<td><p>199</p></td>
+<td><p>1 / 1 / 1</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The one read of the tubes is the test whether a node has moved so far that a design needs a new contact search. The searches run
+per design on the host’s schedule: every 20 increments, or earlier after large displacements. In 40 increments each
+tube searched twice; an increment in which 8 of 16 tubes search has 790 launches and 51 reads.</p>
+</section>
+<section id="measured-times">
+<h3>Measured times<a class="headerlink" href="#measured-times" title="Link to this heading">#</a></h3>
 <p><strong>Cost on a CPU.</strong> On the same number of cores, separate processes are faster than a batch. Eight
 designs on eight cores of a Xeon Gold 6130, as eight processes with one thread or as one batch with eight
 threads; time per increment divided by the number of designs
@@ -970,64 +1046,143 @@ once for all designs. Eight plates of 100 shells take 0.65 ms per increment and 
 a batch and 1.42 ms alone (torch blocks: 3.0 and 11.8 ms); eight tubes of 288 shells with self-contact 2.1 and 3.0 ms;
 eight plates of 900 shells 4.4 and 5.1 ms. On a CPU, use processes, and a batch only when there are more
 designs than cores and the models have a few hundred elements.</p>
-<p><strong>On a GPU a batch pays off.</strong> One slice of an A100 (MIG 1g.10gb), compiled blocks and contacts, ms per increment and design (job
-2329513, <code class="docutils literal notranslate"><span class="pre">verif/crash/batch/batch_gpu_2329513.txt</span></code>; 300 increments, one series, not repeated):</p>
+<p><strong>On a GPU a batch pays off.</strong> One slice of an A100 (MIG 1g.10gb), compiled blocks and contacts, ms per increment and design (jobs 2385107 and 2386064,
+<code class="docutils literal notranslate"><span class="pre">verif/crash/batch/batch_gpu_2385107.txt</span></code>; the faster of two series of 300 increments, which differ by at most 9 %). <em>Host</em>: one time increment
+for all designs, on the host (<code class="docutils literal notranslate"><span class="pre">device_time=False</span></code>). <em>Device</em>: <code class="docutils literal notranslate"><span class="pre">device_time=True</span></code>, the default on CUDA when all designs support it. <em>Graphs</em>:
+<code class="docutils literal notranslate"><span class="pre">cuda_graph=True</span></code> in addition:</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
 <tr class="row-odd"><th class="head"><p>Design</p></th>
+<th class="head"><p>Mode</p></th>
 <th class="head"><p>Alone</p></th>
 <th class="head"><p>4 designs</p></th>
 <th class="head"><p>8 designs</p></th>
 <th class="head"><p>16 designs</p></th>
-<th class="head"><p>Gain</p></th>
 </tr>
 </thead>
 <tbody>
 <tr class="row-even"><td><p>Plate, 100 shells</p></td>
-<td><p>1.08</p></td>
-<td><p>0.32</p></td>
-<td><p>0.17</p></td>
-<td><p>0.085</p></td>
-<td><p>13</p></td>
+<td><p>host</p></td>
+<td><p>1.07</p></td>
+<td><p>0.33</p></td>
+<td><p>0.16</p></td>
+<td><p>0.084</p></td>
+</tr>
+<tr class="row-odd"><td><p>Plate, 100 shells</p></td>
+<td><p>device</p></td>
+<td><p>0.89</p></td>
+<td><p>0.20</p></td>
+<td><p>0.10</p></td>
+<td><p>0.056</p></td>
+</tr>
+<tr class="row-even"><td><p>Plate, 100 shells</p></td>
+<td><p>graphs</p></td>
+<td><p>0.27</p></td>
+<td><p>0.069</p></td>
+<td><p>0.037</p></td>
+<td><p>0.022</p></td>
 </tr>
 <tr class="row-odd"><td><p>Plate, 900 shells</p></td>
-<td><p>1.08</p></td>
+<td><p>host</p></td>
+<td><p>1.09</p></td>
 <td><p>0.34</p></td>
 <td><p>0.19</p></td>
-<td><p>0.12</p></td>
-<td><p>9.3</p></td>
+<td><p>0.11</p></td>
+</tr>
+<tr class="row-even"><td><p>Plate, 900 shells</p></td>
+<td><p>device</p></td>
+<td><p>0.86</p></td>
+<td><p>0.21</p></td>
+<td><p>0.10</p></td>
+<td><p>0.066</p></td>
+</tr>
+<tr class="row-odd"><td><p>Plate, 900 shells</p></td>
+<td><p>graphs</p></td>
+<td><p>0.31</p></td>
+<td><p>0.11</p></td>
+<td><p>0.078</p></td>
+<td><p>0.060</p></td>
 </tr>
 <tr class="row-even"><td><p>Plate, 10,000 shells</p></td>
-<td><p>1.42</p></td>
+<td><p>host</p></td>
+<td><p>1.43</p></td>
 <td><p>0.85</p></td>
 <td><p>0.76</p></td>
 <td><p>0.75</p></td>
-<td><p>1.9</p></td>
+</tr>
+<tr class="row-odd"><td><p>Plate, 10,000 shells</p></td>
+<td><p>device</p></td>
+<td><p>0.88</p></td>
+<td><p>0.60</p></td>
+<td><p>0.58</p></td>
+<td><p>0.60</p></td>
+</tr>
+<tr class="row-even"><td><p>Plate, 10,000 shells</p></td>
+<td><p>graphs</p></td>
+<td><p>0.76</p></td>
+<td><p>0.59</p></td>
+<td><p>0.57</p></td>
+<td><p>0.59</p></td>
 </tr>
 <tr class="row-odd"><td><p>Tube with self-contact, 288 shells</p></td>
+<td><p>host</p></td>
 <td><p>1.85</p></td>
 <td><p>0.92</p></td>
 <td><p>0.70</p></td>
 <td><p>0.59</p></td>
-<td><p>3.1</p></td>
+</tr>
+<tr class="row-even"><td><p>Tube with self-contact, 288 shells</p></td>
+<td><p>device</p></td>
+<td><p>1.64</p></td>
+<td><p>0.45</p></td>
+<td><p>0.26</p></td>
+<td><p>0.16</p></td>
+</tr>
+<tr class="row-odd"><td><p>Tube with self-contact, 288 shells</p></td>
+<td><p>graphs</p></td>
+<td><p>0.53</p></td>
+<td><p>0.19</p></td>
+<td><p>0.13</p></td>
+<td><p>0.11</p></td>
 </tr>
 <tr class="row-even"><td><p>Tube with self-contact, 1,152 shells</p></td>
+<td><p>host</p></td>
 <td><p>1.88</p></td>
 <td><p>0.97</p></td>
 <td><p>0.75</p></td>
-<td><p>–</p></td>
-<td><p>2.5 (8 designs)</p></td>
+<td><p>0.64</p></td>
+</tr>
+<tr class="row-odd"><td><p>Tube with self-contact, 1,152 shells</p></td>
+<td><p>device</p></td>
+<td><p>1.67</p></td>
+<td><p>0.47</p></td>
+<td><p>0.28</p></td>
+<td><p>0.19</p></td>
+</tr>
+<tr class="row-even"><td><p>Tube with self-contact, 1,152 shells</p></td>
+<td><p>graphs</p></td>
+<td><p>0.62</p></td>
+<td><p>0.27</p></td>
+<td><p>0.20</p></td>
+<td><p>0.18</p></td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>Small models gain most, because the launches of the kernels cost more than their work. With contact the gain is smaller: the contact
-kernels are launched per design. The 288-shell tubes are still faster in 8 processes on 8 CPU cores (0.43 ms, table above) than
-in a batch on this slice. The run of 16 tubes of 1,152 shells gave no result within its limit of 300 s. “Alone” is the solver with the time increment on the
-host, the mode of the batch; a design alone can also run with the time increment on the device and CUDA graphs, where its model allows it
-(<a class="reference internal" href="gpu_notes.html"><span class="doc">GPU notes</span></a>).</p>
+<ul class="simple">
+<li><p><strong>Use the graphs when the designs support them.</strong> They are the fastest mode in every case, 1.3 to 5.6 times faster than the time increment on the host.</p></li>
+<li><p><strong>Small models gain most from a batch</strong>, because the launches of the kernels cost more than their work. With graphs, 16 plates of 100 shells take
+12 times less time per design than one alone, plates of 900 shells 5 times, tubes with self-contact 3.5 to 5 times.</p></li>
+<li><p><strong>Large models gain little.</strong> Plates of 10,000 shells take 0.76 ms alone and 0.59 ms in a batch, and 4 designs are as good as 16: the slice is
+then busy with the elements. A whole A100 was not measured.</p></li>
+<li><p><strong>Shared contacts matter.</strong> 16 tubes of 288 shells whose blocks and contacts are launched per design (<code class="docutils literal notranslate"><span class="pre">join=False</span></code>) take 0.56 ms (device) and
+0.30 ms (graphs) instead of 0.16 and 0.11 ms.</p></li>
+<li><p>With graphs, 8 or 16 tubes on this slice are faster per design than 8 processes on 8 CPU cores (0.13 and 0.11 against 0.43 ms for 288 shells;
+0.20 and 0.18 against 0.94 ms for 1,152 shells; table above).</p></li>
+</ul>
 <p>In five cases of <code class="docutils literal notranslate"><span class="pre">check_batch.py</span></code> (shells, solids, TYPE25 contact, ties, hooks) all nodal, element and contact arrays on the GPU equal
 those of the own runs bit for bit; the energies agree to 6e-16.</p>
+</section>
 </section>
 <section id="batches-of-coupons">
 <h2>Batches of coupons<a class="headerlink" href="#batches-of-coupons" title="Link to this heading">#</a></h2>
@@ -1112,7 +1267,11 @@ coupons against 17.1 ms for one.</p>
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#batches-of-general-models">Batches of general models</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#batches-of-general-models">Batches of general models</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#own-time-increments">Own time increments</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#measured-times">Measured times</a></li>
+</ul>
+</li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#batches-of-coupons">Batches of coupons</a></li>
 </ul>
   </nav></div>

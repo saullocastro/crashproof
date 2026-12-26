@@ -16,14 +16,14 @@ How to read the columns:
   objects that only read or prescribe nodal quantities, it works beside
   compiled blocks. "No" means that it runs in torch, also in a model with
   compiled blocks. The limits are in :doc:`compiled_blocks`. A "no" also keeps a
-  model out of the device-time mode and of CUDA graphs, except for pressure loads
-  and planar rigid walls (:ref:`compiled-device-time`).
+  model out of the device-time mode and of CUDA graphs, except for pressure loads, rigid walls, damping and
+  pretension (:ref:`compiled-device-time`).
 * *Several GPUs*: accepted by the domain decomposition
   (:doc:`explicit_distributed`). "Yes" alone means that the work is divided
   among the processes. "Yes, repeated" means that every process evaluates the
   whole object, so it does not get faster with more GPUs.
   With contacts, the device-time mode and CUDA graphs (``nccl``) need every contact
-  to be a compiled TYPE25.
+  to be a compiled TYPE7, TYPE24 or TYPE25.
 * *Verified in*: the section of :doc:`explicit_verification` and the main unit
   tests in ``tests/``.
 
@@ -395,9 +395,9 @@ Constraints, walls and contact
       - ``/INTER/TYPE7``
       - ``*CONTACT PAIR``
       - :class:`~crashproof.explicit.contact.Type7`
-      - no
       - yes
-      - Constraints; ``test_contact``
+      - yes
+      - Constraints; ``test_contact``, ``test_fused_contact7``
     * - Penalty contact, stiffness-based, with edges
       - ``/INTER/TYPE25``
       - ``*CONTACT``
@@ -416,9 +416,9 @@ Constraints, walls and contact
       - ``/INTER/TYPE24``
       - --
       - :class:`~crashproof.explicit.contact_extra.Type24`
-      - no
       - yes
-      - Constraints; ``test_contact_extra``
+      - yes
+      - Constraints; ``test_contact_extra``, ``test_fused_contact7``
     * - Cohesive contact
       - --
       - ``*COHESIVE BEHAVIOR``
@@ -497,14 +497,14 @@ Loads, mass scaling, state and output
       - :class:`~crashproof.explicit.damping.RayleighDamping`
       - no
       - yes
-      - Constraints (at ties, RBE2, RBE3); ``test_damping``
+      - Constraints (at ties, RBE2, RBE3); ``test_damping``, ``test_device_hooks``
     * - Dynamic and kinetic relaxation
       - --
       - --
       - :class:`~crashproof.explicit.damping.DynamicRelaxation`, :class:`~crashproof.explicit.damping.KineticRelaxation`
       - no
       - yes; kinetic: repeated
-      - ``test_damping``
+      - ``test_damping``, ``test_device_hooks``
     * - Initial stress, strain, thickness
       - ``/INISHE``, ``/INISH3``, ``/INIBRI``, ``/INISTA``
       - --
@@ -538,8 +538,8 @@ Loads, mass scaling, state and output
       - --
       - :class:`~crashproof.explicit.sensors.Sensor`, :class:`~crashproof.explicit.sensors.StopCriteria`
       - yes
-      - yes, repeated
-      - ``test_sensors``
+      - yes, repeated; those that switch a part: not in the device-time mode
+      - ``test_sensors``, ``test_device_hooks``
     * - Restart
       - --
       - --
@@ -582,13 +582,13 @@ Loads, mass scaling, state and output
       - yes
       - no; one design per process
       - Closed forms; ``test_study``
-    * - Batch of several models with one time increment (:doc:`batching`)
+    * - Batch of several models with one time increment, or each with its own (:doc:`batching`)
       - --
       - --
       - :class:`~crashproof.explicit.batch_models.BatchSolver`
       - yes; compiled blocks shared, hooks per design
       - no
-      - Own runs; ``test_batch_models``
+      - Own runs; ``test_batch_models``, ``test_batch_device``
     * - VTK files
       - --
       - --

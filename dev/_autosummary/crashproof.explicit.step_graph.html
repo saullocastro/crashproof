@@ -849,6 +849,7 @@
 </ul>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.batch_models.html">crashproof.explicit.batch_models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.batch_contact.html">crashproof.explicit.batch_contact</a></li>
 </ul>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.radioss.html">crashproof.radioss</a></li>
@@ -981,7 +982,7 @@ the phase: it is replayed right after, so the capture increment does the Python 
 an increment once; in the following increments the replay does the device work and
 <code class="xref py py-meth docutils literal notranslate"><span class="pre">step()</span></code> the Python side effects (the increment counters of the solver and the contacts).</p>
 <p>The graphs are recaptured when a contact interface reallocated its candidate or gather
-buffers (<code class="docutils literal notranslate"><span class="pre">buf_gen</span></code>), and dropped by <code class="xref py py-meth docutils literal notranslate"><span class="pre">reset()</span></code> (e.g. after a restart).</p>
+buffers (<code class="docutils literal notranslate"><span class="pre">buf_gen</span></code>) or was switched by a sensor, and dropped by <code class="xref py py-meth docutils literal notranslate"><span class="pre">reset()</span></code> (e.g. after a restart).</p>
 </section>
 <dl class="py class">
 <dt class="sig sig-object py" id="crashproof.explicit.step_graph.StepGraph">
@@ -1027,8 +1028,17 @@ that the graphs stay valid (the increments of the device-time mode that the host
 
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.step_graph.StepGraph.reset">
-<span class="sig-name descname"><span class="pre">reset</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.step_graph.StepGraph.reset" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">reset</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">probe</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.step_graph.StepGraph.reset" title="Link to this definition">#</a></dt>
 <dd><p>Drop the graphs (recaptured at the next increment)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>probe</strong><span class="classifier">bool</span></dt><dd><p>Run the next increment eagerly and look again at what each phase rebinds, before the capture: when the operations of
+the increment have changed (a contact switched by a sensor). Default <code class="docutils literal notranslate"><span class="pre">False</span></code>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py method">

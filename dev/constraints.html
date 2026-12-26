@@ -992,8 +992,8 @@ cylinder, sphere and finite plane (<code class="docutils literal notranslate"><s
 <code class="docutils literal notranslate"><span class="pre">/RWALL/PARAL</span></code>). The finite plane also moves a node that it catches
 behind its surface back onto it.</p></li>
 </ul>
-<p>The plane also works in the device-time mode of the solver and in CUDA graphs
-(<a class="reference internal" href="compiled_blocks.html#compiled-device-time"><span class="std std-ref">Device-time mode: loads, motions and walls</span></a>); a model with one of the other shapes runs in the default mode.</p>
+<p>All shapes work in the device-time mode of the solver and in CUDA graphs
+(<a class="reference internal" href="compiled_blocks.html#compiled-device-time"><span class="std std-ref">Device-time mode: what runs in it</span></a>).</p>
 <p>A rigid wall is the cheapest and most robust contact with a rigid
 obstacle: it adds no stiffness and so does not limit the time step.</p>
 </section>

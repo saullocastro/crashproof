@@ -851,6 +851,7 @@
 </ul>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.batch_models.html">crashproof.explicit.batch_models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.batch_contact.html">crashproof.explicit.batch_contact</a></li>
 </ul>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.radioss.html">crashproof.radioss</a></li>
@@ -964,6 +965,18 @@ zero, the run continues for a delay).</p>
 limits of the damping objects (<code class="docutils literal notranslate"><span class="pre">limit_dt</span></code>) and stops when an item asks for it.</p>
 <p>Sensor states are evaluated at the end of an increment (time <span class="math notranslate nohighlight">\(t^{n}\)</span>) and used from the next
 increment on: a load switched on by a sensor active at <span class="math notranslate nohighlight">\(t^n\)</span> acts from the forces of <span class="math notranslate nohighlight">\(t^{n+1}\)</span>.</p>
+<p><strong>Device-time mode.</strong> The sensors in <code class="docutils literal notranslate"><span class="pre">model.monitors</span></code> keep their state on the device and are evaluated there after every increment, in
+their order (<code class="docutils literal notranslate"><span class="pre">update_dev</span></code>), so an activation has the time and the increment of the default mode. Loads and prescribed motions read this
+state on the device. Contacts and the end of the run are switched by the host, which looks at the state (<a class="reference internal" href="#crashproof.explicit.sensors.DeviceMonitors" title="crashproof.explicit.sensors.DeviceMonitors"><code class="xref py py-class docutils literal notranslate"><span class="pre">DeviceMonitors</span></code></a>):</p>
+<ul class="simple">
+<li><p>a sensor whose criterion does not hold at the time <span class="math notranslate nohighlight">\(t\)</span> cannot become active before <span class="math notranslate nohighlight">\(t + t_{min} + t_{delay}\)</span>, a time sensor not before its
+times. The host looks again before that time; with zero <code class="docutils literal notranslate"><span class="pre">tmin</span></code> and <code class="docutils literal notranslate"><span class="pre">tdelay</span></code> it looks after every increment. A switch is
+therefore never found later than in the default mode;</p></li>
+<li><p>the limits <code class="docutils literal notranslate"><span class="pre">emax</span></code> and <code class="docutils literal notranslate"><span class="pre">dt_min</span></code> of <a class="reference internal" href="#crashproof.explicit.sensors.StopCriteria" title="crashproof.explicit.sensors.StopCriteria"><code class="xref py py-class docutils literal notranslate"><span class="pre">StopCriteria</span></code></a> are looked at after every increment. Displacements that are not finite are
+found up to <a class="reference internal" href="#crashproof.explicit.sensors.NAN_EVERY" title="crashproof.explicit.sensors.NAN_EVERY"><code class="xref py py-data docutils literal notranslate"><span class="pre">NAN_EVERY</span></code></a> increments later than in the default mode; the time in the reason is the one at which they appeared.</p></li>
+</ul>
+<p>A sensor class of its own needs <code class="docutils literal notranslate"><span class="pre">device_hook</span> <span class="pre">=</span> <span class="pre">True</span></code> and <code class="docutils literal notranslate"><span class="pre">update_dev</span></code> (<a class="reference internal" href="#crashproof.explicit.sensors.Sensor" title="crashproof.explicit.sensors.Sensor"><code class="xref py py-class docutils literal notranslate"><span class="pre">Sensor</span></code></a>), otherwise the host evaluates it after
+every increment, and a load or contact that it switches keeps the model in the default mode.</p>
 </section>
 <dl class="py class">
 <dt class="sig sig-object py" id="crashproof.explicit.sensors.AndSensor">
@@ -1001,6 +1014,12 @@ increment on: a load switched on by a sensor active at <span class="math notrans
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.AndSensor.next_switch">
+<span class="sig-name descname"><span class="pre">next_switch</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">t</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">state</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.AndSensor.next_switch" title="Link to this definition">#</a></dt>
+<dd><p>The first of the combined sensors that may change; at once if one has changed after the evaluation of this sensor</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.sensors.AndSensor.update">
 <span class="sig-name descname"><span class="pre">update</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.AndSensor.update" title="Link to this definition">#</a></dt>
 <dd><p>Evaluate the sensor at the current state (time <code class="docutils literal notranslate"><span class="pre">s.t</span></code>); returns <code class="xref py py-attr docutils literal notranslate"><span class="pre">active</span></code></p>
@@ -1014,6 +1033,20 @@ increment on: a load switched on by a sensor active at <span class="math notrans
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
 <dt>bool</dt><dd><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">active</span></code>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.AndSensor.update_dev">
+<span class="sig-name descname"><span class="pre">update_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.AndSensor.update_dev" title="Link to this definition">#</a></dt>
+<dd><p>As <a class="reference internal" href="#crashproof.explicit.sensors.AndSensor.update" title="crashproof.explicit.sensors.AndSensor.update"><code class="xref py py-meth docutils literal notranslate"><span class="pre">update()</span></code></a>, without synchronisation</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver, at the end of an increment.</p>
 </dd>
 </dl>
 </dd>
@@ -1095,6 +1128,32 @@ the arrest time + <code class="docutils literal notranslate"><span class="pre">t
 </dl>
 </dd></dl>
 
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.ArrestSensor.direction">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">direction</span></span><a class="headerlink" href="#crashproof.explicit.sensors.ArrestSensor.direction" title="Link to this definition">#</a></dt>
+<dd><p>Impact direction, (3,) array, <code class="docutils literal notranslate"><span class="pre">None</span></code> before the first velocity</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.ArrestSensor.start_dev">
+<span class="sig-name descname"><span class="pre">start_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.ArrestSensor.start_dev" title="Link to this definition">#</a></dt>
+<dd><p>Put the state on the device</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.ArrestSensor.started">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">started</span></span><a class="headerlink" href="#crashproof.explicit.sensors.ArrestSensor.started" title="Link to this definition">#</a></dt>
+<dd><p>Whether the motion has started</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.sensors.ArrestSensor.update">
 <span class="sig-name descname"><span class="pre">update</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.ArrestSensor.update" title="Link to this definition">#</a></dt>
@@ -1109,6 +1168,20 @@ the arrest time + <code class="docutils literal notranslate"><span class="pre">t
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
 <dt>bool</dt><dd><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">active</span></code>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.ArrestSensor.update_dev">
+<span class="sig-name descname"><span class="pre">update_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.ArrestSensor.update_dev" title="Link to this definition">#</a></dt>
+<dd><p>As <a class="reference internal" href="#crashproof.explicit.sensors.ArrestSensor.update" title="crashproof.explicit.sensors.ArrestSensor.update"><code class="xref py py-meth docutils literal notranslate"><span class="pre">update()</span></code></a>, without synchronisation</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver, at the end of an increment.</p>
 </dd>
 </dl>
 </dd>
@@ -1177,6 +1250,113 @@ damping objects itself)</p>
 </dd></dl>
 
 <dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.DeviceMonitors">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.sensors.</span></span><span class="sig-name descname"><span class="pre">DeviceMonitors</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.DeviceMonitors" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Sensors and stop criteria of a model in the device-time mode</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver, or the view of a design of a batch.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Attributes<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>items</strong><span class="classifier">list</span></dt><dd><p>The monitors with a state on the device, in their order; the solver calls <code class="docutils literal notranslate"><span class="pre">after_step</span></code> of the others.</p>
+</dd>
+<dt><strong>see</strong><span class="classifier">int or float</span></dt><dd><p>Number of increments until the next look of the host.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p><strong>Look.</strong> The host reads the time <span class="math notranslate nohighlight">\(t\)</span>, the time increment <span class="math notranslate nohighlight">\(\Delta t\)</span>, the states and start times of the sensors that switch a contact or
+stop the run, and the values of the stop criteria. Let <span class="math notranslate nohighlight">\(t_b\)</span> be the smallest time at which one of these sensors may change
+(<a class="reference internal" href="#crashproof.explicit.sensors.Sensor.next_switch" title="crashproof.explicit.sensors.Sensor.next_switch"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Sensor.next_switch()</span></code></a>). As long as the increment grows by less than a factor <span class="math notranslate nohighlight">\(g\)</span> (<code class="docutils literal notranslate"><span class="pre">DT_GROWTH</span></code>), the next</p>
+<div class="math notranslate nohighlight">
+\[n = \lceil (t_b - t) / (g\,\Delta t) \rceil - 1\]</div>
+<p>increments end before <span class="math notranslate nohighlight">\(t_b\)</span>, so the host looks again after <span class="math notranslate nohighlight">\(n + 1\)</span> increments. A sensor that changed in an earlier increment than
+the last one shows that the increment grew faster: this raises <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code>.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.DeviceMonitors.digest">
+<span class="sig-name descname"><span class="pre">digest</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">row</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">first</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.DeviceMonitors.digest" title="Link to this definition">#</a></dt>
+<dd><p>Switch the contacts, set <code class="docutils literal notranslate"><span class="pre">stop</span></code> of the criteria and the number of increments until the next look</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>row</strong><span class="classifier">list of float</span></dt><dd><p>The numbers of <a class="reference internal" href="#crashproof.explicit.sensors.DeviceMonitors.rows" title="crashproof.explicit.sensors.DeviceMonitors.rows"><code class="xref py py-meth docutils literal notranslate"><span class="pre">rows()</span></code></a>.</p>
+</dd>
+<dt><strong>first</strong><span class="classifier">bool</span></dt><dd><p>At the start of the mode: no criterion is judged.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>bool</dt><dd><p>A contact was switched.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.DeviceMonitors.last_look">
+<span class="sig-name descname"><span class="pre">last_look</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.DeviceMonitors.last_look" title="Link to this definition">#</a></dt>
+<dd><p>Judge the stop criteria at the end of the run, if the host did not look after its last increment</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.DeviceMonitors.look">
+<span class="sig-name descname"><span class="pre">look</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.DeviceMonitors.look" title="Link to this definition">#</a></dt>
+<dd><p>Count an increment and look at the states when it is time to (one synchronisation)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>bool</dt><dd><p>A contact was switched.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.DeviceMonitors.rows">
+<span class="sig-name descname"><span class="pre">rows</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.DeviceMonitors.rows" title="Link to this definition">#</a></dt>
+<dd><p>What the host reads in a look, (n,) tensor</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.DeviceMonitors.update">
+<span class="sig-name descname"><span class="pre">update</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.DeviceMonitors.update" title="Link to this definition">#</a></dt>
+<dd><p>Evaluate all on the device, after an increment</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
 <dt class="sig sig-object py" id="crashproof.explicit.sensors.DistanceSensor">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.sensors.</span></span><span class="sig-name descname"><span class="pre">DistanceSensor</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">n1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n2</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dmin</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">-inf</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dmax</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">inf</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tdelay</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tmin</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.DistanceSensor" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference internal" href="#crashproof.explicit.sensors.Sensor" title="crashproof.explicit.sensors.Sensor"><code class="xref py py-class docutils literal notranslate"><span class="pre">Sensor</span></code></a></p>
@@ -1209,6 +1389,26 @@ damping objects itself)</p>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
 <dt>bool</dt><dd><p>The criterion holds.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.DistanceSensor.criterion_dev">
+<span class="sig-name descname"><span class="pre">criterion_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.DistanceSensor.criterion_dev" title="Link to this definition">#</a></dt>
+<dd><p>Criterion and watched quantity as device scalars</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>crit, value</strong><span class="classifier">tensors</span></dt><dd><p>Whether the criterion holds, and the value, shape () or (2,).</p>
 </dd>
 </dl>
 </dd>
@@ -1264,6 +1464,26 @@ other blocks counts with its whole mass). The constant-energy criteria of OpenRa
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.EnergySensor.criterion_dev">
+<span class="sig-name descname"><span class="pre">criterion_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.EnergySensor.criterion_dev" title="Link to this definition">#</a></dt>
+<dd><p>Criterion and watched quantity as device scalars</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>crit, value</strong><span class="classifier">tensors</span></dt><dd><p>Whether the criterion holds, and the value, shape () or (2,).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.sensors.EnergySensor.energies">
 <span class="sig-name descname"><span class="pre">energies</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.EnergySensor.energies" title="Link to this definition">#</a></dt>
 <dd><p>(IE, KE) of the watched blocks or of the model</p>
@@ -1277,6 +1497,20 @@ other blocks counts with its whole mass). The constant-energy criteria of OpenRa
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
 <dt><strong>ie, ke</strong><span class="classifier">float</span></dt><dd><p>Internal and kinetic energy, in the energy unit of the model.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.EnergySensor.start_dev">
+<span class="sig-name descname"><span class="pre">start_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.EnergySensor.start_dev" title="Link to this definition">#</a></dt>
+<dd><p>Put the state on the device</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
 </dd>
 </dl>
 </dd>
@@ -1305,10 +1539,8 @@ other blocks counts with its whole mass). The constant-energy criteria of OpenRa
 <p class="rubric">Notes</p>
 <p>While off, <code class="docutils literal notranslate"><span class="pre">forces</span></code> is not called (the interface keeps its state, e.g. friction history,
 from its last active increment). Other attributes are those of <code class="docutils literal notranslate"><span class="pre">contact</span></code>.</p>
-<p>The switch acts on the host. The device-time mode of the solver calls the phases of a compiled
-contact directly, so <a class="reference internal" href="crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver" title="crashproof.explicit.solver.CrashSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrashSolver</span></code></a> refuses that mode for a
-model with a <code class="docutils literal notranslate"><span class="pre">GatedContact</span></code> (<code class="docutils literal notranslate"><span class="pre">device_time=True</span></code> raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>) and keeps the time on
-the host by default. Compiled contacts work inside a <code class="docutils literal notranslate"><span class="pre">GatedContact</span></code> there.</p>
+<p>The switch acts on the host, in the device-time mode too: there <a class="reference internal" href="#crashproof.explicit.sensors.DeviceMonitors" title="crashproof.explicit.sensors.DeviceMonitors"><code class="xref py py-class docutils literal notranslate"><span class="pre">DeviceMonitors</span></code></a> tells the host when the sensor has changed, and the
+phases of the contact are left out while it is off. The sensor must be in <code class="docutils literal notranslate"><span class="pre">model.monitors</span></code>.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.sensors.GatedContact.forces">
 <span class="sig-name descname"><span class="pre">forces</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.GatedContact.forces" title="Link to this definition">#</a></dt>
@@ -1319,6 +1551,50 @@ the host by default. Compiled contacts work inside a <code class="docutils liter
 <dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
 </dd>
 <dt><strong>dt</strong><span class="classifier">float</span></dt><dd><p>Time increment, in the time unit of the model.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.GatedContact.inc">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">inc</span></span><a class="headerlink" href="#crashproof.explicit.sensors.GatedContact.inc" title="Link to this definition">#</a></dt>
+<dd><p>Increment counter of the contact, which stands still while it is off</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.GatedContact.need_rebuild_dev">
+<span class="sig-name descname"><span class="pre">need_rebuild_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">flag</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.GatedContact.need_rebuild_dev" title="Link to this definition">#</a></dt>
+<dd><p>Whether the contact, while it acts, needs a new search</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.GatedContact.post_dev">
+<span class="sig-name descname"><span class="pre">post_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.GatedContact.post_dev" title="Link to this definition">#</a></dt>
+<dd><p>Contact forces, while it acts</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.GatedContact.pre_dev">
+<span class="sig-name descname"><span class="pre">pre_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.GatedContact.pre_dev" title="Link to this definition">#</a></dt>
+<dd><p>First phase of the contact, while it acts</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.GatedContact.set_state">
+<span class="sig-name descname"><span class="pre">set_state</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">active</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.GatedContact.set_state" title="Link to this definition">#</a></dt>
+<dd><p>Take the state of the sensor that the host has read</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>active</strong><span class="classifier">bool</span></dt><dd><p>State of the sensor.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>bool</dt><dd><p>The contact is switched by it.</p>
 </dd>
 </dl>
 </dd>
@@ -1339,6 +1615,12 @@ the host by default. Compiled contacts work inside a <code class="docutils liter
 </dl>
 </dd></dl>
 
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.NAN_EVERY">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.sensors.</span></span><span class="sig-name descname"><span class="pre">NAN_EVERY</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">64</span></span><a class="headerlink" href="#crashproof.explicit.sensors.NAN_EVERY" title="Link to this definition">#</a></dt>
+<dd><p>device-time mode: largest number of increments between two looks of the host at displacements that are not finite</p>
 </dd></dl>
 
 <dl class="py class">
@@ -1377,6 +1659,12 @@ the host by default. Compiled contacts work inside a <code class="docutils liter
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.NotSensor.next_switch">
+<span class="sig-name descname"><span class="pre">next_switch</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">t</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">state</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.NotSensor.next_switch" title="Link to this definition">#</a></dt>
+<dd><p>As the negated sensor; at once if that one has changed after the evaluation of this sensor</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.sensors.NotSensor.update">
 <span class="sig-name descname"><span class="pre">update</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.NotSensor.update" title="Link to this definition">#</a></dt>
 <dd><p>Evaluate the sensor at the current state (time <code class="docutils literal notranslate"><span class="pre">s.t</span></code>); returns <code class="xref py py-attr docutils literal notranslate"><span class="pre">active</span></code></p>
@@ -1390,6 +1678,20 @@ the host by default. Compiled contacts work inside a <code class="docutils liter
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
 <dt>bool</dt><dd><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">active</span></code>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.NotSensor.update_dev">
+<span class="sig-name descname"><span class="pre">update_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.NotSensor.update_dev" title="Link to this definition">#</a></dt>
+<dd><p>As <a class="reference internal" href="#crashproof.explicit.sensors.NotSensor.update" title="crashproof.explicit.sensors.NotSensor.update"><code class="xref py py-meth docutils literal notranslate"><span class="pre">update()</span></code></a>, without synchronisation</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver, at the end of an increment.</p>
 </dd>
 </dl>
 </dd>
@@ -1473,13 +1775,13 @@ the host by default. Compiled contacts work inside a <code class="docutils liter
 </dd>
 <dt class="field-even">Attributes<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
-<dt><strong>active</strong><span class="classifier">bool</span></dt><dd><p>State.</p>
+<dt><a class="reference internal" href="#crashproof.explicit.sensors.Sensor.active" title="crashproof.explicit.sensors.Sensor.active"><code class="xref py py-obj docutils literal notranslate"><span class="pre">active</span></code></a><span class="classifier">bool</span></dt><dd><p>State</p>
 </dd>
-<dt><strong>t_crit</strong><span class="classifier">float</span></dt><dd><p>Time at which the criterion started to hold (<code class="docutils literal notranslate"><span class="pre">inf</span></code> while it does not).</p>
+<dt><a class="reference internal" href="#crashproof.explicit.sensors.Sensor.t_crit" title="crashproof.explicit.sensors.Sensor.t_crit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">t_crit</span></code></a><span class="classifier">float</span></dt><dd><p>Time at which the criterion started to hold (<code class="docutils literal notranslate"><span class="pre">inf</span></code> while it does not)</p>
 </dd>
-<dt><strong>t_start</strong><span class="classifier">float</span></dt><dd><p>Activation time <code class="docutils literal notranslate"><span class="pre">t_crit</span> <span class="pre">+</span> <span class="pre">tmin</span> <span class="pre">+</span> <span class="pre">tdelay</span></code> (<code class="docutils literal notranslate"><span class="pre">inf</span></code> before the criterion holds).</p>
+<dt><a class="reference internal" href="#crashproof.explicit.sensors.Sensor.t_start" title="crashproof.explicit.sensors.Sensor.t_start"><code class="xref py py-obj docutils literal notranslate"><span class="pre">t_start</span></code></a><span class="classifier">float</span></dt><dd><p>Activation time <code class="docutils literal notranslate"><span class="pre">t_crit</span> <span class="pre">+</span> <span class="pre">tmin</span> <span class="pre">+</span> <span class="pre">tdelay</span></code> (<code class="docutils literal notranslate"><span class="pre">inf</span></code> before the criterion holds)</p>
 </dd>
-<dt><strong>t_act</strong><span class="classifier">float</span></dt><dd><p>Time of the increment at which the sensor became active.</p>
+<dt><a class="reference internal" href="#crashproof.explicit.sensors.Sensor.t_act" title="crashproof.explicit.sensors.Sensor.t_act"><code class="xref py py-obj docutils literal notranslate"><span class="pre">t_act</span></code></a><span class="classifier">float</span></dt><dd><p>Time of the increment at which the sensor became active</p>
 </dd>
 </dl>
 </dd>
@@ -1490,10 +1792,18 @@ shortest time that the criterion holds, and <code class="docutils literal notran
 criterion time <span class="math notranslate nohighlight">\(t_{crit}\)</span> is reset when the criterion stops holding before <span class="math notranslate nohighlight">\(t_{crit} + t_{min}\)</span>;
 the sensor becomes active, and stays active, at the first evaluation with <span class="math notranslate nohighlight">\(t \ge t_{crit} +
 t_{min} + t_{delay}\)</span>.</p>
+<p>In the device-time mode the state is made of device scalars, which <a class="reference internal" href="#crashproof.explicit.sensors.Sensor.update_dev" title="crashproof.explicit.sensors.Sensor.update_dev"><code class="xref py py-meth docutils literal notranslate"><span class="pre">update_dev()</span></code></a> advances without a branch. Reading an attribute
+gives a number (one synchronisation).</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.Sensor.active">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">active</span></span><a class="headerlink" href="#crashproof.explicit.sensors.Sensor.active" title="Link to this definition">#</a></dt>
+<dd><p>State</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.sensors.Sensor.after_step">
 <span class="sig-name descname"><span class="pre">after_step</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.Sensor.after_step" title="Link to this definition">#</a></dt>
-<dd><p>Evaluate the sensor at the current state (time <code class="docutils literal notranslate"><span class="pre">s.t</span></code>); returns <code class="xref py py-attr docutils literal notranslate"><span class="pre">active</span></code></p>
+<dd><p>Evaluate the sensor at the current state (time <code class="docutils literal notranslate"><span class="pre">s.t</span></code>); returns <a class="reference internal" href="#crashproof.explicit.sensors.Sensor.active" title="crashproof.explicit.sensors.Sensor.active"><code class="xref py py-attr docutils literal notranslate"><span class="pre">active</span></code></a></p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
@@ -1503,7 +1813,7 @@ t_{min} + t_{delay}\)</span>.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
-<dt>bool</dt><dd><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">active</span></code>.</p>
+<dt>bool</dt><dd><p><a class="reference internal" href="#crashproof.explicit.sensors.Sensor.active" title="crashproof.explicit.sensors.Sensor.active"><code class="xref py py-attr docutils literal notranslate"><span class="pre">active</span></code></a>.</p>
 </dd>
 </dl>
 </dd>
@@ -1531,9 +1841,9 @@ t_{min} + t_{delay}\)</span>.</p>
 </dd></dl>
 
 <dl class="py method">
-<dt class="sig sig-object py" id="crashproof.explicit.sensors.Sensor.update">
-<span class="sig-name descname"><span class="pre">update</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.Sensor.update" title="Link to this definition">#</a></dt>
-<dd><p>Evaluate the sensor at the current state (time <code class="docutils literal notranslate"><span class="pre">s.t</span></code>); returns <code class="xref py py-attr docutils literal notranslate"><span class="pre">active</span></code></p>
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.Sensor.criterion_dev">
+<span class="sig-name descname"><span class="pre">criterion_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.Sensor.criterion_dev" title="Link to this definition">#</a></dt>
+<dd><p>Criterion and watched quantity as device scalars</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
@@ -1543,7 +1853,101 @@ t_{min} + t_{delay}\)</span>.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
-<dt>bool</dt><dd><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">active</span></code>.</p>
+<dt><strong>crit, value</strong><span class="classifier">tensors</span></dt><dd><p>Whether the criterion holds, and the value, shape () or (2,).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.Sensor.inc_act">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">inc_act</span></span><a class="headerlink" href="#crashproof.explicit.sensors.Sensor.inc_act" title="Link to this definition">#</a></dt>
+<dd><p>Increment at which the sensor became active in the device-time mode (-1 before)</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.Sensor.next_switch">
+<span class="sig-name descname"><span class="pre">next_switch</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">t</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">state</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.Sensor.next_switch" title="Link to this definition">#</a></dt>
+<dd><p>Time before which the sensor cannot change its state (device-time mode, on the host)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>t</strong><span class="classifier">float</span></dt><dd><p>The present time.</p>
+</dd>
+<dt><strong>state</strong><span class="classifier">dict</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">{id(sensor):</span> <span class="pre">(active,</span> <span class="pre">t_start)}</span></code> at that time.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>float</dt><dd><p><code class="docutils literal notranslate"><span class="pre">inf</span></code> when it no longer changes.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.Sensor.start_dev">
+<span class="sig-name descname"><span class="pre">start_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.Sensor.start_dev" title="Link to this definition">#</a></dt>
+<dd><p>Put the state on the device</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.Sensor.t_act">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">t_act</span></span><a class="headerlink" href="#crashproof.explicit.sensors.Sensor.t_act" title="Link to this definition">#</a></dt>
+<dd><p>Time of the increment at which the sensor became active</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.Sensor.t_crit">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">t_crit</span></span><a class="headerlink" href="#crashproof.explicit.sensors.Sensor.t_crit" title="Link to this definition">#</a></dt>
+<dd><p>Time at which the criterion started to hold (<code class="docutils literal notranslate"><span class="pre">inf</span></code> while it does not)</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.Sensor.t_start">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">t_start</span></span><a class="headerlink" href="#crashproof.explicit.sensors.Sensor.t_start" title="Link to this definition">#</a></dt>
+<dd><p>Activation time <code class="docutils literal notranslate"><span class="pre">t_crit</span> <span class="pre">+</span> <span class="pre">tmin</span> <span class="pre">+</span> <span class="pre">tdelay</span></code> (<code class="docutils literal notranslate"><span class="pre">inf</span></code> before the criterion holds)</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.Sensor.update">
+<span class="sig-name descname"><span class="pre">update</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.Sensor.update" title="Link to this definition">#</a></dt>
+<dd><p>Evaluate the sensor at the current state (time <code class="docutils literal notranslate"><span class="pre">s.t</span></code>); returns <a class="reference internal" href="#crashproof.explicit.sensors.Sensor.active" title="crashproof.explicit.sensors.Sensor.active"><code class="xref py py-attr docutils literal notranslate"><span class="pre">active</span></code></a></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>bool</dt><dd><p><a class="reference internal" href="#crashproof.explicit.sensors.Sensor.active" title="crashproof.explicit.sensors.Sensor.active"><code class="xref py py-attr docutils literal notranslate"><span class="pre">active</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.Sensor.update_dev">
+<span class="sig-name descname"><span class="pre">update_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.Sensor.update_dev" title="Link to this definition">#</a></dt>
+<dd><p>As <a class="reference internal" href="#crashproof.explicit.sensors.Sensor.update" title="crashproof.explicit.sensors.Sensor.update"><code class="xref py py-meth docutils literal notranslate"><span class="pre">update()</span></code></a>, without synchronisation</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver, at the end of an increment.</p>
 </dd>
 </dl>
 </dd>
@@ -1578,6 +1982,8 @@ True.</p>
 <code class="docutils literal notranslate"><span class="pre">'velocity'</span></code> / <code class="docutils literal notranslate"><span class="pre">'displacement'</span></code> <a class="reference internal" href="crashproof.explicit.model.html#crashproof.explicit.model.Prescribed" title="crashproof.explicit.model.Prescribed"><code class="xref py py-class docutils literal notranslate"><span class="pre">Prescribed</span></code></a>.
 A prescribed displacement switched on later starts from the current displacement only if
 its amplitude is 0 at the activation.</p>
+<p>In the device-time mode the state of the sensor is read on the device, so the switch needs no look of the host
+(<a class="reference internal" href="crashproof.explicit.device_loads.html#crashproof.explicit.device_loads.AmplitudeTable" title="crashproof.explicit.device_loads.AmplitudeTable"><code class="xref py py-class docutils literal notranslate"><span class="pre">AmplitudeTable</span></code></a>). The sensor must be in <code class="docutils literal notranslate"><span class="pre">model.monitors</span></code>.</p>
 </dd></dl>
 
 <dl class="py class">
@@ -1606,7 +2012,7 @@ its amplitude is 0 at the activation.</p>
 </dd>
 <dt><strong>reason</strong><span class="classifier">str</span></dt><dd><p>Which one.</p>
 </dd>
-<dt><strong>error</strong><span class="classifier">float</span></dt><dd><p>Last energy error.</p>
+<dt><a class="reference internal" href="#crashproof.explicit.sensors.StopCriteria.error" title="crashproof.explicit.sensors.StopCriteria.error"><code class="xref py py-obj docutils literal notranslate"><span class="pre">error</span></code></a><span class="classifier">float</span></dt><dd><p>Last energy error</p>
 </dd>
 </dl>
 </dd>
@@ -1618,6 +2024,7 @@ its amplitude is 0 at the activation.</p>
 <p>with <span class="math notranslate nohighlight">\(E_k\)</span> the kinetic energy (<code class="docutils literal notranslate"><span class="pre">ALLKE</span></code>, translations and rotations), <span class="math notranslate nohighlight">\(E_i\)</span> the internal
 energy (here <code class="docutils literal notranslate"><span class="pre">ALLIE</span> <span class="pre">+</span> <span class="pre">ALLCT</span></code>: elements incl. hourglass, and contact), <span class="math notranslate nohighlight">\(W\)</span> the external
 work (<code class="docutils literal notranslate"><span class="pre">ALLWK</span></code>), and the index 1 the values at the start of the run (the first call).</p>
+<p>In the device-time mode the criteria are evaluated on the device and read by the host (<a class="reference internal" href="#crashproof.explicit.sensors.DeviceMonitors" title="crashproof.explicit.sensors.DeviceMonitors"><code class="xref py py-class docutils literal notranslate"><span class="pre">DeviceMonitors</span></code></a>).</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.sensors.StopCriteria.after_step">
 <span class="sig-name descname"><span class="pre">after_step</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.StopCriteria.after_step" title="Link to this definition">#</a></dt>
@@ -1632,6 +2039,12 @@ work (<code class="docutils literal notranslate"><span class="pre">ALLWK</span><
 </dl>
 </dd></dl>
 
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.StopCriteria.error">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">error</span></span><a class="headerlink" href="#crashproof.explicit.sensors.StopCriteria.error" title="Link to this definition">#</a></dt>
+<dd><p>Last energy error</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.sensors.StopCriteria.start">
 <span class="sig-name descname"><span class="pre">start</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.StopCriteria.start" title="Link to this definition">#</a></dt>
@@ -1640,6 +2053,34 @@ work (<code class="docutils literal notranslate"><span class="pre">ALLWK</span><
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.StopCriteria.start_dev">
+<span class="sig-name descname"><span class="pre">start_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.StopCriteria.start_dev" title="Link to this definition">#</a></dt>
+<dd><p>Put the reference energies and the error on the device</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.StopCriteria.update_dev">
+<span class="sig-name descname"><span class="pre">update_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.StopCriteria.update_dev" title="Link to this definition">#</a></dt>
+<dd><p>Evaluate the criteria on the device</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver, at the end of an increment.</p>
 </dd>
 </dl>
 </dd>
@@ -1706,6 +2147,12 @@ work (<code class="docutils literal notranslate"><span class="pre">ALLWK</span><
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.TimeSensor.next_switch">
+<span class="sig-name descname"><span class="pre">next_switch</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">t</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">state</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.TimeSensor.next_switch" title="Link to this definition">#</a></dt>
+<dd><p>The next of the two times</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.sensors.TimeSensor.update">
 <span class="sig-name descname"><span class="pre">update</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.TimeSensor.update" title="Link to this definition">#</a></dt>
 <dd><p>Evaluate the sensor at the current state (time <code class="docutils literal notranslate"><span class="pre">s.t</span></code>); returns <code class="xref py py-attr docutils literal notranslate"><span class="pre">active</span></code></p>
@@ -1719,6 +2166,20 @@ work (<code class="docutils literal notranslate"><span class="pre">ALLWK</span><
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
 <dt>bool</dt><dd><p><code class="xref py py-attr docutils literal notranslate"><span class="pre">active</span></code>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.TimeSensor.update_dev">
+<span class="sig-name descname"><span class="pre">update_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.TimeSensor.update_dev" title="Link to this definition">#</a></dt>
+<dd><p>As <a class="reference internal" href="#crashproof.explicit.sensors.TimeSensor.update" title="crashproof.explicit.sensors.TimeSensor.update"><code class="xref py py-meth docutils literal notranslate"><span class="pre">update()</span></code></a>, without synchronisation</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver, at the end of an increment.</p>
 </dd>
 </dl>
 </dd>
@@ -1777,6 +2238,46 @@ implemented.</p>
 </dl>
 </dd></dl>
 
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.VelocitySensor.criterion_dev">
+<span class="sig-name descname"><span class="pre">criterion_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.VelocitySensor.criterion_dev" title="Link to this definition">#</a></dt>
+<dd><p>Criterion and watched quantity as device scalars</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>crit, value</strong><span class="classifier">tensors</span></dt><dd><p>Whether the criterion holds, and the value, shape () or (2,).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.sensors.monitor_why_not">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.sensors.</span></span><span class="sig-name descname"><span class="pre">monitor_why_not</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.sensors.monitor_why_not" title="Link to this definition">#</a></dt>
+<dd><p>Reason why the sensors that switch parts of a model cannot be evaluated on the device</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>model</strong><span class="classifier">CrashModel</span></dt><dd><p>The model.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>str or None</dt><dd><p>The reason, <code class="docutils literal notranslate"><span class="pre">None</span></code> if they can.</p>
+</dd>
+</dl>
+</dd>
+</dl>
 </dd></dl>
 
 </section>
@@ -1831,13 +2332,19 @@ implemented.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#sensors-activation-and-stop-criteria-crashproof-explicit-sensors">Sensors, activation and stop criteria (<code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.sensors</span></code>)</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.AndSensor"><code class="docutils literal notranslate"><span class="pre">AndSensor</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.AndSensor.after_step"><code class="docutils literal notranslate"><span class="pre">AndSensor.after_step()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.AndSensor.next_switch"><code class="docutils literal notranslate"><span class="pre">AndSensor.next_switch()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.AndSensor.update"><code class="docutils literal notranslate"><span class="pre">AndSensor.update()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.AndSensor.update_dev"><code class="docutils literal notranslate"><span class="pre">AndSensor.update_dev()</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.ArrestSensor"><code class="docutils literal notranslate"><span class="pre">ArrestSensor</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.ArrestSensor.after_step"><code class="docutils literal notranslate"><span class="pre">ArrestSensor.after_step()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.ArrestSensor.criterion"><code class="docutils literal notranslate"><span class="pre">ArrestSensor.criterion()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.ArrestSensor.direction"><code class="docutils literal notranslate"><span class="pre">ArrestSensor.direction</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.ArrestSensor.start_dev"><code class="docutils literal notranslate"><span class="pre">ArrestSensor.start_dev()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.ArrestSensor.started"><code class="docutils literal notranslate"><span class="pre">ArrestSensor.started</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.ArrestSensor.update"><code class="docutils literal notranslate"><span class="pre">ArrestSensor.update()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.ArrestSensor.update_dev"><code class="docutils literal notranslate"><span class="pre">ArrestSensor.update_dev()</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.Controls"><code class="docutils literal notranslate"><span class="pre">Controls</span></code></a><ul class="nav section-nav flex-column">
@@ -1846,23 +2353,42 @@ implemented.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.Controls.step"><code class="docutils literal notranslate"><span class="pre">Controls.step()</span></code></a></li>
 </ul>
 </li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.DeviceMonitors"><code class="docutils literal notranslate"><span class="pre">DeviceMonitors</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.DeviceMonitors.digest"><code class="docutils literal notranslate"><span class="pre">DeviceMonitors.digest()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.DeviceMonitors.last_look"><code class="docutils literal notranslate"><span class="pre">DeviceMonitors.last_look()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.DeviceMonitors.look"><code class="docutils literal notranslate"><span class="pre">DeviceMonitors.look()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.DeviceMonitors.rows"><code class="docutils literal notranslate"><span class="pre">DeviceMonitors.rows()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.DeviceMonitors.update"><code class="docutils literal notranslate"><span class="pre">DeviceMonitors.update()</span></code></a></li>
+</ul>
+</li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.DistanceSensor"><code class="docutils literal notranslate"><span class="pre">DistanceSensor</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.DistanceSensor.criterion"><code class="docutils literal notranslate"><span class="pre">DistanceSensor.criterion()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.DistanceSensor.criterion_dev"><code class="docutils literal notranslate"><span class="pre">DistanceSensor.criterion_dev()</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.EnergySensor"><code class="docutils literal notranslate"><span class="pre">EnergySensor</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.EnergySensor.criterion"><code class="docutils literal notranslate"><span class="pre">EnergySensor.criterion()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.EnergySensor.criterion_dev"><code class="docutils literal notranslate"><span class="pre">EnergySensor.criterion_dev()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.EnergySensor.energies"><code class="docutils literal notranslate"><span class="pre">EnergySensor.energies()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.EnergySensor.start_dev"><code class="docutils literal notranslate"><span class="pre">EnergySensor.start_dev()</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.GatedContact"><code class="docutils literal notranslate"><span class="pre">GatedContact</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.GatedContact.forces"><code class="docutils literal notranslate"><span class="pre">GatedContact.forces()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.GatedContact.inc"><code class="docutils literal notranslate"><span class="pre">GatedContact.inc</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.GatedContact.need_rebuild_dev"><code class="docutils literal notranslate"><span class="pre">GatedContact.need_rebuild_dev()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.GatedContact.post_dev"><code class="docutils literal notranslate"><span class="pre">GatedContact.post_dev()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.GatedContact.pre_dev"><code class="docutils literal notranslate"><span class="pre">GatedContact.pre_dev()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.GatedContact.set_state"><code class="docutils literal notranslate"><span class="pre">GatedContact.set_state()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.GatedContact.setup"><code class="docutils literal notranslate"><span class="pre">GatedContact.setup()</span></code></a></li>
 </ul>
 </li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.NAN_EVERY"><code class="docutils literal notranslate"><span class="pre">NAN_EVERY</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.NotSensor"><code class="docutils literal notranslate"><span class="pre">NotSensor</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.NotSensor.after_step"><code class="docutils literal notranslate"><span class="pre">NotSensor.after_step()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.NotSensor.next_switch"><code class="docutils literal notranslate"><span class="pre">NotSensor.next_switch()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.NotSensor.update"><code class="docutils literal notranslate"><span class="pre">NotSensor.update()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.NotSensor.update_dev"><code class="docutils literal notranslate"><span class="pre">NotSensor.update_dev()</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.OrSensor"><code class="docutils literal notranslate"><span class="pre">OrSensor</span></code></a><ul class="nav section-nav flex-column">
@@ -1871,27 +2397,43 @@ implemented.</p>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.Sensor"><code class="docutils literal notranslate"><span class="pre">Sensor</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.Sensor.active"><code class="docutils literal notranslate"><span class="pre">Sensor.active</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.Sensor.after_step"><code class="docutils literal notranslate"><span class="pre">Sensor.after_step()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.Sensor.criterion"><code class="docutils literal notranslate"><span class="pre">Sensor.criterion()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.Sensor.criterion_dev"><code class="docutils literal notranslate"><span class="pre">Sensor.criterion_dev()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.Sensor.inc_act"><code class="docutils literal notranslate"><span class="pre">Sensor.inc_act</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.Sensor.next_switch"><code class="docutils literal notranslate"><span class="pre">Sensor.next_switch()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.Sensor.start_dev"><code class="docutils literal notranslate"><span class="pre">Sensor.start_dev()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.Sensor.t_act"><code class="docutils literal notranslate"><span class="pre">Sensor.t_act</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.Sensor.t_crit"><code class="docutils literal notranslate"><span class="pre">Sensor.t_crit</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.Sensor.t_start"><code class="docutils literal notranslate"><span class="pre">Sensor.t_start</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.Sensor.update"><code class="docutils literal notranslate"><span class="pre">Sensor.update()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.Sensor.update_dev"><code class="docutils literal notranslate"><span class="pre">Sensor.update_dev()</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.SensorAmplitude"><code class="docutils literal notranslate"><span class="pre">SensorAmplitude</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.StopCriteria"><code class="docutils literal notranslate"><span class="pre">StopCriteria</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.StopCriteria.after_step"><code class="docutils literal notranslate"><span class="pre">StopCriteria.after_step()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.StopCriteria.error"><code class="docutils literal notranslate"><span class="pre">StopCriteria.error</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.StopCriteria.start"><code class="docutils literal notranslate"><span class="pre">StopCriteria.start()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.StopCriteria.start_dev"><code class="docutils literal notranslate"><span class="pre">StopCriteria.start_dev()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.StopCriteria.update_dev"><code class="docutils literal notranslate"><span class="pre">StopCriteria.update_dev()</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.TimeSensor"><code class="docutils literal notranslate"><span class="pre">TimeSensor</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.TimeSensor.after_step"><code class="docutils literal notranslate"><span class="pre">TimeSensor.after_step()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.TimeSensor.criterion"><code class="docutils literal notranslate"><span class="pre">TimeSensor.criterion()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.TimeSensor.next_switch"><code class="docutils literal notranslate"><span class="pre">TimeSensor.next_switch()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.TimeSensor.update"><code class="docutils literal notranslate"><span class="pre">TimeSensor.update()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.TimeSensor.update_dev"><code class="docutils literal notranslate"><span class="pre">TimeSensor.update_dev()</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.VelocitySensor"><code class="docutils literal notranslate"><span class="pre">VelocitySensor</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.VelocitySensor.criterion"><code class="docutils literal notranslate"><span class="pre">VelocitySensor.criterion()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.VelocitySensor.criterion_dev"><code class="docutils literal notranslate"><span class="pre">VelocitySensor.criterion_dev()</span></code></a></li>
 </ul>
 </li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.sensors.monitor_why_not"><code class="docutils literal notranslate"><span class="pre">monitor_why_not()</span></code></a></li>
 </ul>
   </nav></div>
 

@@ -1211,7 +1211,31 @@ and after the change, and without and with CUDA graphs
 <td><p>bitwise equal: 7,648 arrays on the CPU, 9,094 on CUDA; graphs = device
 time in all 1,508 arrays; one capture per run</p></td>
 </tr>
-<tr class="row-even"><td><p>reproducible scatter sums on CUDA
+<tr class="row-even"><td><p>compiled TYPE7 and TYPE24 (<a class="reference internal" href="_autosummary/crashproof.explicit.fused_contact.html#crashproof.explicit.fused_contact.FusedType7" title="crashproof.explicit.fused_contact.FusedType7"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedType7</span></code></a>,
+<a class="reference internal" href="_autosummary/crashproof.explicit.fused_contact.html#crashproof.explicit.fused_contact.FusedType24" title="crashproof.explicit.fused_contact.FusedType24"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedType24</span></code></a>)</p></td>
+<td><p>26 cases of TYPE7 and 12 of TYPE24 against torch over whole runs: all stiffness and gap options, both projections,
+friction with its filters, initial penetrations, damping, deletion, start and stop time, nodal and contact time step
+(<code class="docutils literal notranslate"><span class="pre">tests/test_fused_contact7.py</span></code>); the closed forms of <code class="docutils literal notranslate"><span class="pre">tests/test_contact.py</span></code> with the compiled class; restart;
+device-time mode; crushing tubes in a batch (<code class="docutils literal notranslate"><span class="pre">tests/test_batch_device.py</span></code>)</p></td>
+<td><p>at most 1e-12 (relative) against torch; equal runs, runs with other thread numbers, the device-time mode, and
+designs of a batch against their own runs: bit for bit (CPU). The same tests on a slice of an A100, with and without CUDA
+graphs, pass; there two processes give the state of one, and TYPE25, ties and rigid bodies that of the version before,
+bit for bit (<code class="docutils literal notranslate"><span class="pre">fused/contact7_gpu_2385109.txt</span></code>)</p></td>
+</tr>
+<tr class="row-odd"><td><p>the same on verification decks (<code class="docutils literal notranslate"><span class="pre">verif/crash/fused/check_contact_decks.py</span></code>)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">INT_7/friction</span></code> (two variants), <code class="docutils literal notranslate"><span class="pre">int24_block</span></code>, and the crash box <code class="docutils literal notranslate"><span class="pre">boxbeam</span></code> with two TYPE7</p></td>
+<td><p>the differences from OpenRadioss are those of the torch contacts to all digits printed; compiled against torch at most
+1e-13 on the <code class="docutils literal notranslate"><span class="pre">INT_7</span></code> decks, bit for bit on <code class="docutils literal notranslate"><span class="pre">int24_block</span></code>, and 1.2e-11 on the first 0.3 ms of the crash box
+(contact energy; the internal and kinetic energy 1.4e-13). Over its 8 ms both take 34,665 increments, with an internal energy
+within 5.8e-3 and an external work within 5.0e-3 of OpenRadioss</p></td>
+</tr>
+<tr class="row-even"><td><p>the same on the QA deck <code class="docutils literal notranslate"><span class="pre">CRA2AV4</span></code> (768 shells, TYPE7, 22,695 increments)</p></td>
+<td><p>the forces of both contacts at the states of the torch run in every increment; whole runs of both; as a measure of the
+sensitivity, two more torch runs whose initial coordinates differ in the last bit</p></td>
+<td><p>forces at equal states: at most 1.8e-14 (relative), with the same pairs. Whole runs: the displacements differ by 3.8e-5 at the
+end. The torch runs with the last bit changed differ by 4e-2 and 6e-2, so this model enlarges round-off strongly</p></td>
+</tr>
+<tr class="row-odd"><td><p>reproducible scatter sums on CUDA
 (<a class="reference internal" href="_autosummary/crashproof.explicit.determinism.html#crashproof.explicit.determinism.set_deterministic" title="crashproof.explicit.determinism.set_deterministic"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_deterministic()</span></code></a>)</p></td>
 <td><p>two identical runs of the plate impulse (torch shells) and of the
 composite tube (compiled, 86,000 increments) on an A100 MIG
@@ -1219,7 +1243,7 @@ composite tube (compiled, 86,000 increments) on an A100 MIG
 <td><p>bitwise equal histories (without the option the nodal masses differ
 at set-up); CPU unchanged; no cost per increment on the tube</p></td>
 </tr>
-<tr class="row-odd"><td><p>compiled tied interface
+<tr class="row-even"><td><p>compiled tied interface
 (<a class="reference internal" href="_autosummary/crashproof.explicit.fused_tied.html#crashproof.explicit.fused_tied.FusedTiedType2" title="crashproof.explicit.fused_tied.FusedTiedType2"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedTiedType2</span></code></a>)</p></td>
 <td><p>compiled and torch tie in lockstep: free shell lap joint
 (<code class="docutils literal notranslate"><span class="pre">Spotflag</span></code> 0 with rotational coupling, 4), main nodes in
@@ -1234,25 +1258,25 @@ reactions 0 (bitwise) to 4.1e-13 CPU, 2e-14 to 7.5e-14 CUDA (lap
 joints); interface force and impulses 3e-14; logs
 <code class="docutils literal notranslate"><span class="pre">tied_cpu_1074955.txt</span></code>, <code class="docutils literal notranslate"><span class="pre">gpu_more2_2204326.txt</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>time per increment of a mixed model</p></td>
+<tr class="row-odd"><td><p>time per increment of a mixed model</p></td>
 <td><p>Hex8R base block (J2), Shell4 tube tied to it, shell cap tied to the
 tube with rotational coupling, elastic Hex8R impactor with TYPE25
 (<code class="docutils literal notranslate"><span class="pre">time_mixed.py</span></code>)</p></td>
 <td><p>see <a class="reference internal" href="compiled_blocks.html"><span class="doc">What runs compiled</span></a> (compiled solids) and the report table</p></td>
 </tr>
-<tr class="row-odd"><td><p>reproducible sums in the cohesive contact (<code class="docutils literal notranslate"><span class="pre">'filtered'</span></code>, <code class="docutils literal notranslate"><span class="pre">'normals'</span></code>)</p></td>
+<tr class="row-even"><td><p>reproducible sums in the cohesive contact (<code class="docutils literal notranslate"><span class="pre">'filtered'</span></code>, <code class="docutils literal notranslate"><span class="pre">'normals'</span></code>)</p></td>
 <td><p>two bonded plates pulled apart to release; cost per increment with
 torch blocks (<code class="docutils literal notranslate"><span class="pre">det_cost.py</span></code>, A100 MIG)</p></td>
 <td><p>CPU on = off bitwise, two CUDA runs bitwise equal, CUDA = CPU to 1e-9;
 +12 %/+5 % (Type7 plates 3,200/9,800 shells), +28 %/+36 % (cohesive
 plates), +1.4 % torch tube, 0 % compiled tube: option stays off</p></td>
 </tr>
-<tr class="row-even"><td><p>PlyDamage <code class="docutils literal notranslate"><span class="pre">failure</span> <span class="pre">=</span> <span class="pre">'fibre+matrix'</span></code>, compiled</p></td>
+<tr class="row-odd"><td><p>PlyDamage <code class="docutils literal notranslate"><span class="pre">failure</span> <span class="pre">=</span> <span class="pre">'fibre+matrix'</span></code>, compiled</p></td>
 <td><p>single elements mt (Hashin), mc (Puck mode C), notched laminate
 (<code class="docutils literal notranslate"><span class="pre">check_plydamage.py</span></code> <code class="docutils literal notranslate"><span class="pre">*_fm</span></code>): deleted at full matrix damage</p></td>
 <td><p>3.5e-14, 1.6e-14, 7e-12 CUDA (deleted 1/1, 1/1, 8/8)</p></td>
 </tr>
-<tr class="row-odd"><td><p>composite crash tube with PlyDamage plies (deck strengths, Hashin),
+<tr class="row-even"><td><p>composite crash tube with PlyDamage plies (deck strengths, Hashin),
 time-step collapse (<code class="docutils literal notranslate"><span class="pre">verif/crash/plydt</span></code>)</p></td>
 <td><p>default: a row of shells with 6 of 8 plies failed in fibre
 compression and the 90 plies at <span class="math notranslate nohighlight">\(d_{mc} = 1\)</span> is flattened (L_c 1 %);
@@ -1390,7 +1414,16 @@ thread count; an Abaqus deck of 21 <code class="docutils literal notranslate"><s
 the same tests on a MIG slice (<code class="docutils literal notranslate"><span class="pre">fused/lines_gpu_2316583.txt</span></code>) for 36 of the sets, without
 <code class="docutils literal notranslate"><span class="pre">shear_axes='section'</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>compiled solid blocks (<a class="reference internal" href="_autosummary/crashproof.explicit.fused_solid.html#module-crashproof.explicit.fused_solid" title="crashproof.explicit.fused_solid"><code class="xref py py-mod docutils literal notranslate"><span class="pre">fused_solid</span></code></a>):
+<tr class="row-odd"><td><p>damping, shaped rigid walls, pretension, sensors and stop criteria with the time on the device
+(<a class="reference internal" href="compiled_blocks.html#compiled-device-time"><span class="std std-ref">Device-time mode: what runs in it</span></a>)</p></td>
+<td><p>117 complete runs of plates, blocks, rigid bodies, a crushed tube, an impact with ties and element deletion, and a bolted joint, against the
+default mode; restart half way in both modes; three designs in a batch against their own runs; two processes against one;
+the recorded increment repeated on the CPU (<code class="docutils literal notranslate"><span class="pre">tests/test_device_hooks.py</span></code>, <code class="docutils literal notranslate"><span class="pre">verif/crash/fused/check_devhooks.py</span></code>)</p></td>
+<td><p>every state, reset, lock and switching time and reason of a stop bit for bit on the CPU; energies of a batch to 1e-12.
+The same tests pass on a slice of an A100, with and without CUDA graphs: the modes agree there to 1e-6 (divisions by the time increment
+round otherwise), graphs and batches with the own runs bit for bit, sums over the pairs of a contact to 1e-12</p></td>
+</tr>
+<tr class="row-even"><td><p>compiled solid blocks (<a class="reference internal" href="_autosummary/crashproof.explicit.fused_solid.html#module-crashproof.explicit.fused_solid" title="crashproof.explicit.fused_solid"><code class="xref py py-mod docutils literal notranslate"><span class="pre">fused_solid</span></code></a>):
 Hex8R, TShell8, Tet4, Tet10M, Penta6, Cohesive8</p></td>
 <td><p>single elements per material (elastic, J2 Johnson-Cook with every
 pressure, viscoplastic and update option, tabulated J2 with one and
@@ -1400,7 +1433,7 @@ power) to full damage with unloading, then deletion; 3000 increments
 (<code class="docutils literal notranslate"><span class="pre">verif/crash/fused/check_solid.py</span></code>, about 70 cases)</p></td>
 <td><p>3e-14 CPU and CUDA (torch blocks); deletion increment identical</p></td>
 </tr>
-<tr class="row-even"><td></td>
+<tr class="row-odd"><td></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">bv_energy='trapezoid'</span></code> in Hex8R, TShell8, Tet4, Tet10M and Penta6, torch and
 compiled: blocks compressed from rest by a velocity step, internal energy against the
 trapezoidal work of the nodal forces (<code class="docutils literal notranslate"><span class="pre">tests/test_bv_energy.py</span></code>); 14 cases <code class="docutils literal notranslate"><span class="pre">*_bvt</span></code>
@@ -1408,7 +1441,7 @@ of <code class="docutils literal notranslate"><span class="pre">check_solid.py</
 <td><p>difference to the work &lt; 5 % of that with <code class="docutils literal notranslate"><span class="pre">'end'</span></code>, same motion; compiled = torch
 &lt; 1e-12 CPU and CUDA; <code class="docutils literal notranslate"><span class="pre">'end'</span></code> bitwise unchanged (10,330 arrays CPU, 294 CUDA)</p></td>
 </tr>
-<tr class="row-odd"><td></td>
+<tr class="row-even"><td></td>
 <td><p>multi-element models per element type (cantilevers of Hex8R, TShell8
 and Tet4, elastic and plastic; DCB of hexahedra and Cohesive8;
 bonded plates of 1,152 elements that crack), whole histories; one
@@ -1416,7 +1449,7 @@ increment from the same state every 50 increments (<code class="docutils literal
 <td><p>elastic 1e-14; plastic and cracking models 3e-12 to 4e-6 CPU, 3e-12
 to 4e-9 CUDA, the level of two torch runs with a 1e-15 perturbation</p></td>
 </tr>
-<tr class="row-even"><td></td>
+<tr class="row-odd"><td></td>
 <td><p>TShell8 <code class="docutils literal notranslate"><span class="pre">hg_plastic</span></code> ‘tangent’ / ‘elastic’ and <code class="docutils literal notranslate"><span class="pre">hg_min</span></code> in the kernel
 (<code class="docutils literal notranslate"><span class="pre">ts1_jc_hgel</span></code>, <code class="docutils literal notranslate"><span class="pre">ts1_jc_N3_hgmin</span></code>, <code class="docutils literal notranslate"><span class="pre">ts1_tab3_N5_centre</span></code>); Hex8R current
 time step in the kernel (<code class="docutils literal notranslate"><span class="pre">HexBlock::dt</span></code>; <code class="docutils literal notranslate"><span class="pre">tests/test_fused_solid.py</span></code>,
@@ -1430,14 +1463,14 @@ CUDA since <code class="docutils literal notranslate"><span class="pre">pressure
 (before 7e-12 CPU, 3e-13 CUDA from <span class="math notranslate nohighlight">\(K(e^{-\varepsilon_v}-1)\)</span>
 by two exp implementations)</p></td>
 </tr>
-<tr class="row-odd"><td></td>
+<tr class="row-even"><td></td>
 <td><p>Hex8R plastic hourglass scaling (<code class="docutils literal notranslate"><span class="pre">hg_plastic='tangent'</span></code>) with the
 stiffness and physical forms, both stress updates, and the time step on
 the current geometry: single elements and cantilevers</p></td>
 <td><p>whole histories 4e-13 CPU, 3e-14 CUDA; one increment 7e-15 CPU, 9e-15
 CUDA</p></td>
 </tr>
-<tr class="row-even"><td></td>
+<tr class="row-odd"><td></td>
 <td><p>Tet4 with the average nodal pressure (three passes), Tet10M and
 Penta6 compiled: single elements and 3x3x3 blocks per material and
 option (elastic, J2 Johnson-Cook with each pressure and update,
@@ -1447,7 +1480,7 @@ cantilevers; one increment from the same state every 50 increments</p></td>
 all below 3e-13 CUDA; one increment 2e-15 to 3e-14 CPU and CUDA,
 torch against torch with a 1e-15 perturbation 4e-15 to 2e-14</p></td>
 </tr>
-<tr class="row-odd"><td></td>
+<tr class="row-even"><td></td>
 <td><p>Johnson-Cook solids with adiabatic heating and thermal softening, and
 FailureMaterial with DuctileDamage (ductile, shear and Johnson-Cook
 initiation, up to three mechanisms, displacement and energy evolution,
@@ -1459,7 +1492,7 @@ Penta6 (about 60 cases; <code class="docutils literal notranslate"><span class="
 <td><p>whole histories to deletion 1e-15 to 3e-13 CPU and CUDA, the same
 deletion increment; <code class="docutils literal notranslate"><span class="pre">ALLDMD</span></code> and the heating agree to 1e-14</p></td>
 </tr>
-<tr class="row-even"><td></td>
+<tr class="row-odd"><td></td>
 <td><p>Neo-Hooke and Mooney-Rivlin (<a class="reference internal" href="_autosummary/crashproof.explicit.hyperelastic.html#crashproof.explicit.hyperelastic.PolynomialHyperelastic" title="crashproof.explicit.hyperelastic.PolynomialHyperelastic"><code class="xref py py-class docutils literal notranslate"><span class="pre">PolynomialHyperelastic</span></code></a>,
 one <span class="math notranslate nohighlight">\(D_1\)</span>) compiled on Hex8R (mean F from the volume
 derivatives or the centre Jacobian, corotational frame), Tet4 (both
@@ -1479,7 +1512,7 @@ amplifies round-off; with the shear part from <span class="math notranslate nohi
 steps agree to 6e-12 (<code class="docutils literal notranslate"><span class="pre">tests/test_hyper_dt_sensitivity.py</span></code>); kept, as
 <span class="math notranslate nohighlight">\(\hat\mu\)</span> keeps the time step conservative when the rubber stiffens</p></td>
 </tr>
-<tr class="row-odd"><td></td>
+<tr class="row-even"><td></td>
 <td><p>OpenRadioss failure criteria compiled in a FailureMaterial on J2
 solids (<code class="docutils literal notranslate"><span class="pre">verif/crash/fused/check_fail.py</span></code>, 115 cases):
 JohnsonCookFailure (rate term, <code class="docutils literal notranslate"><span class="pre">ifail_so</span></code> 1, 2, 3, <code class="docutils literal notranslate"><span class="pre">epsf_min</span></code>,
@@ -1504,7 +1537,7 @@ compiled cases bitwise unchanged (<code class="docutils literal notranslate"><sp
 4088 arrays). CUDA (A100 slice): the 12 cases of
 <code class="docutils literal notranslate"><span class="pre">tests/test_fused_fail.py</span> <span class="pre">-k</span> <span class="pre">cuda</span></code> pass (job 2218287)</p></td>
 </tr>
-<tr class="row-even"><td></td>
+<tr class="row-odd"><td></td>
 <td><p>the other hyperelastic materials compiled
 (<code class="docutils literal notranslate"><span class="pre">verif/crash/fused/check_hyper.py</span></code>, 84 cases): polynomial
 (full N = 2 with two <span class="math notranslate nohighlight">\(D_i\)</span>, Yeoh with three, reduced N = 6,
@@ -1528,7 +1561,7 @@ Ogden: the eigen-decomposition by Jacobi rotations (<code class="docutils litera
 torch) changes nothing beyond round-off. CUDA: tests written
 (<code class="docutils literal notranslate"><span class="pre">tests/test_fused_hyper.py</span> <span class="pre">-k</span> <span class="pre">cuda</span></code>), not run here</p></td>
 </tr>
-<tr class="row-odd"><td></td>
+<tr class="row-even"><td></td>
 <td><p>linear Prony series on ElasticSolid (Radioss <code class="docutils literal notranslate"><span class="pre">/MAT/LAW34</span></code>)
 compiled on Hex8R (both updates), TShell8, Tet4 (both pressures),
 Tet10M, Penta6 and cantilevers; tensor state rotated with the Jaumann
@@ -1536,7 +1569,7 @@ update</p></td>
 <td><p>whole runs 1e-15 to 6e-14 (torch against torch 4e-15 to 3.4e-14);
 one increment 4e-16 to 1.4e-14</p></td>
 </tr>
-<tr class="row-even"><td></td>
+<tr class="row-odd"><td></td>
 <td><p>time per increment, torch against compiled, box clamped at the bottom
 hit at 200 m/s (rubber 10 m/s), reproducible sums
 (<code class="docutils literal notranslate"><span class="pre">verif/crash/fused/time_more.py</span></code>)</p></td>
@@ -1551,7 +1584,7 @@ Neo-Hooke 13.9 -&gt; 0.85 ms, Tet4 Mooney-Rivlin 9.4 -&gt; 0.86 ms; eight
 times as many elements: speed-ups 13 to 28 (logs
 <code class="docutils literal notranslate"><span class="pre">more_cpu_1074795.txt</span></code>, <code class="docutils literal notranslate"><span class="pre">more_gpu_2198885.txt</span></code>)</p></td>
 </tr>
-<tr class="row-odd"><td></td>
+<tr class="row-even"><td></td>
 <td><p>compiled Hex8R on the CPU after profiling (callgrind: half of the
 instructions in the slow path of glibc 2.17 <code class="docutils literal notranslate"><span class="pre">pow</span></code> for bases near 1
 in the polar rotation, a third in the gradients): polar iteration
@@ -1562,7 +1595,7 @@ thread, 6,912 elements, compiled increment 56.5 -&gt; 51.2 ms (JC), 57.0
 -&gt; 51.6 ms (thermal), 61.3 -&gt; 51.8 ms (ductile), 57.8 -&gt; 52.3 ms
 (Neo-Hooke); torch 134 to 147 ms (log <code class="docutils literal notranslate"><span class="pre">hex_wall_1074835.txt</span></code>)</p></td>
 </tr>
-<tr class="row-even"><td></td>
+<tr class="row-odd"><td></td>
 <td><p>CUDA module of the compiled solids split into torch-free kernel units
 (build time, <a class="reference internal" href="gpu_notes.html"><span class="doc">GPU notes</span></a>); Mullins with <code class="docutils literal notranslate"><span class="pre">m</span> <span class="pre">=</span> <span class="pre">0</span></code> (cases
 <code class="docutils literal notranslate"><span class="pre">h1_mnh0</span></code>, <code class="docutils literal notranslate"><span class="pre">h1c_mnh0</span></code>)</p></td>
@@ -1573,7 +1606,7 @@ increments (<code class="docutils literal notranslate"><span class="pre">bitwise
 pentahedra, thick shells and cohesive bitwise; 55 tetrahedron cases
 at round-off (displacements 6.5e-12 relative)</p></td>
 </tr>
-<tr class="row-odd"><td></td>
+<tr class="row-even"><td></td>
 <td><p>compiled modules split into torch-free units, all built by
 <a class="reference internal" href="_autosummary/crashproof.ext_build.html#module-crashproof.ext_build" title="crashproof.ext_build"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.ext_build</span></code></a> (build time, <a class="reference internal" href="implementation.html"><span class="doc">Torch reference and compiled code</span></a>,
 <a class="reference internal" href="gpu_notes.html"><span class="doc">GPU notes</span></a>)</p></td>
@@ -1585,46 +1618,46 @@ bodies, ties and the base increment in the three precisions
 base increment in the three precisions, every element kernel (2,700
 arrays): bitwise equal</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.beam.html#crashproof.explicit.beam.Beam" title="crashproof.explicit.beam.Beam"><code class="xref py py-class docutils literal notranslate"><span class="pre">Beam</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.beam.html#crashproof.explicit.beam.Beam" title="crashproof.explicit.beam.Beam"><code class="xref py py-class docutils literal notranslate"><span class="pre">Beam</span></code></a></p></td>
 <td><p>beam cases, elastic and plastic</p></td>
 <td><p>4e-7 to 5e-6 (OpenRadioss)</p></td>
 </tr>
-<tr class="row-odd"><td></td>
+<tr class="row-even"><td></td>
 <td><p>strain-rate term, 12 single elements in tension, bending, torsion and shear
 (<code class="docutils literal notranslate"><span class="pre">verif/crash/connectors/fibre</span></code>)</p></td>
 <td><p>4e-7 to 2e-4 of the largest force (OpenRadioss, which divides the change of length by the length at the end); 2 % to 8 %
 with <code class="docutils literal notranslate"><span class="pre">VP</span> <span class="pre">=</span> <span class="pre">1</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.beam.html#crashproof.explicit.beam.Beam" title="crashproof.explicit.beam.Beam"><code class="xref py py-class docutils literal notranslate"><span class="pre">Beam</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.fibre_beam.html#crashproof.explicit.fibre_beam.FibreBeam" title="crashproof.explicit.fibre_beam.FibreBeam"><code class="xref py py-class docutils literal notranslate"><span class="pre">FibreBeam</span></code></a>,
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.beam.html#crashproof.explicit.beam.Beam" title="crashproof.explicit.beam.Beam"><code class="xref py py-class docutils literal notranslate"><span class="pre">Beam</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.fibre_beam.html#crashproof.explicit.fibre_beam.FibreBeam" title="crashproof.explicit.fibre_beam.FibreBeam"><code class="xref py py-class docutils literal notranslate"><span class="pre">FibreBeam</span></code></a>,
 <a class="reference internal" href="_autosummary/crashproof.explicit.quadratic_beam.html#crashproof.explicit.quadratic_beam.QuadraticBeam" title="crashproof.explicit.quadratic_beam.QuadraticBeam"><code class="xref py py-class docutils literal notranslate"><span class="pre">QuadraticBeam</span></code></a>, long undamped runs</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">tests/test_beam_energy.py</span></code>, torch and compiled: bending vibration of an element that spins about its axis; axial force after 2000
 increments of vibration against <span class="math notranslate nohighlight">\(E A \ln(L/L_0)\)</span>; kinetic and elastic energy of a tumbling lattice, 3000 increments</p></td>
 <td><p>constant amplitude (2 %), OpenRadioss 2e-4 (<code class="docutils literal notranslate"><span class="pre">whirl</span></code> in <code class="docutils literal notranslate"><span class="pre">verif/crash/connectors/beam</span></code>); round-off; below 1 %</p></td>
 </tr>
-<tr class="row-odd"><td></td>
+<tr class="row-even"><td></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">ALLPD</span></code> of a plastic element stretched and bent: <code class="docutils literal notranslate"><span class="pre">ALLIE</span></code> less the elastic energy of the
 resultants (<code class="docutils literal notranslate"><span class="pre">tests/test_beam.py</span></code>)</p></td>
 <td><p>within 1e-3</p></td>
 </tr>
-<tr class="row-even"><td></td>
+<tr class="row-odd"><td></td>
 <td><p>time step with <code class="docutils literal notranslate"><span class="pre">rotary_inertia='section'</span></code>: a free element at 0.98 and 1.02 of the step, five sections and two
 lengths (<code class="docutils literal notranslate"><span class="pre">tests/test_beam.py</span></code>); energy of a frame at <code class="docutils literal notranslate"><span class="pre">dt_factor</span></code> 0.9 (<code class="docutils literal notranslate"><span class="pre">tests/test_fused_line.py</span></code>)</p></td>
 <td><p>no growth at 0.98, unstable at 1.02; energy bounded, elastic and plastic</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.fibre_beam.html#crashproof.explicit.fibre_beam.FibreBeam" title="crashproof.explicit.fibre_beam.FibreBeam"><code class="xref py py-class docutils literal notranslate"><span class="pre">FibreBeam</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.fibre_beam.html#crashproof.explicit.fibre_beam.FibreBeam" title="crashproof.explicit.fibre_beam.FibreBeam"><code class="xref py py-class docutils literal notranslate"><span class="pre">FibreBeam</span></code></a></p></td>
 <td><p>closed forms (<code class="docutils literal notranslate"><span class="pre">tests/test_fibre_beam.py</span></code>): exact elastic stiffness of a
 Timoshenko beam, tip load, plastic moments of a rectangle and a pipe, Euler load,
 rigid rotation, time-step limit</p></td>
 <td><p>see the tests for the tolerances</p></td>
 </tr>
-<tr class="row-even"><td></td>
+<tr class="row-odd"><td></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/PROP/TYPE18</span></code>: integration points and section constants of the predefined sections;
 plastic single elements in tension, bending, torsion and combined</p></td>
 <td><p>points 1e-5, elastic stiffness 4e-4; single motions 0.4 % to 1.2 % of the largest
 force and 0.5 % to 1.7 % of the largest moment, except torsion of rectangles 17 %
 (plastic torque); shear with torsion differs (<a class="reference internal" href="explicit_radioss_decks.html"><span class="doc">Reading OpenRadioss decks</span></a>)</p></td>
 </tr>
-<tr class="row-odd"><td></td>
+<tr class="row-even"><td></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">B31</span></code>, <code class="docutils literal notranslate"><span class="pre">PIPE31</span></code> with <code class="docutils literal notranslate"><span class="pre">*BEAM</span> <span class="pre">SECTION</span></code>: constants and shear centres; plastic single
 elements; plastic pipe cantilever (Abaqus/Explicit 2023)</p></td>
 <td><p>constants 1e-5; axial 1.1e-3, bending 1.5e-3 to 7e-3, torsion of the pipe 2e-3;
@@ -1632,12 +1665,12 @@ combined 3 % to 5 %; twist of open sections (I, L) by 0.3 rad in 50 mm: axial fo
 6 % and 22 %, end bending 21 % and 34 % (<a class="reference internal" href="beams_springs.html"><span class="doc">Beams, trusses, springs and joints</span></a>); cantilever:
 root moment within 6 % from 0.4 ms on (dynamic), 2 % and internal energy 2.3 % at the end</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.beam.html#crashproof.explicit.beam.Beam" title="crashproof.explicit.beam.Beam"><code class="xref py py-class docutils literal notranslate"><span class="pre">Beam</span></code></a>, finite twist and general sections</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.beam.html#crashproof.explicit.beam.Beam" title="crashproof.explicit.beam.Beam"><code class="xref py py-class docutils literal notranslate"><span class="pre">Beam</span></code></a>, finite twist and general sections</p></td>
 <td><p>closed form of a twisted bar (<code class="docutils literal notranslate"><span class="pre">tests/test_beam.py</span></code>); <code class="docutils literal notranslate"><span class="pre">*BEAM</span> <span class="pre">GENERAL</span> <span class="pre">SECTION</span></code> in combined motion, and with a
 product of inertia bent about one axis (Abaqus/Explicit 2023)</p></td>
 <td><p>1e-5; forces 0.3 %, moments 1.5 %; 6e-4</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.beam.html#crashproof.explicit.beam.Beam" title="crashproof.explicit.beam.Beam"><code class="xref py py-class docutils literal notranslate"><span class="pre">Beam</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.fibre_beam.html#crashproof.explicit.fibre_beam.FibreBeam" title="crashproof.explicit.fibre_beam.FibreBeam"><code class="xref py py-class docutils literal notranslate"><span class="pre">FibreBeam</span></code></a>,
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.beam.html#crashproof.explicit.beam.Beam" title="crashproof.explicit.beam.Beam"><code class="xref py py-class docutils literal notranslate"><span class="pre">Beam</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.fibre_beam.html#crashproof.explicit.fibre_beam.FibreBeam" title="crashproof.explicit.fibre_beam.FibreBeam"><code class="xref py py-class docutils literal notranslate"><span class="pre">FibreBeam</span></code></a>,
 <code class="docutils literal notranslate"><span class="pre">shear_axes='section'</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">B31</span></code> in seven combined motions, general sections and a plastic rectangle (Abaqus/Explicit 2023,
 <code class="docutils literal notranslate"><span class="pre">verif/crash/connectors/fibre/abqaxes.py</span></code>); balance of forces and moments, energy, rigid rotation
@@ -1645,74 +1678,74 @@ product of inertia bent about one axis (Abaqus/Explicit 2023)</p></td>
 <td><p>forces 0.01 % to 1 %, 2.4 % at 3 % of axial strain (0.9 % to 19 % with <code class="docutils literal notranslate"><span class="pre">'chord'</span></code>); bending moments 0.8 %;
 torque 5 %, because Abaqus leaves out the torque of the shears (<a class="reference internal" href="beams_springs.html"><span class="doc">Beams, trusses, springs and joints</span></a>); balance 1e-12</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.quadratic_beam.html#crashproof.explicit.quadratic_beam.QuadraticBeam" title="crashproof.explicit.quadratic_beam.QuadraticBeam"><code class="xref py py-class docutils literal notranslate"><span class="pre">QuadraticBeam</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.quadratic_beam.html#crashproof.explicit.quadratic_beam.QuadraticBeam" title="crashproof.explicit.quadratic_beam.QuadraticBeam"><code class="xref py py-class docutils literal notranslate"><span class="pre">QuadraticBeam</span></code></a></p></td>
 <td><p>closed forms (<code class="docutils literal notranslate"><span class="pre">tests/test_quadratic_beam.py</span></code>): tip load, quarter-circle arch of three curved elements, rigid
 rotation, plastic moment, time-step limit, restart</p></td>
 <td><p>0.5 %, 1 %; others see the tests</p></td>
 </tr>
-<tr class="row-odd"><td></td>
+<tr class="row-even"><td></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">B32</span></code> (Abaqus/Explicit 2023): reactions of single elastic elements to the motion of each node; plastic single
 elements of RECT, PIPE and L; cantilever and curved arch</p></td>
 <td><p>5e-5 to 8e-3; rectangle and pipe 0.05 % (tension) to 4 % (bending, combined), axial force of the twisted
 rectangle 13 %; L: as <code class="docutils literal notranslate"><span class="pre">B31</span></code> in torsion, and in bending until it buckles sideways in Abaqus; internal
 energy of the structures 0.03 %, plastic work 0.07 %</p></td>
 </tr>
-<tr class="row-even"><td></td>
+<tr class="row-odd"><td></td>
 <td><p>rotary inertia of <code class="docutils literal notranslate"><span class="pre">B32</span></code> about each axis, time step and vibration of cantilevers (Abaqus/Explicit 2023,
 <code class="docutils literal notranslate"><span class="pre">verif/crash/connectors/fibre/abqinertia.py</span></code>)</p></td>
 <td><p>torsion exact; first bending frequency 0 % to -0.8 % (100 mm), 0 % to -4.5 % (40 mm)</p></td>
 </tr>
-<tr class="row-odd"><td></td>
+<tr class="row-even"><td></td>
 <td><p>released ends and hand-over (<code class="docutils literal notranslate"><span class="pre">tests/test_quadratic_beam.py</span></code>, <code class="docutils literal notranslate"><span class="pre">tests/test_handover_line.py</span></code>): propped cantilever with
 the end released and fixed; bar turning on a hinge; plastic elements; plastic state in a new model</p></td>
 <td><p>deflections and reactions 0.5 %; moment at the hinge zero to the tolerance of the solver; at rest as the two-node beams</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.beam.html#crashproof.explicit.beam.Beam" title="crashproof.explicit.beam.Beam"><code class="xref py py-class docutils literal notranslate"><span class="pre">Beam</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.fibre_beam.html#crashproof.explicit.fibre_beam.FibreBeam" title="crashproof.explicit.fibre_beam.FibreBeam"><code class="xref py py-class docutils literal notranslate"><span class="pre">FibreBeam</span></code></a>,
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.beam.html#crashproof.explicit.beam.Beam" title="crashproof.explicit.beam.Beam"><code class="xref py py-class docutils literal notranslate"><span class="pre">Beam</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.fibre_beam.html#crashproof.explicit.fibre_beam.FibreBeam" title="crashproof.explicit.fibre_beam.FibreBeam"><code class="xref py py-class docutils literal notranslate"><span class="pre">FibreBeam</span></code></a>,
 <a class="reference internal" href="_autosummary/crashproof.explicit.quadratic_beam.html#crashproof.explicit.quadratic_beam.QuadraticBeam" title="crashproof.explicit.quadratic_beam.QuadraticBeam"><code class="xref py py-class docutils literal notranslate"><span class="pre">QuadraticBeam</span></code></a>, failure</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/FAIL/JOHNSON</span></code> on <code class="docutils literal notranslate"><span class="pre">TYPE3</span></code> and <code class="docutils literal notranslate"><span class="pre">TYPE18</span></code> (OpenRadioss), 48 elements in six motions</p></td>
 <td><p>time of failure 0.1 % in single motions (one bending case 0.5 %, torsion of rectangles 18 %), 1 % to 5 % combined</p></td>
 </tr>
-<tr class="row-odd"><td></td>
+<tr class="row-even"><td></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">*SHEAR</span> <span class="pre">FAILURE</span></code>, <code class="docutils literal notranslate"><span class="pre">*DAMAGE</span> <span class="pre">INITIATION</span></code> (<code class="docutils literal notranslate"><span class="pre">DUCTILE</span></code>, <code class="docutils literal notranslate"><span class="pre">JOHNSON</span> <span class="pre">COOK</span></code>) on <code class="docutils literal notranslate"><span class="pre">B31</span></code> and <code class="docutils literal notranslate"><span class="pre">B32</span></code>, failure strain 0.05
 (Abaqus/Explicit 2023)</p></td>
 <td><p>same points fail, within the output interval of 0.05 ms</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.beam.html#crashproof.explicit.beam.Beam" title="crashproof.explicit.beam.Beam"><code class="xref py py-class docutils literal notranslate"><span class="pre">Beam</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.fibre_beam.html#crashproof.explicit.fibre_beam.FibreBeam" title="crashproof.explicit.fibre_beam.FibreBeam"><code class="xref py py-class docutils literal notranslate"><span class="pre">FibreBeam</span></code></a>,
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.beam.html#crashproof.explicit.beam.Beam" title="crashproof.explicit.beam.Beam"><code class="xref py py-class docutils literal notranslate"><span class="pre">Beam</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.fibre_beam.html#crashproof.explicit.fibre_beam.FibreBeam" title="crashproof.explicit.fibre_beam.FibreBeam"><code class="xref py py-class docutils literal notranslate"><span class="pre">FibreBeam</span></code></a>,
 released ends</p></td>
 <td><p>closed forms (<code class="docutils literal notranslate"><span class="pre">tests/test_beam_release.py</span></code>): propped cantilever with the end released and fixed,
 portal frame with hinged girder; bar turning on a hinge; plastic element</p></td>
 <td><p>deflections and reactions 1e-3; moment at the hinge zero to round-off</p></td>
 </tr>
-<tr class="row-odd"><td></td>
+<tr class="row-even"><td></td>
 <td><p>portal frame in space with <code class="docutils literal notranslate"><span class="pre">*RELEASE</span></code>, deflection 5 mm in 300 mm (Abaqus/Standard 2023, static)</p></td>
 <td><p>displacements 0.5 %, forces 0.1 %, moments 0.3 %</p></td>
 </tr>
-<tr class="row-even"><td></td>
+<tr class="row-odd"><td></td>
 <td><p>single elements of <code class="docutils literal notranslate"><span class="pre">TYPE3</span></code> and <code class="docutils literal notranslate"><span class="pre">TYPE18</span></code> with rotation codes (OpenRadioss)</p></td>
 <td><p>released in torsion or in bending at both ends: 3e-7 elastic, 0.8 % plastic; bending released at
 one end differs in short elements (<a class="reference internal" href="beams_springs.html"><span class="doc">Beams, trusses, springs and joints</span></a>)</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.fibre_beam.html#crashproof.explicit.fibre_beam.FibreBeam" title="crashproof.explicit.fibre_beam.FibreBeam"><code class="xref py py-class docutils literal notranslate"><span class="pre">FibreBeam</span></code></a>,
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.fibre_beam.html#crashproof.explicit.fibre_beam.FibreBeam" title="crashproof.explicit.fibre_beam.FibreBeam"><code class="xref py py-class docutils literal notranslate"><span class="pre">FibreBeam</span></code></a>,
 <a class="reference internal" href="_autosummary/crashproof.explicit.truss.html#crashproof.explicit.truss.Truss" title="crashproof.explicit.truss.Truss"><code class="xref py py-class docutils literal notranslate"><span class="pre">Truss</span></code></a>, adiabatic heating</p></td>
 <td><p>adiabatic heat balance in tension; pipe in tension, bending and torsion and truss
 (Abaqus/Explicit 2023, <code class="docutils literal notranslate"><span class="pre">ADIABATIC</span></code>)</p></td>
 <td><p>2e-3; temperature rise 0.2 %, end loads 0.5 % (transverse force of the bent pipe 1.3 %), <code class="docutils literal notranslate"><span class="pre">ALLPD</span></code> 0.1 %</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.truss.html#crashproof.explicit.truss.Truss" title="crashproof.explicit.truss.Truss"><code class="xref py py-class docutils literal notranslate"><span class="pre">Truss</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.truss.html#crashproof.explicit.truss.Truss" title="crashproof.explicit.truss.Truss"><code class="xref py py-class docutils literal notranslate"><span class="pre">Truss</span></code></a></p></td>
 <td><p>tension, compression, rate term, against both programs</p></td>
 <td><p>elastic 5e-4 to 7e-4, plastic 0.2 % at the end, 1.4 % to 2.2 % at yield
 (OpenRadioss); 2e-3 (Abaqus)</p></td>
 </tr>
-<tr class="row-odd"><td><p>shells, beams and trusses together</p></td>
+<tr class="row-even"><td><p>shells, beams and trusses together</p></td>
 <td><p>QA deck <code class="docutils literal notranslate"><span class="pre">LOI2/BESH/input_44</span></code> (<code class="docutils literal notranslate"><span class="pre">PLAS_JOHNS</span></code> with rate term) to 1 ms</p></td>
 <td><p>internal energy 1.729e5 against 1.738e5 (-0.5 %)</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.spring.html#crashproof.explicit.spring.Spring4" title="crashproof.explicit.spring.Spring4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Spring4</span></code></a>,
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.spring.html#crashproof.explicit.spring.Spring4" title="crashproof.explicit.spring.Spring4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Spring4</span></code></a>,
 <a class="reference internal" href="_autosummary/crashproof.explicit.spring.html#crashproof.explicit.spring.Spring13" title="crashproof.explicit.spring.Spring13"><code class="xref py py-class docutils literal notranslate"><span class="pre">Spring13</span></code></a></p></td>
 <td><p>spring cases, damped and hardening laws</p></td>
 <td><p>1e-7 to 2.4e-5 (OpenRadioss)</p></td>
 </tr>
-<tr class="row-odd"><td></td>
+<tr class="row-even"><td></td>
 <td><p>massless springs and dashpots (<code class="docutils literal notranslate"><span class="pre">mass=0</span></code>; <code class="docutils literal notranslate"><span class="pre">*SPRING</span></code>/<code class="docutils literal notranslate"><span class="pre">*DASHPOT</span></code> SPRINGA and
 DASHPOTA read from an Abaqus deck): linear, nonlinear and damped oscillators
 against Abaqus/Explicit 2023 (<code class="docutils literal notranslate"><span class="pre">verif/crash/springs</span></code>); time-step bound against
@@ -2797,6 +2830,15 @@ increments, all element states at the end, the time increments.</p>
 <td><p>at most 1e-12</p></td>
 </tr>
 <tr class="row-even"><td><p>the TYPE25 model, alone and with a second interface, a tied stiffener and a rigid body with fixed rotations, device-time mode (199 and 217; 33 and 72, 38 and 81); restart in this mode with 2 processes</p></td>
+<td><p>bit for bit</p></td>
+<td><p>not covered</p></td>
+</tr>
+<tr class="row-odd"><td><p>the first model with rigid bodies, planes and a sphere, and with damping; the TYPE25 model with ties and damping or kinetic
+relaxation; a joint with pretension of a bolt and two beams and damping: device-time mode, 2 and 4 processes; restart in this mode with 2</p></td>
+<td><p>bit for bit</p></td>
+<td><p>not covered</p></td>
+</tr>
+<tr class="row-even"><td><p>the TYPE7 and TYPE24 models with compiled contacts, default and device-time mode; restart with 2 processes</p></td>
 <td><p>bit for bit</p></td>
 <td><p>not covered</p></td>
 </tr>

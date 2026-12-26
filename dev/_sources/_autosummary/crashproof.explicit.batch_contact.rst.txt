@@ -1,0 +1,6 @@
+﻿crashproof.explicit.batch\_contact
+==================================
+
+.. automodule:: crashproof.explicit.batch_contact
+    :members:
+    :show-inheritance:

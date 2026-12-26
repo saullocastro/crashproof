@@ -858,7 +858,8 @@ compiled code, agree to round-off.</p>
 objects, with the same parameters and state. Three functions switch a model in
 place, before the solver is created:
 <a class="reference internal" href="_autosummary/crashproof.explicit.fused_shell.html#crashproof.explicit.fused_shell.fuse_model" title="crashproof.explicit.fused_shell.fuse_model"><code class="xref py py-func docutils literal notranslate"><span class="pre">fuse_model()</span></code></a> (shells, solids and cohesive
-elements), <a class="reference internal" href="_autosummary/crashproof.explicit.fused_contact.html#crashproof.explicit.fused_contact.fuse_contacts" title="crashproof.explicit.fused_contact.fuse_contacts"><code class="xref py py-func docutils literal notranslate"><span class="pre">fuse_contacts()</span></code></a> (Type25) and
+elements), <a class="reference internal" href="_autosummary/crashproof.explicit.fused_contact.html#crashproof.explicit.fused_contact.fuse_contacts" title="crashproof.explicit.fused_contact.fuse_contacts"><code class="xref py py-func docutils literal notranslate"><span class="pre">fuse_contacts()</span></code></a> (Type7, Type24 and
+Type25) and
 <a class="reference internal" href="_autosummary/crashproof.explicit.fused_rigid.html#crashproof.explicit.fused_rigid.fuse_rigid" title="crashproof.explicit.fused_rigid.fuse_rigid"><code class="xref py py-func docutils literal notranslate"><span class="pre">fuse_rigid()</span></code></a> (rigid bodies and, with
 <code class="docutils literal notranslate"><span class="pre">ties=True</span></code>, TYPE2 ties). The increment, the output and the restart files do
 not change. <a class="reference internal" href="compiled_blocks.html"><span class="doc">What runs compiled</span></a> lists what is covered.</p>
@@ -873,8 +874,8 @@ on by default on CUDA when the model supports it, and off on the CPU;
 <a class="reference internal" href="_autosummary/crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver.device_time_support" title="crashproof.explicit.solver.CrashSolver.device_time_support"><code class="xref py py-meth docutils literal notranslate"><span class="pre">device_time_support()</span></code></a> returns
 whether it does, and why not. The model must have all its blocks, contacts, rigid
 bodies and ties compiled. Loads, prescribed motions, pressure loads, gravity,
-planar rigid walls and conventional mass scaling are evaluated on the device.
-<a class="reference internal" href="compiled_blocks.html#compiled-device-time"><span class="std std-ref">Device-time mode: loads, motions and walls</span></a> lists what is covered and what is not.</p>
+rigid walls, damping, pretension, sensors and conventional mass scaling are evaluated on the device.
+<a class="reference internal" href="compiled_blocks.html#compiled-device-time"><span class="std std-ref">Device-time mode: what runs in it</span></a> lists what is covered and what is not.</p>
 <p>With <code class="docutils literal notranslate"><span class="pre">cuda_graph=True</span></code> the phases of the device-time increment are captured
 once as CUDA graphs and replayed (<a class="reference internal" href="_autosummary/crashproof.explicit.step_graph.html#module-crashproof.explicit.step_graph" title="crashproof.explicit.step_graph"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.step_graph</span></code></a>). This
 reduces the launch cost, which matters for small models. It is off by default.

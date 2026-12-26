@@ -13,23 +13,137 @@ solver is created::
 
     report = []
     fuse_model(model, report=report)     # shells, solids, cohesive and line elements
-    fuse_contacts(model)                 # Type25
+    fuse_contacts(model, report=report)  # Type7, Type24, Type25
     fuse_rigid(model, report=report)     # rigid bodies and TYPE2 ties
     print('\n'.join(map(str, report)))   # what stays in torch, and why
     solver = CrashSolver(model, device='cuda')
 
 What is not covered stays in torch, and the two kinds work in one model. The
 following have no compiled version: quadratic beams, joints, fasteners, the
-cohesive contact, ties with rupture, RBE2 and RBE3, the contacts other than
-``Type25``, rigid walls, pressure loads and selective mass scaling. The compiled code is always
+cohesive contact, ties with rupture, RBE2 and RBE3, ``Type11`` contacts, rigid walls, pressure loads and selective mass scaling. The compiled code is always
 in double precision. :ref:`performance-compiled-inventory` has the same coverage as
 tables of blocks and materials, next to the timings.
 
 
+.. _compiled-contacts:
+
+Compiled contacts
+-----------------
+
+:mod:`~crashproof.explicit.fused_contact` (``csrc/fex_contact.h``, ``csrc/fex_contact7.h``, CPU and CUDA from one
+source) compiles the search, the pair forces and the nodal sums of three contacts.
+:func:`~crashproof.explicit.fused_contact.fuse_contacts` switches them in place.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 14 50 36
+
+    * - Contact
+      - Compiled
+      - Stays in torch
+    * - :class:`~crashproof.explicit.contact.Type7`
+      - all options: ``istf``, ``igap`` 0 to 3, both projections, friction with its filters (``iform`` 1 and 2), ``inacti``,
+        damping, ``idel``, start and stop time
+      - coupled with a cohesive interface
+    * - :class:`~crashproof.explicit.contact_extra.Type24`
+      - all options, with edges and node groups
+      - coupled with a cohesive interface
+    * - :class:`~crashproof.explicit.contact.Type25`
+      - all options
+      - --
+
+Subclasses of these types stay in torch too. ``report`` receives the reason of every contact that is not switched
+(:func:`~crashproof.explicit.fused_contact.why_not`); with ``strict=True`` it is an error. All three run in the device-time mode, with
+CUDA graphs, in a joined launch of a batch (:doc:`batching`) and in a decomposed run (:doc:`explicit_distributed`).
+
+The compiled contacts search in the same increments as the torch ones and take the same pairs. The pair forces differ by
+round-off, because torch takes the closest points with matrix products that add in another order. In the test cases the largest difference
+over a run is below 1e-12 (relative). Two equal runs are equal bit for bit, for any number of threads: a loop over the
+nodes adds the pair forces in a fixed order.
+
+A tube of 1,152 shells with self-contact, compiled elements and rigid bodies, timed over 90 increments after the first folds touch
+(``verif/crash/fused/time_contact7.py``, CPU of hpc12, four runs side by side; milliseconds per increment, in brackets the part of
+the contact). The contacts have other gaps, so compare the columns, not the rows:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 36 16 16 16 16
+
+    * - Contact
+      - Torch, 1 thread
+      - Compiled, 1 thread
+      - Torch, 4 threads
+      - Compiled, 4 threads
+    * - TYPE7, every segment within the gap acts
+      - 110.7 (103.1)
+      - 9.5 (3.0)
+      - 52.5 (48.5)
+      - 4.9 (1.8)
+    * - TYPE7 with friction, the closest segment acts
+      - 75.0 (66.7)
+      - 10.7 (3.3)
+      - 33.2 (29.2)
+      - 4.7 (1.3)
+    * - TYPE24
+      - 30.2 (22.9)
+      - 8.4 (1.2)
+      - 20.3 (16.8)
+      - 3.8 (0.8)
+    * - TYPE25
+      - 29.9 (22.6)
+      - 8.3 (1.1)
+      - 17.5 (14.1)
+      - 4.0 (0.7)
+
+The same tubes on one slice of an A100 (MIG 1g.10gb, job 2385109, ``verif/crash/fused/contact7_gpu_2385109.txt``), whole increment in
+milliseconds. The torch contact keeps the time increment on the host; the compiled one uses the device-time mode, the default on CUDA:
+
+.. list-table::
+    :header-rows: 1
+
+    * - Contact
+      - 288 shells: torch
+      - compiled
+      - with CUDA graphs
+      - 1,152 shells: torch
+      - compiled
+      - with CUDA graphs
+    * - TYPE7, every segment within the gap acts
+      - 6.21
+      - 1.66
+      - 0.77
+      - 8.34
+      - 1.64
+      - 0.89
+    * - TYPE7 with friction, the closest segment acts
+      - 5.26
+      - 1.68
+      - 0.69
+      - 6.73
+      - 1.67
+      - 0.90
+    * - TYPE24
+      - 8.69
+      - 1.88
+      - 0.84
+      - 8.69
+      - 1.86
+      - 0.90
+    * - TYPE25
+      - 6.87
+      - 1.70
+      - 0.73
+      - 6.88
+      - 1.68
+      - 0.77
+
+The increment is 3.1 to 5.1 times faster with the compiled contact, and 7.5 to 10.3 times with CUDA graphs. On the same slice two processes
+give the state of one bit for bit, and the crash box with TYPE7 agrees with torch to 2e-11.
+
 .. _compiled-device-time:
 
-Device-time mode: loads, motions and walls
-------------------------------------------
+Device-time mode: what runs in it
+---------------------------------
 
 In the device-time mode the GPU finds the time increment itself and the host
 does not wait for it (:doc:`implementation`). CUDA graphs need this mode. The
@@ -44,7 +158,7 @@ evaluated on the device too.
       - In the device-time mode
       - Otherwise
     * - Element blocks, contacts, rigid bodies, ties
-      - the compiled ones; contacts that act during the whole run
+      - the compiled ones; contacts that act during the whole run, or that a sensor switches
       - default mode
     * - :class:`~crashproof.explicit.model.Load`, gravity (``/GRAV``)
       - all
@@ -56,33 +170,71 @@ evaluated on the device too.
       - all, with segments that leave with their elements
       -
     * - :class:`~crashproof.explicit.model.Amplitude`
-      - constant, table, smooth step, and the smooth steps of Abaqus decks
-      - switched by a sensor: default mode
-    * - :class:`~crashproof.explicit.rwall.RigidWallPlane`
-      - fixed and moving; sliding, tied, and friction with its filters
-      - cylinder, sphere and parallelogram: default mode
+      - constant, table, smooth step, and the smooth steps of Abaqus decks; each also switched by a sensor
+      - another function: default mode
+    * - Rigid walls: plane, cylinder, sphere, parallelogram
+      - fixed and moving; sliding, tied, friction, and the filters of the plane
+      -
+    * - :class:`~crashproof.explicit.damping.RayleighDamping`, :class:`~crashproof.explicit.damping.DynamicRelaxation`,
+        :class:`~crashproof.explicit.damping.KineticRelaxation`
+      - all, with time windows and at compiled ties
+      -
+    * - :class:`~crashproof.explicit.pretension.PretensionSection`
+      - cuts through solids, shells, beams and springs; force, adjustment, lock
+      - cuts through fasteners: default mode
+    * - :class:`~crashproof.explicit.sensors.Sensor`, :class:`~crashproof.explicit.sensors.StopCriteria`
+      - all of the module, also combined
+      - a class of the user: evaluated by the host, which reads its quantities after every increment; if it switches a load or a contact:
+        default mode
     * - Mass scaling
       - conventional (``dt_min_target``)
       - selective (``/AMS``): default mode
-    * - Damping, pretension, hand-over of a preloaded state
+    * - Hand-over of a preloaded state
       - --
       - default mode
 
 :meth:`~crashproof.explicit.solver.CrashSolver.device_time_support` names the first
 part that keeps a model in the default mode. A class of its own for an
 amplitude needs a method
-:meth:`~crashproof.explicit.model.Amplitude.points` besides ``__call__``.
+:meth:`~crashproof.explicit.model.Amplitude.points` besides ``__call__``. A hook of its own in ``model.walls`` needs the methods named in
+:func:`~crashproof.explicit.device_loads.hook_why_not`.
+
+**Kinetic relaxation.** The sum of the kinetic energy, the test for its peak and the reset of the velocities are done on the device. The
+times of the resets are kept in a device array of 65,536 entries; :attr:`~crashproof.explicit.damping.KineticRelaxation.resets` reads it.
+
+**Sensors.** The state of a sensor is on the device and is evaluated after every increment. A load or a prescribed motion reads it there,
+so its switch needs nothing from the host. Contacts and the end of the run are switched by the host, which has to look at the state:
+
+* A sensor cannot become active earlier than its ``tmin`` plus ``tdelay`` after the present time, and a time sensor not before its times. The
+  host looks again before the first of these times, on the assumption that the increment grows less than four times in between. A
+  switch is never found later than in the default mode. If the increment did grow more, the next look finds that a sensor has changed too early, and the run ends
+  with an error.
+* A sensor without ``tmin`` and ``tdelay`` that switches a contact or stops the run, and the limits ``emax`` and ``dt_min`` of
+  :class:`~crashproof.explicit.sensors.StopCriteria`, need a look after every increment: one wait of the host, as for the search of the contacts.
+* Displacements that are not finite are found up to 64 increments later than in the default mode. The reason of the stop has the time at
+  which they appeared.
+* The events ``sensor`` of a run folder are written at the next check of the output (``device_check_every``), with the time and the increment of the
+  activation.
+
+With CUDA graphs, a switched contact changes the operations of the increment. The next increment then runs without graphs, and
+the one after it captures them again.
+
+**Selective mass scaling** stays in the default mode. Its accelerations come from conjugate-gradient iterations, whose number follows from the
+residual: 4 to 11 per increment in the test model of 443 nodes, and up to 6 more or fewer from one increment to the next. The host reads the
+residual in every iteration. A fixed number of iterations would need no read, but an increment that has not converged would be
+found only later, when it can no longer be repeated.
 
 **Agreement.** On the CPU the two modes give the same increments, motion,
-reactions, stresses and energies bit for bit, with three exceptions of the
+reactions, stresses and energies bit for bit, with damping, shaped walls, pretension and sensors too (117 runs of
+``verif/crash/fused/check_devhooks.py``). There are three exceptions of the
 size of round-off. A smooth amplitude takes `\xi^3` from a product, where the
 host uses the power function; the two can differ in the last bits. A plate that yields and
 folds amplifies such a difference: to at most 1e-8 of the displacements in the test cases (24
 shells, up to 500 increments), and to 4e-5 in a driven plate of 3,600 shells after 1,100
 increments. A change of the prescribed velocity by one unit in the last place, in the default
 mode alone, gives the same 4e-5. The masses in
-contact with a *moving* wall, and the loaded area reported by a pressure, are added in
-another order. On CUDA the default mode divides by the
+contact with a *moving* plane, and the loaded area reported by a pressure, are added in
+another order. The quantity watched by a sensor (``value``) can differ in its last bits. On CUDA the default mode divides by the
 time increment as a number, which torch evaluates as a product with the
 reciprocal. The two modes can therefore differ by round-off there with every
 prescribed motion or wall.
@@ -134,6 +286,43 @@ device time / CUDA graphs (job 2342674, ``verif/crash/fused/time_devloads.py``; 
 With CUDA graphs the runs are 2.8 to 4.0 times faster than in the default mode with 3,600 shells, 1.8 to 2.4 times with 14,400 and 1.2 to 1.4
 times with 57,600: what they save, the waiting of the host and the launches of the kernels, hardly grows with the model. A large plate that folds amplifies
 round-off, and the modes were up to 1.5e-4 of the displacements apart; on the CPU a change of the coordinates by `10^{-15}` gives 1.2e-4 to 4.1e-4.
+
+The same plate with nodal forces and one of the hooks (job 2385213, ``verif/crash/fused/time_devhooks_gpu_2385213.txt``):
+
+.. list-table::
+    :header-rows: 1
+    :widths: 34 22 22 22
+
+    * - Hook
+      - 3,600 shells
+      - 14,400 shells
+      - 57,600 shells
+    * - Rayleigh damping, `\alpha` and `\beta`
+      - 1.72 / 1.55 / 0.54
+      - 1.93 / 1.52 / 0.96
+      - 3.60 / 3.12 / 2.92
+    * - kinetic relaxation
+      - 1.39 / 1.60 / 0.56
+      - 1.64 / 1.57 / 0.98
+      - 3.14 / 3.15 / 2.94
+    * - sphere with friction
+      - 1.90 / 1.59 / 0.56
+      - 2.11 / 1.57 / 0.98
+      - 3.79 / 3.17 / 2.96
+    * - force switched by a velocity sensor
+      - 1.28 / 1.43 / 0.47
+      - 1.49 / 1.40 / 0.83
+      - 2.97 / 2.60 / 2.44
+    * - stop criteria ``emax``, ``dt_min``
+      - 1.34 / 1.30 / 0.46
+      - 1.55 / 1.28 / 0.82
+      - 3.03 / 2.72 / 2.45
+
+With CUDA graphs the runs are 2.5 to 3.4 times faster than in the default mode with 3,600 shells, 1.7 to 2.2 times with 14,400 and 1.1 to 1.3 times with 57,600.
+Without graphs the gain is small, and a model of 3,600 shells is slower than in the default mode with kinetic relaxation (15 %) or a sensor (11 %),
+whose operations on the device are launches of their own: use the graphs, or ``device_time=False``. The displacements of the modes are equal bit for bit, except with Rayleigh damping, where
+the modes are up to 3e-5 of the displacements apart after 1,100 increments. The plate folds: on the CPU a change of the velocities by `2\cdot 10^{-15}` grows
+to between 6e-7 and 2e-5 in the default mode alone, with or without damping.
 
 
 Compiled shell blocks

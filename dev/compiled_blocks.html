@@ -842,7 +842,7 @@ solver is created:</p>
 
 <span class="n">report</span> <span class="o">=</span> <span class="p">[]</span>
 <span class="n">fuse_model</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">report</span><span class="o">=</span><span class="n">report</span><span class="p">)</span>     <span class="c1"># shells, solids, cohesive and line elements</span>
-<span class="n">fuse_contacts</span><span class="p">(</span><span class="n">model</span><span class="p">)</span>                 <span class="c1"># Type25</span>
+<span class="n">fuse_contacts</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">report</span><span class="o">=</span><span class="n">report</span><span class="p">)</span>  <span class="c1"># Type7, Type24, Type25</span>
 <span class="n">fuse_rigid</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">report</span><span class="o">=</span><span class="n">report</span><span class="p">)</span>     <span class="c1"># rigid bodies and TYPE2 ties</span>
 <span class="nb">print</span><span class="p">(</span><span class="s1">'</span><span class="se">\n</span><span class="s1">'</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">str</span><span class="p">,</span> <span class="n">report</span><span class="p">)))</span>   <span class="c1"># what stays in torch, and why</span>
 <span class="n">solver</span> <span class="o">=</span> <span class="n">CrashSolver</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s1">'cuda'</span><span class="p">)</span>
@@ -850,12 +850,151 @@ solver is created:</p>
 </div>
 <p>What is not covered stays in torch, and the two kinds work in one model. The
 following have no compiled version: quadratic beams, joints, fasteners, the
-cohesive contact, ties with rupture, RBE2 and RBE3, the contacts other than
-<code class="docutils literal notranslate"><span class="pre">Type25</span></code>, rigid walls, pressure loads and selective mass scaling. The compiled code is always
+cohesive contact, ties with rupture, RBE2 and RBE3, <code class="docutils literal notranslate"><span class="pre">Type11</span></code> contacts, rigid walls, pressure loads and selective mass scaling. The compiled code is always
 in double precision. <a class="reference internal" href="performance.html#performance-compiled-inventory"><span class="std std-ref">What is compiled</span></a> has the same coverage as
 tables of blocks and materials, next to the timings.</p>
-<section id="device-time-mode-loads-motions-and-walls">
-<span id="compiled-device-time"></span><h2>Device-time mode: loads, motions and walls<a class="headerlink" href="#device-time-mode-loads-motions-and-walls" title="Link to this heading">#</a></h2>
+<section id="compiled-contacts">
+<span id="id1"></span><h2>Compiled contacts<a class="headerlink" href="#compiled-contacts" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="_autosummary/crashproof.explicit.fused_contact.html#module-crashproof.explicit.fused_contact" title="crashproof.explicit.fused_contact"><code class="xref py py-mod docutils literal notranslate"><span class="pre">fused_contact</span></code></a> (<code class="docutils literal notranslate"><span class="pre">csrc/fex_contact.h</span></code>, <code class="docutils literal notranslate"><span class="pre">csrc/fex_contact7.h</span></code>, CPU and CUDA from one
+source) compiles the search, the pair forces and the nodal sums of three contacts.
+<a class="reference internal" href="_autosummary/crashproof.explicit.fused_contact.html#crashproof.explicit.fused_contact.fuse_contacts" title="crashproof.explicit.fused_contact.fuse_contacts"><code class="xref py py-func docutils literal notranslate"><span class="pre">fuse_contacts()</span></code></a> switches them in place.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 14.0%" />
+<col style="width: 50.0%" />
+<col style="width: 36.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Contact</p></th>
+<th class="head"><p>Compiled</p></th>
+<th class="head"><p>Stays in torch</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.contact.html#crashproof.explicit.contact.Type7" title="crashproof.explicit.contact.Type7"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type7</span></code></a></p></td>
+<td><p>all options: <code class="docutils literal notranslate"><span class="pre">istf</span></code>, <code class="docutils literal notranslate"><span class="pre">igap</span></code> 0 to 3, both projections, friction with its filters (<code class="docutils literal notranslate"><span class="pre">iform</span></code> 1 and 2), <code class="docutils literal notranslate"><span class="pre">inacti</span></code>,
+damping, <code class="docutils literal notranslate"><span class="pre">idel</span></code>, start and stop time</p></td>
+<td><p>coupled with a cohesive interface</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.contact_extra.html#crashproof.explicit.contact_extra.Type24" title="crashproof.explicit.contact_extra.Type24"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type24</span></code></a></p></td>
+<td><p>all options, with edges and node groups</p></td>
+<td><p>coupled with a cohesive interface</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.contact.html#crashproof.explicit.contact.Type25" title="crashproof.explicit.contact.Type25"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type25</span></code></a></p></td>
+<td><p>all options</p></td>
+<td><p>–</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Subclasses of these types stay in torch too. <code class="docutils literal notranslate"><span class="pre">report</span></code> receives the reason of every contact that is not switched
+(<a class="reference internal" href="_autosummary/crashproof.explicit.fused_contact.html#crashproof.explicit.fused_contact.why_not" title="crashproof.explicit.fused_contact.why_not"><code class="xref py py-func docutils literal notranslate"><span class="pre">why_not()</span></code></a>); with <code class="docutils literal notranslate"><span class="pre">strict=True</span></code> it is an error. All three run in the device-time mode, with
+CUDA graphs, in a joined launch of a batch (<a class="reference internal" href="batching.html"><span class="doc">Batching</span></a>) and in a decomposed run (<a class="reference internal" href="explicit_distributed.html"><span class="doc">Several GPUs: domain decomposition</span></a>).</p>
+<p>The compiled contacts search in the same increments as the torch ones and take the same pairs. The pair forces differ by
+round-off, because torch takes the closest points with matrix products that add in another order. In the test cases the largest difference
+over a run is below 1e-12 (relative). Two equal runs are equal bit for bit, for any number of threads: a loop over the
+nodes adds the pair forces in a fixed order.</p>
+<p>A tube of 1,152 shells with self-contact, compiled elements and rigid bodies, timed over 90 increments after the first folds touch
+(<code class="docutils literal notranslate"><span class="pre">verif/crash/fused/time_contact7.py</span></code>, CPU of hpc12, four runs side by side; milliseconds per increment, in brackets the part of
+the contact). The contacts have other gaps, so compare the columns, not the rows:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 36.0%" />
+<col style="width: 16.0%" />
+<col style="width: 16.0%" />
+<col style="width: 16.0%" />
+<col style="width: 16.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Contact</p></th>
+<th class="head"><p>Torch, 1 thread</p></th>
+<th class="head"><p>Compiled, 1 thread</p></th>
+<th class="head"><p>Torch, 4 threads</p></th>
+<th class="head"><p>Compiled, 4 threads</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>TYPE7, every segment within the gap acts</p></td>
+<td><p>110.7 (103.1)</p></td>
+<td><p>9.5 (3.0)</p></td>
+<td><p>52.5 (48.5)</p></td>
+<td><p>4.9 (1.8)</p></td>
+</tr>
+<tr class="row-odd"><td><p>TYPE7 with friction, the closest segment acts</p></td>
+<td><p>75.0 (66.7)</p></td>
+<td><p>10.7 (3.3)</p></td>
+<td><p>33.2 (29.2)</p></td>
+<td><p>4.7 (1.3)</p></td>
+</tr>
+<tr class="row-even"><td><p>TYPE24</p></td>
+<td><p>30.2 (22.9)</p></td>
+<td><p>8.4 (1.2)</p></td>
+<td><p>20.3 (16.8)</p></td>
+<td><p>3.8 (0.8)</p></td>
+</tr>
+<tr class="row-odd"><td><p>TYPE25</p></td>
+<td><p>29.9 (22.6)</p></td>
+<td><p>8.3 (1.1)</p></td>
+<td><p>17.5 (14.1)</p></td>
+<td><p>4.0 (0.7)</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The same tubes on one slice of an A100 (MIG 1g.10gb, job 2385109, <code class="docutils literal notranslate"><span class="pre">verif/crash/fused/contact7_gpu_2385109.txt</span></code>), whole increment in
+milliseconds. The torch contact keeps the time increment on the host; the compiled one uses the device-time mode, the default on CUDA:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Contact</p></th>
+<th class="head"><p>288 shells: torch</p></th>
+<th class="head"><p>compiled</p></th>
+<th class="head"><p>with CUDA graphs</p></th>
+<th class="head"><p>1,152 shells: torch</p></th>
+<th class="head"><p>compiled</p></th>
+<th class="head"><p>with CUDA graphs</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>TYPE7, every segment within the gap acts</p></td>
+<td><p>6.21</p></td>
+<td><p>1.66</p></td>
+<td><p>0.77</p></td>
+<td><p>8.34</p></td>
+<td><p>1.64</p></td>
+<td><p>0.89</p></td>
+</tr>
+<tr class="row-odd"><td><p>TYPE7 with friction, the closest segment acts</p></td>
+<td><p>5.26</p></td>
+<td><p>1.68</p></td>
+<td><p>0.69</p></td>
+<td><p>6.73</p></td>
+<td><p>1.67</p></td>
+<td><p>0.90</p></td>
+</tr>
+<tr class="row-even"><td><p>TYPE24</p></td>
+<td><p>8.69</p></td>
+<td><p>1.88</p></td>
+<td><p>0.84</p></td>
+<td><p>8.69</p></td>
+<td><p>1.86</p></td>
+<td><p>0.90</p></td>
+</tr>
+<tr class="row-odd"><td><p>TYPE25</p></td>
+<td><p>6.87</p></td>
+<td><p>1.70</p></td>
+<td><p>0.73</p></td>
+<td><p>6.88</p></td>
+<td><p>1.68</p></td>
+<td><p>0.77</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The increment is 3.1 to 5.1 times faster with the compiled contact, and 7.5 to 10.3 times with CUDA graphs. On the same slice two processes
+give the state of one bit for bit, and the crash box with TYPE7 agrees with torch to 2e-11.</p>
+</section>
+<section id="device-time-mode-what-runs-in-it">
+<span id="compiled-device-time"></span><h2>Device-time mode: what runs in it<a class="headerlink" href="#device-time-mode-what-runs-in-it" title="Link to this heading">#</a></h2>
 <p>In the device-time mode the GPU finds the time increment itself and the host
 does not wait for it (<a class="reference internal" href="implementation.html"><span class="doc">Torch reference and compiled code</span></a>). CUDA graphs need this mode. The
 host then does not know the time, so everything that depends on the time is
@@ -874,7 +1013,7 @@ evaluated on the device too.</p>
 </thead>
 <tbody>
 <tr class="row-even"><td><p>Element blocks, contacts, rigid bodies, ties</p></td>
-<td><p>the compiled ones; contacts that act during the whole run</p></td>
+<td><p>the compiled ones; contacts that act during the whole run, or that a sensor switches</p></td>
 <td><p>default mode</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.model.html#crashproof.explicit.model.Load" title="crashproof.explicit.model.Load"><code class="xref py py-class docutils literal notranslate"><span class="pre">Load</span></code></a>, gravity (<code class="docutils literal notranslate"><span class="pre">/GRAV</span></code>)</p></td>
@@ -890,18 +1029,32 @@ evaluated on the device too.</p>
 <td></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.model.html#crashproof.explicit.model.Amplitude" title="crashproof.explicit.model.Amplitude"><code class="xref py py-class docutils literal notranslate"><span class="pre">Amplitude</span></code></a></p></td>
-<td><p>constant, table, smooth step, and the smooth steps of Abaqus decks</p></td>
-<td><p>switched by a sensor: default mode</p></td>
+<td><p>constant, table, smooth step, and the smooth steps of Abaqus decks; each also switched by a sensor</p></td>
+<td><p>another function: default mode</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.rwall.html#crashproof.explicit.rwall.RigidWallPlane" title="crashproof.explicit.rwall.RigidWallPlane"><code class="xref py py-class docutils literal notranslate"><span class="pre">RigidWallPlane</span></code></a></p></td>
-<td><p>fixed and moving; sliding, tied, and friction with its filters</p></td>
-<td><p>cylinder, sphere and parallelogram: default mode</p></td>
+<tr class="row-odd"><td><p>Rigid walls: plane, cylinder, sphere, parallelogram</p></td>
+<td><p>fixed and moving; sliding, tied, friction, and the filters of the plane</p></td>
+<td></td>
 </tr>
-<tr class="row-even"><td><p>Mass scaling</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.damping.html#crashproof.explicit.damping.RayleighDamping" title="crashproof.explicit.damping.RayleighDamping"><code class="xref py py-class docutils literal notranslate"><span class="pre">RayleighDamping</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.damping.html#crashproof.explicit.damping.DynamicRelaxation" title="crashproof.explicit.damping.DynamicRelaxation"><code class="xref py py-class docutils literal notranslate"><span class="pre">DynamicRelaxation</span></code></a>,
+<a class="reference internal" href="_autosummary/crashproof.explicit.damping.html#crashproof.explicit.damping.KineticRelaxation" title="crashproof.explicit.damping.KineticRelaxation"><code class="xref py py-class docutils literal notranslate"><span class="pre">KineticRelaxation</span></code></a></p></td>
+<td><p>all, with time windows and at compiled ties</p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.pretension.html#crashproof.explicit.pretension.PretensionSection" title="crashproof.explicit.pretension.PretensionSection"><code class="xref py py-class docutils literal notranslate"><span class="pre">PretensionSection</span></code></a></p></td>
+<td><p>cuts through solids, shells, beams and springs; force, adjustment, lock</p></td>
+<td><p>cuts through fasteners: default mode</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.sensors.html#crashproof.explicit.sensors.Sensor" title="crashproof.explicit.sensors.Sensor"><code class="xref py py-class docutils literal notranslate"><span class="pre">Sensor</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.sensors.html#crashproof.explicit.sensors.StopCriteria" title="crashproof.explicit.sensors.StopCriteria"><code class="xref py py-class docutils literal notranslate"><span class="pre">StopCriteria</span></code></a></p></td>
+<td><p>all of the module, also combined</p></td>
+<td><p>a class of the user: evaluated by the host, which reads its quantities after every increment; if it switches a load or a contact:
+default mode</p></td>
+</tr>
+<tr class="row-odd"><td><p>Mass scaling</p></td>
 <td><p>conventional (<code class="docutils literal notranslate"><span class="pre">dt_min_target</span></code>)</p></td>
 <td><p>selective (<code class="docutils literal notranslate"><span class="pre">/AMS</span></code>): default mode</p></td>
 </tr>
-<tr class="row-odd"><td><p>Damping, pretension, hand-over of a preloaded state</p></td>
+<tr class="row-even"><td><p>Hand-over of a preloaded state</p></td>
 <td><p>–</p></td>
 <td><p>default mode</p></td>
 </tr>
@@ -911,17 +1064,41 @@ evaluated on the device too.</p>
 <p><a class="reference internal" href="_autosummary/crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver.device_time_support" title="crashproof.explicit.solver.CrashSolver.device_time_support"><code class="xref py py-meth docutils literal notranslate"><span class="pre">device_time_support()</span></code></a> names the first
 part that keeps a model in the default mode. A class of its own for an
 amplitude needs a method
-<a class="reference internal" href="_autosummary/crashproof.explicit.model.html#crashproof.explicit.model.Amplitude.points" title="crashproof.explicit.model.Amplitude.points"><code class="xref py py-meth docutils literal notranslate"><span class="pre">points()</span></code></a> besides <code class="docutils literal notranslate"><span class="pre">__call__</span></code>.</p>
+<a class="reference internal" href="_autosummary/crashproof.explicit.model.html#crashproof.explicit.model.Amplitude.points" title="crashproof.explicit.model.Amplitude.points"><code class="xref py py-meth docutils literal notranslate"><span class="pre">points()</span></code></a> besides <code class="docutils literal notranslate"><span class="pre">__call__</span></code>. A hook of its own in <code class="docutils literal notranslate"><span class="pre">model.walls</span></code> needs the methods named in
+<a class="reference internal" href="_autosummary/crashproof.explicit.device_loads.html#crashproof.explicit.device_loads.hook_why_not" title="crashproof.explicit.device_loads.hook_why_not"><code class="xref py py-func docutils literal notranslate"><span class="pre">hook_why_not()</span></code></a>.</p>
+<p><strong>Kinetic relaxation.</strong> The sum of the kinetic energy, the test for its peak and the reset of the velocities are done on the device. The
+times of the resets are kept in a device array of 65,536 entries; <code class="xref py py-attr docutils literal notranslate"><span class="pre">resets</span></code> reads it.</p>
+<p><strong>Sensors.</strong> The state of a sensor is on the device and is evaluated after every increment. A load or a prescribed motion reads it there,
+so its switch needs nothing from the host. Contacts and the end of the run are switched by the host, which has to look at the state:</p>
+<ul class="simple">
+<li><p>A sensor cannot become active earlier than its <code class="docutils literal notranslate"><span class="pre">tmin</span></code> plus <code class="docutils literal notranslate"><span class="pre">tdelay</span></code> after the present time, and a time sensor not before its times. The
+host looks again before the first of these times, on the assumption that the increment grows less than four times in between. A
+switch is never found later than in the default mode. If the increment did grow more, the next look finds that a sensor has changed too early, and the run ends
+with an error.</p></li>
+<li><p>A sensor without <code class="docutils literal notranslate"><span class="pre">tmin</span></code> and <code class="docutils literal notranslate"><span class="pre">tdelay</span></code> that switches a contact or stops the run, and the limits <code class="docutils literal notranslate"><span class="pre">emax</span></code> and <code class="docutils literal notranslate"><span class="pre">dt_min</span></code> of
+<a class="reference internal" href="_autosummary/crashproof.explicit.sensors.html#crashproof.explicit.sensors.StopCriteria" title="crashproof.explicit.sensors.StopCriteria"><code class="xref py py-class docutils literal notranslate"><span class="pre">StopCriteria</span></code></a>, need a look after every increment: one wait of the host, as for the search of the contacts.</p></li>
+<li><p>Displacements that are not finite are found up to 64 increments later than in the default mode. The reason of the stop has the time at
+which they appeared.</p></li>
+<li><p>The events <code class="docutils literal notranslate"><span class="pre">sensor</span></code> of a run folder are written at the next check of the output (<code class="docutils literal notranslate"><span class="pre">device_check_every</span></code>), with the time and the increment of the
+activation.</p></li>
+</ul>
+<p>With CUDA graphs, a switched contact changes the operations of the increment. The next increment then runs without graphs, and
+the one after it captures them again.</p>
+<p><strong>Selective mass scaling</strong> stays in the default mode. Its accelerations come from conjugate-gradient iterations, whose number follows from the
+residual: 4 to 11 per increment in the test model of 443 nodes, and up to 6 more or fewer from one increment to the next. The host reads the
+residual in every iteration. A fixed number of iterations would need no read, but an increment that has not converged would be
+found only later, when it can no longer be repeated.</p>
 <p><strong>Agreement.</strong> On the CPU the two modes give the same increments, motion,
-reactions, stresses and energies bit for bit, with three exceptions of the
+reactions, stresses and energies bit for bit, with damping, shaped walls, pretension and sensors too (117 runs of
+<code class="docutils literal notranslate"><span class="pre">verif/crash/fused/check_devhooks.py</span></code>). There are three exceptions of the
 size of round-off. A smooth amplitude takes <span class="math notranslate nohighlight">\(\xi^3\)</span> from a product, where the
 host uses the power function; the two can differ in the last bits. A plate that yields and
 folds amplifies such a difference: to at most 1e-8 of the displacements in the test cases (24
 shells, up to 500 increments), and to 4e-5 in a driven plate of 3,600 shells after 1,100
 increments. A change of the prescribed velocity by one unit in the last place, in the default
 mode alone, gives the same 4e-5. The masses in
-contact with a <em>moving</em> wall, and the loaded area reported by a pressure, are added in
-another order. On CUDA the default mode divides by the
+contact with a <em>moving</em> plane, and the loaded area reported by a pressure, are added in
+another order. The quantity watched by a sensor (<code class="docutils literal notranslate"><span class="pre">value</span></code>) can differ in its last bits. On CUDA the default mode divides by the
 time increment as a number, which torch evaluates as a product with the
 reciprocal. The two modes can therefore differ by round-off there with every
 prescribed motion or wall.</p>
@@ -988,6 +1165,55 @@ device time / CUDA graphs (job 2342674, <code class="docutils literal notranslat
 <p>With CUDA graphs the runs are 2.8 to 4.0 times faster than in the default mode with 3,600 shells, 1.8 to 2.4 times with 14,400 and 1.2 to 1.4
 times with 57,600: what they save, the waiting of the host and the launches of the kernels, hardly grows with the model. A large plate that folds amplifies
 round-off, and the modes were up to 1.5e-4 of the displacements apart; on the CPU a change of the coordinates by <span class="math notranslate nohighlight">\(10^{-15}\)</span> gives 1.2e-4 to 4.1e-4.</p>
+<p>The same plate with nodal forces and one of the hooks (job 2385213, <code class="docutils literal notranslate"><span class="pre">verif/crash/fused/time_devhooks_gpu_2385213.txt</span></code>):</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 34.0%" />
+<col style="width: 22.0%" />
+<col style="width: 22.0%" />
+<col style="width: 22.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Hook</p></th>
+<th class="head"><p>3,600 shells</p></th>
+<th class="head"><p>14,400 shells</p></th>
+<th class="head"><p>57,600 shells</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Rayleigh damping, <span class="math notranslate nohighlight">\(\alpha\)</span> and <span class="math notranslate nohighlight">\(\beta\)</span></p></td>
+<td><p>1.72 / 1.55 / 0.54</p></td>
+<td><p>1.93 / 1.52 / 0.96</p></td>
+<td><p>3.60 / 3.12 / 2.92</p></td>
+</tr>
+<tr class="row-odd"><td><p>kinetic relaxation</p></td>
+<td><p>1.39 / 1.60 / 0.56</p></td>
+<td><p>1.64 / 1.57 / 0.98</p></td>
+<td><p>3.14 / 3.15 / 2.94</p></td>
+</tr>
+<tr class="row-even"><td><p>sphere with friction</p></td>
+<td><p>1.90 / 1.59 / 0.56</p></td>
+<td><p>2.11 / 1.57 / 0.98</p></td>
+<td><p>3.79 / 3.17 / 2.96</p></td>
+</tr>
+<tr class="row-odd"><td><p>force switched by a velocity sensor</p></td>
+<td><p>1.28 / 1.43 / 0.47</p></td>
+<td><p>1.49 / 1.40 / 0.83</p></td>
+<td><p>2.97 / 2.60 / 2.44</p></td>
+</tr>
+<tr class="row-even"><td><p>stop criteria <code class="docutils literal notranslate"><span class="pre">emax</span></code>, <code class="docutils literal notranslate"><span class="pre">dt_min</span></code></p></td>
+<td><p>1.34 / 1.30 / 0.46</p></td>
+<td><p>1.55 / 1.28 / 0.82</p></td>
+<td><p>3.03 / 2.72 / 2.45</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>With CUDA graphs the runs are 2.5 to 3.4 times faster than in the default mode with 3,600 shells, 1.7 to 2.2 times with 14,400 and 1.1 to 1.3 times with 57,600.
+Without graphs the gain is small, and a model of 3,600 shells is slower than in the default mode with kinetic relaxation (15 %) or a sensor (11 %),
+whose operations on the device are launches of their own: use the graphs, or <code class="docutils literal notranslate"><span class="pre">device_time=False</span></code>. The displacements of the modes are equal bit for bit, except with Rayleigh damping, where
+the modes are up to 3e-5 of the displacements apart after 1,100 increments. The plate folds: on the CPU a change of the velocities by <span class="math notranslate nohighlight">\(2\cdot 10^{-15}\)</span> grows
+to between 6e-7 and 2e-5 in the default mode alone, with or without damping.</p>
 </section>
 <section id="compiled-shell-blocks">
 <h2>Compiled shell blocks<a class="headerlink" href="#compiled-shell-blocks" title="Link to this heading">#</a></h2>
@@ -1098,7 +1324,7 @@ blocks. Each element writes its nodal forces into its own rows of a work
 array; a second loop adds them node by node in the order of the torch
 <code class="docutils literal notranslate"><span class="pre">index_add_</span></code>, without atomic operations, so a run is reproducible on the
 GPU as well. With every block, contact and rigid body compiled, the solver
-can run in its device-time mode (<a class="reference internal" href="#compiled-device-time"><span class="std std-ref">Device-time mode: loads, motions and walls</span></a>).</p>
+can run in its device-time mode (<a class="reference internal" href="#compiled-device-time"><span class="std std-ref">Device-time mode: what runs in it</span></a>).</p>
 <p><code class="docutils literal notranslate"><span class="pre">fuse_model(model)</span></code> (<a class="reference internal" href="_autosummary/crashproof.explicit.fused_shell.html#crashproof.explicit.fused_shell.fuse_model" title="crashproof.explicit.fused_shell.fuse_model"><code class="xref py py-func docutils literal notranslate"><span class="pre">crashproof.explicit.fused_shell.fuse_model()</span></code></a>)
 switches the eligible shell and solid blocks in place before the solver is
 created (<code class="docutils literal notranslate"><span class="pre">solids=False</span></code> keeps the solids in torch); <code class="docutils literal notranslate"><span class="pre">report=[]</span></code> receives
@@ -1266,8 +1492,8 @@ of threads, and a restarted run equals the uninterrupted one bit for bit.</p>
 <p><strong>Times</strong> per increment on four CPU threads (hpc12, node shared with other jobs), of the whole solver
 and, in brackets, of the line block alone (<code class="docutils literal notranslate"><span class="pre">verif/crash/fused/time_lines.py</span></code>). The device-time
 column keeps the time increment as a tensor, here also on the CPU.</p>
-<div class="pst-scrollable-table-container"><table class="table" id="id1">
-<caption><span class="caption-text">Frame of 10,080 beams or springs, or 11,244 trusses</span><a class="headerlink" href="#id1" title="Link to this table">#</a></caption>
+<div class="pst-scrollable-table-container"><table class="table" id="id2">
+<caption><span class="caption-text">Frame of 10,080 beams or springs, or 11,244 trusses</span><a class="headerlink" href="#id2" title="Link to this table">#</a></caption>
 <colgroup>
 <col style="width: 36.0%" />
 <col style="width: 22.0%" />
@@ -1330,8 +1556,8 @@ column keeps the time increment as a tensor, here also on the CPU.</p>
 </tbody>
 </table>
 </div>
-<div class="pst-scrollable-table-container"><table class="table" id="id2">
-<caption><span class="caption-text">Tube of 9,000 compiled shells with compiled contact and spot welds</span><a class="headerlink" href="#id2" title="Link to this table">#</a></caption>
+<div class="pst-scrollable-table-container"><table class="table" id="id3">
+<caption><span class="caption-text">Tube of 9,000 compiled shells with compiled contact and spot welds</span><a class="headerlink" href="#id3" title="Link to this table">#</a></caption>
 <colgroup>
 <col style="width: 36.0%" />
 <col style="width: 22.0%" />
@@ -1390,8 +1616,8 @@ block costs 0.05 ms for 34 welds.</p>
 <p><strong>On the GPU</strong> (one MIG slice 1g.10gb of an A100, whole solver, one run each,
 <code class="docutils literal notranslate"><span class="pre">verif/crash/fused/lines_gpu_2316583.txt</span></code>) all 200 tests of <code class="docutils literal notranslate"><span class="pre">tests/test_fused_line.py</span></code> pass, those in
 device-time mode and with CUDA graphs included.</p>
-<div class="pst-scrollable-table-container"><table class="table" id="id3">
-<caption><span class="caption-text">Frame of 10,080 beams or springs, or 11,244 trusses, on a MIG slice</span><a class="headerlink" href="#id3" title="Link to this table">#</a></caption>
+<div class="pst-scrollable-table-container"><table class="table" id="id4">
+<caption><span class="caption-text">Frame of 10,080 beams or springs, or 11,244 trusses, on a MIG slice</span><a class="headerlink" href="#id4" title="Link to this table">#</a></caption>
 <colgroup>
 <col style="width: 32.0%" />
 <col style="width: 17.0%" />
@@ -1447,8 +1673,8 @@ device-time mode and with CUDA graphs included.</p>
 </tbody>
 </table>
 </div>
-<div class="pst-scrollable-table-container"><table class="table" id="id4">
-<caption><span class="caption-text">Tube of 9,000 compiled shells with compiled contact and spot welds, on a MIG slice</span><a class="headerlink" href="#id4" title="Link to this table">#</a></caption>
+<div class="pst-scrollable-table-container"><table class="table" id="id5">
+<caption><span class="caption-text">Tube of 9,000 compiled shells with compiled contact and spot welds, on a MIG slice</span><a class="headerlink" href="#id5" title="Link to this table">#</a></caption>
 <colgroup>
 <col style="width: 32.0%" />
 <col style="width: 17.0%" />
@@ -1556,7 +1782,8 @@ mode and CUDA graphs, which one torch block would rule out, save another 1.1 ms.
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#device-time-mode-loads-motions-and-walls">Device-time mode: loads, motions and walls</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#compiled-contacts">Compiled contacts</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#device-time-mode-what-runs-in-it">Device-time mode: what runs in it</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#compiled-shell-blocks">Compiled shell blocks</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#compiled-solid-blocks">Compiled solid blocks</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#compiled-line-blocks">Compiled line blocks</a></li>
