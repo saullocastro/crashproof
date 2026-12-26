@@ -321,6 +321,11 @@ def load_restart(solver, path, extra=None, strict=True):
             if strict:
                 raise ValueError('restart entry %s: %s' % (_fmt(key), e)) from e
             missing.append(_fmt(key))
+    # file of a version without the constant increment of mass scaling: solver.dt was that increment, unless damping had
+    # reduced it, again in every increment; the constant one is then that of the new solver
+    old = [k for k in d['keys'] if k == (('r', 'solver'), ('a', '_dtc'))]
+    if solver.dt_const is not None and not old and not solver._limits():
+        solver.dt_const = solver.dt
     for b in bound:
         b.restore()
     for s in parts:

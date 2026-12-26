@@ -759,7 +759,7 @@ class CohesiveContact:
                 links = c.cohesive_links = []
             if self not in links:
                 links.append(self)
-        self._row_sums(x, *self._model_masses())
+        self._row_sums(x, *self._model_masses(True))     # for stable_dt: again with all blocks
 
     @property
     def edis(self):
@@ -937,12 +937,15 @@ class CohesiveContact:
         dte = torch.where(lam > 0, 2. / lam.clamp_min(1e-300).sqrt(), torch.full_like(lam, math.inf))
         return torch.where(self.active, dte, torch.full_like(dte, math.inf))
 
-    def _model_masses(self):
-        r"""Nodal masses and inertias of the other blocks (no scaling, no added mass)"""
+    def _model_masses(self, setup=False):
+        r"""Nodal masses and inertias of the other blocks (no scaling, no added mass); ``setup``: of those before this one, which
+        are set up already"""
         s = self._solver
         m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         Ir = torch.zeros_like(m)
         for b in getattr(getattr(s, 'model', None), 'blocks', []):
+            if setup and b is self:
+                break
             if not isinstance(b, CohesiveContact):       # no mass (and maybe not set up)
                 ne = getattr(b, 'ne', 1)
                 mb, ib = b.masses(torch.ones(ne, dtype=self.dtype, device=self.dev))

@@ -121,6 +121,22 @@ def test_massive_spring_unchanged():
         Spring4([[0, 1]], -1., SpringLaw(K=1.))
 
 
+def test_damping_starts_without_a_rate():
+    r"""No damping force in the forces of the initial state when the start of the run moves a node of the spring
+
+    The rigid body puts its master, node 1, at the centre of mass (``icog = 1``) after the spring has its length. The elongation of
+    0.5 divided by the increment 1e-300 of these forces gave velocities of 1e300."""
+    from crashproof.explicit.rigid import RigidBody
+    X = np.array([[0., 0., 0.], [10., 0., 0.], [11., 0., 0.], [11., 1., 0.], [11., 0., 1.]])
+    blk = Spring4([[0, 1]], 0., SpringLaw(K=1000., C=0.01))
+    m = CrashModel(X0=X, rot=np.ones(5, bool), blocks=[blk], T=1e-4, added_mass=np.full(5, 1e-3),
+                   rigid=[RigidBody(1, [2, 3, 4], mass=1e-4, J=(1e-2, 1e-2, 1e-2, 0., 0., 0.))],
+                   prescribed=[Prescribed([0], tuple(range(6)))])
+    s = CrashSolver(m)
+    s.step()
+    assert 0.1 < float(blk.dl[0]) < 1. and 0. < float(s.v.abs().max()) < 1e3 and torch.isfinite(s.a).all()
+
+
 def test_abaqus_reader(tmp_path):
     r"""``*SPRING`` and ``*DASHPOT`` of the deck of ``verif/crash/springs`` become massless
     ``Spring4``.

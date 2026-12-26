@@ -7,6 +7,8 @@
 #pragma once
 #include <cuda_runtime.h>
 #include "fex_line.h"
+#include "fex_joint.h"
+#include "fex_cohcon.h"
 
 namespace fexl {
 
@@ -21,5 +23,13 @@ void launch_truss_dt(const TrussParams& P, const TrussArrays& S, cudaStream_t st
 void launch_beam_dt(const BeamParams& P, const BeamArrays& S, cudaStream_t st);
 void launch_fibre_dt(const FibreParams& P, const BeamArrays& S, const FibreState& Z, cudaStream_t st);
 void launch_spring_dt(const SpringParams& P, const SpringArrays& S, cudaStream_t st);
+// joints (fex_joint_k.cu); dtv: [dt, time at the end of the increment]
+void launch_tie(const TieParams& P, const TieArrays& S, double dt, double t1, const double* dtv, cudaStream_t st);
+void launch_tie_dt(const TieParams& P, const TieArrays& S, cudaStream_t st);
+void launch_fast(const FastParams& P, const FastArrays& S, double dt, double t1, const double* dtv, cudaStream_t st);
+void launch_fast_dt(const FastParams& P, const FastArrays& S, cudaStream_t st);
+void launch_cc(const CcParams& P, const CcArrays& S, double dt, const double* dtv, cudaStream_t st);
+void launch_cc_rows(const CcParams& P, const CcArrays& S, cudaStream_t st);
+void launch_cc_dt(const CcParams& P, const CcArrays& S, cudaStream_t st);
 
 }  // namespace fexl

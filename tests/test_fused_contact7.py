@@ -369,17 +369,20 @@ def test_state_files(module, name):
 
 
 def test_why_not():
-    r"""``why_not`` names what stays in torch: a contact coupled with a cohesive interface"""
-    model, ct, _ = sheets(t7)
+    r"""``why_not`` names what stays in torch: a TYPE24 coupled with a cohesive interface (TYPE7 has a compiled coupling)"""
+    model, ct, _ = sheets(t24)
 
     class Glue:                                               # a block with coupled contacts, as CohesiveContact
         contacts = [ct]
     model.blocks.append(Glue())
     report = []
-    assert fuse_contacts(model, report=report) == 0 and 'cohesive' in report[0] and type(ct) is Type7
+    assert fuse_contacts(model, report=report) == 0 and 'cohesive' in report[0] and type(ct) is Type24
     with pytest.raises(NotImplementedError, match='cohesive'):
         fuse_contacts(model, strict=True)
-    assert not why_not(Type7([0], ct.main_surf, igap=3))
+    t = sheets(t7)[1]
+    assert not why_not(Type7([0], t.main_surf, igap=3))
+    model.contacts = Glue.contacts = [t]
+    assert fuse_contacts(model, strict=True) == 1
 
 
 @pytest.mark.parametrize('compiled', [False, True])

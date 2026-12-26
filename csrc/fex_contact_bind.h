@@ -221,6 +221,18 @@ struct T7Base : T25Base {
         E.own = ptr_or_null<bool>(own);
     }
 
+    // coupled cohesive interfaces: lbs, lbm (nn,) int32 bits of the bonded nodes; pc (nsec,), cbond (nsec,) int8, both empty
+    // without the offset of released nodes
+    void set_links(torch::Tensor lbs, torch::Tensor lbm, torch::Tensor pc, torch::Tensor cbond) {
+        for (auto* t : {&lbs, &lbm}) TORCH_CHECK(t->is_contiguous() && t->scalar_type() == torch::kInt32, "fex_contact: bonded nodes");
+        TORCH_CHECK(pc.numel() == cbond.numel() && (pc.numel() == 0 || pc.numel() == S.p[0].nsec) && pc.is_contiguous() &&
+                        cbond.is_contiguous(), "fex_contact: release offsets");
+        X.insert(X.end(), {lbs, lbm, pc, cbond});
+        E.lbs = lbs.data_ptr<int32_t>(); E.lbm = lbm.data_ptr<int32_t>();
+        E.pc = ptr_or_null<double>(pc);
+        E.cbond = ptr_or_null<int8_t>(cbond);
+    }
+
     // gap rule of each design of a batch (n, 4): gap_min, scale, largest gap, mesh fraction; after set_designs
     void set_gaps(torch::Tensor g) {
         TORCH_CHECK(npass == 1 && g.is_contiguous() && g.scalar_type() == torch::kFloat64 && g.numel() == 4 * (int64_t)nrow,

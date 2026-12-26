@@ -8,10 +8,14 @@
 //                                forces_dev(X0, u, w, fint, mint, dtv), dt(X0, u)
 //   SpringBlock(T, p): forces(X0, u, v, w, fint, mint, dt, alpha), forces_dev(X0, u, v, w, fint, mint, dtv),
 //                      dt(X0, u)
-// with dtv = [dt, alpha] and T, p in the layouts of fex_line_bind.h.
+//   TieBlock(T, p): forces(X0, u, v, fint, dt, t1), forces_dev(X0, u, v, fint, dtv), dt(mass)
+//   FastenerBlock(T, p): forces(X0, u, v, fint, pd, dt, t1), forces_dev(X0, u, v, fint, pd, dtv), dt(X0, u, mass, lam)
+//   CohesiveBlock(T, p): forces(X0, u, w, fint, mint, dt, t1), forces_dev(X0, u, w, fint, mint, dtv), rows(x, mass, Ir), dt(lam)
+// with dtv = [dt, t1], t1 the time at the end of the increment, for the last two (fex_joint_bind.h), and dtv = [dt, alpha] and T, p in the layouts of fex_line_bind.h.
 // =======================================================================================
 #define FEX_TORCH_LIGHT
 #include "fex_line_bind.h"
+#include "fex_joint_bind.h"
 #include "fex_line_loops.h"
 
 using torch::Tensor;
@@ -74,19 +78,56 @@ struct SpringBlock : fexl::SpringBase {
     void dt(Tensor X0, Tensor u) { fexl::loop_spring_dt(P, with_nodes(X0, u, u, u, X0, X0)); }
 };
 
+struct TieBlock : fexl::TieBase {
+    using fexl::TieBase::TieBase;
+    void forces(Tensor X0, Tensor u, Tensor v, Tensor fint, double dt, double t1) { fexl::loop_tie(P, with_nodes(X0, u, v, fint), dt, t1); }
+    void forces_dev(Tensor X0, Tensor u, Tensor v, Tensor fint, Tensor dtv) {
+        const double* d = values(dtv);
+        forces(X0, u, v, fint, d[0], d[1]);
+    }
+    void dt(Tensor mass) { fexl::loop_tie_dt(P, with_mass(mass)); }
+};
+
+struct FastenerBlock : fexl::FastBase {
+    using fexl::FastBase::FastBase;
+    void forces(Tensor X0, Tensor u, Tensor v, Tensor fint, Tensor pd, double dt, double t1) {
+        const auto q = with_nodes(X0, u, v, fint, pd);
+        fexl::loop_fast(q.first, q.second, dt, t1);
+    }
+    void forces_dev(Tensor X0, Tensor u, Tensor v, Tensor fint, Tensor pd, Tensor dtv) {
+        const double* d = values(dtv);
+        forces(X0, u, v, fint, pd, d[0], d[1]);
+    }
+    void dt(Tensor X0, Tensor u, Tensor mass, Tensor lam) { fexl::loop_fast_dt(P, with_mass(X0, u, mass, lam)); }
+};
+
+struct CohesiveBlock : fexl::CcBase {
+    using fexl::CcBase::CcBase;
+    void forces(Tensor X0, Tensor u, Tensor w, Tensor fint, Tensor mint, double dt, double) {
+        fexl::loop_cc(P, with_nodes(X0, u, w, fint, mint), dt);
+    }
+    void forces_dev(Tensor X0, Tensor u, Tensor w, Tensor fint, Tensor mint, Tensor dtv) {
+        const double* d = values(dtv);
+        forces(X0, u, w, fint, mint, d[0], d[1]);
+    }
+    void rows(Tensor x, Tensor mass, Tensor Ir) { fexl::loop_cc_rows(P, with_mass(x, mass, Ir)); }
+    void dt(Tensor lam) { fexl::loop_cc_dt(P, with_lam(lam)); }
+};
+
 // def_block: Python class of the block type B.
 // Notes: module_local, so the CPU and CUDA modules can both be loaded in one process.
 // References: none (binding).
 template <class B>
-void def_block(pybind11::module_& m, const char* name) {
-    pybind11::class_<B>(m, name, pybind11::module_local())
+pybind11::class_<B> def_block(pybind11::module_& m, const char* name) {
+    return pybind11::class_<B>(m, name, pybind11::module_local())
         .def(pybind11::init<std::vector<Tensor>, std::vector<double>>())
         .def("forces", &B::forces)
         .def("forces_dev", &B::forces_dev)
         .def("dt", &B::dt);
 }
 
-// PYBIND11_MODULE: Python classes TrussBlock, BeamBlock, FibreBlock and SpringBlock of the module.
+// PYBIND11_MODULE: Python classes TrussBlock, BeamBlock, FibreBlock, SpringBlock, TieBlock, FastenerBlock and
+// CohesiveBlock of the module.
 // Notes: see def_block.
 // References: none (binding).
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
@@ -94,4 +135,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     def_block<BeamBlock>(m, "BeamBlock");
     def_block<FibreBlock>(m, "FibreBlock");
     def_block<SpringBlock>(m, "SpringBlock");
+    def_block<TieBlock>(m, "TieBlock");
+    def_block<FastenerBlock>(m, "FastenerBlock");
+    def_block<CohesiveBlock>(m, "CohesiveBlock").def("rows", &CohesiveBlock::rows);
 }

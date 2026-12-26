@@ -18,7 +18,8 @@ reshaped to ``(ne nen, 3)``, or ``(ne, 3)`` arrays per element end). No change o
 
 The compiled blocks (:mod:`crashproof.explicit.fused_shell`, :mod:`crashproof.explicit.fused_solid`)
 keep the nodal forces and moments of each element of the last increment in ``block.fe``, the rows that
-the kernel sums into ``solver.fint`` and ``solver.mint``; :meth:`Section.compute` reads them there, also in
+the kernel sums into ``solver.fint`` and ``solver.mint`` (the fasteners of :mod:`crashproof.explicit.fused_joint`
+give them by ``section_rows()``); :meth:`Section.compute` reads them there, also in
 the device-time mode and with CUDA graphs, where the solver does not call ``block.forces``.
 
 :func:`sections_from_radioss` builds the sections of the ``/SECT`` cards of a deck read by
@@ -274,10 +275,10 @@ class Section:
         if blocks:
             f, m = f.clone(), m.clone()
             for b in blocks.values():
-                idx = b.c.reshape(-1)
-                self._add(s, b, [(idx, b.fe[..., :3])], f)
-                if b.fe.shape[-1] == 6:
-                    self._add(s, b, [(idx, b.fe[..., 3:])], m)
+                idx, fe = b.section_rows() if hasattr(b, 'section_rows') else (b.c.reshape(-1), b.fe)
+                self._add(s, b, [(idx, fe[..., :3])], f)
+                if fe.shape[-1] == 6:
+                    self._add(s, b, [(idx, fe[..., 3:])], m)
         return f, m
 
     # ------------------------------------------------------------------------------------------

@@ -567,6 +567,25 @@ def test_two_interfaces_in_one_model():
     assert all(np.isfinite(float(c.stable_dt_current(s).min())) for c in itfs)
 
 
+def test_order_of_the_blocks():
+    """An interface listed before the shells and a fastener, which are then not set up when it is (it raised before): the first time
+    step of the usual order, and a run near it (the combined step reads the bounds of the blocks after it one increment later)"""
+    from crashproof.explicit.fastener import FastenerLaw, Fasteners
+    out = []
+    for first in (False, True):
+        X, conn, npl, blocks = two_plates()
+        cc = CohesiveContact(conn + npl, conn, law(), t_main=0.5, t_sec=0.5)
+        blocks.append(Fasteners([[2., 2., 0.25]], [conn, conn + npl], FastenerLaw(5., 5.), radius=2.5))
+        s = CrashSolver(CrashModel(X, rot=np.ones(len(X), bool), blocks=[cc] + blocks if first else blocks + [cc], T=1e-3,
+                                   v0=np.where(np.arange(len(X)) < npl, 0., 1.)[:, None] * [0.3, 0., 1.]))
+        dt = s.dt
+        while s.t < 4e-4:
+            s.step()
+        out.append((dt, s.u / s.t))
+    assert out[0][0] == out[1][0]
+    assert float((out[0][1] - out[1][1]).abs().max()) < 0.05 * float(out[0][1].abs().max())
+
+
 def test_combined_time_step():
     """With combine_dt the pair step includes the element bounds of the shells at its nodes:
     1/dt^2 adds up (lambda + lambda_e)"""

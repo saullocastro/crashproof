@@ -83,8 +83,8 @@ MODULES = {
     'contact_cuda': (['fex_contact_cuda.cpp', 'fex_contact_k.cu', 'fex_contact7_k.cu'], [], False),
     'rigid_cpu': (['fex_rigid_cpu.cpp'], [], False),
     'rigid_cuda': (['fex_rigid_cuda.cpp', 'fex_rigid_k.cu'], [], False),
-    'line_cpu': (['fex_line_cpu.cpp', 'fex_line_loops.cpp'], [], True),
-    'line_cuda': (['fex_line_cuda.cpp', 'fex_line_k.cu'], [], False),
+    'line_cpu': (['fex_line_cpu.cpp', 'fex_line_loops.cpp', 'fex_joint_loops.cpp'], [], True),
+    'line_cuda': (['fex_line_cuda.cpp', 'fex_line_k.cu', 'fex_joint_k.cu'], [], False),
 }
 VARIANTS = ('fp32', 'mixed')     # generated reduced-precision builds of 'cpu' and 'cuda'
 _EXT = {}

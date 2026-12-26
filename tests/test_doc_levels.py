@@ -57,6 +57,7 @@ crashproof/explicit/fused_rigid.py
 crashproof/explicit/fused_shell.py
 crashproof/explicit/fused_solid.py
 crashproof/explicit/fused_line.py
+crashproof/explicit/fused_joint.py
 crashproof/explicit/fused_tied.py
 crashproof/explicit/handover.py
 crashproof/explicit/hex8r.py

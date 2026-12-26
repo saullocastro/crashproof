@@ -8,6 +8,7 @@
 // =======================================================================================
 #define FEX_TORCH_LIGHT
 #include "fex_line_bind.h"
+#include "fex_joint_bind.h"
 #include "fex_line_launch.h"
 #include <c10/cuda/CUDAException.h>
 #include <c10/cuda/CUDAStream.h>
@@ -92,19 +93,74 @@ struct SpringBlock : fexl::SpringBase {
     }
 };
 
+struct TieBlock : fexl::TieBase {
+    using fexl::TieBase::TieBase;
+    void forces(Tensor X0, Tensor u, Tensor v, Tensor fint, double dt, double t1) {
+        fexl::launch_tie(P, with_nodes(X0, u, v, fint), dt, t1, nullptr, stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+    void forces_dev(Tensor X0, Tensor u, Tensor v, Tensor fint, Tensor dtv) {
+        fexl::launch_tie(P, with_nodes(X0, u, v, fint), 0., 0., values(dtv), stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+    void dt(Tensor mass) {
+        fexl::launch_tie_dt(P, with_mass(mass), stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+};
+
+struct FastenerBlock : fexl::FastBase {
+    using fexl::FastBase::FastBase;
+    void forces(Tensor X0, Tensor u, Tensor v, Tensor fint, Tensor pd, double dt, double t1) {
+        const auto q = with_nodes(X0, u, v, fint, pd);
+        fexl::launch_fast(q.first, q.second, dt, t1, nullptr, stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+    void forces_dev(Tensor X0, Tensor u, Tensor v, Tensor fint, Tensor pd, Tensor dtv) {
+        const auto q = with_nodes(X0, u, v, fint, pd);
+        fexl::launch_fast(q.first, q.second, 0., 0., values(dtv), stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+    void dt(Tensor X0, Tensor u, Tensor mass, Tensor lam) {
+        fexl::launch_fast_dt(P, with_mass(X0, u, mass, lam), stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+};
+
+struct CohesiveBlock : fexl::CcBase {
+    using fexl::CcBase::CcBase;
+    void forces(Tensor X0, Tensor u, Tensor w, Tensor fint, Tensor mint, double dt, double) {
+        fexl::launch_cc(P, with_nodes(X0, u, w, fint, mint), dt, nullptr, stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+    void forces_dev(Tensor X0, Tensor u, Tensor w, Tensor fint, Tensor mint, Tensor dtv) {
+        fexl::launch_cc(P, with_nodes(X0, u, w, fint, mint), 0., values(dtv), stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+    void rows(Tensor x, Tensor mass, Tensor Ir) {
+        fexl::launch_cc_rows(P, with_mass(x, mass, Ir), stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+    void dt(Tensor lam) {
+        fexl::launch_cc_dt(P, with_lam(lam), stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+};
+
 // def_block: Python class of the block type B.
 // Notes: module_local, so the CPU and CUDA modules can both be loaded in one process.
 // References: none (binding).
 template <class B>
-void def_block(pybind11::module_& m, const char* name) {
-    pybind11::class_<B>(m, name, pybind11::module_local())
+pybind11::class_<B> def_block(pybind11::module_& m, const char* name) {
+    return pybind11::class_<B>(m, name, pybind11::module_local())
         .def(pybind11::init<std::vector<Tensor>, std::vector<double>>())
         .def("forces", &B::forces)
         .def("forces_dev", &B::forces_dev)
         .def("dt", &B::dt);
 }
 
-// PYBIND11_MODULE: Python classes TrussBlock, BeamBlock, FibreBlock and SpringBlock of the module.
+// PYBIND11_MODULE: Python classes TrussBlock, BeamBlock, FibreBlock, SpringBlock, TieBlock, FastenerBlock and
+// CohesiveBlock of the module.
 // Notes: see def_block.
 // References: none (binding).
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
@@ -112,4 +168,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     def_block<BeamBlock>(m, "BeamBlock");
     def_block<FibreBlock>(m, "FibreBlock");
     def_block<SpringBlock>(m, "SpringBlock");
+    def_block<TieBlock>(m, "TieBlock");
+    def_block<FastenerBlock>(m, "FastenerBlock");
+    def_block<CohesiveBlock>(m, "CohesiveBlock").def("rows", &CohesiveBlock::rows);
 }

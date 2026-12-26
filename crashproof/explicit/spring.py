@@ -181,7 +181,9 @@ class _Law:
         """
         p = self.p
         ddx = x - xold
-        v = ddx / dt
+        # the forces of the initial state (cycle 0, dt = 1e-300): no elongation rate, although a node that the start of the run
+        # has moved (the master of a rigid body) gives the elongation a value, or a round-off
+        v = torch.zeros_like(ddx) if j == 0 and dt < 1e-200 else ddx / dt
         fep, dp, dp2 = st['fep'][:, j], st['dp'][:, j], st['dp2'][:, j]
         if self.linear:
             fe = p.K * x

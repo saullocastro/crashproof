@@ -144,14 +144,14 @@ Elements
       - ``/SPRING``, ``/PROP/SPRING``
       - ``SPRINGA``, ``DASHPOTA``
       - :class:`~crashproof.explicit.spring.Spring4`
-      - with mass
+      - yes
       - yes, repeated
-      - Solids (line elements); ``test_spring``, ``test_spring_massless``, ``test_fused_line``
+      - Solids (line elements); ``test_spring``, ``test_spring_massless``, ``test_fused_line``, ``test_fused_joint``
     * - Beam-type spring, six laws
       - ``/PROP/SPR_BEAM``
       - --
       - :class:`~crashproof.explicit.spring.Spring13`
-      - with mass
+      - yes
       - yes, repeated
       - Solids (line elements); ``test_spring``, ``test_fused_line``
     * - Penalty joints
@@ -367,23 +367,23 @@ Constraints, walls and contact
       - ``/INTER/TYPE2``, ``Spotflag`` 20-22
       - --
       - :class:`~crashproof.explicit.tied_rupture.TiedType2Rupture`
-      - no
+      - yes
       - yes, repeated
-      - Constraints; ``test_tied_rupture``, ``test_radioss_type2``
+      - Constraints; ``test_tied_rupture``, ``test_radioss_type2``, ``test_fused_joint``
     * - Mesh-independent fasteners
       - --
       - ``*FASTENER``, ``*CONNECTOR BEHAVIOR``
       - :class:`~crashproof.explicit.fastener.Fasteners`, :class:`~crashproof.explicit.fastener.FastenerLaw`
-      - no
+      - yes
       - yes, repeated
-      - Constraints; ``test_fastener``, ``test_fastener_reader``
+      - Constraints; ``test_fastener``, ``test_fastener_reader``, ``test_fused_joint``
     * - Bolt pretension
       - ``/PRELOAD``, ``/PRELOAD/AXIAL``
       - refused, with the routes
       - :class:`~crashproof.explicit.pretension.PretensionSection`
-      - no
+      - yes
       - yes, repeated
-      - Constraints; ``test_pretension``
+      - Constraints; ``test_pretension``, ``test_fused_joint``
     * - Rigid walls: plane, cylinder, sphere, parallelogram
       - ``/RWALL``
       - --
@@ -423,9 +423,9 @@ Constraints, walls and contact
       - --
       - ``*COHESIVE BEHAVIOR``
       - :class:`~crashproof.explicit.cohesive_contact.CohesiveContact`
-      - no
+      - yes
       - yes, repeated
-      - Constraints; ``test_cohesive_contact``
+      - Constraints; ``test_cohesive_contact``, ``test_fused_joint``
 
 
 Loads, mass scaling, state and output

@@ -35,6 +35,14 @@ take the section "Unreleased".
 
 ### Fixed
 
+- With conventional mass scaling (`dt_min_target`) and `RayleighDamping` the time increment shrank in every increment, without end. The damping now
+  reduces the constant increment, `solver.dt_const`, once per increment. Such runs need fewer increments and their results change; without damping
+  nothing changes. A restart file of an earlier version continues with the right increment.
+- A `Spring4` or `Spring13` with damping on a node that the start of the run moves (the master of a rigid body) gave velocities of 1e300 in torch;
+  the compiled springs were right.
+- A `CohesiveContact` listed before the fasteners or shells of a model stopped the set-up with an error.
+- In the device-time mode a decomposed run left out the time steps of the elements between two nodes (beams, trusses, springs), so that
+  a model whose increment they govern had too large an increment.
 - Probes of the work, the number of nodes in contact or the mass in contact of a rigid wall read 0 in the output of a decomposed run.
 - TYPE7 with `igap=3` and `percent_mesh_size` 0 had gaps that are not numbers. It now takes the default 0.4 of the Radioss Reference Guide.
 - The energy of undamped elastic beam frames in large rotations grew: by 37 % in 3000 increments in one test lattice with the settings of `B31`
@@ -69,6 +77,12 @@ General explicit solver (`crashproof.explicit`)
 - Readers of OpenRadioss and Abaqus/Explicit decks, which refuse what they cannot reproduce and list every approximation.
 - A torch reference and compiled versions for CPU and CUDA of the most used parts, with the same results to round-off. Line elements
   included; `fuse_model(model, lines=False)` keeps those in torch.
+- Spot welds and fasteners have compiled versions (CPU and CUDA): `TiedType2Rupture`, `Fasteners`, also with pretension, and springs and
+  dashpots without mass. `fuse_model(model)` switches them, so that models with them can use the device-time mode and CUDA graphs; their
+  results change by round-off.
+- `CohesiveContact` has a compiled version too (CPU and CUDA), with the `Type7` between the released layers, given or automatic. On the CPU it
+  takes 6 to 14 times less time than in torch. In decomposed runs this contact is now divided among the processes, and the device-time
+  mode takes such models.
 - TYPE7 and TYPE24 contacts have compiled versions (CPU and CUDA). `fuse_contacts(model)` now switches them as well as TYPE25, so results of
   such models change by round-off, and on CUDA they use the device-time mode by default. `fuse_contacts(model, report=[...])` lists the
   contacts that stay in torch, and why.

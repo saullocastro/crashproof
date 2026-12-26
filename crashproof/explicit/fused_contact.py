@@ -50,8 +50,8 @@ cheap: on the crash tube it holds the pairs within ``g + m`` of each other inste
 with vectorised products, which round in another order. The difference is of the order of 1e-16 per operation. Two segments at
 exactly the same distance of a node can then be chosen differently, with the same force to round-off.
 
-Supported: all options of the three torch classes, in float64, for exactly these classes (not their subclasses). A TYPE7 or
-TYPE24 that acts together with a cohesive interface stays in torch, and so does a TYPE7 with ``igap`` 3 that has neither
+Supported: all options of the three torch classes, in float64, for exactly these classes (not their subclasses). A TYPE7 acts
+together with cohesive interfaces; a TYPE24 that does stays in torch, and so does a TYPE7 with ``igap`` 3 that has neither
 ``percent_mesh_size`` nor ``secondary_surface``. :func:`why_not` gives the reason. The energies (``energy``, ``efric``,
 ``wfric``, ``edamp``, ``eelastic`` and the edge-to-edge parts), ``dt_contact`` and ``npairs`` are kept on the device and read
 back (one synchronisation) only when the attribute is read. The only per-increment host synchronisation inside
@@ -118,7 +118,7 @@ def why_not(contact, model=None):
     if isinstance(contact, Type25) and not isinstance(contact, Type24):
         return ''
     linked = [b for b in (model.blocks if model is not None else ()) if any(c is contact for c in getattr(b, 'contacts', None) or ())]
-    if linked or getattr(contact, 'cohesive_links', None):
+    if (linked or getattr(contact, 'cohesive_links', None)) and not isinstance(contact, Type7):
         return 'contact %s: %s coupled with a cohesive interface has no compiled version' % (name, T.__name__)
     return ''
 
@@ -179,6 +179,7 @@ class CompiledContact:
     dt_contact = _scalar('dt_contact')
     npairs = _scalar('npairs', lambda v: int(round(float(v))))
     _KERNELS = 'Type25Kernels'          # class of the extension
+    _LINKS = False                      # the kernels take a coupled cohesive interface
     _DEV = ('energy', 'efric', 'wfric', 'wfric_ee', 'edamp_ee', 'eelastic_ee', 'edamp', 'eelastic', 'dt_contact',
             'npairs')
 
@@ -587,7 +588,7 @@ class CompiledContact:
 
     def forces(self, solver, dt):
         r"""Add the contact forces at the current configuration to ``solver.fcont`` (compiled;
-        see :meth:`Type25.forces <crashproof.explicit.contact.Type25.forces>`; the torch path with a coupled cohesive interface)
+        see :meth:`Type25.forces <crashproof.explicit.contact.Type25.forces>`; the torch path for a TYPE24 or TYPE25 with a coupled cohesive interface)
 
         Parameters
         ----------
@@ -596,7 +597,7 @@ class CompiledContact:
         dt : float
             Time increment, in the time unit of the model.
         """
-        if getattr(self, '_kz', None) is None or getattr(self, 'cohesive_links', None):
+        if getattr(self, '_kz', None) is None or (getattr(self, 'cohesive_links', None) and not self._LINKS):
             return super().forces(solver, dt)
         t = solver.t + dt
         self.inc += 1
@@ -808,9 +809,20 @@ class FusedType7(CompiledContact, Type7):
     pair (force, weights of the main nodes, nodal stiffness) and a flag of the pairs that act. The gather adds the rows of a
     node in the order of the candidate pairs, the order of the torch sum. ``out`` of the pass holds the sums over the pairs of each
     secondary node, ``sel`` its first acting candidate.
+
+    With coupled cohesive interfaces (``cohesive_links``) the kernels skip the bonded pairs and keep the penetration offset of the
+    released nodes (Notes of :class:`~crashproof.explicit.contact.Type7`): the bonded nodes of interface l are bit l of two
+    integers per node, one for each side, set on the device from ``bond`` and ``side`` before the kernels.
     """
 
     _KERNELS = 'Type7Kernels'
+    _LINKS = True
+    n_release_offset = _scalar('n_release_offset', lambda v: int(round(float(v))))
+    max_release_offset = _scalar('max_release_offset')
+
+    @property
+    def _DEV(self):
+        return CompiledContact._DEV + (('n_release_offset', 'max_release_offset') if getattr(self, 'cohesive_links', None) else ())
 
     def _params(self):
         C = self.C
@@ -824,8 +836,14 @@ class FusedType7(CompiledContact, Type7):
 
     def _bind_pass(self, kz, p, T, flags):
         k = kz.add_pass(T[:_NPASS], flags)
-        kz.set_type7(self._gap_rule(), *T[_NPASS:])
+        self._bind_extra(kz, T)
         return k
+
+    def _bind_extra(self, kz, T):
+        r"""Register the tensors of :meth:`_extra_tensors`, the last ones of ``T``"""
+        kz.set_type7(self._gap_rule(), *T[_NPASS:_NPASS + 4])
+        if len(T) > _NPASS + 4:
+            kz.set_links(*T[_NPASS + 4:])
 
     def _faces(self, p):
         n, dev = len(p.main), self.dev
@@ -839,7 +857,25 @@ class FusedType7(CompiledContact, Type7):
         x = p.__dict__.pop('pimp', None)
         p.__class__ = _Pass7
         p._pimp = torch.zeros(len(p.sec), dtype=self.dtype, device=self.dev) if x is None else x.contiguous().clone()
-        return [p.lms.contiguous(), p.lmm.contiguous(), p._pimp, torch.zeros(0, dtype=torch.bool, device=self.dev)]
+        T = [p.lms.contiguous(), p.lmm.contiguous(), p._pimp, torch.zeros(0, dtype=torch.bool, device=self.dev)]
+        links = getattr(self, 'cohesive_links', None)
+        if not links:
+            return T
+        if len(links) > 31:
+            raise NotImplementedError('%s: more than 31 coupled cohesive interfaces' % self.name)
+        n = len(p.sec) if getattr(self, 'release_offset', True) else 0
+        p._lbs, p._lbm = (torch.zeros(self.nn, dtype=torch.int32, device=self.dev) for _ in range(2))
+        p.pc = torch.zeros(n, dtype=self.dtype, device=self.dev)
+        p.cbond = torch.full((n,), 2, dtype=torch.int8, device=self.dev)        # 2: no increment yet
+        return T + [p._lbs, p._lbm, p.pc, p.cbond]
+
+    def _zero_increment(self):
+        super()._zero_increment()
+        links = getattr(self, 'cohesive_links', None)
+        if links:
+            p = self.passes[0]
+            for a, s in ((p._lbs, 1), (p._lbm, -1)):
+                a.copy_(sum((L.bond & (L.side == s)).to(torch.int32) << l for l, L in enumerate(links)))
 
     def _set_cand(self, p, cnt, cj, cptr=None):
         super()._set_cand(p, cnt, cj, cptr)
@@ -866,8 +902,12 @@ class FusedType7(CompiledContact, Type7):
         return wfr if self.iform == 1 else S[..., O_DISS]
 
     def _reduce(self, dt):
-        self.passes[0].__dict__['_ran'] = True
+        p, D = self.passes[0], self.__dict__
+        p.__dict__['_ran'] = True
         super()._reduce(dt)
+        if getattr(self, 'cohesive_links', None) and len(p.sec):
+            D['_dv_n_release_offset'] = D['_dv_n_release_offset'] + p.out[:, 1].sum()
+            D['_dv_max_release_offset'] = torch.maximum(D['_dv_max_release_offset'], p.out[:, 2].max())
 
 
 _FUSED = {Type7: FusedType7, Type24: FusedType24, Type25: FusedType25}

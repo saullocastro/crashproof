@@ -157,6 +157,9 @@ class CrashSolver:
     dt : float
         Time increment: ``model.dt_factor`` times the smallest element time step (and, with
         ``model.dt_nodal``, nodal time step).
+    dt_const : float or None
+        Constant increment of conventional mass scaling (``model.dt_min_target``), from which the damping computes
+        :attr:`dt` in every increment.
     nodal_dt : NodalTimeStep or None
         The nodal time step of OpenRadioss with contact interfaces
         (:class:`crashproof.explicit.nodal_dt.NodalTimeStep`), when ``model.dt_nodal`` is set
@@ -210,7 +213,17 @@ class CrashSolver:
     """
 
     t = hostprop('_t', 'Time (float; a device scalar in the device-time mode)')
-    dt = hostprop('_dt', 'Time increment of the next (current) increment, before the end-time truncation')
+    dt = hostprop('_dt', 'Time increment of the next (current) increment, before the end-time truncation. A value assigned with '
+                  'conventional mass scaling is also the new constant increment, :attr:`dt_const`')
+    dt_const = hostprop('_dtc', 'Constant increment of conventional mass scaling, not reduced for damping; ``None`` without '
+                        '``model.dt_min_target``', kind=lambda x: None if x is None else float(x))
+    _store_dt = dt.fset                         # :attr:`dt` alone, not the constant increment
+
+    @dt.setter
+    def dt(self, value):
+        self._store_dt(value)
+        if self.__dict__.get('_dtc') is not None:
+            self.dt_const = value
     dt_prev = hostprop('_dtp', 'Increment of the last increment')
 
     @property
@@ -282,6 +295,7 @@ class CrashSolver:
         self.mass, self.Ir = m, Ir
         self.dt = model.dt_factor * (max(self.dt_elem, target) if target else self.dt_elem)
         self.dt_prev = self.dt
+        self.dt_const = self.dt if target and model.ams is None else None
         if model.v0 is not None:
             self.v = tt(model.v0).clone()
         if model.w0 is not None:
@@ -645,24 +659,24 @@ class CrashSolver:
         recomputes it every cycle; with ``model.dt_nodal`` also the nodal time step of
         OpenRadioss with contact interfaces (:class:`crashproof.explicit.nodal_dt.NodalTimeStep`,
         element and interface stiffness of the last increment; :attr:`nodal_dt`). With conventional mass scaling to a target
-        (``model.dt_min_target``) the increment stays at :attr:`dt`. With selective mass scaling
+        (``model.dt_min_target``) it is the constant :attr:`dt_const`. With selective mass scaling
         it is ``model.ams.next_dt(self)`` (by default without the contact time steps, as
         OpenRadioss under ``/DT/AMS``). Objects of ``model.walls`` with a ``limit_dt(solver, dt)``
-        method (e.g. /DAMP, which shortens the increment as OpenRadioss does) may reduce it last.
-        Sets and returns :attr:`dt`.
+        method (e.g. /DAMP, which shortens the increment as OpenRadioss does) may reduce it last, in every
+        increment from the value without them. Sets and returns :attr:`dt`.
         """
         dt = self._next_dt_raw()
         for w in self.model.walls:
             if hasattr(w, 'limit_dt'):
                 dt = w.limit_dt(self, dt)
-        self.dt = dt
+        self._store_dt(dt)
         return dt
 
     def _next_dt_raw(self):
         if self.model.ams is not None:
             return self.model.ams.next_dt(self)
         if self.model.dt_min_target:
-            return self.dt
+            return self.dt_const
         d = np.inf
         nod = self.nodal_dt
         dte = []
@@ -726,8 +740,8 @@ class CrashSolver:
         the device-time mode)"""
         D = self.__dict__
         sc = lambda x: torch.as_tensor(float(x), dtype=self.dtype, device=self.dev).clone()
-        for name in ('_t', '_dt', '_dtp'):
-            if not isinstance(D.get(name), torch.Tensor):
+        for name in ('_t', '_dt', '_dtp', '_dtc'):
+            if D.get(name) is not None and not isinstance(D[name], torch.Tensor):
                 D[name] = sc(D[name])
         if not isinstance(D.get('_wk'), torch.Tensor):
             D['_wk'] = sc(D['_wk'])
@@ -794,10 +808,19 @@ class CrashSolver:
         self._free = max(n, 0)
         return t
 
+    def _dt_const_dev(self):
+        r"""Constant increment of conventional mass scaling; a tensor of its own if a hook may reduce it (:meth:`_limit_dt_dev`)"""
+        D = self.__dict__
+        return D['_dtc'].clone() if self._limits() else D['_dt']
+
+    def _limits(self):
+        r"""Whether a hook may reduce the increment"""
+        return any(hasattr(w, 'limit_dt') for w in self.model.walls)
+
     def _next_dt_dev(self):
         r"""Device version of :meth:`_next_dt_raw` (same minima, no synchronisation)"""
-        if self.model.dt_min_target:                           # conventional mass scaling: constant
-            return self.__dict__['_dt']
+        if self.model.dt_min_target:
+            return self._dt_const_dev()
         nod = self.nodal_dt
         d = torch.full((), math.inf, dtype=self.dtype, device=self.dev)
         dte = []
@@ -837,7 +860,7 @@ class CrashSolver:
         if dt is not None:
             if self.model.dt_min_target:           # the next increments use the constant one again
                 keep = self.__dict__['_dt'].clone()
-            self.dt = float(dt)                    # fills the device scalar in place
+            self._store_dt(float(dt))              # fills the device scalar in place
         g = self.__dict__.get('_graph')
         if not checked and dt is None and g is not None:
             self._free -= 1
