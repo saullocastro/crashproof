@@ -193,6 +193,8 @@ class _ShapedWall(RigidWallPlane):
             vnew = vnew + back * n
         vnew = torch.where(con[:, None], vnew, v)
         imp = m[:, None] * (v - vnew)
+        if solver.model.ams is not None and bool(con.any()):    # the added mass takes part in the impact
+            vnew, imp = solver.model.ams.wall_impulse(solver, idx, con, v, vnew, n, vw, self.slide, self.fric, dt)
         pn = (imp * n).sum(-1, keepdim=True) * n
         Pn_sum, Pt_sum = pn.sum(0), (imp - pn).sum(0)
         self.imp_n = self.imp_n + Pn_sum

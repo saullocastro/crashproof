@@ -230,6 +230,7 @@ class AMS:
         self.iters = self.iters_total = 0
         self.res0 = self.res = 0.
         self.converged = True
+        self.work = 0.
         self.dt_touch = math.inf
         self._touch = None                               # searches of the contacts and touch_dt
 
@@ -344,7 +345,7 @@ class AMS:
         solver.dt_prev = solver.dt
 
     # ---------------------------------------------------------------------------------------
-    def _update(self, solver, initial=False):
+    def _update(self, solver, initial=False, book=False):
         r"""Added masses `\Delta m_e`, factors `\kappa_e`, effective element time steps, the
         diagonal of the scaled mass and the rotary inertias from the current element time steps"""
         dts = self.dtmin / self.tsca
@@ -363,7 +364,12 @@ class AMS:
             self.dmel[k] = dm
             act = getattr(b, 'active', None)
             on = torch.ones_like(dm) if act is None else act.to(self.dtype)
-            self.kappa[k] = dm / d['c'] * on
+            kap = dm / d['c'] * on
+            if book:                                       # kinetic energy that the change of the mass gives at constant velocity
+                ve = solver.v[self.conn[k]]
+                q = ve.shape[1] * (ve * ve).sum((1, 2)) - (ve.sum(1) ** 2).sum(1)
+                self.work += 0.5 * float(((kap - self.kappa[k]) * q).sum())
+            self.kappa[k] = kap
             eff = torch.where(sel, self.tsca * dte * torch.sqrt(1. + dm / (2. * m)),
                               solver.model.dt_factor * dte)
             if act is not None:
@@ -381,7 +387,10 @@ class AMS:
         if self.rotary:
             target = 0.5 * kr * dts ** 2 * 1.00001
             mask = self.scaled_nodes & solver.rot & ~self._rigid_nodes
-            solver.Ir = torch.where(mask, torch.maximum(solver.Ir, target), solver.Ir)
+            Ir = torch.where(mask, torch.maximum(solver.Ir, target), solver.Ir)
+            if book:
+                self.work += 0.5 * float(((Ir - solver.Ir)[:, None] * solver.w ** 2).sum())
+            solver.Ir = Ir
 
     def _scatter(self, vals):
         r"""Sum per node of slot values: ``vals`` list of (ne, nen[, k]) per block -> (nn, k)"""
@@ -389,12 +398,14 @@ class AMS:
         return torch.segment_reduce(v[self._perm], 'sum', lengths=self._len, axis=0,
                                     unsafe=True, initial=0.)
 
-    def dm_matvec(self, x):
+    def dm_matvec(self, x, kappa=None):
         r"""Product `\Delta\mathbf M \mathbf x` of the added mass with nodal vectors
 
         Parameters
         ----------
         x : (nn, 3) tensor
+        kappa : list of (ne,) tensors, optional
+            Factors `\kappa_e` of each scaled block. Default: the current ones.
 
         Returns
         -------
@@ -406,7 +417,7 @@ class AMS:
         for k, c in enumerate(self.conn):
             xe = x[c]                                       # (ne, nen, 3)
             n = c.shape[1]
-            vals.append(self.kappa[k][:, None, None] * (n * xe - xe.sum(1, keepdim=True)))
+            vals.append((self.kappa if kappa is None else kappa)[k][:, None, None] * (n * xe - xe.sum(1, keepdim=True)))
         return self._scatter(vals)
 
     def matvec(self, solver, x):
@@ -620,17 +631,28 @@ class AMS:
             by the solver and the rigid bodies, with the same values) and angular
             accelerations `m / I` with the scaled rotary inertias.
         """
-        if self._bodies is None:
+        start = self._bodies is None
+        if start:
             self._setup_bodies(solver)
-        self._update(solver)
+        self._update(solver, book=not start)
         dev, dt_ = self.dev, self.dtype
         if acc is None:
             acc = solver._presc_accel(solver.t + dt, dt) if bool(solver.presc.any()) else \
                 torch.zeros(self.nn, 6, dtype=dt_, device=dev)
+        fnet0, damp = fnet, []
+        mass = solver.mass[:, None]
+        if not start:
+            for h in solver.model.walls:
+                if hasattr(h, 'scaled_mass_force'):
+                    fd, cd = h.scaled_mass_force(solver, fnet0, dt)
+                    ok = ~solver.presc[:, :3] & ~self._rigid_nodes[:, None]
+                    fd, cd = fd * ok, cd * ok
+                    damp.append((h, fd, cd))
+                    fnet, mass = fnet + fd, mass + 0.5 * dt * cd
         msafe = torch.where(solver.mass > 0, solver.mass, torch.ones_like(solver.mass))
         Isafe = torch.where(solver.Ir > 0, solver.Ir, torch.ones_like(solver.Ir))
         wd = mnet / Isafe[:, None] * solver.rot[:, None]
-        a_l = fnet / msafe[:, None]
+        a_l = fnet / msafe[:, None] if not damp else fnet / torch.where(solver.mass[:, None] > 0, mass, torch.ones_like(fnet))
         insys = self.in_sys
         # free nodal unknowns: system nodes, not prescribed, not in a coupled rigid body
         free = insys[:, None] & ~solver.presc[:, :3] & ~self._bnodes[:, None]
@@ -662,7 +684,7 @@ class AMS:
                 xf = xf.clone()
                 xf[self._bidx] = self._expand(q * bfree, r_)
             dmx = self.dm_matvec(xf)
-            y = (solver.mass[:, None] * xf + dmx) * free
+            y = (mass * xf + dmx) * free
             if nb:
                 z = self._reduce(dmx, r_)
                 qf = q * bfree
@@ -673,8 +695,10 @@ class AMS:
 
         # right-hand side
         dmk = self.dm_matvec(a_known)
-        b = (fnet - solver.mass[:, None] * a_known - dmk) * free
+        b = (fnet - mass * a_known - dmk) * free
         diag = torch.where(self.diag > 0, self.diag, torch.ones_like(self.diag))[:, None]
+        if damp:
+            diag = diag + (mass - solver.mass[:, None])
         if nb:
             bq = (Fb - self._reduce(dmk, r_)
                   - torch.cat((M[:, None] * qk[:, :3],
@@ -744,7 +768,168 @@ class AMS:
         # added-mass force of these accelerations (coupling_force, reactions)
         self.dma = self.dm_matvec(torch.where(insys[:, None], a, torch.zeros_like(a)))
         self.q = q * bfree + qk if nb else None
+        for h, fd, cd in damp:
+            h.scaled_mass_work(solver, fd - 0.5 * dt * cd * a, dt)
         return a, wd
+
+    def _solve(self, solver, b, P, kappa=None):
+        r"""Nodal vector `x` in the range of the projector ``P`` with `P (M + \Lambda) x = P b` (conjugate gradients, as :meth:`accelerations`)"""
+        op = lambda x: P(solver.mass[:, None] * x + self.dm_matvec(x, kappa))
+        diag = torch.where(self.diag > 0, self.diag, torch.ones_like(self.diag))[:, None]
+        prec = lambda r: P(r / diag)
+        low = 1e-28 * float((b * b).sum())                    # round-off of the terms that the projector cancels
+        b = P(b)
+        x = prec(b)
+        r = b - op(x)
+        rr = float((r * r).sum())
+        stop = max(self.tol * rr, low)
+        z = p = prec(r)
+        g = (r * z).sum()
+        for _ in range(max(min(self.niter, 3 * self.nn), 2)):
+            if rr <= stop:
+                break
+            y = op(p)
+            alpha = g / (p * y).sum()
+            x, r = x + alpha * p, r - alpha * y
+            rr = float((r * r).sum())
+            z = prec(r)
+            g1 = (r * z).sum()
+            p, g = z + g1 / g * p, g1
+            self.iters_total += 1
+        return x
+
+    def impulse(self, solver, f):
+        r"""Change of the nodal velocities by impulses at free nodes, `\hat{\mathbf M}\,\Delta\mathbf v = \mathbf J`
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        f : (nn, 3) tensor
+            Impulses, mass times velocity in the units of the model.
+
+        Returns
+        -------
+        (nn, 3) tensor
+            Zero at prescribed components and at nodes of rigid bodies.
+        """
+        ok = (~solver.presc[:, :3] & ~self._rigid_nodes[:, None]).to(self.dtype)
+        return self._solve(solver, f, lambda x: x * ok)
+
+    def wall_impulse(self, solver, idx, con, v, vnew, n, vw, slide, fric, dt):
+        r"""Rigid wall on the scaled mass: velocities after the impact and the impulses of the wall
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            ``v`` of the nodes that the wall does not know is changed in place.
+        idx : (k,) tensor
+            Secondary nodes of the wall.
+        con : (k,) bool tensor
+            Nodes in contact.
+        v, vnew : (k, 3) tensors
+            Velocities before the impact and those that the wall prescribes (its normal component; all of it with ``slide = 1``).
+        n : (3,) or (k, 3) tensor
+            Normals of the wall.
+        vw : (3,) tensor
+            Velocity of the wall.
+        slide : int
+            0 sliding, 1 tied, 2 friction, as :class:`~crashproof.explicit.rwall.RigidWallPlane`.
+        fric : float
+            Friction coefficient.
+        dt : float
+            Increment, in the time unit of the model.
+
+        Returns
+        -------
+        vnew, imp : (k, 3) tensors
+            Velocities after the impact and impulses of the nodes on the wall.
+
+        Notes
+        -----
+        `\hat{\mathbf M}\,\Delta\mathbf v = \mathbf J` with impulses only at the nodes in contact, whose normal velocity is given. The
+        kinetic energy of the scaled mass then changes by `\tfrac12 \mathbf J\cdot(\mathbf v^- + \mathbf v^+)`, which is not positive
+        for a fixed wall. A node that the wall would have to pull only because of the added mass is released, and the equations are solved again. With friction,
+        the nodes first stick; those whose tangential impulse exceeds `\mu |J_n|` slide with that impulse.
+        The elements at the nodes of rigid bodies are left out (the body does not feel the impulse in the same increment), and
+        nodes of the wall that belong to a rigid body keep the rule of the lumped mass.
+        """
+        zero = torch.zeros(self.nn, 3, dtype=self.dtype, device=self.dev)
+        nk = n.expand(len(idx), 3)
+        lumped = con & self._rigid_nodes[idx]
+        kappa = self.kappa
+        if bool(self._rigid_nodes.any()):
+            kappa = [k * ~self._rigid_nodes[c].any(1) for k, c in zip(self.kappa, self.conn)]
+        free = (~solver.presc[:, :3] & ~self._rigid_nodes[:, None]).to(self.dtype)
+        on = con & ~lumped
+        stick = on if slide else torch.zeros_like(on)
+        jt = torch.zeros_like(v)                              # given tangential impulses of the sliding nodes
+        want = (vnew - v) if slide != 2 else ((vnew - v) * nk).sum(1, keepdim=True) * nk
+        back = want
+        vt = v - vw - ((v - vw) * nk).sum(1, keepdim=True) * nk
+        if slide == 2:
+            back = want - vt
+        dv, J = zero, jt
+        push = (want * nk).sum(1) >= 0.                     # a curved wall also stops nodes that leave it
+        for _ in range(8):
+            if not bool(on.any()):
+                dv, J = zero, torch.zeros_like(v)
+                break
+            i = idx[on]
+            eye = torch.eye(3, dtype=self.dtype, device=self.dev)
+            N = torch.where(stick[on][:, None, None], eye, nk[on][:, :, None] * nk[on][:, None, :])
+            F = free[i]
+            # projector on the components that neither the wall nor a prescribed motion holds
+            H = eye - N + 0. * eye
+            Q = F[:, :, None] * H * F[:, None, :]
+            w, V = torch.linalg.eigh(Q)
+            keep = (w > 1. - 1e-9).to(self.dtype)
+            Q = torch.einsum('kij,kj,klj->kil', V, keep, V)
+
+            def P(x):
+                y = x * free
+                y[i] = torch.einsum('kij,kj->ki', Q, x[i])
+                return y
+            known = zero.clone()
+            known[i] = torch.where(stick[on][:, None], back[on], want[on] if slide != 1 else back[on]) * F
+            mv = lambda x: solver.mass[:, None] * x + self.dm_matvec(x, kappa)
+            rhs = -mv(known)
+            rhs[i] = rhs[i] + jt[on]
+            dv = known + self._solve(solver, rhs, P, kappa)
+            J = torch.zeros_like(v)
+            J[on] = mv(dv)[i] * F
+            jn = (J * nk).sum(1)
+            pull = on & (jn < 0.) & push
+            slip = torch.zeros_like(on)
+            if slide == 2:
+                t = J - jn[:, None] * nk
+                tn = t.norm(dim=1)
+                lim = fric * jn.clamp_min(0.)
+                slip = stick & (tn > lim * (1. + 1e-12))
+                d = torch.where(stick[:, None], t / tn.clamp_min(1e-300)[:, None], jt / jt.norm(dim=1).clamp_min(1e-300)[:, None])
+                new = torch.where((on & (slip | ~stick))[:, None], lim[:, None] * d, torch.zeros_like(jt))
+                moved = float((new - jt).norm()) > 1e-6 * max(float(jn.abs().sum()), 1e-300)
+                jt = new
+            else:
+                moved = False
+            if not bool(pull.any()) and not bool(slip.any()) and not moved:
+                break
+            on, stick = on & ~pull, stick & ~slip & ~pull
+            jt = jt * on[:, None]
+        if kappa is not self.kappa:                           # elements at rigid bodies: their added mass was not in the equations
+            rest = self.dm_matvec(dv, [a - b for a, b in zip(self.kappa, kappa)])
+            self.work += float((rest * (solver.v + 0.5 * dv - 0.5 * dt * solver.a)).sum())
+        out = v + dv[idx]
+        out[lumped] = vnew[lumped]
+        J[lumped] = solver.mass[idx][lumped][:, None] * (vnew - v)[lumped]
+        solver.v = solver.v + dv
+        return out, -J
+
+    def overwrite_work(self, solver, v0, dt):
+        r"""Add to :attr:`work` the kinetic energy that the added mass gets when prescribed velocities replace ``v0`` (nn, 3)"""
+        dv = solver.v - v0
+        if bool((dv != 0.).any()):
+            self.work += float((self.dm_matvec(dv) * (v0 + 0.5 * dv - 0.5 * dt * solver.a)).sum())
 
     def coupling_force(self):
         r"""Force of the added mass on the nodes, `-\Delta\mathbf M \mathbf a` (nn, 3)

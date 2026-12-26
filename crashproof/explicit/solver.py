@@ -581,6 +581,8 @@ class CrashSolver:
         pt, pr = self.presc[:, :3], self.presc[:, 3:]
         self._wk += float(self._own(0.5 * self.mass[:, None] * (self.v ** 2 - vp ** 2))[pt].sum()
                           + self._own(0.5 * self.Ir[:, None] * (self.w ** 2 - wp ** 2))[pr].sum())
+        if self.model.ams is not None:
+            self.model.ams.overwrite_work(self, vp, dt)
         for w in self.model.walls:
             w.update_velocity(self, dtavg, dt)
         for r in self.model.rigid:
@@ -648,6 +650,8 @@ class CrashSolver:
                                  + self._own(0.5 * (rm_old + self.rm + m_old + self.mext) * dth).sum())
         # external work: loads, reactions and rigid walls (OpenRadioss counts the wall work there)
         self.E['ALLWK'] = self._wk + float(sum(w.work for w in self.model.walls))
+        if ams is not None:
+            self.E['ALLWK'] += ams.work
         self.E['ALLIE'] = float(sum(b.eint.sum() for b in self.model.blocks)) if self.model.blocks else 0.
         self.E['ALLHG'] = float(sum(getattr(b, 'ehg', torch.zeros(1)).sum() for b in self.model.blocks)) \
             if self.model.blocks else 0.

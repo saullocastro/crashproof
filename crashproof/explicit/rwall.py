@@ -315,6 +315,8 @@ class RigidWallPlane:
             vnew = vnew - (c / msafe)[:, None] * Pt
         vnew = torch.where(con[:, None], vnew, v)
         imp = m[:, None] * (v - vnew)                    # impulse of each node on the wall
+        if solver.model.ams is not None and bool(con.any()):    # the added mass takes part in the impact
+            vnew, imp = solver.model.ams.wall_impulse(solver, idx, con, v, vnew, n, vw, self.slide, self.fric, dt)
         pn = (imp @ n)[:, None] * n
         Pn_sum, Pt_sum = pn.sum(0), (imp - pn).sum(0)
         self.imp_n = self.imp_n + Pn_sum
