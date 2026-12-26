@@ -514,7 +514,9 @@ Solid, cohesive and line elements
         CohesiveContact with its layer contact
       - two sheets torn apart or pressed together, 26 option sets with rupture, two with a contact, a rigid body and damping; device-time mode, restart,
         batches, sections, thread count (``tests/test_fused_joint.py``)
-      - one increment < 1e-12 (dashpots 1e-11), runs < 1e-8 of the largest entry (torch blocks), CPU; the others bitwise
+      - one increment < 1e-12 (dashpots 1e-11), runs < 1e-8 of the largest entry (torch blocks), CPU; the others bitwise.
+        The same tests pass on a slice of an A100, with and without CUDA graphs, and two processes there give the state of one bit for bit
+        (job 2393778)
     * - damping, shaped rigid walls, pretension, sensors and stop criteria with the time on the device
         (:ref:`compiled-device-time`)
       - 117 complete runs of plates, blocks, rigid bodies, a crushed tube, an impact with ties and element deletion, and a bolted joint, against the

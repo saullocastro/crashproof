@@ -1,0 +1,35 @@
+# job 2393778, gpu_joints.slurm, one slice of an A100 (MIG 1g.10gb)
+== time-joints 11:17:12
+tie_both   3687 joints, 2 threads: torch     0.35, compiled   0.016 us per joint and increment, ratio   22.2
+f_many     1102 joints, 2 threads: torch     4.58, compiled   0.320 us per joint and increment, ratio   14.3
+s4         6145 joints, 2 threads: torch     0.79, compiled   0.317 us per joint and increment, ratio    2.5
+s13        6145 joints, 2 threads: torch     1.53, compiled   0.523 us per joint and increment, ratio    2.9
+c_filtered  7381 joints, 2 threads: torch     1.22, compiled   0.112 us per joint and increment, ratio   10.9
+c_normals  7381 joints, 2 threads: torch     4.72, compiled   0.425 us per joint and increment, ratio   11.1
+== time-models 11:17:50
+tie_both   torch           2.681 ms per increment, 3687 of 3687 joints left
+tie_both   compiled        1.488 ms per increment, 3687 of 3687 joints left
+tie_both   device time     1.015 ms per increment, 3687 of 3687 joints left
+tie_both   graphs          0.763 ms per increment, 3687 of 3687 joints left
+f_many     torch           6.677 ms per increment, 1101 of 1102 joints left
+f_many     compiled        1.896 ms per increment, 1101 of 1102 joints left
+f_many     device time     1.250 ms per increment, 1101 of 1102 joints left
+f_many     graphs          1.027 ms per increment, 1101 of 1102 joints left
+s4         torch           6.261 ms per increment, 5740 of 6145 joints left
+s4         compiled        3.620 ms per increment, 5740 of 6145 joints left
+s4         device time     3.187 ms per increment, 5740 of 6145 joints left
+s4         graphs          1.319 ms per increment, 5740 of 6145 joints left
+c_filtered torch          10.396 ms per increment, 7381 of 7381 joints left
+c_filtered compiled        2.288 ms per increment, 7381 of 7381 joints left
+c_filtered device time     1.697 ms per increment, 7381 of 7381 joints left
+c_filtered graphs          1.498 ms per increment, 7381 of 7381 joints left
+c_normals  torch          36.491 ms per increment, 7381 of 7381 joints left
+c_normals  compiled        4.601 ms per increment, 7381 of 7381 joints left
+c_normals  device time     4.011 ms per increment, 7381 of 7381 joints left
+c_normals  graphs          3.821 ms per increment, 7381 of 7381 joints left
+c_layers   torch          42.275 ms per increment, 7381 of 7381 joints left
+c_layers   compiled        2.939 ms per increment, 7381 of 7381 joints left
+c_layers   device time     2.279 ms per increment, 7381 of 7381 joints left
+c_layers   graphs          1.979 ms per increment, 7381 of 7381 joints left
+Sat Dec 26 11:19:47 CET 2026
+JOINTS COMPLETE

@@ -879,4 +879,63 @@ another number of threads and a batch of designs reproduce the default mode bit 
       - 43.2
       - 3.6
 
-The time step of the springs without mass remains in torch operations, so they gain least. The gain on a GPU has not been measured.
+The time step of the springs without mass remains in torch operations, so they gain least.
+
+On one slice of an A100 (MIG 1g.10gb, job 2393778, ``verif/crash/fused/time_joints_gpu_2393778.txt``): the joints alone as above, and a whole increment of
+the model with them in milliseconds, with the joints in torch, and compiled in the device-time mode without and with CUDA graphs:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 35 13 13 13 13 13
+
+    * - Joint
+      - joints, torch
+      - joints, compiled
+      - model, torch
+      - model, device time
+      - model, graphs
+    * - ``TiedType2Rupture``, 3687 ties
+      - 0.35
+      - 0.016
+      - 2.68
+      - 1.01
+      - 0.76
+    * - ``Fasteners``, 1102 connectors
+      - 4.58
+      - 0.320
+      - 6.68
+      - 1.25
+      - 1.03
+    * - ``Spring4`` without mass, 6145
+      - 0.79
+      - 0.317
+      - 6.26
+      - 3.19
+      - 1.32
+    * - ``Spring13`` and ``Spring4`` without mass, 6145
+      - 1.53
+      - 0.523
+      - --
+      - --
+      - --
+    * - ``CohesiveContact``, ``'filtered'``, 7381 pairs
+      - 1.22
+      - 0.112
+      - 10.40
+      - 1.70
+      - 1.50
+    * - ``CohesiveContact``, ``'normals'``, 7381 pairs
+      - 4.72
+      - 0.425
+      - 36.49
+      - 4.01
+      - 3.82
+    * - ``CohesiveContact`` with the contact of the layers, 7381 pairs
+      - --
+      - --
+      - 42.27
+      - 2.28
+      - 1.98
+
+A model whose joints ran in torch takes 3.5 to 21 times less time per increment with graphs. Part of this is the mode itself, which joints in torch
+did not allow.
