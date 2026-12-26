@@ -779,7 +779,8 @@ def one(case, device='cpu'):
     name, kind = case.split('/')
     mk, n = model(name)
     m = mk() if kind == 'torch' else _fuse(mk(), kind in HOOKS)
-    s = CrashSolver(m, device=device, device_time=kind == 'dev' or name in ONE_DEV + ONE_DEV_CUDA * (device != 'cpu'))
+    one_dev = ONE_DEV + (ONE_DEV_CUDA if device != 'cpu' else ())
+    s = CrashSolver(m, device=device, device_time=kind == 'dev' or kind in ('alldev', 'graph') and name in one_dev)
     return _run(s, n, lambda s: {q: getattr(s, q).cpu().numpy().copy() for q in NODAL}, _blocks, lambda s: dict(s.E))
 
 
