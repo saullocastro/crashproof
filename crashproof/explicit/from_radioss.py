@@ -1714,7 +1714,7 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     **Selective mass scaling.** The starter ``/AMS`` (part group ``grpart_ID``, 0 = all parts)
     with the engine ``/DT/AMS/Iflag`` (``Tsca``, ``Tmin``, tolerance, maximum number of
     iterations) gives ``model.ams`` (:class:`crashproof.explicit.ams.AMS`) on the blocks of the
-    selected parts, without the contact time step (``contact_dt = False``, as OpenRadioss).
+    selected parts, with the contact time step (OpenRadioss leaves it out: ``model.ams.contact_dt = False``).
     ``/AMS`` without ``/DT/AMS`` gives no mass scaling (note); ``/DT/AMS`` without ``/AMS``
     and a selected part without selective mass scaling are reported (``strict``).
     """
@@ -2853,7 +2853,7 @@ def _ams_from_deck(deck, dt_ams, info, blocks, issue):
         issue.note('/AMS: no element part selected')
         return None
     return AMS(dtmin=dt_ams['tmin'], tsca=dt_ams['tsca'], tol=dt_ams['tol'] or 1e-3,
-               niter=dt_ams['niter'] or 1000, blocks=sel, contact_dt=False)
+               niter=dt_ams['niter'] or 1000, blocks=sel)
 
 
 def _solid_geometry(blk, X):

@@ -92,7 +92,8 @@ def run_ours(var, T=None, every=50):
         m.T = float(T)
     if var == 'ams':
         a = m.ams
-        assert a is not None and (a.tsca, a.dtmin, a.contact_dt) == (TSCA, TMIN, False)
+        assert a is not None and (a.tsca, a.dtmin) == (TSCA, TMIN)
+        a.contact_dt = False                               # as OpenRadioss, for the comparison
     else:
         assert m.ams is None
     print('builder notes:', m.radioss.notes, 'unsupported:', m.radioss.unsupported, flush=True)

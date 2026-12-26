@@ -171,6 +171,13 @@ class _NodalControl:
         late = torch.as_tensor(kin, device=s.dev)[self.idx][:, None]
         self.late = late if bool(late.any()) else None
         self._fd1 = None
+        # a rigid body replaces the accelerations of its nodes: a damping force there acts on nothing and does no work
+        from .rigid import RigidBody
+        body = np.zeros(s.nn, bool)
+        for r in s.model.rigid:
+            if isinstance(r, RigidBody):
+                body[np.r_[int(r.master), np.asarray(r.slaves, np.int64)]] = True
+        self.felt = (~torch.as_tensor(body, device=s.dev)[self.idx][:, None]).to(s.dtype)
 
     @staticmethod
     def _kinematic(s):
@@ -228,7 +235,7 @@ class _NodalControl:
                 # a dof with prescribed motion has no damping force: its reaction does not contain one
                 an = torch.where(s.presc[i, 3:] if k else s.presc[i, :3], a0, an)
                 acc[i] = an
-                fd = mm * (an - a0)
+                fd = mm * (an - a0) * self.felt
             if first is not None:
                 first.append(fd)                           # work and memory: with the second part
             elif late:
@@ -477,11 +484,12 @@ class RayleighDamping(_NodalControl):
                     if vel is s.v and _scaled(s):
                         f0, = self._at_nodes(s, fd0[0])
                         dv = s.model.ams.impulse(s, dtavg * f0)
-                        fd0[0] = fd0[0] * (~s.presc[i, :3] & ~s.model.ams._rigid_nodes[i][:, None])
+                        fd0[0] = fd0[0] * ~s.presc[i, :3]
                         s.v = s.v + dv
                     else:
                         vel[i] = vel[i] + dtavg * (an - a0)
                 s.w.mul_(s.rot[:, None])
+                fd0 = [f * self.felt for f in fd0]
                 fd0[1] = fd0[1] * self.rot
                 if self.late is not None:
                     fd0 = [self._free_part(s, k, f) for k, f in enumerate(fd0)]

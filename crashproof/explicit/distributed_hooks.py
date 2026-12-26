@@ -93,7 +93,7 @@ def restrict_damping(d, keep):
         Nodes that stay damped by ``d``, in the numbering of its solver.
     """
     k = torch.nonzero(keep[d.idx]).reshape(-1)
-    for name in ('idx', 'm', 'I', 'rot', 'late'):
+    for name in ('idx', 'm', 'I', 'rot', 'late', 'felt'):
         x = getattr(d, name)
         if x is not None:
             setattr(d, name, x[k])
@@ -205,6 +205,11 @@ class SharedAMS:
         self.shared, self.dtmin = shared, shared.model.ams.dtmin
         self._started = False
 
+    @property
+    def work(self):
+        r"""Work of the added mass (:attr:`crashproof.explicit.ams.AMS.work`), counted by the first process"""
+        return self.shared.model.ams.work if self.shared.rank == 0 else 0.
+
     def setup(self, solver):
         r"""Nothing: the mass scaling is set up with the shared nodes, after the masses of the replicated blocks
 
@@ -228,12 +233,18 @@ class SharedAMS:
             In the time unit of the model.
         """
         sh = self.shared
+        last = sh.dt
         d = sh.model.ams.next_dt(sh, contacts=False)
         solver.dt_elem = sh.dt_elem
         if sh.model.ams.contact_dt and sh.contact is not None:
-            d = min(d, sh.model.dt_factor * sh.contact.stable_dt())
+            sh.dt = last                                       # read by the search ahead
+            sh.contact.local = solver                           # its nodes give the motion for a search ahead
+            d = sh.model.ams.contact_limit(sh, d, sh.contact.stable_dt())
         solver.dt = sh.dt = d
         return d
+
+    def overwrite_work(self, solver, v0, dt):
+        r"""Nothing: the shared nodes book it (:meth:`~crashproof.explicit.distributed.SharedNodes.velocity`)"""
 
     def accelerations(self, solver, fnet, mnet, dt, acc=None):
         r"""Accelerations of the lumped mass; those of the shared nodes follow with the hooks of the partition

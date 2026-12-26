@@ -1139,7 +1139,10 @@ class SharedNodes(CrashSolver):
             self._devloads.evaluate(self.__dict__['_t'], dt)
             self._devloads.velocities(self, dt)
         else:
+            v0 = self.v.clone() if self.model.ams is not None else None
             self._apply_prescribed(self.t, dt)
+            if v0 is not None:
+                self.model.ams.overwrite_work(self, v0, dt)
         for h in self.model.walls:
             (h.update_velocity_dev if solver.device_time else h.update_velocity)(self, dtavg, dt)
         for h in self.model.rigid:

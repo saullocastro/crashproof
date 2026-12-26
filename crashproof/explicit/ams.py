@@ -27,6 +27,7 @@ The model hook (:class:`crashproof.explicit.model.CrashModel` ``ams``), called b
 - ``kinetic_energy_added(v)``: the kinetic energy of the added mass, part of ``ALLKE``.
 """
 import math
+import warnings
 
 import numpy as np
 import torch
@@ -216,7 +217,7 @@ class AMS:
     GROWTH = 1.02
 
     def __init__(self, dtmin, tsca=None, tol=1e-3, niter=1000, res_floor=1e-10, blocks=None,
-                 elements=None, update=True, rotary=True, contact_dt=False):
+                 elements=None, update=True, rotary=True, contact_dt=True):
         self.dtmin = float(dtmin)
         self.tsca = None if tsca is None else float(tsca)
         self.tol = float(tol)
@@ -232,6 +233,7 @@ class AMS:
         self.converged = True
         self.work = 0.
         self.dt_touch = math.inf
+        self._warned = False
         self._touch = None                               # searches of the contacts and touch_dt
 
     # ---------------------------------------------------------------------------------------
@@ -520,13 +522,44 @@ class AMS:
             d = min(d, model.dt_factor * float(dte.min()))
         solver.dt_elem = d
         if contacts and self.contact_dt:
-            dc = min([float(c.stable_dt()) for c in model.contacts if hasattr(c, 'stable_dt')] + [math.inf])
-            dc = min([dc] + [c.search_ahead(solver, d) for c in model.contacts if hasattr(c, 'search_ahead')])
-            dc = model.dt_factor * min(dc, self.touch_dt(solver))
-            self.dt_touch = min(dc, self.GROWTH * self.dt_touch)
-            d = min(d, self.dt_touch)
+            d = self.contact_limit(solver, d, min([float(c.stable_dt()) for c in model.contacts if hasattr(c, 'stable_dt')] + [math.inf]))
+        elif contacts:
+            self._warn_contacts(solver, d)
         solver.dt = d
         return d
+
+    def contact_limit(self, solver, d, active):
+        r"""Increment ``d`` reduced for the contacts
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver, at the end of an increment (of a decomposed run: its shared nodes).
+        d : float
+            Increment that the elements allow, in the time unit of the model.
+        active : float
+            Smallest time step of the pairs in contact (``contact.stable_dt()``, before the safety factor).
+
+        Returns
+        -------
+        float
+            In the time unit of the model.
+        """
+        ahead = min([c.search_ahead(solver, d) for c in solver.model.contacts if hasattr(c, 'search_ahead')] + [math.inf])
+        dc = solver.model.dt_factor * min(active, ahead, self.touch_dt(solver))
+        self.dt_touch = min(dc, self.GROWTH * self.dt_touch)
+        return min(d, self.dt_touch)
+
+    def _warn_contacts(self, solver, d):
+        r"""Warn once when the increment ``d`` is longer than the pairs in reach allow (``contact_dt=False``)"""
+        if self._warned or not solver.model.contacts:
+            return
+        dc = solver.model.dt_factor * self.touch_dt(solver)
+        if d > dc * (1. + 1e-9):
+            self._warned = True
+            warnings.warn('selective mass scaling: the increment %.3g is longer than the contacts allow (%.3g). An impact can then create energy, '
+                          'which appears as a negative contact energy ALLCT and not in the energy balance. Use AMS(..., contact_dt=True), '
+                          'softer contacts, or a smaller target increment.' % (d, dc), stacklevel=2)
 
     def touch_dt(self, solver):
         r"""Time step that the contacts need when their pairs in reach touch (before the safety factor)
@@ -542,6 +575,14 @@ class AMS:
         -------
         float
             Time unit of the model; ``inf`` without a pair in reach.
+
+        Notes
+        -----
+        `\min_i \sqrt{2 m_i / k_i}` with the lumped masses `m_i` and the sums `k_i` of the stiffnesses of the pairs at the nodes
+        (:meth:`crashproof.explicit.contact.Type7.touch_stiffness`). As the weights of a pair have the sum 2 of their magnitudes, `2 k_i / m_i` bounds
+        the highest eigenvalue `\omega^2` of all pairs together (Gershgorin). A single pair is not enough: 54 pairs of lines that
+        touched at once had a critical step of 0.4 of the smallest one of a pair. The lumped mass is the right one: the
+        nodes of a surface that touch at once move together, and the added mass does not resist a common translation.
         """
         cs = [c for c in solver.model.contacts if hasattr(c, 'touch_stiffness')]
         key = tuple(int(c.inc_build) for c in cs)
