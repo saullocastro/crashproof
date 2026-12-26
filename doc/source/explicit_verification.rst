@@ -349,7 +349,9 @@ Shell elements
         (``tests/test_fused_contact7.py``); the closed forms of ``tests/test_contact.py`` with the compiled class; restart;
         device-time mode; crushing tubes in a batch (``tests/test_batch_device.py``)
       - at most 1e-12 (relative) against torch; equal runs, runs with other thread numbers, the device-time mode, and
-        designs of a batch against their own runs: bit for bit (CPU). CUDA: not run yet
+        designs of a batch against their own runs: bit for bit (CPU). The same tests on a slice of an A100, with and without CUDA
+        graphs, pass; there two processes give the state of one, and TYPE25, ties and rigid bodies that of the version before,
+        bit for bit (``fused/contact7_gpu_2385109.txt``)
     * - the same on verification decks (``verif/crash/fused/check_contact_decks.py``)
       - ``INT_7/friction`` (two variants), ``int24_block``, and the crash box ``boxbeam`` with two TYPE7
       - the differences from OpenRadioss are those of the torch contacts to all digits printed; compiled against torch at most
@@ -513,8 +515,9 @@ Solid, cohesive and line elements
       - 117 complete runs of plates, blocks, rigid bodies, a crushed tube, an impact with ties and element deletion, and a bolted joint, against the
         default mode; restart half way in both modes; three designs in a batch against their own runs; two processes against one;
         the recorded increment repeated on the CPU (``tests/test_device_hooks.py``, ``verif/crash/fused/check_devhooks.py``)
-      - every state, reset, lock and switching time and reason of a stop bit for bit on the CPU; energies of a batch to 1e-12;
-        not run on a GPU yet
+      - every state, reset, lock and switching time and reason of a stop bit for bit on the CPU; energies of a batch to 1e-12.
+        The same tests pass on a slice of an A100, with and without CUDA graphs: the modes agree there to 1e-6 (divisions by the time increment
+        round otherwise), graphs and batches with the own runs bit for bit, sums over the pairs of a contact to 1e-12
     * - compiled solid blocks (:mod:`~crashproof.explicit.fused_solid`):
         Hex8R, TShell8, Tet4, Tet10M, Penta6, Cohesive8
       - single elements per material (elastic, J2 Johnson-Cook with every

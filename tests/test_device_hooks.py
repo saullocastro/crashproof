@@ -5,9 +5,9 @@ The reference is the default mode of the same model on the same device, for comp
 On CUDA the default mode divides by the time increment as a number, which torch replaces by a product with its reciprocal, so the two modes
 agree to round-off there; a replay from CUDA graphs equals the increments without graphs bit for bit.
 """
-import re
 import math
 import os
+import re
 import sys
 from unittest import mock
 
