@@ -18,11 +18,12 @@ Supported (:func:`why_not` gives the reason when a block is not):
   ``scf`` (Abaqus B31), ``shear_axes``, ``twist_axial``, strain rate, Johnson-Cook failure; released ends for
   elastic beams with ``shear_axes='chord'`` and without ``twist_axial``;
 - ``FibreBeam`` without released ends, all other options;
-- ``Spring4`` and ``Spring13`` with a mass, every law of :class:`~crashproof.explicit.spring.SpringLaw`.
+- ``Spring4`` and ``Spring13``, with and without mass, every law of :class:`~crashproof.explicit.spring.SpringLaw`;
+- the joints :class:`~crashproof.explicit.tied_rupture.TiedType2Rupture` and
+  :class:`~crashproof.explicit.fastener.Fasteners`, whose compiled versions are in :mod:`crashproof.explicit.fused_joint`.
 
 Not supported: released ends of plastic beams, of beams with ``twist_axial`` or ``shear_axes='section'`` (``*RELEASE`` on
-the ``B31`` of Abaqus decks) and of ``FibreBeam``, which are solved by an iteration over the element; springs without mass,
-whose time step needs the time steps of the other blocks; subclasses of the blocks and of their materials; other
+the ``B31`` of Abaqus decks) and of ``FibreBeam``, which are solved by an iteration over the element; subclasses of the blocks and of their materials; other
 precisions than ``float64``.
 
 Notes
@@ -54,15 +55,19 @@ from types import SimpleNamespace
 import numpy as np
 import torch
 
+from . import fused_joint as _fj
 from . import fused_solid as _fs
 from ..ext_build import load_ext
 from .beam import Beam
 from .beam_sections import BeamSection
+from .device_loads import Derived, FixedSum
 from .failure import JohnsonCookFailure
+from .fastener import Fasteners
 from .fibre_beam import FibreBeam
 from .plane_stress import AdiabaticHeating, JohnsonCookHardening
 from .spring import Spring4, Spring13, SpringLaw
 from .tabulated import TabulatedHardening
+from .tied_rupture import TiedType2Rupture
 from .truss import Truss
 
 __all__ = ['FusedTruss', 'FusedBeam', 'FusedFibreBeam', 'FusedSpring4', 'FusedSpring13', 'fuse_lines', 'supported',
@@ -105,10 +110,10 @@ def why_not(block):
     else:
         return 'no compiled version of %s' % type(block).__name__
     if T in (Spring4, Spring13):
-        if block.massless:
-            return 'the time step of springs without mass needs the other blocks'
         laws = [block.law] if T is Spring4 else block.laws
         return next(('spring law %s has no compiled version' % type(q).__name__ for q in laws if type(q) is not SpringLaw), '')
+    if T in (TiedType2Rupture, Fasteners):
+        return _fj.why_not(block)
     r = _part_reason(getattr(block, 'hardening', None), (JohnsonCookHardening, TabulatedHardening), 'hardening') \
         or _part_reason(getattr(block, 'thermal', None), (AdiabaticHeating,), 'heating') \
         or _part_reason(getattr(block, 'failure', None), (JohnsonCookFailure,), 'failure criterion')
@@ -416,6 +421,49 @@ class _FusedSpring(_FusedLineMixin):
     def _share(self):
         r"""The attributes of the torch block that are entries of the state dictionary"""
 
+    # springs without mass: the time step of the torch block, with index lists made once
+    def _lists(self):
+        r"""Index lists of the time step of springs without mass (see :meth:`_node_sums`), not in restart files"""
+        q = self.__dict__.get('_dtlists')
+        if q is None:
+            q = self._dtlists = Derived(sums={}, bounds=_fj.NodeBounds(
+                self._dtconn, self.nn, lambda b: b is self or getattr(b, 'massless', False)))
+        return q
+
+    def _lam_nodes(self, solver):
+        r"""Largest element eigenvalue bound `(2/\Delta t_e)^2` of the other blocks at the nodes of the springs, (nn,)"""
+        return self._lists().bounds(solver)
+
+    def _node_sums(self, blocks, names):
+        r"""Largest, over the two nodes of each spring, of the sums of the attributes ``names`` over the springs of ``blocks``
+        at the node, in the order of the sums of the torch block"""
+        sums, key = self._lists().sums, (names, tuple(b.ne for b in blocks))
+        if key not in sums:
+            nd, inv = torch.unique(self._dtconn, return_inverse=True)
+            idx, rows = [], []
+            n = 0
+            for b in blocks:                                   # rows of the first nodes, then those of the second ones
+                j = torch.searchsorted(nd, b._dtconn.T.reshape(-1).contiguous()).clamp(max=len(nd) - 1)
+                hit = torch.nonzero(nd[j] == b._dtconn.T.reshape(-1)).reshape(-1)
+                idx.append(j[hit])
+                rows.append(n + hit % b.ne)
+                n += b.ne
+            sums[key] = torch.cat(rows), FixedSum(torch.cat(idx), len(nd)), inv
+        rows, add, inv = sums[key]
+        out = []
+        for name in names:
+            v = []
+            for b in blocks:
+                k = getattr(b, name)
+                v.append(b.active.to(self.dtype) * k)
+            out.append(add(torch.cat(v).index_select(0, rows))[inv].max(1).values)
+        return tuple(out)
+
+    def _sums(self):
+        r"""As the torch block, with fixed index lists"""
+        return self._node_sums([b for b in self._solver.model.blocks if getattr(b, 'massless', False) and hasattr(b, '_dtconn')],
+                               ('_kdt', '_cdt'))
+
     def restored(self, solver):
         r"""After :func:`~crashproof.explicit.restart.load_restart`: the state read goes to the memory of the kernel
 
@@ -444,6 +492,7 @@ class FusedSpring4(_FusedSpring, Spring4):
     def _tensors(self, csr, none):
         r"""See :meth:`_spring_tensors`"""
         q = self._law
+        self.__dict__.pop('_dtlists', None)
         return self._spring_tensors(csr, none, [q], [0., q.kdt, q.p.C, 0., 0., 0., 0.])
 
     def _share(self):
@@ -463,6 +512,7 @@ class FusedSpring13(_FusedSpring, Spring13):
         r"""See :meth:`_spring_tensors`; time step as ``Spring13._dt``"""
         k, c = [q.kdt for q in self._laws], [q.p.C for q in self._laws]
         self._state_tensors(('ey',))
+        self.__dict__.pop('_dtlists', None)
         return self._spring_tensors(csr, self.ey, self._laws, [self.inertia, max(k[:3]), max(c[:3]), max(k[3:]), max(k[1:3]),
                                                                max(c[3:]), max(c[1:3])])
 
@@ -470,12 +520,18 @@ class FusedSpring13(_FusedSpring, Spring13):
         super()._share()
         self.f, self.d = self.st['f'], self.st['d']
 
+    def _rot_sums(self):
+        r"""As the torch block, with fixed index lists"""
+        return self._node_sums([b for b in self._solver.model.blocks if isinstance(b, Spring13) and b.massless and hasattr(b, '_krdt')],
+                               ('_krdt', '_crdt'))
 
-_FUSED = {Truss: FusedTruss, Beam: FusedBeam, FibreBeam: FusedFibreBeam, Spring4: FusedSpring4, Spring13: FusedSpring13}
+
+_FUSED = {Truss: FusedTruss, Beam: FusedBeam, FibreBeam: FusedFibreBeam, Spring4: FusedSpring4, Spring13: FusedSpring13,
+          TiedType2Rupture: _fj.FusedTiedType2Rupture, Fasteners: _fj.FusedFasteners}
 
 
 def fuse_lines(model, strict=False):
-    r"""Switch the trusses, beams and springs of a model to their compiled versions, in place
+    r"""Switch the trusses, beams, springs, fasteners and ties with rupture of a model to their compiled versions, in place
 
     Parameters
     ----------
@@ -483,7 +539,7 @@ def fuse_lines(model, strict=False):
         Model, before the solver is created.
     strict : bool, optional
         Raise ``NotImplementedError`` for a block of these types (``Truss``, ``Beam``, ``FibreBeam``, ``Spring4``,
-        ``Spring13``) without compiled version. Default ``False``: such blocks stay in torch.
+        ``Spring13``, ``Fasteners``, ``TiedType2Rupture``) without compiled version. Default ``False``: such blocks stay in torch.
 
     Returns
     -------

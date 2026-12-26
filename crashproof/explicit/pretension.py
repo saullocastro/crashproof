@@ -746,8 +746,6 @@ class PretensionSection:
         str or None
             The reason, ``None`` if it can.
         """
-        if self.cut.kind == 'fastener':
-            return 'a fastener has no compiled version'
         return amplitude_why_not(self.amplitude) if self.mode != 'locked' else None
 
     def start_dev(self, s):
@@ -802,7 +800,10 @@ class PretensionSection:
         self.delta_dot = rate
         self._d_old = self.delta.clone()
         self.delta = self.delta + dt * self.delta_dot
-        self._move_ghosts(s)
+        if len(self.cut.ghosts):
+            self._move_ghosts(s)
+        else:
+            self.cut.block.pre_delta.index_copy_(0, self.cut.block.pre_rows, self.delta)
 
     def update_acceleration_dev(self, s, a, wd):
         r"""As :meth:`update_acceleration`, without synchronisation
@@ -815,8 +816,11 @@ class PretensionSection:
             Accelerations and angular accelerations of the nodes, changed in place.
         """
         g, m, sec, n, D = self.g, self.m, self.sec, self.n, self.__dict__
-        q = self._at
-        T = self._ghost_forces(s, a, wd, q.um, q.rot, q.to_sections, q.to_masters)
+        q, ghosts = self._at, len(self.cut.ghosts) > 0
+        if ghosts:
+            T = self._ghost_forces(s, a, wd, q.um, q.rot, q.to_sections, q.to_masters)
+        else:
+            T = self.cut.block.f.index_select(0, self.cut.block.pre_rows)[:, 2]
         lock, none = self._locked_dev(s._t_dev() + self._dt), torch.full_like(T, math.nan)
         if self.mode != 'force' or lock is True:
             ddot, F = torch.zeros_like(T), none
@@ -826,8 +830,9 @@ class PretensionSection:
             if lock is not False:
                 ddot, F = torch.where(lock, torch.zeros_like(T), ddot), torch.where(lock, none, F)
         self.ddot, self.F = ddot, F
-        a[g] = a[m] + ddot[sec, None] * n[sec]
-        wd[g] = wd[m]
+        if ghosts:
+            a[g] = a[m] + ddot[sec, None] * n[sec]
+            wd[g] = wd[m]
         D['_wk'] = D['_wk'] + (0.5 * (self._T_old + T) * (self.delta - self._d_old)).sum()
         self._T_old, self.T = T.clone(), T
 

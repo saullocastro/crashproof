@@ -7,6 +7,7 @@
 // =======================================================================================
 #pragma once
 #include "fex_line.h"
+#include "fex_joint.h"
 
 namespace fexl {
 
@@ -18,5 +19,10 @@ void loop_fibre(const FibreParams& P, const BeamArrays& S, const FibreState& Z, 
 void loop_fibre_dt(const FibreParams& P, const BeamArrays& S, const FibreState& Z);
 void loop_spring(const SpringParams& P, const SpringArrays& S, double dt);
 void loop_spring_dt(const SpringParams& P, const SpringArrays& S);
+// joints (fex_joint_loops.cpp)
+void loop_tie(const TieParams& P, const TieArrays& S, double dt, double t1);
+void loop_tie_dt(const TieParams& P, const TieArrays& S);
+void loop_fast(const FastParams& P, const FastArrays& S, double dt, double t1);
+void loop_fast_dt(const FastParams& P, const FastArrays& S);
 
 }  // namespace fexl

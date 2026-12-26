@@ -96,6 +96,7 @@ Compiled code
     crashproof.explicit.fused_shell
     crashproof.explicit.fused_solid
     crashproof.explicit.fused_line
+    crashproof.explicit.fused_joint
     crashproof.explicit.fused_contact
     crashproof.explicit.fused_rigid
     crashproof.explicit.fused_tied

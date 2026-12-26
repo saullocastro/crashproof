@@ -137,8 +137,8 @@ evaluated on the device too.
       - all, with time windows and at compiled ties
       -
     * - :class:`~crashproof.explicit.pretension.PretensionSection`
-      - cuts through solids, shells, beams and springs; force, adjustment, lock
-      - cuts through fasteners: default mode
+      - cuts through solids, shells, beams, springs and fasteners; force, adjustment, lock
+      -
     * - :class:`~crashproof.explicit.sensors.Sensor`, :class:`~crashproof.explicit.sensors.StopCriteria`
       - all of the module, also combined
       - a class of the user: evaluated by the host, which reads its quantities after every increment; if it switches a load or a contact:
@@ -487,7 +487,7 @@ Compiled line blocks
 --------------------
 
 :mod:`~crashproof.explicit.fused_line` (``csrc/fex_line.h``, CPU and CUDA from one source) compiles the
-elements between two nodes. :func:`~crashproof.explicit.fused_shell.fuse_model` switches them with the
+elements between two nodes, and the joints of the next section. :func:`~crashproof.explicit.fused_shell.fuse_model` switches them with the
 shells and solids; ``lines=False`` leaves them in torch.
 
 .. list-table::
@@ -508,8 +508,8 @@ shells and solids; ``lines=False`` leaves them in torch.
       - all options
       - --
     * - ``Spring4``, ``Spring13``
-      - all laws, with a mass
-      - springs without mass: their time step needs the time steps of the other blocks
+      - all laws, with and without mass
+      - --
     * - ``QuadraticBeam``, ``KJoint2``
       - --
       - always
@@ -704,3 +704,82 @@ device-time mode and with CUDA graphs included.
 
 In the tube 34 and 198 welds take the same time. Compiling them saves 2.8 to 3.6 ms per increment; the device-time
 mode and CUDA graphs, which one torch block would rule out, save another 1.1 ms.
+
+.. _explicit-compiled-joints:
+
+Compiled joints
+---------------
+
+One spot weld or fastener in torch keeps the whole model out of the device-time mode and of CUDA graphs.
+:mod:`~crashproof.explicit.fused_joint` (``csrc/fex_joint.h``) compiles the joints between surfaces;
+:func:`~crashproof.explicit.fused_shell.fuse_model` switches them with the line blocks.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 30 35 35
+
+    * - Joint
+      - Compiled
+      - Stays in torch
+    * - ``TiedType2Rupture`` (``/INTER/TYPE2``, ``Spotflag`` 20-22)
+      - all options: both criteria, stress and rate curves, filter, ``isym``
+      - --
+    * - ``Fasteners`` (``*FASTENER``)
+      - all options of ``FastenerLaw``, several layers, pretension of a :class:`~crashproof.explicit.pretension.FastenerCut`
+      - a subclass of ``FastenerLaw``
+    * - ``Spring4``, ``Spring13`` without mass (``SPRINGA``, ``DASHPOTA``)
+      - all laws
+      - --
+
+**Loops.** A tie is one loop over the secondary nodes. A fastener takes two: over its couplings (rotation, centre and inertia of
+each cloud of nodes), then over the connectors, which distribute their force and moment to the clouds. Each joint writes its
+nodal forces into rows of its own, and a last loop over the nodes adds them in the order of the torch block.
+
+**Time step.** A joint without mass gets its time step from the masses of its nodes. Fasteners and springs add the largest bound
+:math:`(2/\Delta t_e)^2` of the other elements at them. The torch blocks search these elements in every increment, on the host. The
+compiled ones list them once (:class:`~crashproof.explicit.fused_joint.NodeBounds`); the bounds are the same bit for bit.
+
+**Rupture** is decided in the kernel, in the increment of the criterion: the host is not asked, and the joint carries no force from
+that increment on.
+
+**Agreement** (``tests/test_fused_joint.py``, 17 cases, CPU). One increment from the same state gives the forces, states and
+time steps of the torch blocks to 1e-12 of the largest entry. Dashpots agree to 1e-11, because their force
+:math:`C\,\Delta x/\Delta t` has the round-off of a length over a small elongation. In runs of 300 increments the same joints break in the
+same increments, and the largest difference is below 1e-8. The device-time mode, a recorded increment that is repeated, a restart half way,
+another number of threads and a batch of designs reproduce the default mode bit for bit; so do 2 and 3 processes
+(``links``, ``bars`` and ``pretension`` of ``verif/crash/distributed/check_distributed.py``).
+
+**Times** of the forces and time steps of the joints alone, in microseconds per joint and increment
+(``verif/crash/fused/time_joints.py``; hpc12, node shared with other jobs, median of 20 calls):
+
+.. list-table::
+    :header-rows: 1
+    :widths: 40 15 15 15 15
+
+    * - Joint
+      - torch, 1 thread
+      - compiled, 1 thread
+      - torch, 4 threads
+      - compiled, 4 threads
+    * - ``TiedType2Rupture``, 3687 ties
+      - 1.68
+      - 0.26
+      - 1.36
+      - 0.07
+    * - ``Fasteners``, 1102 connectors
+      - 20.9
+      - 3.5
+      - 16.6
+      - 2.0
+    * - ``Spring4`` without mass, 6145
+      - 1.23
+      - 0.57
+      - 1.35
+      - 0.60
+    * - ``Spring13`` and ``Spring4`` without mass, 6145
+      - 2.51
+      - 0.91
+      - 3.04
+      - 0.84
+
+The time step of the springs without mass remains in torch operations, so they gain least. The gain on a GPU has not been measured.

@@ -418,8 +418,8 @@ def test_why_not():
            'FibreBeam': FibreBeam(c, box(), E, NU, RHO, release=hinge), 'MyBeam': MyBeam(c, *sec),
            "shear_axes='section'": Beam(c, *sec, release=hinge, shear_axes='section'),
            'MyHardening': Truss(c, 1., E, NU, RHO, MyHardening(0.3)), 'option': Truss(c, 1., E, NU, RHO, odd),
-           'without mass': Spring4(c, 0., SpringLaw(K=1.)),
            'QuadraticBeam': QuadraticBeam(np.array([[0, 1, 2]]), box(), E, NU, RHO)}
+    assert fl.supported(Spring4(c, 0., SpringLaw(K=1.)))       # without mass: tests/test_fused_joint.py
     good = [Beam(c, *sec, release=hinge), Beam(c, *sec, **PL), Truss(c, 1., E, NU, RHO, jc())]
     assert all(fl.supported(b) for b in good + [Beam(c, *sec, shear_axes='section'), FibreBeam(c, box(), E, NU, RHO, shear_axes='section')])
     for word, b in bad.items():
