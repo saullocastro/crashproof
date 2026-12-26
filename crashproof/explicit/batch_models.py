@@ -603,6 +603,16 @@ class DesignView(CrashSolver):
     def _dt_last(self):
         return {j: self.batch._dt_last[i][rows] for j, (i, rows) in enumerate(self._where)}
 
+    def current_dt(self):
+        r"""Evaluate the element time steps of all designs on the current geometry"""
+        self.batch.current_dt()
+
+    def drop_dt(self, block, kill):
+        r"""Infinite time steps for deleted elements, in the rows of the design (see :meth:`CrashSolver.drop_dt`)"""
+        i, rows = self._where[block]
+        x = self.batch._dt_last[i]
+        x[rows] = x[rows].masked_fill(kill, math.inf)
+
     @property
     def _presc(self):
         tt = lambda a: torch.as_tensor(np.asarray(a), dtype=self.dtype, device=self.dev)

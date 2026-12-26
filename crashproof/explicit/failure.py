@@ -1178,8 +1178,9 @@ class TimeStepErosion(object):
     with `f\,\Delta t_e < t_{min}`, `\Delta t_e` the element time step on the current geometry;
     the deletion is immediate (Radioss Reference Guide, ``/DT/Eltyp/DEL``: the element that
     controls the time step is removed), and the next time step of the solver ignores the deleted
-    elements. The limits of all blocks are evaluated before the first deletion, so the result does not depend
-    on the order of the blocks. ``self.deleted`` counts the deleted elements per block.
+    elements. The limits of all blocks are evaluated before the first deletion, those of joints last, as they depend on the time
+    steps of the elements at their nodes (:meth:`~crashproof.explicit.solver.CrashSolver.current_dt`). ``self.deleted`` counts the
+    deleted elements per block.
 
     References
     ----------
@@ -1197,16 +1198,17 @@ class TimeStepErosion(object):
         solver : CrashSolver
             The solver.
         """
-        blocks = self.blocks if self.blocks is not None else solver.model.blocks
+        solver.current_dt()
+        last, at = solver._dt_last, {id(b): i for i, b in enumerate(solver.model.blocks)}
         found = []
-        for b in blocks:                                # all limits before the first deletion: joints read the
-            if hasattr(b, 'active') and hasattr(b, 'stable_dt_current'):        # time steps of the other blocks
-                dte = b.stable_dt_current(solver)
-                found.append((b, dte, b.active & (self.fscale * dte < self.tmin)))
-        for b, dte, kill in found:
+        for b in self.blocks if self.blocks is not None else solver.model.blocks:
+            if hasattr(b, 'active') and hasattr(b, 'stable_dt_current'):
+                dte = last[at[id(b)]]
+                found.append((b, b.active & (self.fscale * dte < self.tmin)))
+        for b, kill in found:
             if bool(kill.any()):
                 b.active.copy_(b.active & ~kill)        # in place: a compiled block works on this memory
                 if hasattr(b, 'off'):
                     b.off.copy_(torch.where(kill, torch.zeros_like(b.off), b.off))
-                dte.masked_fill_(kill, math.inf)        # the compiled shells keep and reuse this tensor
+                solver.drop_dt(at[id(b)], kill)
                 self.deleted[id(b)] = self.deleted.get(id(b), 0) + int(kill.sum())

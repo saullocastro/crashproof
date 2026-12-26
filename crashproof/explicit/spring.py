@@ -297,6 +297,8 @@ class _Massless:
     r"""Time step of a massless block from the masses of its nodes (mixin, see
     :func:`massless_dt`)"""
 
+    dt_of_others = True             # CrashSolver.current_dt evaluates the block after the elements at its nodes
+
     def _node_masses(self, rotary=False):
         r"""Nodal masses (``rotary``: rotary inertias) of the other blocks and the added masses
         (no scaling), before the solver has its masses"""

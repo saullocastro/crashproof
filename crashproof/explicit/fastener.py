@@ -648,6 +648,8 @@ class Fasteners:
     1862-1867.
     """
 
+    dt_of_others = True             # CrashSolver.current_dt evaluates the block after the elements at its nodes
+
     def __init__(self, points, surfaces, law, radius=0., radius_influence=None, weighting='uniform',
                  sort=True, combine_dt=True, name='fasteners'):
         self.points = np.asarray(points, float).reshape(-1, 3)

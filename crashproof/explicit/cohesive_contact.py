@@ -572,6 +572,8 @@ class CohesiveContact:
     secondary nodes) and "Time Step Control" (nodal time step `\sqrt{2m/k}`).
     """
 
+    dt_of_others = True             # CrashSolver.current_dt evaluates the block after the elements at its nodes
+
     def __init__(self, secondary, main, law, dsearch=0., t_main=0., t_sec=0., ignore=False,
                  contacts=(), frame_terms=True, offset='auto', combine_dt=True,
                  name='cohesive contact', layer_contact='auto', layer_modulus=None):

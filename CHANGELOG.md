@@ -16,7 +16,7 @@ take the section "Unreleased".
   acted in the default mode, without a message.
 - **`TimeStepErosion` deleted other elements in a batch and with compiled fasteners.** In a `BatchSolver` it judged the geometry before
   the increment, so elements went one increment late; with compiled blocks, joints read the time steps of elements deleted in the same call.
-  All limits are now evaluated on the current geometry before the first deletion. Runs of one design with torch blocks do not change.
+  All limits are now evaluated on the current geometry before the first deletion.
 - **Contact behind a cohesive contact deleted by `TimeStepErosion`:** with torch blocks the penalty contact stayed off at the deleted pairs
   and the surfaces passed through each other. The compiled block was right.
 - **`ALLCT` of a `GatedContact` stayed 0** in the default mode when an imported state or a pretension had reset the energies of the contact,
@@ -26,8 +26,13 @@ take the section "Unreleased".
 - **The work of nodal damping left out added masses.** `RayleighDamping`, `DynamicRelaxation` and `KineticRelaxation` kept the masses of
   the set-up. With a moving rigid wall or `NodalContactMassScaling`, `ALLWK` and the energy error were wrong (7 % to 22 % in small
   models), and `KineticRelaxation` looked for the peak of a kinetic energy without these masses. The damped accelerations were right.
-- **Joints in a batch with conventional mass scaling:** `TimeStepErosion` compared other time steps of springs and fasteners than in a
-  single run.
+- **`TimeStepErosion` of massless springs, fasteners and cohesive contacts** used the element time steps of one increment earlier with
+  torch blocks, but those of the current geometry with compiled shells, so joints went at another increment (4.6 % other stresses in a small
+  model). In a batch with conventional mass scaling the values differed as well. All ways now use the current geometry; with torch
+  blocks a joint may go one increment earlier than before.
+- **A restart in the device-time mode at a moment with a very short increment** could step beyond the end time and stop with an error.
+- **`ALLKE` at `t = 0`** (first row of the histories) of a rigid body with an initial stress or a pretension was that of half an increment
+  later with torch blocks.
 - **Errors corrected:** field output with a `TiedType2Rupture`, restart files of decomposed runs with joints, selective mass scaling with a
   cohesive contact that has a penalty contact, a rigid wall with an `RBE2` in the model, `Shell4FI` with an anisotropic material in a
   decomposed run, `TimeStepErosion` in a batch with blocks that have a constant time step (`Hex8R`, `Shell3`).

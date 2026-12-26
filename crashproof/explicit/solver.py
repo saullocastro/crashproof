@@ -692,6 +692,35 @@ class CrashSolver:
         self._store_dt(dt)
         return dt
 
+    def current_dt(self):
+        r"""Evaluate the element time steps on the current geometry (before the safety factor), into ``_dt_last``
+
+        Blocks with ``dt_of_others`` (fasteners, cohesive contacts, springs without mass) come last: their time steps depend on those
+        of the elements at their nodes and of the joints before them in the list. The values depend on the geometry only, not on the
+        earlier evaluations, and are the same with torch and compiled blocks (compiled shells write into the same tensor in every
+        increment, torch blocks return a new one). The increment is not changed.
+        """
+        B = [(i, b) for i, b in enumerate(self.model.blocks) if hasattr(b, 'stable_dt_current')]
+        joints = [q for q in B if getattr(q[1], 'dt_of_others', False)]
+        for i, _ in joints:                                        # not the values of an earlier evaluation
+            self._dt_last[i] = torch.full_like(self._dt_last[i], math.inf)
+        for i, b in [q for q in B if q not in joints] + joints:
+            x = b.stable_dt_current(self)
+            if x is not None:                                      # None: block of a design in a batch that has ended
+                self._dt_last[i] = x
+
+    def drop_dt(self, block, kill):
+        r"""Infinite time steps for deleted elements
+
+        Parameters
+        ----------
+        block : int
+            Number of the block in ``model.blocks``.
+        kill : (ne,) bool tensor
+            The deleted elements.
+        """
+        self._dt_last[block].masked_fill_(kill, math.inf)          # in place: the compiled shells keep and reuse this tensor
+
     def _next_dt_raw(self):
         if self.model.ams is not None:
             return self.model.ams.next_dt(self)
@@ -824,6 +853,8 @@ class CrashSolver:
         self._t_host = t
         Tr = self.__dict__.get('_T_run')
         Tm = self.model.T if Tr is None else min(Tr, self.model.T)
+        if self.inc and dt > 0:                    # a short increment (after a restart in a peak of the stiffness) grows back to the mean one
+            dt = max(dt, t / self.inc)
         n = math.floor((Tm - t) / (DT_GROWTH * dt)) - 1 if dt > 0 and math.isfinite(dt) else 0
         self._free = max(n, 0)
         return t

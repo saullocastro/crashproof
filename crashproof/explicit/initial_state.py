@@ -888,8 +888,11 @@ def initial_accelerations(solver):
     for w in m.walls:
         if hasattr(w, 'update_acceleration'):
             w.update_acceleration(s, a, wd)
-    for r in m.rigid:
+    ke = [getattr(r, 'ke', None) for r in m.rigid]
+    for r, k in zip(m.rigid, ke):
         r.update_acceleration(s, a, wd)
+        if k is not None:
+            r.ke = k                # of the initial velocities; the call takes those half an increment later
     for w in m.walls:
         if hasattr(w, 'after_kinematics'):
             w.after_kinematics(s, a, wd)
