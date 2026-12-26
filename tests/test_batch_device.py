@@ -23,9 +23,11 @@ import check_devloads as cd  # noqa: E402
 import time_batch as tb  # noqa: E402
 from test_device_loads import REPLAYED, _CpuGraph  # noqa: E402
 from crashproof.explicit.agent_output import AgentOutput, node_probe  # noqa: E402
-from crashproof.explicit.batch_contact import JoinedContact  # noqa: E402
+from crashproof.explicit.batch_contact import JoinedContact, joinable  # noqa: E402
 from crashproof.explicit.batch_models import CHECK_EVERY, BatchSolver, _Rows, batch_models, why_not  # noqa: E402
-from crashproof.explicit.fused_contact import FusedType25  # noqa: E402
+from crashproof.explicit.contact import Type7  # noqa: E402
+from crashproof.explicit.contact_extra import Type24  # noqa: E402
+from crashproof.explicit.fused_contact import FusedType7, FusedType25, fuse_contacts  # noqa: E402
 from crashproof.explicit.determinism import set_deterministic  # noqa: E402
 from crashproof.explicit.model import Amplitude  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
@@ -270,7 +272,8 @@ def test_no_synchronisation_per_increment(monkeypatch):
 
 
 @pytest.mark.parametrize('mode', MODES)
-@pytest.mark.parametrize('case', ['mixed/fused', 'tetnodal/fused', 'tet10/fused', 'pressfree/fused', 'ply/fused', 'bars/fused', 'contact25/all'])
+@pytest.mark.parametrize('case', ['mixed/fused', 'tetnodal/fused', 'tet10/fused', 'pressfree/fused', 'ply/fused', 'bars/fused',
+                                  'contact25/all', 'contact7/all', 'contact24/all'])
 def test_blocks(case, mode):
     r"""All compiled element blocks, ties and contacts of ``check_batch.py`` against the own runs: every array bit for bit"""
     s, res = cb.run(case, 'cpu' if mode == 'cpu' else 'cuda', device_time=True, graph=mode == 'graph')
@@ -318,14 +321,32 @@ def test_graphs_are_refused():
         BatchSolver(designs('bt/force/table'), device_time=True, cuda_graph=True)
 
 
-def tubes(*sizes):
-    r"""Tubes of the design study, one of each element size (mm), with other wall thicknesses, at 8 times the impact velocity: the folds touch
-    after 300 to 450 increments"""
+#: self-contact of the tubes: TYPE25 of the design study, TYPE7 where all segments within the gap act, TYPE7 with friction where the closest
+#: one acts, TYPE24
+KINDS = ['type25', 'type7', 'type7/friction', 'type24']
+
+
+def _contact(kind, c, k):
+    r"""The self-contact ``c`` of design ``k`` as another type; the gap rules of the TYPE7 differ between the designs"""
+    s = c.surf1
+    if kind == 'type24':
+        return Type24(s, fric=0.2, iedge=1)
+    kw = dict(fric=0.2, iform=2, inacti=5) if kind.endswith('friction') else {}
+    return Type7(np.unique(s.segs_np), s, secondary_surface=s, igap=2, fscale_gap=(1., 0.9, 1.1)[k], gap_min=(0., 0.4, 0.5)[k], **kw)
+
+
+def tubes(*sizes, kind='type25'):
+    r"""Tubes of the design study, one of each element size (mm), with other wall thicknesses, at 8 times the impact velocity: the folds
+    touch after 300 to 450 increments. ``kind``: type of their self-contact (``KINDS``)"""
     ms = [tb.designs('tube:%d' % q, 'all', len(sizes))[k] for k, q in enumerate(sizes)]
     for m in ms:
         m.v0 = None if m.v0 is None else 8. * np.asarray(m.v0)
         for p in m.prescribed:
             p.value = 8. * np.asarray(p.value)
+    if kind != 'type25':
+        for k, m in enumerate(ms):
+            m.contacts = [_contact(kind, c, k) for c in m.contacts]
+            assert fuse_contacts(m) == len(m.contacts) > 0
     return ms
 
 
@@ -361,6 +382,8 @@ PASS = ('hseg', 'sel', 'out', 'p0', 'pold', 'kold', 'ft', 'side', 'pshift', 'kim
 def same_contact(a, b):
     r"""Pair forces and history of every entity, candidates and nodal arrays bit for bit; energies and resultants to round-off"""
     for p, q in zip(a.passes, b.passes):
+        if isinstance(b, FusedType7):
+            assert torch.equal(p.pimp, q.pimp) and torch.equal(p.fn_last[1], q.fn_last[1]) and torch.equal(p.ft_last[1], q.ft_last[1])
         for k in PASS:
             assert torch.equal(getattr(p, k), getattr(q, k)), k
         assert torch.equal(p.cand[0], q.cand[0]) and torch.equal(p.cand[1], q.cand[1])
@@ -374,12 +397,13 @@ def same_contact(a, b):
 
 
 @pytest.mark.parametrize('mode', MODES)
-def test_joined_contacts(mode):
+@pytest.mark.parametrize('kind', KINDS)
+def test_joined_contacts(kind, mode):
     r"""Tubes with other meshes and thicknesses at the same place: their self-contacts run in one launch per pass, and every design has the
     candidates, pair forces and history of its own run bit for bit, so it does not see the elements of the others. One design stops
     half way with its last values; the others go on. Without joining the result is the same."""
     def new():
-        ms = tubes(10, 8, 12)
+        ms = tubes(10, 8, 12, kind=kind)
         ms[1].monitors.append(Stop(533))
         return ms
     out = []
@@ -420,18 +444,33 @@ def test_contacts_with_other_settings_are_not_joined():
         same_contact(v.model.contacts[0], o.model.contacts[0])
 
 
-@pytest.mark.parametrize('join', [True, False])
-def test_contacts_can_be_replayed(join):
+def test_joinable():
+    r"""Only contacts of one compiled type with equal settings are evaluated together; the gaps of a TYPE7 may differ, its ``igap`` not"""
+    def first(kind, **kw):
+        m = tubes(10, kind=kind)[0]
+        for k, x in kw.items():
+            setattr(m.contacts[0], k, x)
+        return CrashSolver(m).model.contacts[0]
+    a, b, c = (first(k) for k in ('type7', 'type24', 'type25'))
+    assert joinable(a, a) and joinable(b, b) and joinable(c, c)
+    assert not joinable(a, b) and not joinable(b, c) and not joinable(c, a)
+    assert joinable(a, first('type7', gap_min=0.7, fscale_gap=1.2, gap_max=2.))
+    for kw in (dict(igap=1), dict(inacti=5), dict(iform=2)):
+        assert not joinable(a, first('type7', **kw))
+
+
+@pytest.mark.parametrize('kind,join', [(k, True) for k in KINDS] + [('type25', False), ('type7', False)])
+def test_contacts_can_be_replayed(kind, join):
     r"""The recorded increment with self-contact, repeated on the CPU, equals the own runs bit for bit: no operation between two searches
     reads a tensor on the host. The contact forces are recorded again only when a list of candidates outgrows its memory."""
-    s = BatchSolver(tubes(10, 8, 12), device_time=True, join=join)
+    s = BatchSolver(tubes(10, 8, 12, kind=kind), device_time=True, join=join)
     s._to_device_time()
     s._graph = g = _CpuGraph(s)
     with mock.patch.object(torch.cuda, 'synchronize'), mock.patch.object(torch.cuda, 'graph_pool_handle'):
         for _ in range(600):
             s.step()
     assert g.replays > 580 and g.captures < 15
-    for v, m in zip(s.views, tubes(10, 8, 12)):
+    for v, m in zip(s.views, tubes(10, 8, 12, kind=kind)):
         o = CrashSolver(m, device_time=True)
         for _ in range(v.inc):
             o.step()

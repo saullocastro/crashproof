@@ -46,7 +46,8 @@ def joinable(a, b):
         return False
 
     def key(c):
-        return (c._params(), c.igap if type(c) is FusedType7 else 0, c.ifiltr, float(c.xfreq), [(p._kflags, p.sec_area is None) for p in c.passes])
+        return (c._params(), c.igap if type(c) is FusedType7 else 0, c.ifiltr, float(c.xfreq),
+                [(p._kflags, p.sec_area is None) for p in c.passes])
     return not getattr(a, 'cohesive_links', None) and not getattr(b, 'cohesive_links', None) and key(a) == key(b)
 
 
@@ -82,6 +83,12 @@ class MemberContact:
 
     def _build_gather(self):
         pass                                                   # one list for all designs
+
+    def _rebuild(self, solver, dt):
+        for p in self.passes:                                  # TYPE24: the search reads the remembered face
+            if '_hseg_s' in p.__dict__:
+                p._hseg_s.copy_(p.hseg)
+        super()._rebuild(solver, dt)
 
     def _set_rows(self, kz, p):
         pass                                                   # TYPE7: the rows of the pairs belong to the group
@@ -229,6 +236,8 @@ class JoinedContact:
             p.__dict__.update({n: T[j][M] for j, n in _MAIN.items()})
             for j, n in list(_sec(p).items()) + list(_MAIN.items()) + [(27, '_hseg_j'), (28, '_sel_j')]:
                 p._ftensors[j] = p.__dict__[n]
+            if self._type is FusedType24:                      # for the searches of the design: in its own numbers
+                p._hseg_s = p._ftensors[27] = p.hseg.contiguous().clone()
         return P
 
     # -- search --------------------------------------------------------------------------------------
