@@ -459,8 +459,8 @@ def group_dist(row, ref, ways, nprocs):
     return out
 
 
-def rows_here(path, start, device):
-    r"""All rows in this process on ``device``; the exit code is 1 when something differs"""
+def rows_here(path, start, device, step=1, ways=None):
+    r"""All rows (every ``step``-th) in this process on ``device``; the exit code is 1 when something differs"""
     global DEVICE
     from crashproof.explicit.determinism import set_deterministic
     DEVICE = device
@@ -473,10 +473,10 @@ def rows_here(path, start, device):
             rows = json.load(f)
     bad = 0
     with tempfile.TemporaryDirectory() as tmp:
-        for i, row in enumerate(rows[start:], start):
+        for i, row in list(enumerate(rows))[start::step]:
             t = time.time()
             print('row %d of %d %s' % (i, len(rows), json.dumps(row)), flush=True)
-            for w, x in group_one(row, tmp, GROUPS['one']).items():
+            for w, x in group_one(row, tmp, ways or GROUPS['one']).items():
                 e = {k: x[2][k] for k in ('P', 'X', 'W') if k in x[2]}
                 wrong = x[0] in ('DIFF', 'ERROR') or max(e.values(), default=0.) > 1e-10
                 bad += wrong
@@ -492,6 +492,7 @@ def main():
     ap.add_argument('--device', default='cpu')
     ap.add_argument('--rows', help='JSON file with rows, or free: all of them in this process, one line per way (for the GPU)')
     ap.add_argument('--start', type=int, default=0)
+    ap.add_argument('--step', type=int, default=1, help='with --rows: only every STEP-th row')
     ap.add_argument('--group', default='one', choices=list(GROUPS) + ['sens'])
     ap.add_argument('--ref')
     ap.add_argument('--ways')
@@ -500,7 +501,7 @@ def main():
     torch.set_default_dtype(torch.float64)
     torch.set_num_threads(1)
     if a.rows:
-        return rows_here(a.rows, a.start, a.device)
+        return rows_here(a.rows, a.start, a.device, a.step, a.ways and a.ways.split(','))
     row = json.loads(a.row)
     ways = a.ways.split(',') if a.ways else GROUPS.get(a.group)
     os.makedirs(a.ref, exist_ok=True)

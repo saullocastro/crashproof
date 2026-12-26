@@ -31,6 +31,8 @@ import re
 import numpy as np
 import torch
 
+from .determinism import index_add
+
 
 class _Tap:
     r"""Stand-in for ``solver.fint`` / ``solver.mint`` during the ``forces`` call of a block
@@ -47,7 +49,10 @@ class _Tap:
         if dim != 0:
             raise NotImplementedError('section tap: index_add_ along dim %d' % dim)
         self.calls.append((index, source))
-        self._real.index_add_(dim, index, source, **kw)
+        if kw:
+            self._real.index_add_(dim, index, source, **kw)
+        else:                                   # the sum of a run without sections, also on a GPU
+            index_add(self._real, index, source)
         return self._real
 
     def __getattr__(self, name):

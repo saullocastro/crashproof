@@ -12,8 +12,8 @@
 # Pairs of features on a GPU: compiled blocks, device time, CUDA graphs, batches and restarts against torch blocks on the GPU, and the
 # closed forms of the free rows. From the root of a clone:
 #     sbatch verif/crash/matrix/gpu_matrix.slurm
-# STAGE (comma list, set it in the environment, not in --export; default all): free, test (the rows of tests/test_matrix.py), rows (all
-# rows, as many as the time allows, START: number of the first one). Every row prints its result when it ends, one line per way. The last
+# STAGE (comma list, set it in the environment, not in --export; default all): free, test (the rows of tests/test_matrix.py), rows (every
+# fourth row, as many as the time allows, START: number of the first one, STEP). Every row prints its result when it ends, one line per way. The last
 # line is MATRIX COMPLETE, or MATRIX INCOMPLETE with the stages that did not end and the row to continue with.
 module load 2024r1 2>/dev/null; module load python/3.11.9 2>/dev/null
 module load cuda/12.1 2>/dev/null || module load cuda/12.5 2>/dev/null
@@ -34,4 +34,6 @@ part build 1500 python -m crashproof.ext_build --all
 D=verif/crash/matrix
 has free && part free 1500 python $D/ways.py --device cuda --rows free
 has test && part test 1200 python $D/ways.py --device cuda --rows $D/rows_test.json
-has rows && part rows 6900 python $D/ways.py --device cuda --rows $D/rows.json --start ${START:-0}
+# without the repeats in torch, which take most of the time; every fourth row from START (0 to 3): four jobs for the whole set
+W=device,recorded,batch-compiled,batch-device,restart-compiled,restart-device
+has rows && part rows 6900 python $D/ways.py --device cuda --rows $D/rows.json --start ${START:-0} --step ${STEP:-4} --ways $W

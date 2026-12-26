@@ -164,6 +164,41 @@ def test_compiled_blocks(case, mode):
             assert np.abs(x).max() > 0. and np.abs(x - y).max() < 1e-9 * np.abs(x).max(), key
 
 
+@pytest.mark.skipif(not torch.cuda.is_available(), reason='no CUDA')
+def test_sections_leave_a_cuda_run_unchanged():
+    r"""Torch blocks on a GPU with the reproducible sums: a run with sections has the state of the run without them, bit for bit"""
+    from crashproof.explicit.determinism import set_deterministic
+    out = []
+    for cut in (False, True):
+        m, secs = _cut_model('mixed')
+        if cut:
+            attach_sections(m, secs)
+            m.monitors = list(secs)
+        prev = set_deterministic(True)
+        try:
+            s = CrashSolver(m, device='cuda')
+            for _ in range(20):
+                s.step()
+        finally:
+            set_deterministic(prev)
+        out.append([x.clone() for x in (s.u, s.v, s.fint, s.mint)])
+    assert all(torch.equal(x, y) for x, y in zip(*out))
+    assert np.abs(secs[0].history[-1][1]['F']).max() > 0.
+
+
+def test_tap_uses_the_reproducible_sum():
+    r"""The recorder of the sections calls ``determinism.index_add``, which has another sum on a GPU"""
+    from unittest import mock
+    from crashproof.explicit import determinism, sections
+    real, val = torch.zeros(3, 3, dtype=torch.float64), torch.ones(4, 3, dtype=torch.float64)
+    idx = torch.tensor([0, 2, 2, 1])
+    tap = sections._Tap(real)
+    with mock.patch.object(sections, 'index_add', wraps=determinism.index_add) as f:
+        determinism.index_add(tap, idx, val)
+    assert f.call_count == 1 and f.call_args[0][0] is real
+    assert real[:, 0].tolist() == [1., 1., 2.] and len(tap.calls) == 1 and tap.calls[0][0] is idx
+
+
 def test_spring_rows_and_impulse():
     """A block adding one row per element (spring ends): rows map to elements one to one"""
     from test_explicit_framework import Spring

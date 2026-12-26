@@ -69,6 +69,8 @@ take the section "Unreleased".
 
 ### Fixed
 
+- With the reproducible sums switched on (`FEX_DETERMINISTIC=1`, off by default) a `Section` through blocks in torch stopped a run on a GPU with an
+  error.
 - With conventional mass scaling (`dt_min_target`) and `RayleighDamping` the time increment shrank in every increment, without end. The damping now
   reduces the constant increment, `solver.dt_const`, once per increment. Such runs need fewer increments and their results change; without damping
   nothing changes. A restart file of an earlier version continues with the right increment.

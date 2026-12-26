@@ -85,7 +85,7 @@ def index_add(out, idx, val):
     tensor
         ``out``.
     """
-    if _ON and out.is_cuda:
+    if _ON and out.is_cuda and isinstance(out, torch.Tensor):   # else a recorder of the sections, which calls this function again
         from .contact import segmented_sum
         n = out.shape[0]
         s = segmented_sum(idx, val.reshape(len(idx), -1), n)
