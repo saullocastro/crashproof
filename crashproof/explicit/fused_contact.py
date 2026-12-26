@@ -70,6 +70,7 @@ from ..ext_build import load_ext
 from .contact import Type7, Type25, _Pass
 from .contact_extra import Type24
 from .rigid import contact_masses
+from .sensors import GatedContact
 
 __all__ = ['CompiledContact', 'FusedType7', 'FusedType24', 'FusedType25', 'fuse_contacts', 'supported', 'why_not']
 
@@ -934,6 +935,8 @@ def fuse_contacts(model, strict=False, report=None):
     """
     n = 0
     for c in model.contacts:
+        while type(c) is GatedContact:                         # the contact that a sensor switches
+            c = c.contact
         if isinstance(c, CompiledContact):
             continue
         why = why_not(c, model)

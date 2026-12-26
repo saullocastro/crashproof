@@ -30,6 +30,7 @@ uses in addition ``block.forces_dev(solver, dt)`` (``dt`` a device scalar), the 
 :mod:`crashproof.explicit.fused_tied`. CUDA graphs of
 the increment: :mod:`crashproof.explicit.step_graph`.
 """
+import copy
 import math
 
 import numpy as np
@@ -94,6 +95,15 @@ def _dissipated(blocks, kind, zero):
         elif kind == 'damage' and dm is not None:
             sel.append(dm.sum())
     return sum(sel) if sel else zero
+
+
+def _why_torch(block):
+    r"""Why a block runs in torch, as the end of a message"""
+    from types import SimpleNamespace
+    from crashproof.explicit.fused_shell import fuse_model
+    kept = []
+    n = fuse_model(SimpleNamespace(blocks=[copy.copy(block)]), report=kept)
+    return ' (fuse_model compiles it)' if n else ': %s' % kept[0][2] if kept and kept[0][2] else ''
 
 
 class _DevEnergies(dict):
@@ -404,7 +414,7 @@ class CrashSolver:
             return False, bad
         for b in m.blocks:
             if not hasattr(b, 'forces_dev'):
-                return False, 'block %s is not compiled' % type(b).__name__
+                return False, 'block %s is not compiled%s' % (type(b).__name__, _why_torch(b))
         for c in m.contacts:                                   # (GatedContact forwards the attributes of its contact)
             if not (hasattr(c, 'forces_dev') and hasattr(c, 'stable_dt_t')):
                 return False, 'contact %s is not compiled' % type(c).__name__
@@ -551,6 +561,8 @@ class CrashSolver:
         `v^{n+1} = v^{n+1/2} + \tfrac12 \Delta t\, a^{n+1}`, at the same time as the internal
         energy, which makes the energy balance second-order in the increment.
         """
+        if not self.__dict__.get('_sensors_ok'):
+            self._check_sensors()
         if self.device_time:
             return self._step_dev(dt)
         if dt is None:
@@ -649,6 +661,14 @@ class CrashSolver:
         for x in self.model.monitors:              # sensors, stop criteria, output (sensors.py)
             x.after_step(self)
             self.stop |= bool(getattr(x, 'stop', False))
+
+    def _check_sensors(self):
+        r"""Refuse sensors that are used and never evaluated (:func:`~crashproof.explicit.sensors.check_sensors`), once"""
+        from crashproof.explicit.sensors import check_sensors
+        views = self.__dict__.get('views')
+        for m in [getattr(self, 'global_model', self.model)] if views is None else [v.model for v in views]:
+            check_sensors(m)
+        self._sensors_ok = True
 
     def next_dt(self):
         r"""Time increment of the next step
