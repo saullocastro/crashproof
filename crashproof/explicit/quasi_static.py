@@ -403,6 +403,8 @@ class QuasiStatic(object):
         solver : CrashSolver
             The solver, before the first increment.
         """
+        if hasattr(solver, 'dec'):
+            raise NotImplementedError('QuasiStatic: it would judge one partition of a decomposed run only; run in one process')
         s, m = solver, solver.model
         self.notes, self.curves, self._driven, self.modes = [], [], [], None
         ix = lambda q: torch.as_tensor(np.asarray(q, np.int64).reshape(-1), device=s.dev)

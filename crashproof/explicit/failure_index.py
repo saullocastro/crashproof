@@ -659,7 +659,11 @@ class StrengthAssessment(object):
         ------
         ValueError
             A rule applies to nothing, or its strengths are missing.
+        NotImplementedError
+            The solver is one process of a decomposed run.
         """
+        if hasattr(solver, 'dec'):
+            raise NotImplementedError('StrengthAssessment: it would judge one partition of a decomposed run only; run in one process')
         self.solver = solver
         self.n_eval, self.wall_s, self.last_increment, self._next = 0, 0., -1, 0.
         self._every, self._dt = (self.every, self.dt) if self.every or self.dt else (every, dt)
