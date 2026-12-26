@@ -414,6 +414,44 @@ def _kind(b):
     return None
 
 
+def _no_format(b):
+    r"""Why the file format cannot hold the state of a block (``None``: it can)"""
+    from .hex8r import Hex8R
+    from .hyperelastic import Mullins, Viscoelastic, _Hyperelastic
+    from .foam import Honeycomb, TabulatedFoam
+    from .shell4fi import Shell4FI
+    k = _kind(b)
+    name = next(c.__name__ for c in type(b).__mro__ if not c.__name__.lstrip('_').startswith('Fused'))
+    if k is None or k == 'solid' and not isinstance(b, Hex8R) or isinstance(b, Shell4FI):
+        return '%s: the format has no data for its state' % name
+    m = getattr(b, 'material', None)
+    m = getattr(m, 'material', m) if k == 'solid' else m       # inside a FailureMaterial
+    if k == 'solid' and isinstance(m, (_Hyperelastic, Viscoelastic, Mullins, TabulatedFoam, Honeycomb)):
+        return '%s of %s: its stress follows from the deformation since the stress-free state, which the format does not hold' % (
+            name, type(m).__name__)
+    return None
+
+
+def _lost(b):
+    r"""What :func:`state_from_solver` cannot write of the present state of a block (``None``: nothing)"""
+    from .failure import FailureMaterial
+    why = _no_format(b)
+    if why:
+        gone = getattr(b, 'active', None)
+        return why if float(b.eint.abs().max()) > 0. or gone is not None and not bool(gone.all()) else None
+    k, m = _kind(b), getattr(b, 'material', None)
+    name = type(b).__name__
+    if k in ('shell', 'solid'):
+        if not bool(b.active.all()):
+            return '%s: %d deleted elements, which the format does not hold' % (name, int((~b.active).sum()))
+        plies = [p.material for p in getattr(m, 'plies', ())]
+        if any(getattr(p, 'dissipation', 'plastic') != 'none' for p in plies) and bool((b.sv != 0.).any()):
+            return '%s: the damage and plastic strain of its plies' % name
+        if isinstance(m, FailureMaterial) and bool((b.sv[..., m.material.nsv:] != 0.).any()):
+            return '%s: the damage of its failure criteria' % name
+    return None
+
+
 def _element_map(model):
     r"""``{kind: {id: (block, row)}}``"""
     out = {}
@@ -647,6 +685,9 @@ def apply_state(model, state, velocities=True, missing='error', contact=True):
     idx = np.array([pos[int(i)] for i in sid[have]], np.int64)
     u = np.asarray(state.nodes['u'], float).reshape(-1, 3)[have]
     X0 = np.array(model.X0, float)
+    bad = [_no_format(b) for b in model.blocks if _kind(b) in ('solid', 'shell') and len(state.elements.get(_kind(b), {}).get('id', ()))]
+    if any(bad):
+        raise NotImplementedError('apply_state: ' + '; '.join(dict.fromkeys(w for w in bad if w)))
     for b in model.blocks:
         if _kind(b) in ('beam', 'fibre_beam', 'truss'):
             b.length0 = np.linalg.norm(X0[b.conn[:, 1]] - X0[b.conn[:, 0]], axis=1)
@@ -1029,7 +1070,7 @@ def _voigt(S):
 
 
 # ------------------------------------------------------------------------------------------------
-def state_from_solver(solver, source='crashproof', contact=True):
+def state_from_solver(solver, source='crashproof', contact=True, missing='error'):
     r"""The current state of a solver as a :class:`PreloadState`
 
     Displacements include ``model.u_offset`` (a run started by :func:`apply_state`); shell
@@ -1061,6 +1102,15 @@ def state_from_solver(solver, source='crashproof', contact=True):
         Origin written to the attributes of the state. Default ``'crashproof'``.
     contact : bool
         Include the contact groups. Default True.
+    missing : {'error', 'skip'}
+        What to do when the format cannot hold a part of the present state (forces of springs, fasteners and cohesive interfaces, solids
+        other than :class:`~crashproof.explicit.hex8r.Hex8R`, deleted elements, damage): raise (default), or leave it out with a warning. A
+        restart file (:mod:`crashproof.explicit.restart`) holds the whole state.
+
+    Raises
+    ------
+    NotImplementedError
+        A part of the state would be lost, with ``missing='error'``.
 
     Returns
     -------
@@ -1079,9 +1129,16 @@ def state_from_solver(solver, source='crashproof', contact=True):
                  w=s.w.detach().cpu().numpy()[:nn0].copy())
     elements = {}
     counts = {}
+    lost = ['block %d, %s' % (i, w) for i, w in enumerate(map(_lost, m.blocks)) if w]
+    if lost:
+        text = 'state_from_solver: the state would lose: %s' % '; '.join(lost)
+        if missing != 'skip':
+            raise NotImplementedError(text + " (missing='skip' leaves it out; a restart file holds the whole state)")
+        import warnings
+        warnings.warn(text)
     for b in m.blocks:
         k = _kind(b)
-        if k is None:
+        if k is None or _no_format(b):
             continue
         eid = getattr(b, 'elem_id', None)
         if eid is None:
