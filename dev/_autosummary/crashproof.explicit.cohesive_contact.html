@@ -793,6 +793,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.short_increment.html">crashproof.explicit.short_increment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.joint_sum.html">crashproof.explicit.joint_sum</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.determinism.html">crashproof.explicit.determinism</a></li>
@@ -1225,7 +1226,8 @@ it, a fine mesh, where the shell step (proportional to the element size) approac
 interface step (independent of it, both <span class="math notranslate nohighlight">\(k\)</span> and <span class="math notranslate nohighlight">\(m\)</span> scale with the area), was unstable
 (verif/crash/cohesive_contact/impact_demo.py, 1.6 mm mesh: negative dissipation). The bound is
 conservative (0.7 of the exact critical step on a bonded two-layer strip, test
-<code class="docutils literal notranslate"><span class="pre">test_dt_bound_strip</span></code>).</p>
+<code class="docutils literal notranslate"><span class="pre">test_dt_bound_strip</span></code>). In a model with other blocks of joints without mass (for example one interface between each two layers) their
+parts at the node are added too: <a class="reference internal" href="crashproof.explicit.joint_sum.html#module-crashproof.explicit.joint_sum" title="crashproof.explicit.joint_sum"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.joint_sum</span></code></a>.</p>
 <p><strong>Combination with a penalty contact.</strong> The layers are initially at the contact distance
 of shell contacts (gap <span class="math notranslate nohighlight">\((t_m + t_s)/2\)</span>), so a contact between them would act in
 compression together with the cohesive penalty before release. Contacts listed in
@@ -1317,6 +1319,26 @@ with the nodal rotations.</p>
 <dd><p>Interface quantities (floats): numbers and tributary areas of the bonded, damaged
 (bonded with <code class="docutils literal notranslate"><span class="pre">D</span> <span class="pre">&gt;</span> <span class="pre">0</span></code>) and released pairs, and the energies <code class="docutils literal notranslate"><span class="pre">eint</span></code>, <code class="docutils literal notranslate"><span class="pre">ese</span></code>,
 <code class="docutils literal notranslate"><span class="pre">edis</span></code> (sums over the pairs)</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.cohesive_contact.CohesiveContact.joint_part">
+<span class="sig-name descname"><span class="pre">joint_part</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.cohesive_contact.CohesiveContact.joint_part" title="Link to this definition">#</a></dt>
+<dd><p>Part of the block in the bound of the frequency at each node, for models with several blocks of joints</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver (reads <code class="docutils literal notranslate"><span class="pre">X0</span></code>, <code class="docutils literal notranslate"><span class="pre">u</span></code> and the nodal masses).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(nn,) tensor</dt><dd><p><span class="math notranslate nohighlight">\(\lambda^k_I\)</span>, 1 / time^2, zero at the nodes without a joint of the block; see <a class="reference internal" href="crashproof.explicit.joint_sum.html#module-crashproof.explicit.joint_sum" title="crashproof.explicit.joint_sum"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.joint_sum</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py method">
@@ -1516,6 +1538,7 @@ segments <span class="math notranslate nohighlight">\(e\)</span> that contain it
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.cohesive_contact.CohesiveContact.exclude"><code class="docutils literal notranslate"><span class="pre">CohesiveContact.exclude()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.cohesive_contact.CohesiveContact.forces"><code class="docutils literal notranslate"><span class="pre">CohesiveContact.forces()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.cohesive_contact.CohesiveContact.history"><code class="docutils literal notranslate"><span class="pre">CohesiveContact.history()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.cohesive_contact.CohesiveContact.joint_part"><code class="docutils literal notranslate"><span class="pre">CohesiveContact.joint_part()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.cohesive_contact.CohesiveContact.layer_contacts"><code class="docutils literal notranslate"><span class="pre">CohesiveContact.layer_contacts()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.cohesive_contact.CohesiveContact.masses"><code class="docutils literal notranslate"><span class="pre">CohesiveContact.masses()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.cohesive_contact.CohesiveContact.nodal_stiffness"><code class="docutils literal notranslate"><span class="pre">CohesiveContact.nodal_stiffness()</span></code></a></li>

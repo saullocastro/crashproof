@@ -793,6 +793,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.short_increment.html">crashproof.explicit.short_increment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.joint_sum.html">crashproof.explicit.joint_sum</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.determinism.html">crashproof.explicit.determinism</a></li>
@@ -1076,10 +1077,17 @@ gives the plateau <span class="math notranslate nohighlight">\(\sigma_{max} A\)<
 <span class="math notranslate nohighlight">\(\sigma_{max}^2/\sigma^{trial}\)</span> falls below <span class="math notranslate nohighlight">\(\sigma_{max}\)</span> and depends on the time step),
 which a soft tie ensures. Only translations are tied.</p>
 <p>The forces act on the secondary node (<span class="math notranslate nohighlight">\(f\)</span>) and on the main nodes (<span class="math notranslate nohighlight">\(-H_j f\)</span>); each secondary
-node keeps its own mass. Time step: <span class="math notranslate nohighlight">\(\Delta t \le 2/\sqrt{k (1/m_s + \sum_j H_j^2/m_j)}\)</span>.</p>
+node keeps its own mass. Time step: <span class="math notranslate nohighlight">\(\Delta t \le 2/\sqrt{k (1/m_s + \sum_j H_j^2/m_j)}\)</span>, the limit of one tie on free masses,
+reduced by the other ties, the elements and the other joints at its nodes: <a class="reference internal" href="crashproof.explicit.joint_sum.html#module-crashproof.explicit.joint_sum" title="crashproof.explicit.joint_sum"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.joint_sum</span></code></a>.</p>
 <p class="rubric">References</p>
 <p>Altair Engineering, Radioss Reference Guide, <code class="docutils literal notranslate"><span class="pre">/INTER/TYPE2</span></code> (Spotflag 20-22, rupture card,
 comment 6), <a class="reference external" href="https://help.altair.com/hwsolvers/rad/topics/solvers/rad/inter_type2_starter_r.htm">https://help.altair.com/hwsolvers/rad/topics/solvers/rad/inter_type2_starter_r.htm</a></p>
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.tied_rupture.TiedType2Rupture.dt_conn">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">dt_conn</span></span><a class="headerlink" href="#crashproof.explicit.tied_rupture.TiedType2Rupture.dt_conn" title="Link to this definition">#</a></dt>
+<dd><p>Secondary node and main nodes of each tie, (ns, 5) long tensor</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.tied_rupture.TiedType2Rupture.forces">
 <span class="sig-name descname"><span class="pre">forces</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tied_rupture.TiedType2Rupture.forces" title="Link to this definition">#</a></dt>
@@ -1106,6 +1114,26 @@ comment 6), <a class="reference external" href="https://help.altair.com/hwsolver
 <dt>dict</dt><dd><p><code class="docutils literal notranslate"><span class="pre">force</span></code> (ns, 3), <code class="docutils literal notranslate"><span class="pre">dn</span></code>, <code class="docutils literal notranslate"><span class="pre">dt</span></code> (normal and tangential relative displacement),
 <code class="docutils literal notranslate"><span class="pre">sig_n</span></code>, <code class="docutils literal notranslate"><span class="pre">sig_t</span></code> (stresses) and <code class="docutils literal notranslate"><span class="pre">failed</span></code> (0 or 1), each (ns,), in the units of
 the model.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.tied_rupture.TiedType2Rupture.joint_part">
+<span class="sig-name descname"><span class="pre">joint_part</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tied_rupture.TiedType2Rupture.joint_part" title="Link to this definition">#</a></dt>
+<dd><p>Part of the block in the bound of the frequency at each node, for models with several blocks of joints</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver (reads <code class="docutils literal notranslate"><span class="pre">X0</span></code>, <code class="docutils literal notranslate"><span class="pre">u</span></code> and the nodal masses).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(nn,) tensor</dt><dd><p><span class="math notranslate nohighlight">\(\lambda^k_I\)</span>, 1 / time^2, zero at the nodes without a joint of the block; see <a class="reference internal" href="crashproof.explicit.joint_sum.html#module-crashproof.explicit.joint_sum" title="crashproof.explicit.joint_sum"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.joint_sum</span></code></a>.</p>
 </dd>
 </dl>
 </dd>
@@ -1244,8 +1272,10 @@ the limit of the central-difference scheme.</p>
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#tied-interface-with-rupture-crashproof-explicit-tied-rupture">Tied interface with rupture (<code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.tied_rupture</span></code>)</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tied_rupture.TiedType2Rupture"><code class="docutils literal notranslate"><span class="pre">TiedType2Rupture</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tied_rupture.TiedType2Rupture.dt_conn"><code class="docutils literal notranslate"><span class="pre">TiedType2Rupture.dt_conn</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tied_rupture.TiedType2Rupture.forces"><code class="docutils literal notranslate"><span class="pre">TiedType2Rupture.forces()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tied_rupture.TiedType2Rupture.history"><code class="docutils literal notranslate"><span class="pre">TiedType2Rupture.history()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tied_rupture.TiedType2Rupture.joint_part"><code class="docutils literal notranslate"><span class="pre">TiedType2Rupture.joint_part()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tied_rupture.TiedType2Rupture.masses"><code class="docutils literal notranslate"><span class="pre">TiedType2Rupture.masses()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tied_rupture.TiedType2Rupture.setup"><code class="docutils literal notranslate"><span class="pre">TiedType2Rupture.setup()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tied_rupture.TiedType2Rupture.stable_dt"><code class="docutils literal notranslate"><span class="pre">TiedType2Rupture.stable_dt()</span></code></a></li>

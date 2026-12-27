@@ -793,6 +793,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.short_increment.html">crashproof.explicit.short_increment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.joint_sum.html">crashproof.explicit.joint_sum</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.determinism.html">crashproof.explicit.determinism</a></li>
@@ -1283,7 +1284,8 @@ bound of the largest eigenvalue). With <code class="docutils literal notranslate
 <span class="math notranslate nohighlight">\((2/\Delta t_e)^2\)</span> of the other blocks at the coupled nodes is added to <span class="math notranslate nohighlight">\(\omega^2\)</span>, so that
 the combined system stays stable. The time step thus depends on the shell masses near the
 fastener and the connector stiffness, not on a fictitious fastener mass, and the stiffness
-of a spot weld can be chosen as for an Abaqus connector without a collapse of the time step.</p>
+of a spot weld can be chosen as for an Abaqus connector without a collapse of the time step. In a model with other blocks of joints without
+mass their parts at the nodes are added too: <a class="reference internal" href="crashproof.explicit.joint_sum.html#module-crashproof.explicit.joint_sum" title="crashproof.explicit.joint_sum"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.joint_sum</span></code></a>.</p>
 <p class="rubric">References</p>
 <p>Abaqus 2021 Analysis User’s Guide, “Mesh-independent fasteners”, “Coupling constraints”,
 “Connection types: CARTESIAN, BUSHING”; Abaqus Theory Manual, “Distributing coupling
@@ -1359,6 +1361,26 @@ integration of rate constitutive equations arising in large-deformation analysis
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.fastener.Fasteners.joint_part">
+<span class="sig-name descname"><span class="pre">joint_part</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fastener.Fasteners.joint_part" title="Link to this definition">#</a></dt>
+<dd><p>Part of the block in the bound of the frequency at each node, for models with several blocks of joints</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver (reads <code class="docutils literal notranslate"><span class="pre">X0</span></code>, <code class="docutils literal notranslate"><span class="pre">u</span></code> and the nodal masses).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(nn,) tensor</dt><dd><p><span class="math notranslate nohighlight">\(\lambda^k_I\)</span>, 1 / time^2, zero at the nodes without a joint of the block; see <a class="reference internal" href="crashproof.explicit.joint_sum.html#module-crashproof.explicit.joint_sum" title="crashproof.explicit.joint_sum"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.joint_sum</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.fastener.Fasteners.masses">
 <span class="sig-name descname"><span class="pre">masses</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">scale</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fastener.Fasteners.masses" title="Link to this definition">#</a></dt>
 <dd><p>No mass: zero nodal masses and inertias</p>
@@ -1420,6 +1442,13 @@ connectors give <span class="math notranslate nohighlight">\(+\infty\)</span> (s
 </dl>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.fastener.Fasteners.sum_alone">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">sum_alone</span></span><a class="headerlink" href="#crashproof.explicit.fastener.Fasteners.sum_alone" title="Link to this definition">#</a></dt>
+<dd><p>Whether a node is in more than one coupling: then the step of each connector alone is not a bound for the model
+(<a class="reference internal" href="crashproof.explicit.joint_sum.html#module-crashproof.explicit.joint_sum" title="crashproof.explicit.joint_sum"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.joint_sum</span></code></a>)</p>
 </dd></dl>
 
 </dd></dl>
@@ -1537,10 +1566,12 @@ radius, the nodes of the facet <code class="docutils literal notranslate"><span 
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fastener.Fasteners.dt_conn"><code class="docutils literal notranslate"><span class="pre">Fasteners.dt_conn</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fastener.Fasteners.forces"><code class="docutils literal notranslate"><span class="pre">Fasteners.forces()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fastener.Fasteners.history"><code class="docutils literal notranslate"><span class="pre">Fasteners.history()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fastener.Fasteners.joint_part"><code class="docutils literal notranslate"><span class="pre">Fasteners.joint_part()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fastener.Fasteners.masses"><code class="docutils literal notranslate"><span class="pre">Fasteners.masses()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fastener.Fasteners.setup"><code class="docutils literal notranslate"><span class="pre">Fasteners.setup()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fastener.Fasteners.stable_dt"><code class="docutils literal notranslate"><span class="pre">Fasteners.stable_dt()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fastener.Fasteners.stable_dt_current"><code class="docutils literal notranslate"><span class="pre">Fasteners.stable_dt_current()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fastener.Fasteners.sum_alone"><code class="docutils literal notranslate"><span class="pre">Fasteners.sum_alone</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fastener.coupling_weights"><code class="docutils literal notranslate"><span class="pre">coupling_weights()</span></code></a></li>

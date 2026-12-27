@@ -793,6 +793,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.short_increment.html">crashproof.explicit.short_increment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.joint_sum.html">crashproof.explicit.joint_sum</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.determinism.html">crashproof.explicit.determinism</a></li>
@@ -1259,7 +1260,8 @@ for the equilateral triangle (<span class="math notranslate nohighlight">\(\nu =
 (<span class="math notranslate nohighlight">\(r_e\)</span> 1.08 to 1.27: right, obtuse, equilateral) the time step is that of OpenRadioss; for
 slender ones it is reduced (by 0.48 for the triangles of aspect ratio 10 above), and the
 mesh is stable at the factor 0.9 (highest frequency of the strips above 0.77 to 0.80 times
-<span class="math notranslate nohighlight">\(2 / \min \Delta t_e\)</span> with <span class="math notranslate nohighlight">\(r_{eq}\)</span> = 1, so at most 1.02 with 1.27).</p>
+<span class="math notranslate nohighlight">\(2 / \min \Delta t_e\)</span> with <span class="math notranslate nohighlight">\(r_{eq}\)</span> = 1, so at most 1.02 with 1.27). During the run the step of an element is this first one until its
+frequency has grown so much that it is no longer stable, then less (<a class="reference internal" href="#crashproof.explicit.shell3.Shell3.stable_dt_current" title="crashproof.explicit.shell3.Shell3.stable_dt_current"><code class="xref py py-meth docutils literal notranslate"><span class="pre">stable_dt_current()</span></code></a>); it is never longer.</p>
 <p><strong>Erosion.</strong> As <a class="reference internal" href="crashproof.explicit.shell4.html#crashproof.explicit.shell4.Shell4" title="crashproof.explicit.shell4.Shell4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4</span></code></a> (OpenRadioss drives the points of its 3- and
 4-node shells through the same material routine): element factor 0.8 at the first failed
 point, times 0.8 at every following increment, the element deleted once the factor is
@@ -1488,6 +1490,36 @@ for the elements whose highest natural frequency relative to <span class="math n
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.shell3.Shell3.stable_dt_current">
+<span class="sig-name descname"><span class="pre">stable_dt_current</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.shell3.Shell3.stable_dt_current" title="Link to this definition">#</a></dt>
+<dd><p>Element time steps: those of the initial geometry, or less where an element has become stiffer</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver (reads <code class="docutils literal notranslate"><span class="pre">X0</span></code> and <code class="docutils literal notranslate"><span class="pre">u</span></code>).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(ne,) tensor</dt><dd><p>Time steps before the safety factor, in the time unit of the model; for deleted elements that of the initial geometry.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p><span class="math notranslate nohighlight">\(\Delta t_e = \min(\Delta t_e^0, 2 r_{eq} / \omega_e)\)</span>, with <span class="math notranslate nohighlight">\(\Delta t_e^0\)</span> of <a class="reference internal" href="#crashproof.explicit.shell3.Shell3.stable_dt" title="crashproof.explicit.shell3.Shell3.stable_dt"><code class="xref py py-meth docutils literal notranslate"><span class="pre">stable_dt()</span></code></a> and <span class="math notranslate nohighlight">\(\omega_e\)</span> the highest natural
+frequency of the element alone in its current shape and thickness, with the masses of the start, which do not change. It
+has the same margin as <span class="math notranslate nohighlight">\(\Delta t_e^0 = \min(L_c / c, 2 r_{eq} / \omega_e^0)\)</span>. Pressed to the fraction <span class="math notranslate nohighlight">\(f\)</span> of its height, an
+element has a frequency that grows as <span class="math notranslate nohighlight">\(1 / \sqrt f\)</span>; the same reduction of all sides leaves the membrane frequency as it is, because
+the mass is constant. An element of usual shape keeps <span class="math notranslate nohighlight">\(\Delta t_e^0\)</span> until <span class="math notranslate nohighlight">\(\omega_e\)</span> has grown by <span class="math notranslate nohighlight">\(r_{eq} / r_e\)</span> (18 % for a right
+isosceles triangle), so small strains do not change the increment, and it never exceeds that of the start. With one of the
+time-step options the block uses <a class="reference internal" href="#crashproof.explicit.shell3.Shell3.stable_dt_of" title="crashproof.explicit.shell3.Shell3.stable_dt_of"><code class="xref py py-meth docutils literal notranslate"><span class="pre">stable_dt_of()</span></code></a> instead, the step of an element of the current size.</p>
+<p>The largest eigenvalue is computed only where the bound <span class="math notranslate nohighlight">\(\lambda_{max}(S) \le \lVert S S \rVert_F^{1/2}\)</span> does not already show that
+the step has not fallen.</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.shell3.Shell3.stable_dt_of">
 <span class="sig-name descname"><span class="pre">stable_dt_of</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">xe</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.shell3.Shell3.stable_dt_of" title="Link to this definition">#</a></dt>
 <dd><p>Element time steps on given nodal positions, for the time-step options</p>
@@ -1577,6 +1609,7 @@ for the elements whose highest natural frequency relative to <span class="math n
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell3.Shell3.setup"><code class="docutils literal notranslate"><span class="pre">Shell3.setup()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell3.Shell3.shear_operator"><code class="docutils literal notranslate"><span class="pre">Shell3.shear_operator()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell3.Shell3.stable_dt"><code class="docutils literal notranslate"><span class="pre">Shell3.stable_dt()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell3.Shell3.stable_dt_current"><code class="docutils literal notranslate"><span class="pre">Shell3.stable_dt_current()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell3.Shell3.stable_dt_of"><code class="docutils literal notranslate"><span class="pre">Shell3.stable_dt_of()</span></code></a></li>
 </ul>
 </li>

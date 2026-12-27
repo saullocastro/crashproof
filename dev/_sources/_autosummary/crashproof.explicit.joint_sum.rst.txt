@@ -1,0 +1,6 @@
+﻿crashproof.explicit.joint\_sum
+==============================
+
+.. automodule:: crashproof.explicit.joint_sum
+    :members:
+    :show-inheritance:

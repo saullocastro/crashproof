@@ -980,8 +980,25 @@ are in <a class="reference internal" href="_autosummary/crashproof.explicit.noda
 scaling.</p>
 <p><strong>Joints without mass.</strong> Springs without mass, fasteners and cohesive contacts have no time step of their own. Theirs is
 <span class="math notranslate nohighlight">\(2 / \sqrt{\lambda}\)</span> with <span class="math notranslate nohighlight">\(\lambda = \lambda^0 + \max_I \lambda_I\)</span>: the part of the joint and the largest value
-<span class="math notranslate nohighlight">\((2 / \Delta t_e)^2\)</span> of the elements and of the joints evaluated before it at its nodes <span class="math notranslate nohighlight">\(I\)</span>. They are evaluated after the elements, in the order of
-<code class="docutils literal notranslate"><span class="pre">model.blocks</span></code>, and forget the values of the increment before; the last joint at a node then holds the sum of all.</p>
+<span class="math notranslate nohighlight">\((2 / \Delta t_e)^2\)</span> of the elements at its nodes <span class="math notranslate nohighlight">\(I\)</span>. When a model has several blocks of joints (ties with rupture included; all springs
+without mass count as one block), a node gets the sum of the parts of all blocks that act on it, because each of them uses the
+whole mass of the node:</p>
+<div class="math notranslate nohighlight">
+\[\Delta t = \min_I \frac{2}{\sqrt{\lambda^E_I + \sum_k \lambda^k_I}}, \qquad \lambda^E_I = \max_{e \ni I} (2 / \Delta t_e)^2 .\]</div>
+<p>This is below the critical step for any number and mix of them (proof in <a class="reference internal" href="_autosummary/crashproof.explicit.joint_sum.html#module-crashproof.explicit.joint_sum" title="crashproof.explicit.joint_sum"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.joint_sum</span></code></a>). The sum is also used for
+a single block of ties with rupture and for a single block of fasteners with nodes in more than one coupling. In a delamination model
+with one cohesive interface between each two layers, an inner layer has two interfaces, whatever the number of layers. The increment is
+then <span class="math notranslate nohighlight">\(\sqrt{(E + o) / (E + 2 o)}\)</span> of that with one interface, where <span class="math notranslate nohighlight">\(E\)</span> is the part of the shells and <span class="math notranslate nohighlight">\(o\)</span> that of an interface: 0.95 for
+<span class="math notranslate nohighlight">\(o = 0.12 E\)</span>, 0.82 for <span class="math notranslate nohighlight">\(o = E\)</span> and at worst 0.71.</p>
+<p><strong>Three-node shells.</strong> The step of a <a class="reference internal" href="_autosummary/crashproof.explicit.shell3.html#crashproof.explicit.shell3.Shell3" title="crashproof.explicit.shell3.Shell3"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell3</span></code></a> element is that of the initial geometry, and less when the
+element is crushed: <span class="math notranslate nohighlight">\(\Delta t_e = \min(\Delta t_e^0, 2 r_{eq} / \omega_e)\)</span> with the frequency <span class="math notranslate nohighlight">\(\omega_e\)</span> of the element in its current shape
+and thickness and with its constant mass
+(<a class="reference internal" href="_autosummary/crashproof.explicit.shell3.html#crashproof.explicit.shell3.Shell3.stable_dt_current" title="crashproof.explicit.shell3.Shell3.stable_dt_current"><code class="xref py py-meth docutils literal notranslate"><span class="pre">stable_dt_current()</span></code></a>). A triangle of usual shape keeps its first step until about 70 % of
+its height, then the step falls as the square root of the height. A run with crushed triangles therefore needs more
+increments, and the warning below names the element if it goes too far. Versions before 27 December 2026 kept the first step for the
+whole run: a strip pressed to a tenth of its height became unstable without a message, and the QA tube <code class="docutils literal notranslate"><span class="pre">crashtriangles</span></code> had 16 %
+less internal energy than with a small increment (16771 instead of 20000; now 20047, OpenRadioss 20025). The deletion by time step of the
+reader and of <code class="docutils literal notranslate"><span class="pre">set_dt_delete</span></code> compares, as before, the step of an element of the current size (<code class="docutils literal notranslate"><span class="pre">stable_dt_of</span></code>).</p>
 <p><strong>When the increment falls towards zero.</strong> A run whose increment becomes very short does not end. The solver warns once when the
 increment is below 1 % of the first one, and names the element, joint, contact or node that sets it, its part and what
 can be done (<a class="reference internal" href="_autosummary/crashproof.explicit.short_increment.html#module-crashproof.explicit.short_increment" title="crashproof.explicit.short_increment"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.short_increment</span></code></a>; <code class="docutils literal notranslate"><span class="pre">solver.short_increment</span></code>, and the event <code class="docutils literal notranslate"><span class="pre">short_increment</span></code> of
@@ -1007,8 +1024,8 @@ can be done (<a class="reference internal" href="_autosummary/crashproof.explici
 <td><p>0.96</p></td>
 </tr>
 <tr class="row-odd"><td><p>Tube of 3-node shells, <code class="docutils literal notranslate"><span class="pre">crashtriangles</span></code> (QA)</p></td>
-<td><p>1543</p></td>
-<td><p>1.00</p></td>
+<td><p>1860</p></td>
+<td><p>0.75</p></td>
 </tr>
 <tr class="row-even"><td><p>Tube of 35k 4-node shells (<code class="docutils literal notranslate"><span class="pre">ShellQEPH</span></code>), axial crash</p></td>
 <td><p>15597</p></td>

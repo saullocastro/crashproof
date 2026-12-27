@@ -793,6 +793,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.short_increment.html">crashproof.explicit.short_increment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.joint_sum.html">crashproof.explicit.joint_sum</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.determinism.html">crashproof.explicit.determinism</a></li>
@@ -1106,7 +1107,7 @@ a node of another, raise <code class="docutils literal notranslate"><span class=
 (<a class="reference internal" href="crashproof.explicit.tied.html#crashproof.explicit.tied.TiedType2" title="crashproof.explicit.tied.TiedType2"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedType2</span></code></a>, <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>); slaves must not have
 prescribed dofs; no sensors,
 no rigid-wall flag, no failure (<code class="docutils literal notranslate"><span class="pre">Ifail</span></code>); a master moved by <code class="docutils literal notranslate"><span class="pre">icog</span> <span class="pre">=</span> <span class="pre">1,</span> <span class="pre">2</span></code> should not be
-connected to elements (they were set up on the initial position).</p>
+connected to elements outside the body (they were set up on the initial position and start distorted: the set-up warns).</p>
 <p class="rubric">References</p>
 <p>Simo, J. C., Wong, K. K. (1991). Unconditionally stable algorithms for rigid body dynamics
 that exactly preserve energy and momentum. International Journal for Numerical Methods in

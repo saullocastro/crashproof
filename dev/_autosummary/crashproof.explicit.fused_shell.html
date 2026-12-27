@@ -793,6 +793,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.short_increment.html">crashproof.explicit.short_increment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.joint_sum.html">crashproof.explicit.joint_sum</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.determinism.html">crashproof.explicit.determinism</a></li>
@@ -1075,8 +1076,8 @@ therefore agree to that tolerance, not to the last bits.</p>
 <p><strong>Triangles.</strong> <code class="docutils literal notranslate"><span class="pre">csrc/fex_shell_tri.h</span></code> has the kinematics, forces, time step and lumping of Shell3 and calls the
 through-thickness integration of the quadrilaterals (the same code, template instances of their own: <code class="docutils literal notranslate"><span class="pre">LAY</span></code> 0, 2,
 4, 5), so every material above is available to it. Layered sections without ccf3d plies use the instance 2, FLD-only
-FailureMaterials the instance 4. As in torch, the time step is that of the initial geometry unless a time-step
-option (<code class="docutils literal notranslate"><span class="pre">dt_delete</span></code>, <code class="docutils literal notranslate"><span class="pre">dt_delete_ratio</span></code>) is set.</p>
+FailureMaterials the instance 4. As in torch, the time step is that of the initial geometry, or less where an element has become stiffer
+(<code class="docutils literal notranslate"><span class="pre">Shell3.stable_dt_current</span></code>); with a time-step option (<code class="docutils literal notranslate"><span class="pre">dt_delete</span></code>, <code class="docutils literal notranslate"><span class="pre">dt_delete_ratio</span></code>) it is that of the current size.</p>
 <p><strong>Ply buffer.</strong> The ply materials of a block (<code class="docutils literal notranslate"><span class="pre">MAXPLY</span></code> <code class="docutils literal notranslate"><span class="pre">PlyMat</span></code> and <code class="docutils literal notranslate"><span class="pre">MAXPLY</span></code>
 <code class="docutils literal notranslate"><span class="pre">CCF3DProps</span></code>, 27 kB) are copied once, when the block is created, into a <code class="docutils literal notranslate"><span class="pre">uint8</span></code> tensor on
 the device of the block and reached from the kernel through two pointers of <code class="docutils literal notranslate"><span class="pre">ShellParams</span></code>
@@ -1100,9 +1101,7 @@ so the ccf3d code does not enter the register use of the other blocks.</p>
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.fused_shell.</span></span><span class="sig-name descname"><span class="pre">FusedShell3</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">conn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">material</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">N</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">5</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ish3n</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">2</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shear_factor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.8333333333333334</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ithick</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lumping</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'angle'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wave_speed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">thickness_rule</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'trapezoid'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_shell.FusedShell3" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">_FusedShellMixin</span></code>, <a class="reference internal" href="crashproof.explicit.shell3.html#crashproof.explicit.shell3.Shell3" title="crashproof.explicit.shell3.Shell3"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell3</span></code></a></p>
 <p><a class="reference internal" href="crashproof.explicit.shell3.html#crashproof.explicit.shell3.Shell3" title="crashproof.explicit.shell3.Shell3"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell3</span></code></a> with compiled <code class="docutils literal notranslate"><span class="pre">forces</span></code> (same parameters)</p>
-<p>Without time-step deletion the block keeps the time step of its initial geometry, as
-<a class="reference internal" href="crashproof.explicit.shell3.html#crashproof.explicit.shell3.Shell3" title="crashproof.explicit.shell3.Shell3"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell3</span></code></a> (no <code class="docutils literal notranslate"><span class="pre">stable_dt_current</span></code>); with it <code class="docutils literal notranslate"><span class="pre">setup</span></code> makes
-the method available on the instance.</p>
+<p>The time steps are evaluated with the forces, as in the other compiled shells.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.fused_shell.FusedShell3.setup">
 <span class="sig-name descname"><span class="pre">setup</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_shell.FusedShell3.setup" title="Link to this definition">#</a></dt>
@@ -1123,6 +1122,14 @@ of <code class="docutils literal notranslate"><span class="pre">solver</span></c
 <span class="sig-name descname"><span class="pre">stable_dt</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_shell.FusedShell3.stable_dt" title="Link to this definition">#</a></dt>
 <dd><p>As <a class="reference internal" href="crashproof.explicit.shell3.html#crashproof.explicit.shell3.Shell3.stable_dt" title="crashproof.explicit.shell3.Shell3.stable_dt"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Shell3.stable_dt</span></code></a> (constant over the
 run: evaluated once per <code class="docutils literal notranslate"><span class="pre">setup</span></code>)</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_shell.FusedShell3.stable_dt_current">
+<span class="sig-name descname"><span class="pre">stable_dt_current</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_shell.FusedShell3.stable_dt_current" title="Link to this definition">#</a></dt>
+<dd><p>Element time steps on the current geometry (before the safety factor); <span class="math notranslate nohighlight">\(+\infty\)</span> for
+deleted elements. Reuses the values of the last <code class="xref py py-meth docutils literal notranslate"><span class="pre">forces()</span></code> call when <code class="docutils literal notranslate"><span class="pre">solver.u</span></code> is
+the same tensor, unchanged since.</p>
 </dd></dl>
 
 </dd></dl>
@@ -1302,6 +1309,7 @@ materials of the types <a class="reference internal" href="crashproof.explicit.c
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_shell.FusedShell3"><code class="docutils literal notranslate"><span class="pre">FusedShell3</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_shell.FusedShell3.setup"><code class="docutils literal notranslate"><span class="pre">FusedShell3.setup()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_shell.FusedShell3.stable_dt"><code class="docutils literal notranslate"><span class="pre">FusedShell3.stable_dt()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_shell.FusedShell3.stable_dt_current"><code class="docutils literal notranslate"><span class="pre">FusedShell3.stable_dt_current()</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_shell.FusedShell4"><code class="docutils literal notranslate"><span class="pre">FusedShell4</span></code></a><ul class="nav section-nav flex-column">

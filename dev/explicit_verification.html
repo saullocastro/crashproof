@@ -2149,6 +2149,18 @@ assembled system, in both orders of the blocks; 40 increments at rest (<code cla
 <td><p>not above the critical step, not below a fifth of it; constant to 1e-12</p></td>
 </tr>
 <tr class="row-odd"><td></td>
+<td><p>time step of crushed three-node shells: strip pressed to a tenth of its height in torch, compiled and device-time blocks, the step
+against its definition (<code class="docutils literal notranslate"><span class="pre">tests/test_shell3.py</span></code>); QA tube <code class="docutils literal notranslate"><span class="pre">crashtriangles</span></code> with 1, 0.4 and 0.15 times the increment</p></td>
+<td><p>stable (before: unstable); internal energy 20047, 20014, 19999 (before: 16771, 20013, 19999; OpenRadioss 20025)</p></td>
+</tr>
+<tr class="row-even"><td></td>
+<td><p>several blocks of joints without mass (fasteners, cohesive contacts, ties with rupture, springs): all pairs of types between two
+plates and stacks of 3 to 5 layers against the largest frequency of the assembled system; runs of shell layers at 0.9 of
+the step in torch, compiled and device-time blocks, batches and two processes (<code class="docutils literal notranslate"><span class="pre">tests/test_joint_sum.py</span></code>)</p></td>
+<td><p>not above the critical step, not below 0.4 of it (0.3 for a mix of nine blocks); kinetic energy below twice the first one; the same
+increments in all ways</p></td>
+</tr>
+<tr class="row-odd"><td></td>
 <td><p>largest stable increment by bisection over that rule (the smaller of the nodal and the element time
 step): two shell plates decoupled and joined by a tie, an RBE2 or an RBE3, free or with a stiff contact
 (100 times <span class="math notranslate nohighlight">\(E\)</span> per unit length) on the joined nodes, offsets up to 0.6 of the element size</p></td>
@@ -2410,13 +2422,19 @@ the initial geometry, no dt option) and the former sections, 1-point outer plies
 released 2657 / 1779 mm2; balance with ALLCT within +0.51 % (to 10 ms: -0.12 %);
 ALLHG/ALLIE 31 % at 4.5 ms (34 % at 10 ms), see the hourglass row</p></td>
 </tr>
-<tr class="row-odd"><td><p>automatic layer contact (<code class="docutils literal notranslate"><span class="pre">CohesiveContact(layer_contact='auto')</span></code>, default)</p></td>
+<tr class="row-odd"><td></td>
+<td><p>impact demonstrator (two interfaces) with the time step that adds both interfaces, since 2026-12-27; compiled blocks, h = 4 mm to
+3 ms and h = 2.667 mm to 1.3 ms against the step before. The other rows of the demonstrator were made with the step before</p></td>
+<td><p>15 % and 31 % more increments; impactor velocity +2277 (before +2226) and -1041 mm/s (-1025), released 1712 / 368 mm2
+(1808 / 384) and 2140 / 363 (2155 / 384), energy balance within 0.1 %</p></td>
+</tr>
+<tr class="row-even"><td><p>automatic layer contact (<code class="docutils literal notranslate"><span class="pre">CohesiveContact(layer_contact='auto')</span></code>, default)</p></td>
 <td><p>stacked shell plates, release in shear under compression
 (<code class="docutils literal notranslate"><span class="pre">tests/test_layer_contact.py</span></code>); switches (off, contacts given, no
 thicknesses, solids)</p></td>
 <td><p>bitwise equal to the TYPE7 built by hand; no contact when it does not apply</p></td>
 </tr>
-<tr class="row-even"><td><p>drilling penalty on the initial geometry (<code class="docutils literal notranslate"><span class="pre">Shell4.drill_geometry</span> <span class="pre">=</span>
+<tr class="row-odd"><td><p>drilling penalty on the initial geometry (<code class="docutils literal notranslate"><span class="pre">Shell4.drill_geometry</span> <span class="pre">=</span>
 <span class="pre">'initial'</span></code>, default since 2026-12), torch and compiled</p></td>
 <td><p>closed drilling cycle through a geometry squashed to 2 % of its height
 (<code class="docutils literal notranslate"><span class="pre">test_drilling_closed_cycle_with_crushing</span></code>); compiled = torch
@@ -2429,7 +2447,7 @@ residual moment); compiled = torch &lt; 1e-12; demonstrator passes 2.065 ms (ele
 strips unchanged to 1e-6, laminate force to fibre-failure onset unchanged (2047 N at
 0.100 mm, Abaqus 2042), peak 2158 -&gt; 2176 N (Abaqus 2256), ALLDMD +0.09 %</p></td>
 </tr>
-<tr class="row-odd"><td><p>hourglass energy of stacked shells (<code class="docutils literal notranslate"><span class="pre">verif/crash/hourglass</span></code>)</p></td>
+<tr class="row-even"><td><p>hourglass energy of stacked shells (<code class="docutils literal notranslate"><span class="pre">verif/crash/hourglass</span></code>)</p></td>
 <td><p>split of ALLHG per
 ply, mode and damage state in the impact demonstrator, h = 1.6, 2, 2.667 mm to
 2.6 ms; points per ply, hourglass coefficients, ShellQEPH; warning for sections
@@ -2444,15 +2462,15 @@ ply (<code class="docutils literal notranslate"><span class="pre">impact_demo.py
 the stop), balance +0.09 %, impactor free at 3.5 ms with +2210 mm/s (+1363),
 released 2734 / 1065 mm2 (2657 / 1779), ply ALLDMD 914 mJ (1621), 4.3 h (6.3 h)</p></td>
 </tr>
-<tr class="row-even"><td><p>planar rigid wall</p></td>
+<tr class="row-odd"><td><p>planar rigid wall</p></td>
 <td><p>wall deck</p></td>
 <td><p>7 digits (OpenRadioss)</p></td>
 </tr>
-<tr class="row-odd"><td><p>cylindrical, spherical, finite planar walls</p></td>
+<tr class="row-even"><td><p>cylindrical, spherical, finite planar walls</p></td>
 <td></td>
 <td><p>about 1e-7 (OpenRadioss)</p></td>
 </tr>
-<tr class="row-even"><td><p>contact with a rigid body whose nodes carry no mass
+<tr class="row-odd"><td><p>contact with a rigid body whose nodes carry no mass
 (<a class="reference internal" href="_autosummary/crashproof.explicit.rigid.html#crashproof.explicit.rigid.contact_masses" title="crashproof.explicit.rigid.contact_masses"><code class="xref py py-func docutils literal notranslate"><span class="pre">contact_masses()</span></code></a>)</p></td>
 <td><p>rigid plate (mass on the master or on the card) on an elastic block,
 TYPE7 and TYPE25; compiled TYPE25; Abaqus cap with the mass on the
@@ -2460,26 +2478,26 @@ reference node (<code class="docutils literal notranslate"><span class="pre">tes
 <td><p>time step stays at the element step (before: 0 with TYPE25, 6e-18
 with TYPE7); energy balance 3e-3; compiled = torch</p></td>
 </tr>
-<tr class="row-odd"><td><p>follower pressure <code class="docutils literal notranslate"><span class="pre">/PLOAD</span></code></p></td>
+<tr class="row-even"><td><p>follower pressure <code class="docutils literal notranslate"><span class="pre">/PLOAD</span></code></p></td>
 <td><p>inflated cylinder; plates</p></td>
 <td><p>2-3 % (closed form); 4e-7 to 1e-4 (OpenRadioss)</p></td>
 </tr>
-<tr class="row-even"><td><p>TYPE7</p></td>
+<tr class="row-odd"><td><p>TYPE7</p></td>
 <td><p>QA deck <code class="docutils literal notranslate"><span class="pre">INTERF/INT_7/friction</span></code> (3 shells, friction 0.2)</p></td>
 <td><p>kinetic energy 3.2e-2, external work 9.6e-3 (OpenRadioss)</p></td>
 </tr>
-<tr class="row-odd"><td></td>
+<tr class="row-even"><td></td>
 <td><p>QA deck <code class="docutils literal notranslate"><span class="pre">AMS/boxbeam</span></code> without <code class="docutils literal notranslate"><span class="pre">/AMS</span></code> (897 shells, two TYPE7)</p></td>
 <td><p>internal energy at 0.1, 0.2, 0.3, 0.4 ms: 1.151e4 against 1.153e4,
 2.397e4 against 2.398e4, 2.882e4 against 2.881e4, 3.189e4 against
 3.187e4 (OpenRadioss)</p></td>
 </tr>
-<tr class="row-even"><td><p>TYPE11, TYPE24</p></td>
+<tr class="row-odd"><td><p>TYPE11, TYPE24</p></td>
 <td><p>edge-to-edge and general contact cases</p></td>
 <td><p>4e-4 to 3e-3 (OpenRadioss); TYPE24 books the friction as
 dissipation where OpenRadioss reports the friction work</p></td>
 </tr>
-<tr class="row-odd"><td><p>selective mass scaling</p></td>
+<tr class="row-even"><td><p>selective mass scaling</p></td>
 <td><p>clamped QEPH plate under <code class="docutils literal notranslate"><span class="pre">/AMS</span></code>; shell resultants</p></td>
 <td><p>about 1e-3; 7e-3 and 2e-3 (OpenRadioss)</p></td>
 </tr>

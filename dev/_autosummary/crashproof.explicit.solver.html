@@ -793,6 +793,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.short_increment.html">crashproof.explicit.short_increment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.joint_sum.html">crashproof.explicit.joint_sum</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.determinism.html">crashproof.explicit.determinism</a></li>
@@ -1102,8 +1103,8 @@ synchronisation per increment)</p>
 <span class="sig-name descname"><span class="pre">current_dt</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.solver.CrashSolver.current_dt" title="Link to this definition">#</a></dt>
 <dd><p>Evaluate the element time steps on the current geometry (before the safety factor), into <code class="docutils literal notranslate"><span class="pre">_dt_last</span></code></p>
 <p>Blocks with <code class="docutils literal notranslate"><span class="pre">dt_of_others</span></code> (fasteners, cohesive contacts, springs without mass) come last: their time steps depend on those
-of the elements at their nodes and of the joints before them in the list. The values depend on the geometry only, not on the
-earlier evaluations, and are the same with torch and compiled blocks (compiled shells write into the same tensor in every
+of the elements at their nodes and on the parts of all other joints there (<a class="reference internal" href="crashproof.explicit.joint_sum.html#module-crashproof.explicit.joint_sum" title="crashproof.explicit.joint_sum"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.joint_sum</span></code></a>). The values
+depend on the geometry only, not on the earlier evaluations, and are the same with torch and compiled blocks (compiled shells write into the same tensor in every
 increment, torch blocks return a new one). The increment is not changed.</p>
 </dd></dl>
 
