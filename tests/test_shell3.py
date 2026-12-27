@@ -463,3 +463,83 @@ def test_slender_triangles_stable_at_default_factor(h):
         s.step()
         Et.append(s.E['ALLKE'] + s.E['ALLIE'])
     assert np.all(np.isfinite(Et)) and max(Et) < 1.5 * E0
+
+
+# ------------------------------------------------------------------------------------------------
+def _pressed(f, factor=0.9):
+    r"""Strip of 6 x 2 squares of side 10 in triangles; in 0.2 ms the upper row is pressed to the fraction ``f`` of its height (in-plane
+    motion of all nodes prescribed, very low yield stress), then held. Deflections and rotations are free, with a small disturbance"""
+    from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening
+    n = 6
+    X = np.array([[10. * i, 10. * j, 0.] for j in range(3) for i in range(n + 1)])
+    q = lambda i, j: j * (n + 1) + i
+    conn = [t for j in range(2) for i in range(n) for t in ([q(i, j), q(i + 1, j), q(i + 1, j + 1)], [q(i, j), q(i + 1, j + 1), q(i, j + 1)])]
+    blk = Shell3(np.array(conn), 1., J2JohnsonCookPlaneStress(70000., 0.3, 2.7e-9, JohnsonCookHardening(20., 0., 1.)))
+    uy = np.where(X[:, 1] > 15., 10. * (f - 1.), 0.)
+    nd, amp = np.arange(len(X)), Amplitude('table', [0., 2e-4, 1.], [0., 1., 1.])
+    v = np.zeros((len(X), 3))
+    v[:, 2] = 1e-3 * np.random.default_rng(0).standard_normal(len(X))
+    return CrashModel(X0=X, rot=np.ones(len(X), bool), blocks=[blk], v0=v, T=4e-4, dt_factor=factor,
+                      prescribed=[Prescribed(nd, (0,)), Prescribed(nd, (1,), 'displacement', uy[:, None], amp)])
+
+
+@pytest.mark.parametrize('way', ['torch', 'compiled', 'device'])
+def test_crushed_triangles_are_stable(way):
+    r"""Triangles pressed to a tenth of their height: the increment falls with the frequency of the elements, at about `\sqrt f`, and the
+    small disturbance stays small. With the step of the initial geometry the deflections grew without limit, without a message."""
+    from crashproof.explicit.fused_shell import fuse_model
+    m = _pressed(0.1)
+    if way != 'torch':
+        fuse_model(m)
+    s, top = CrashSolver(m, device_time=way == 'device'), 0.
+    dt0 = float(s.dt)
+    while float(s.t) < m.T * (1. - 1e-12):
+        s.step()
+        top = max(top, float(s.v[:, 2].abs().max()))
+        assert top < 0.1
+    assert 0.3 < float(s.dt) / dt0 < 0.6
+
+
+def test_step_of_crushed_triangles():
+    r"""The step against its definition: the first one until the frequency of the element, with the masses of the start, has grown by `r_{eq} /
+    r_e`, then `2 r_{eq} / \omega_e`; never above the first one, infinite for deleted elements, zero without area. Torch and compiled agree"""
+    from crashproof.explicit.fused_shell import fuse_model
+    a, b = CrashSolver(_pressed(1.)), _pressed(1.)
+    fuse_model(b)
+    b = CrashSolver(b)
+    A, B, y = a.model.blocks[0], b.model.blocks[0], a.X0[:, 1]
+    dt0, old = A.stable_dt(), None
+    for f in (1., 0.98, 1.3, 0.75, 0.5, 0.2, 0.05, 0.01):
+        for s in (a, b):
+            s.u = torch.zeros_like(s.u)
+            s.u[:, 1] = (f - 1.) * y
+        x = A.stable_dt_current(a)
+        assert torch.allclose(x, B.stable_dt_current(b), rtol=1e-12, atol=0.)
+        assert bool((x <= dt0).all()) and (not 0.7 < f < 1.05 or torch.equal(x, dt0))
+        # by definition: r_e = omega L / (2 c) has the masses of the current geometry, rho t A; those of the start are 1 / f times larger
+        if f < 0.6:
+            xe = (a.X0 + a.u)[A.c]
+            S = A._scaled_stiffness(xe, A.thk, A._start.x[:, 1:4], A._start.x[:, 1:4] * A._start.x[:, 4:])
+            w = torch.stack([torch.linalg.eigvalsh(q)[:, -1] for q in S]).amax(0).sqrt() * A.wave_speed
+            assert torch.allclose(x, 2. * A.reference_ratio() / w, rtol=1e-12, atol=0.)
+            assert old is None or bool((x < old).all())
+            old = x
+    for s, blk in ((a, A), (b, B)):
+        blk.active[0] = False
+        s.u = torch.zeros_like(s.u)
+        s.u[:, 1] = -y                                          # flat
+        x = blk.stable_dt_current(s)
+        assert float(x[0]) == math.inf and float(x[1:].max()) == 0.
+
+
+def test_uniform_size_does_not_shorten_the_step():
+    r"""A triangle whose sides all shrink by the same factor has the same mass and the same membrane stiffness: its step stays the first one
+    as long as the membrane governs (thin element), although an element of this size at the start would have a shorter one"""
+    s = CrashSolver(_pressed(1.))
+    b = s.model.blocks[0]
+    b.thk[:] = 1e-3
+    s.u = -0.5 * s.X0
+    S = b._scaled_stiffness((s.X0 + s.u)[b.c], b.thk, b._start.x[:, 1:4], b._start.x[:, 1:4])
+    S0 = b._scaled_stiffness(s.X0[b.c], b.thk, b._start.x[:, 1:4], b._start.x[:, 1:4])
+    assert torch.allclose(S[0], S0[0], rtol=1e-12, atol=1e-12 * float(S0[0].abs().max()))
+    assert bool((b.stable_dt_of((s.X0 + s.u)[b.c]) < 0.51 * b.stable_dt()).all())

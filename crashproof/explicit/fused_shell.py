@@ -118,8 +118,8 @@ therefore agree to that tolerance, not to the last bits.
 **Triangles.** ``csrc/fex_shell_tri.h`` has the kinematics, forces, time step and lumping of Shell3 and calls the
 through-thickness integration of the quadrilaterals (the same code, template instances of their own: ``LAY`` 0, 2,
 4, 5), so every material above is available to it. Layered sections without ccf3d plies use the instance 2, FLD-only
-FailureMaterials the instance 4. As in torch, the time step is that of the initial geometry unless a time-step
-option (``dt_delete``, ``dt_delete_ratio``) is set.
+FailureMaterials the instance 4. As in torch, the time step is that of the initial geometry, or less where an element has become stiffer
+(``Shell3.stable_dt_current``); with a time-step option (``dt_delete``, ``dt_delete_ratio``) it is that of the current size.
 
 **Ply buffer.** The ply materials of a block (``MAXPLY`` ``PlyMat`` and ``MAXPLY``
 ``CCF3DProps``, 27 kB) are copied once, when the block is created, into a ``uint8`` tensor on
@@ -491,7 +491,8 @@ class _FusedShellMixin:
         hgv = not tri and self.hg_visc_energy == 'trapezoid'
         if hgv:
             self.hgv = self.hgv.contiguous()
-        self._T.append(self.hgv if hgv else torch.zeros(0, **f64))
+        fallen = tri and not (self._dt_del > 0 or self._dt_rel > 0)      # Shell3.stable_dt_current
+        self._T.append(self.hgv if hgv else self._start.x.contiguous() if fallen else torch.zeros(0, **f64))
         self._T.append(self.edmd)
         self._blk = _ext(dev).ShellBlock(self._T, self._params(extra))
         self._u_ref, self._u_ver = None, -1
@@ -761,16 +762,14 @@ class FusedShellQEPH(_FusedShellMixin, ShellQEPH):
 class FusedShell3(_FusedShellMixin, Shell3):
     r""":class:`~crashproof.explicit.shell3.Shell3` with compiled ``forces`` (same parameters)
 
-    Without time-step deletion the block keeps the time step of its initial geometry, as
-    :class:`~crashproof.explicit.shell3.Shell3` (no ``stable_dt_current``); with it ``setup`` makes
-    the method available on the instance.
+    The time steps are evaluated with the forces, as in the other compiled shells.
     """
+    stable_dt_current = _FusedShellMixin._stable_dt_compiled
 
     def setup(self, solver):
         self.__dict__.pop('_dt0', None)
         super().setup(solver)
-        if 'stable_dt_current' in self.__dict__:   # torch: _stable_dt_current_opt
-            self.stable_dt_current = self._stable_dt_compiled
+        self.__dict__.pop('stable_dt_current', None)            # torch: _stable_dt_current_opt
 
     def stable_dt(self):
         r"""As :meth:`Shell3.stable_dt <crashproof.explicit.shell3.Shell3.stable_dt>` (constant over the
@@ -781,10 +780,9 @@ class FusedShell3(_FusedShellMixin, Shell3):
 
     def _element_params(self):
         r"""Settings 0 to 17: element, options, frequency ratio of the equilateral triangle"""
-        opt = self._dt_del > 0 or self._dt_rel > 0
         return [2, self.ne, self.N, int(getattr(self.material, 'nsv', 0)), self.ish3n,
                 0 if self.lumping == 'angle' else 1, 0, 0, 1 if self.ithick else 0, 0, 0., 0., 0., self.kshear,
-                self.reference_ratio() if opt else 1., 0., self.wave_speed, 0.]
+                self._req, 0., self.wave_speed, 0.]
 
 
 def fuse_model(model, strict=False, solids=True, report=None, lines=True):

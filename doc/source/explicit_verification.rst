@@ -1131,6 +1131,10 @@ Constraints, walls, loads and contact
         assembled system, in both orders of the blocks; 40 increments at rest (``tests/test_short_increment.py``)
       - not above the critical step, not below a fifth of it; constant to 1e-12
     * -
+      - time step of crushed three-node shells: strip pressed to a tenth of its height in torch, compiled and device-time blocks, the step
+        against its definition (``tests/test_shell3.py``); QA tube ``crashtriangles`` with 1, 0.4 and 0.15 times the increment
+      - stable (before: unstable); internal energy 20047, 20014, 19999 (before: 16771, 20013, 19999; OpenRadioss 20025)
+    * -
       - several blocks of joints without mass (fasteners, cohesive contacts, ties with rupture, springs): all pairs of types between two
         plates and stacks of 3 to 5 layers against the largest frequency of the assembled system; runs of shell layers at 0.9 of
         the step in torch, compiled and device-time blocks, batches and two processes (``tests/test_joint_sum.py``)

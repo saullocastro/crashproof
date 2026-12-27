@@ -28,6 +28,12 @@ take the section "Unreleased".
 - **New warning at the set-up when a rigid body with `icog` 1 or 2 moves a main node that elements outside the body use.** The node goes to
   the centre of mass and distorts these elements; the results of such a model are wrong and it can become unstable. Give the body a
   main node of its own, or use `icog = 3`. Nothing else changes.
+- **`Shell3` kept its first time step although its triangles were crushed**, unless a time-step option was set: a strip pressed to a tenth
+  of its height became unstable without a message, and the QA tube `crashtriangles` had 16 % less internal energy than with a small
+  increment. The step of a triangle now falls when its shape makes it stiffer, and never exceeds the first one.
+  **Runs with triangles pressed below about 70 % of their height get another increment and their results change** if these
+  triangles govern it (`crashtriangles`: 1860 increments instead of 1543, internal energy 20047, OpenRadioss 20025); 32 other decks with triangles give the same results bit for
+  bit. Deleted triangles no longer limit the increment, and `TimeStepErosion` now also deletes triangles.
 - **New warning when the increment falls below 1 % of the first one.** It names the element, joint, contact or node that sets the increment, its
   part and what can be done; also in `solver.short_increment`, in the run folder (event `short_increment`, `summary.json`) and for
   each design of a batch. In the device-time mode the host sees it at its next regular look.
