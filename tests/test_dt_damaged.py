@@ -124,10 +124,10 @@ def test_defaults_and_errors():
     m2 = CrashModel(X0=X, rot=np.ones(4, bool), blocks=[Shell4(conn, 0.5, sec, N=2)], T=1.)
     with pytest.raises(ValueError):
         set_dt_damaged(m2, blocks=[0])
-    # Shell3 keeps its time step of the initial geometry without options
+    # Shell3 has its time step of the initial geometry without options (less only when an element is crushed: test_shell3.py)
     m3, b3 = _model(Shell3, tri=True)
-    CrashSolver(m3)
-    assert 'stable_dt_current' not in b3.__dict__ and not hasattr(b3, 'stable_dt_current')
+    s3 = CrashSolver(m3)
+    assert 'stable_dt_current' not in b3.__dict__ and torch.equal(b3.stable_dt_current(s3), b3.stable_dt())
 
 
 def _ratio_numpy(blk, xe):

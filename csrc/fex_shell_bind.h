@@ -182,7 +182,8 @@ inline ShellParams make_params(const std::vector<double>& p, PlyMat* Y0, CCF3DPr
 //                  Shell3 (conn (ne, 3), fe (ne, 3, 6)): initial thickness
 //          27 fld  FLD curves of a FailureMaterial (P.fm; layout at ShellArrays::fld), float64
 //                  (LAY 4: hardening curves and tables of the criteria; empty otherwise)
-//          28 hgv (ne, 6)  viscous hourglass forces, float64 (empty: hg_visc_energy 'end')
+//          28 hgv (ne, 6)  viscous hourglass forces, float64 (empty: hg_visc_energy 'end'); Shell3 without time-step
+//             options: (ne, 5) first step, nodal masses, ratio of the rotary inertias (tri_dt_fallen)
 //          29 edmd (ne,)  damage part of edis, float64
 //   p     settings vector (make_params)
 // The ply materials (MAXPLY PlyMat, then MAXPLY CCF3DProps, ~27 kB) and the ShellMat of LAY 4 are kept in the uint8 tensor
@@ -269,7 +270,7 @@ struct ShellBlockBase {
         }
         TORCH_CHECK(T[29].numel() == P.ne, "fex_shell: damage dissipation tensor");
         A.edmd = T[29].data_ptr<double>();
-        TORCH_CHECK(T[28].numel() == 0 || T[28].numel() == 6 * P.ne, "fex_shell: viscous hourglass forces");
+        TORCH_CHECK(T[28].numel() == 0 || T[28].numel() == (P.kind == 2 ? 5 : 6) * P.ne, "fex_shell: viscous hourglass forces");
         A.hgv = T[28].numel() ? T[28].data_ptr<double>() : nullptr;
         const int nn = P.kind == 2 ? 3 : 4;   // nodes per element
         TORCH_CHECK(T[0].numel() == nn * P.ne && T[18].numel() == 6 * nn * P.ne, "fex_shell: element count");

@@ -429,3 +429,62 @@ def test_expso3():
     assert np.allclose(expso3(th).numpy(), Rotation.from_rotvec(th.numpy()).as_matrix(), atol=1e-15)
     th = torch.tensor([1e-6, 2e-6, -1e-6], dtype=torch.float64)
     assert np.allclose(expso3(th).numpy(), Rotation.from_rotvec(th.numpy()).as_matrix(), atol=1e-17)
+
+
+def _plate_with_body(icog=1, free=False, elements_in_body=False):
+    r"""2 x 2 shells; the body holds nodes 1, 2, 4, 5, 7 and 8 (the two left elements are outside), or all; the main node is one of them or free"""
+    from crashproof.explicit.plane_stress import ElasticPlaneStress
+    from crashproof.explicit.shell4 import Shell4
+    X = np.array([[10. * i, 10. * j, 0.] for j in range(3) for i in range(3)] + [[60., 5., 0.]])
+    b = Shell4(np.array([[0, 1, 4, 3], [1, 2, 5, 4], [3, 4, 7, 6], [4, 5, 8, 7]]), 1., ElasticPlaneStress(70000., 0.3, 2.7e-9))
+    b.part_id, b.elem_id = 3, 101 + np.arange(4)
+    s = [0, 1, 2, 3, 5, 6, 7, 8] if elements_in_body else [2, 5, 7, 8]
+    m = 9 if free else 4 if elements_in_body else 1
+    r = RigidBody(m, [q for q in s + [4] if q != m], icog=icog, name='clamp')
+    return CrashModel(X0=X, rot=np.ones(10, bool), blocks=[b], rigid=[r], added_mass=np.full(10, 1e-6), T=1e-4)
+
+
+def _moved(f):
+    import warnings
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter('always')
+        f()
+    return [str(q.message) for q in w if 'moves the main node' in str(q.message)]
+
+
+def test_warning_main_node_of_elements():
+    r"""The set-up moves a main node that elements outside the body use: one warning with the body, the node, the part and what to do"""
+    for icog in (1, 2):
+        w = _moved(lambda: CrashSolver(_plate_with_body(icog)))
+        assert len(w) == 1 and w[0].startswith('clamp: icog = %d moves the main node, node 1 (0-based)' % icog)
+        assert '1 element outside the rigid body uses it' in w[0] and 'part 3 (Shell4): element 101)' in w[0] and 'icog = 3' in w[0]
+
+
+def test_no_warning_main_node():
+    r"""No warning when the node stays in place, when no element uses it, and when all elements at it belong to the body"""
+    for kw in (dict(icog=3), dict(icog=4), dict(free=True), dict(elements_in_body=True)):
+        assert _moved(lambda: CrashSolver(_plate_with_body(**kw))) == [], kw
+
+
+def test_warning_main_node_batch():
+    r"""In a batch the warning names the design"""
+    from crashproof.explicit.batch_models import BatchSolver
+    w = _moved(lambda: BatchSolver([_plate_with_body(free=True), _plate_with_body()], names=['free', 'corner']))
+    assert len(w) == 1 and w[0].startswith('design corner: clamp: ')
+
+
+def _main_node_job(rank, path):
+    from crashproof.explicit.distributed import DistributedSolver
+    w = _moved(lambda: DistributedSolver(_plate_with_body()))
+    with open('%s/%d' % (path, rank), 'w') as f:
+        f.write('\n'.join(w))
+
+
+def test_warning_main_node_decomposed():
+    r"""In a decomposed run the first process warns, with the elements of the whole model"""
+    import tempfile
+    from crashproof.explicit.distributed import spawn
+    with tempfile.TemporaryDirectory() as path:
+        spawn(_main_node_job, 2, (path,), threads=1)
+        a, b = [open(os.path.join(path, str(k))).read() for k in (0, 1)]
+    assert 'element 101)' in a and b == ''

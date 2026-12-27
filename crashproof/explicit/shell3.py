@@ -21,6 +21,7 @@ import torch
 from .plane_stress import ElasticPlaneStress, shell_equivalent_strain_rate
 from .shell4 import Shell4, _accepts, _check_rule, _section_stiffness, section_points
 from .determinism import index_add
+from .device_loads import Derived
 
 __all__ = ['Shell3', 'ElasticPlaneStress']
 
@@ -194,7 +195,8 @@ class Shell3:
     (`r_e` 1.08 to 1.27: right, obtuse, equilateral) the time step is that of OpenRadioss; for
     slender ones it is reduced (by 0.48 for the triangles of aspect ratio 10 above), and the
     mesh is stable at the factor 0.9 (highest frequency of the strips above 0.77 to 0.80 times
-    `2 / \min \Delta t_e` with `r_{eq}` = 1, so at most 1.02 with 1.27).
+    `2 / \min \Delta t_e` with `r_{eq}` = 1, so at most 1.02 with 1.27). During the run the step of an element is this first one until its
+    frequency has grown so much that it is no longer stable, then less (:meth:`stable_dt_current`); it is never longer.
 
     **Erosion.** As :class:`~.shell4.Shell4` (OpenRadioss drives the points of its 3- and
     4-node shells through the same material routine): element factor 0.8 at the first failed
@@ -285,13 +287,17 @@ class Shell3:
             # ply axes fixed in the corotational frame of the initial geometry
             self.material.bind(g0[0])
         self.__dict__.pop('stable_dt_current', None)
+        self._req = self.reference_ratio()
         if self.dt_delete > 0 or self.dt_delete_ratio > 0 or self.dt_damaged:
-            # time-step options: the time step follows the current geometry (instance method;
-            # without options the block keeps its time step of the initial geometry)
-            self._req = self.reference_ratio()
+            # time-step options: the time step of an element of the current size (instance method);
+            # without them it is the first one, or less where the element has become stiffer
             self._p0 = self._node_fractions(solver.X0[self.c])
             self.stable_dt_current = self._stable_dt_current_opt
         self._setup_dt_options()
+        # first step, nodal masses and ratio of the rotary inertias of the start for rho = 1 (_stable_dt_fallen)
+        t = torch.as_tensor(self.t0, dtype=dt, device=dev)
+        m = (t * self.A0)[:, None] * self._node_fractions(solver.X0[self.c])
+        self._start = Derived(x=torch.cat((self.stable_dt()[:, None], m, (2. * self.A0 / 9. + t * t / 12.)[:, None]), 1))
 
     # -----------------------------------------------------------------------------------------
     @staticmethod
@@ -453,12 +459,24 @@ class Shell3:
         """
         if xe is None:
             xe = self.X0[self.c]
-        nu = float(getattr(self.material, 'nu', 0.3))
         E, rho = 1., 1.
+        A = self.geometry(xe)[5]
+        t = torch.as_tensor(self.t0, dtype=xe.dtype, device=xe.device)
+        p = self._node_fractions(xe)
+        me = rho * t * A
+        m = me[:, None] * p
+        Ir = (me * (2. * A / 9. + t * t / 12.))[:, None] * p
+        lm, lb = [torch.linalg.eigvalsh(S)[:, -1] for S in self._scaled_stiffness(xe, t, m, Ir)]
+        w = torch.maximum(lm, lb).clamp_min(0.).sqrt()
+        L = self.char_length(xe)
+        return w * L / (2. * math.sqrt(E / rho))
+
+    def _scaled_stiffness(self, xe, t, m, Ir):
+        r"""`M^{-1/2} K M^{-1/2}` of the free elements at zero stress for `E = 1`, membrane (ne, 6, 6) and bending with transverse shear
+        (ne, 9, 9), for the thicknesses ``t`` and the nodal masses ``m`` and inertias ``Ir`` (ne, 3); see :meth:`frequency_ratio`"""
+        nu, E = float(getattr(self.material, 'nu', 0.3)), 1.
         R, bx, by, xl, yl, A = self.geometry(xe)
         cxx, cxy, cyx, cyy = self.shear_operator(bx, by, xl, yl)
-        t = torch.as_tensor(self.t0, dtype=xe.dtype, device=xe.device)
-        ne = xe.shape[0]
         D = E / (1. - nu * nu) * torch.tensor([[1., nu, 0.], [nu, 1., 0.], [0., 0., 0.5 * (1. - nu)]],
                                              dtype=xe.dtype, device=xe.device)
         G = E / (2. * (1. + nu))
@@ -472,18 +490,10 @@ class Shell3:
         Bs = torch.stack((torch.cat((bx, cxx, cxy), 1), torch.cat((by, cyx, cyy), 1)), 1)
         Kb = (A * t ** 3 / 12.)[:, None, None] * Bb.transpose(1, 2) @ D @ Bb \
             + (A * self.kshear * G * t)[:, None, None] * Bs.transpose(1, 2) @ Bs
-        p = self._node_fractions(xe)
-        me = rho * t * A
-        m = me[:, None] * p
-        Ir = (me * (2. * A / 9. + t * t / 12.))[:, None] * p
         im = 1. / m.sqrt()
         sm = torch.cat((im, im), 1)
         sb = torch.cat((im, 1. / Ir.sqrt(), 1. / Ir.sqrt()), 1)
-        lm = torch.linalg.eigvalsh(sm[:, :, None] * Km * sm[:, None, :])[:, -1]
-        lb = torch.linalg.eigvalsh(sb[:, :, None] * Kb * sb[:, None, :])[:, -1]
-        w = torch.maximum(lm, lb).clamp_min(0.).sqrt()
-        L = self.char_length(xe)
-        return w * L / (2. * math.sqrt(E / rho))
+        return sm[:, :, None] * Km * sm[:, None, :], sb[:, :, None] * Kb * sb[:, None, :]
 
     def reference_ratio(self):
         r"""Frequency ratio of the equilateral triangle, :meth:`frequency_ratio`
@@ -526,7 +536,7 @@ class Shell3:
 
     # -----------------------------------------------------------------------------------------
     # time-step options, as Shell4 (Notes of Shell4: time-step deletion, damaged moduli); with
-    # one of them on, the time step of the block follows the current geometry (stable_dt_of)
+    # one of them on, the time step is that of an element of the current size (stable_dt_of)
     dt_delete = 0.
     dt_delete_ratio = 0.
     dt_delete_per_element = False
@@ -560,6 +570,48 @@ class Shell3:
         safety factor); eroded elements give `+\infty`"""
         dte = self._dt_now((solver.X0 + solver.u)[self.c])
         return torch.where(self.active, dte, torch.full_like(dte, math.inf))
+
+    def stable_dt_current(self, solver):
+        r"""Element time steps: those of the initial geometry, or less where an element has become stiffer
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver (reads ``X0`` and ``u``).
+
+        Returns
+        -------
+        (ne,) tensor
+            Time steps before the safety factor, in the time unit of the model; for deleted elements that of the initial geometry.
+
+        Notes
+        -----
+        `\Delta t_e = \min(\Delta t_e^0, 2 r_{eq} / \omega_e)`, with `\Delta t_e^0` of :meth:`stable_dt` and `\omega_e` the highest natural
+        frequency of the element alone in its current shape and thickness, with the masses of the start, which do not change. It
+        has the same margin as `\Delta t_e^0 = \min(L_c / c, 2 r_{eq} / \omega_e^0)`. Pressed to the fraction `f` of its height, an
+        element has a frequency that grows as `1 / \sqrt f`; the same reduction of all sides leaves the membrane frequency as it is, because
+        the mass is constant. An element of usual shape keeps `\Delta t_e^0` until `\omega_e` has grown by `r_{eq} / r_e` (18 % for a right
+        isosceles triangle), so small strains do not change the increment, and it never exceeds that of the start. With one of the
+        time-step options the block uses :meth:`stable_dt_of` instead, the step of an element of the current size.
+
+        The largest eigenvalue is computed only where the bound `\lambda_{max}(S) \le \lVert S S \rVert_F^{1/2}` does not already show that
+        the step has not fallen.
+        """
+        return self._stable_dt_fallen((solver.X0 + solver.u)[self.c])
+
+    def _stable_dt_fallen(self, xe):
+        r"""Time steps of :meth:`stable_dt_current` for the nodal positions ``xe`` (ne, 3, 3)"""
+        dt0, m, ir = self._start.x[:, 0], self._start.x[:, 1:4], self._start.x[:, 4:]
+        w0, c = 2. * self._req / (self.wave_speed * dt0), self.wave_speed
+        S = self._scaled_stiffness(xe, self.thk, m, m * ir)
+        low = torch.stack([(q @ q).flatten(1).norm(dim=1).sqrt() for q in S]).amax(0) <= w0 * w0
+        dte, e = dt0.clone(), torch.nonzero(self.active & ~low).reshape(-1)
+        if len(e):
+            ok = torch.isfinite(S[0][e]).all(2).all(1) & torch.isfinite(S[1][e]).all(2).all(1)          # else no area
+            lam = torch.stack([torch.linalg.eigvalsh(torch.where(ok[:, None, None], q[e], torch.zeros_like(q[e])))[:, -1] for q in S]).amax(0)
+            d = torch.where(ok, 2. * self._req / (c * lam.clamp_min(1e-300).sqrt()), torch.zeros_like(lam))
+            dte[e] = torch.where(d < dt0[e] * (1. - 1e-12), d, dt0[e])
+        return dte
 
     def _dmg_factor(self, xe):
         r"""Factor `1/\sqrt{r_e}` of the time step on the damaged moduli: `r_e` from the highest

@@ -17,6 +17,8 @@ import numpy as np
 import torch
 
 from .determinism import index_add
+from .device_loads import Derived, FixedSum
+from .joint_sum import joint_sum, largest_at_nodes
 from .model import quad_segments
 from .tied import project_nodes
 
@@ -133,13 +135,17 @@ class TiedType2Rupture:
     which a soft tie ensures. Only translations are tied.
 
     The forces act on the secondary node (`f`) and on the main nodes (`-H_j f`); each secondary
-    node keeps its own mass. Time step: `\Delta t \le 2/\sqrt{k (1/m_s + \sum_j H_j^2/m_j)}`.
+    node keeps its own mass. Time step: `\Delta t \le 2/\sqrt{k (1/m_s + \sum_j H_j^2/m_j)}`, the limit of one tie on free masses. In a
+    model with other blocks of joints without mass the step counts all ties at the nodes, the elements and the other joints:
+    :mod:`crashproof.explicit.joint_sum`.
 
     References
     ----------
     Altair Engineering, Radioss Reference Guide, ``/INTER/TYPE2`` (Spotflag 20-22, rupture card,
     comment 6), https://help.altair.com/hwsolvers/rad/topics/solvers/rad/inter_type2_starter_r.htm
     """
+
+    dt_of_others = True             # with other joints in the model: evaluated after the elements at its nodes
 
     def __init__(self, secondary, main, sn, st, k, sr=None, rupt=2, dn_max=1e20, dt_max=1e20,
                  isym=0, ifiltr=0, alpha=1., scale_stress=1., scale_rate=1., scale_dist=1.,
@@ -270,12 +276,44 @@ class TiedType2Rupture:
         eigenvalue of a spring between the secondary node and its projection. `\Delta t \le 2/\omega` is
         the limit of the central-difference scheme.
         """
+        J = joint_sum(s)
+        if J is not None:
+            return J.steps(s, self.dt_conn, self.active)
         m = s.mass
         inv = lambda a: torch.where(a > 0, 1. / a.clamp_min(1e-300), torch.zeros_like(a))
         c = inv(m[self.sec]) + (self.H ** 2 * inv(m[self.seg])).sum(1)
         lam = self.k * c
         dt = 2. / torch.sqrt(lam.clamp_min(1e-300))
         return torch.where(self.active & (lam > 0), dt, torch.full_like(dt, math.inf))
+
+    @property
+    def dt_conn(self):
+        r"""Secondary node and main nodes of each tie, (ns, 5) long tensor"""
+        return torch.cat((self.sec[:, None], self.seg), 1)
+
+    def joint_part(self, solver):
+        r"""Part of the block in the bound of the frequency at each node, for models with several blocks of joints
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver (reads ``X0``, ``u`` and the nodal masses).
+
+        Returns
+        -------
+        (nn,) tensor
+            `\lambda^k_I`, 1 / time^2, zero at the nodes without a joint of the block; see :mod:`crashproof.explicit.joint_sum`.
+        """
+        q = self.__dict__.get('_shared')
+        if q is None:
+            nd, inv = torch.unique(self.dt_conn, return_inverse=True)
+            b = torch.cat((torch.ones_like(self.H[:, :1]), self.H.abs()), 1)
+            q = self._shared = Derived(nodes=nd, inv=inv, b=b, add=FixedSum(inv.reshape(-1), len(nd)))
+        k, m = torch.where(self.active, self.k, torch.zeros_like(self.k)), solver.mass.index_select(0, q.nodes)
+        S = q.add((k[:, None] * q.b).reshape(-1))              # stiffness of all ties at each of the nodes
+        c = torch.where(m > 0, S / m.clamp_min(1e-300), torch.zeros_like(m))
+        lam = torch.where(self.active, (q.b * c[q.inv]).sum(1), torch.zeros_like(self.k))
+        return largest_at_nodes(self.nn, self.dt_conn, torch.where(q.b > 0, lam[:, None], torch.zeros_like(q.b)))
 
     # -----------------------------------------------------------------------------------------
     def _limit(self, d, ds):

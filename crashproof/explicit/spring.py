@@ -26,6 +26,7 @@ import numpy as np
 import torch
 
 from .determinism import index_add
+from .joint_sum import bound_of_step, joint_sum, largest_at_nodes
 
 __all__ = ['SpringLaw', 'Spring4', 'Spring13', 'springs_from_deck', 'massless_dt']
 
@@ -321,7 +322,10 @@ class _Massless:
 
     def _lam_nodes(self, solver):
         r"""Largest element eigenvalue bound `(2/\Delta t_e)^2` of the other blocks at each node
-        (their element time steps of the last evaluation)"""
+        (their element time steps of the last evaluation), and the parts of the other joints if there are any"""
+        J = joint_sum(solver)
+        if J is not None:
+            return J.nodal(solver, springs=False)
         lam = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         last = getattr(solver, '_dt_last', None) or {}
         for i, b in enumerate(solver.model.blocks):
@@ -376,6 +380,25 @@ class _Massless:
         r"""Time steps with the nodal masses of the model and the element bounds of the other
         blocks (see :func:`massless_dt`); failed springs give `+\infty`"""
         return self._massless_dt(solver.mass, self._lam_nodes(solver))
+
+    def joint_part(self, solver):
+        r"""Part of the block in the bound of the frequency at each node, for models with several blocks of joints
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver (reads ``X0``, ``u`` and the nodal masses).
+
+        Returns
+        -------
+        (nn,) tensor
+            `\lambda^k_I`, 1 / time^2, zero at the nodes without a joint of the block; see :mod:`crashproof.explicit.joint_sum`.
+        """
+        return largest_at_nodes(self.nn, self._dtconn, bound_of_step(self._own_step(solver)))
+
+    def _own_step(self, solver):
+        r"""Time steps from all springs without mass at the nodes, without the elements and the other joints"""
+        return self._massless_dt(solver.mass, None)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -740,9 +763,18 @@ class Spring13(_Massless):
         return torch.where(self.active, torch.minimum(dtt, dtr), torch.full_like(dtt, math.inf))
 
     def _stable_dt_current_massless13(self, solver):
+        self._current_k(solver)
+        return self._massless13_dt(solver.mass, solver.Ir, self._lam_nodes(solver))
+
+    def _current_k(self, solver):
+        r"""Stiffness and damping of the springs for the time step, with their current lengths"""
         x = solver.X0 + solver.u
         self._set_massless_k((x[self.c[:, 1]] - x[self.c[:, 0]]).norm(dim=1))
-        return self._massless13_dt(solver.mass, solver.Ir, self._lam_nodes(solver))
+
+    def _own_step(self, solver):
+        r"""As :class:`Spring4`, the smaller of the steps of the translations and the rotations"""
+        self._current_k(solver)
+        return self._massless13_dt(solver.mass, solver.Ir, None)
 
     def masses(self, scale):
         r"""Lumped masses and inertias: half of those of each spring at each of its two nodes

@@ -433,7 +433,8 @@ class _FusedSpring(_FusedLineMixin):
 
     def _lam_nodes(self, solver):
         r"""Largest element eigenvalue bound `(2/\Delta t_e)^2` of the other blocks at the nodes of the springs, (nn,)"""
-        return self._lists().bounds(solver)
+        J = _fj.joint_sum(solver)
+        return self._lists().bounds(solver) if J is None else J.nodal(solver, springs=False)
 
     def _node_sums(self, blocks, names):
         r"""Largest, over the two nodes of each spring, of the sums of the attributes ``names`` over the springs of ``blocks``

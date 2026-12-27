@@ -28,6 +28,8 @@ import numpy as np
 import torch
 
 from .determinism import index_add
+from .device_loads import Derived, FixedSum
+from .joint_sum import bound_of_step, joint_sum, largest_at_nodes
 from .model import quad_segments
 
 __all__ = ['FastenerLaw', 'Fasteners', 'coupling_weights']
@@ -637,7 +639,8 @@ class Fasteners:
     `(2/\Delta t_e)^2` of the other blocks at the coupled nodes is added to `\omega^2`, so that
     the combined system stays stable. The time step thus depends on the shell masses near the
     fastener and the connector stiffness, not on a fictitious fastener mass, and the stiffness
-    of a spot weld can be chosen as for an Abaqus connector without a collapse of the time step.
+    of a spot weld can be chosen as for an Abaqus connector without a collapse of the time step. In a model with other blocks of joints without
+    mass their parts at the nodes are added too: :mod:`crashproof.explicit.joint_sum`.
 
     References
     ----------
@@ -942,8 +945,59 @@ class Fasteners:
         (ne,) tensor
             Time steps before the safety factor, in the time unit of the model.
         """
+        J = joint_sum(solver) if self.combine_dt else None
+        if J is not None:
+            return J.steps(solver, self.dt_conn, self.active)
         lam_e = self._lam_elements(solver) if self.combine_dt else None
         return self._dt(solver.mass, solver.X0 + solver.u, lam_e)
+
+    def joint_part(self, solver):
+        r"""Part of the block in the bound of the frequency at each node, for models with several blocks of joints
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver (reads ``X0``, ``u`` and the nodal masses).
+
+        Returns
+        -------
+        (nn,) tensor
+            `\lambda^k_I`, 1 / time^2, zero at the nodes without a joint of the block; see :mod:`crashproof.explicit.joint_sum`.
+        """
+        return self._at_nodes(self._dt(solver.mass, solver.X0 + solver.u), solver)
+
+    def _off_centre(self, m, x):
+        r"""Part of the frequency of each connector (ne,) that couples the translation and the rotation of its couplings
+
+        Notes
+        -----
+        A force `F` with the arm `a` moves a coupling by `\sum_n (\hat w_n^2 / m_n) (F + q \times r_n)` and turns it, with `q = T^{-1} (a
+        \times F)`. The compliance along `F` has the terms `1 / m_c` and `\lambda_c |a|^2` of the class and the mixed one, at most
+        `2 |g| |T^{-1}| |a|` with `g = \sum_n (\hat w_n^2 / m_n) r_n`, which is zero for equal weights and masses. `|T^{-1}|` is the
+        Frobenius norm of the inverse, written with cross products: nothing here needs the host.
+        """
+        w, mm, xc = self.cw, m[self.cn], x[self.cn]
+        r = xc - (w[..., None] * xc).sum(1)[:, None, :]
+        g = (torch.where(mm > 0, w * w / mm.clamp_min(1e-300), torch.zeros_like(w))[..., None] * r).sum(1).norm(dim=1)
+        T = self._inertia(w, r)
+        A = torch.linalg.cross(T[:, [1, 2, 0]], T[:, [2, 0, 1]], dim=2)                 # adjugate, in rows
+        z = 2. * g * A.flatten(1).norm(dim=1) / (T[:, 0] * A[:, 0]).sum(1)
+        xF, rF = self._xF(x), torch.einsum('cij,cj->ci', self.R, self.rF0).norm(dim=1)
+        ca, cb = self.ca, self.cb
+        h = (xF[cb] - xF[ca]).norm(dim=1)
+        return self.law.kmax * (self.nconn[ca] * z[ca] * (rF[ca] + h) + self.nconn[cb] * z[cb] * rF[cb])
+
+    def _at_nodes(self, dt, solver):
+        r"""Nodal bound (nn,) from the own steps ``dt`` of the connectors: the largest of each coupling, added over the couplings at a node"""
+        q = self.__dict__.get('_coupled')
+        if q is None:
+            on = (self.cw > 0).reshape(-1)
+            nd, inv = torch.unique(self.cn.reshape(-1)[on], return_inverse=True)
+            row = torch.arange(len(self.cn), device=self.dev)[:, None].expand(self.cn.shape).reshape(-1)[on]
+            q = self._coupled = Derived(nodes=nd, row=row, add=FixedSum(inv, len(nd)))
+        lam = bound_of_step(dt) + torch.where(self.active, self._off_centre(solver.mass, solver.X0 + solver.u), torch.zeros_like(dt))
+        lam = largest_at_nodes(len(self.cn), torch.stack((self.ca, self.cb), 1), lam)
+        return lam.new_zeros(self.nn).index_copy(0, q.nodes, q.add(lam.index_select(0, q.row)))
 
     # -----------------------------------------------------------------------------------------
     def _update_rotations(self, xc):

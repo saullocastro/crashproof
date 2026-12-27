@@ -43,6 +43,7 @@ from .cohesive import BilinearTractionSeparation
 from .cohesive_contact import CohesiveContact
 from .device_loads import Derived
 from .fastener import FastenerLaw, Fasteners
+from .joint_sum import joint_sum
 from .tied_rupture import TiedType2Rupture
 
 __all__ = ['FusedTiedType2Rupture', 'FusedFasteners', 'FusedCohesiveContact', 'NodeBounds', 'why_not']
@@ -266,6 +267,9 @@ class FusedTiedType2Rupture(_FusedJoint, TiedType2Rupture):
         (ns,) tensor
             Before the safety factor, in the time unit of the model; ``inf`` for broken ties.
         """
+        J = joint_sum(s)
+        if J is not None:
+            return self.dte.copy_(J.steps(s, self.dt_conn, self.active))
         self._blk.dt(s.mass.contiguous())
         return self.dte
 
@@ -330,9 +334,28 @@ class FusedFasteners(_FusedJoint, Fasteners):
         (ne,) tensor
             Before the safety factor, in the time unit of the model; ``inf`` for failed connectors.
         """
+        J = joint_sum(solver) if self.combine_dt else None
+        if J is not None:
+            return self.dte.copy_(J.steps(solver, self.dt_conn, self.active))
         lam = self._lam_elements(solver) if self.combine_dt else self._none
         self._blk.dt(solver.X0.contiguous(), solver.u.contiguous(), solver.mass.contiguous(), lam)
         return self.dte
+
+    def joint_part(self, solver):
+        r"""As the torch block, with the compiled steps of the connectors
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver (reads ``X0``, ``u`` and ``mass``).
+
+        Returns
+        -------
+        (nn,) tensor
+            See :meth:`Fasteners.joint_part <crashproof.explicit.fastener.Fasteners.joint_part>`.
+        """
+        self._blk.dt(solver.X0.contiguous(), solver.u.contiguous(), solver.mass.contiguous(), self._none)
+        return self._at_nodes(self.dte, solver)
 
 
 class FusedCohesiveContact(_FusedJoint, CohesiveContact):
@@ -407,11 +430,23 @@ class FusedCohesiveContact(_FusedJoint, CohesiveContact):
         r"""Largest `(2/\Delta t_e)^2` of the other elements at each node of the interface plus the bound of the contacts (nn,)"""
         if not getattr(solver, '_dt_last', None):
             return self._none
-        lam, m = self._work.bounds(solver), solver.mass
-        for c in getattr(solver.model, 'contacts', []):
-            if getattr(c, 'stifn', None) is not None:          # none before the first increment
-                lam = lam + torch.where(m > 0, 2. * c.nodal_stiffness().to(m.dtype) / m.clamp_min(1e-300), torch.zeros_like(m))
-        return lam
+        return self._lam_contacts(solver, self._work.bounds(solver))
+
+    def stable_dt_current(self, solver):
+        r"""Time steps of the pairs, compiled; with several blocks of joints from the sum at the nodes (see the torch block)
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+
+        Returns
+        -------
+        (ne,) tensor
+            Before the safety factor, in the time unit of the model; ``inf`` for released pairs.
+        """
+        x = super().stable_dt_current(solver)
+        return x if x is self.dte else self.dte.copy_(x)
 
     def _dt_pairs(self, lam_e=None):
         r"""Time step of each pair (ne,) from the row sums and, if given, the bounds ``lam_e`` of the other elements (nn,)"""

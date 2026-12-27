@@ -1131,6 +1131,16 @@ Constraints, walls, loads and contact
         assembled system, in both orders of the blocks; 40 increments at rest (``tests/test_short_increment.py``)
       - not above the critical step, not below a fifth of it; constant to 1e-12
     * -
+      - time step of crushed three-node shells: strip pressed to a tenth of its height in torch, compiled and device-time blocks, the step
+        against its definition (``tests/test_shell3.py``); QA tube ``crashtriangles`` with 1, 0.4 and 0.15 times the increment
+      - stable (before: unstable); internal energy 20047, 20014, 19999 (before: 16771, 20013, 19999; OpenRadioss 20025)
+    * -
+      - several blocks of joints without mass (fasteners, cohesive contacts, ties with rupture, springs): all pairs of types between two
+        plates and stacks of 3 to 5 layers against the largest frequency of the assembled system; runs of shell layers at 0.9 of
+        the step in torch, compiled and device-time blocks, batches and two processes (``tests/test_joint_sum.py``)
+      - not above the critical step, not below 0.4 of it (0.3 for a mix of nine blocks); kinetic energy below twice the first one; the same
+        increments in all ways
+    * -
       - largest stable increment by bisection over that rule (the smaller of the nodal and the element time
         step): two shell plates decoupled and joined by a tie, an RBE2 or an RBE3, free or with a stiff contact
         (100 times `E` per unit length) on the joined nodes, offsets up to 0.6 of the element size
@@ -1360,6 +1370,11 @@ Constraints, walls, loads and contact
       - no divergence; rebound (v = 0 at 1.86 ms, impactor free at 4.5 ms with +1363 mm/s);
         released 2657 / 1779 mm2; balance with ALLCT within +0.51 % (to 10 ms: -0.12 %);
         ALLHG/ALLIE 31 % at 4.5 ms (34 % at 10 ms), see the hourglass row
+    * -
+      - impact demonstrator (two interfaces) with the time step that adds both interfaces, since 2026-12-27; compiled blocks, h = 4 mm to
+        3 ms and h = 2.667 mm to 1.3 ms against the step before. The other rows of the demonstrator were made with the step before
+      - 15 % and 31 % more increments; impactor velocity +2277 (before +2226) and -1041 mm/s (-1025), released 1712 / 368 mm2
+        (1808 / 384) and 2140 / 363 (2155 / 384), energy balance within 0.1 %
     * - automatic layer contact (``CohesiveContact(layer_contact='auto')``, default)
       - stacked shell plates, release in shear under compression
         (``tests/test_layer_contact.py``); switches (off, contacts given, no

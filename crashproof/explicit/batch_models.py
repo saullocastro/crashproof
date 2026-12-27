@@ -35,6 +35,7 @@ from .determinism import index_add
 from .device_loads import DeviceLoads, hostprop
 from .distributed import _CONSTANT, _PER_ELEMENT, BLOCKS, _torch_class
 from .handover import StateHook
+from .joint_sum import start_joints
 from .model import Amplitude, CrashModel, Load, Prescribed
 from .pretension import PretensionSection
 from .rbe import link_ties
@@ -982,7 +983,7 @@ class BatchSolver(CrashSolver):
         inf, K = math.inf, len(self.views)
         dk = torch.full((K,), inf, dtype=self.dtype, device=self.dev)
         if not initial and not self.model.dt_min_target:
-            self._forget_joints()
+            start_joints(self)
         for i, b in self._dt_order():                          # joints last, as in a single run
             k = self._block_design[i]
             if not initial and hasattr(b, 'stable_dt_current'):
@@ -1294,7 +1295,7 @@ class BatchSolver(CrashSolver):
 
         def least(k, x):
             one[k] = x if one[k] is None else torch.minimum(one[k], x)
-        self._forget_joints()
+        start_joints(self)
         for i, b in self._dt_order():
             k = self._block_design[i]
             if isinstance(k, int) and b.view.ended:

@@ -25,6 +25,7 @@ import numpy as np
 import torch
 
 from crashproof.explicit.cohesive import GAUSS, _shape, frame_forces
+from crashproof.explicit.joint_sum import joint_sum
 from crashproof.explicit.model import quad_segments
 from crashproof.explicit.tied import TiedType2, project_nodes
 from crashproof.explicit.determinism import index_add
@@ -521,7 +522,8 @@ class CohesiveContact:
     interface step (independent of it, both `k` and `m` scale with the area), was unstable
     (verif/crash/cohesive_contact/impact_demo.py, 1.6 mm mesh: negative dissipation). The bound is
     conservative (0.7 of the exact critical step on a bonded two-layer strip, test
-    ``test_dt_bound_strip``).
+    ``test_dt_bound_strip``). In a model with other blocks of joints without mass (for example one interface between each two layers) their
+    parts at the node are added too: :mod:`crashproof.explicit.joint_sum`.
 
     **Combination with a penalty contact.** The layers are initially at the contact distance
     of shell contacts (gap `(t_m + t_s)/2`), so a contact between them would act in
@@ -922,13 +924,33 @@ class CohesiveContact:
                              torch.zeros_like(x))
             lam.scatter_reduce_(0, conn.reshape(-1).clamp_min(0),
                                 le[:, None].expand_as(conn).reshape(-1), reduce='amax')
-        # penalty contacts on the same nodes: (2 / dt_I)^2 = 2 k_I / m_I of their nodal stiffness
+        return self._lam_contacts(solver, lam)
+
+    @staticmethod
+    def _lam_contacts(solver, lam=None):
+        r"""``lam`` plus the bound `(2 / \Delta t_I)^2 = 2 k_I / m_I` of the nodal stiffness of the penalty contacts, (nn,)"""
         m = solver.mass
         for c in getattr(solver.model, 'contacts', []):
             if getattr(c, 'stifn', None) is not None:          # none before the first increment
-                kc = c.nodal_stiffness().to(self.dtype)
-                lam = lam + torch.where(m > 0, 2. * kc / m.clamp_min(1e-300), torch.zeros_like(m))
+                x = torch.where(m > 0, 2. * c.nodal_stiffness().to(m.dtype) / m.clamp_min(1e-300), torch.zeros_like(m))
+                lam = x if lam is None else lam + x
         return lam
+
+    def joint_part(self, solver):
+        r"""Part of the block in the bound of the frequency at each node, for models with several blocks of joints
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver (reads ``X0``, ``u`` and the nodal masses).
+
+        Returns
+        -------
+        (nn,) tensor
+            `\lambda^k_I`, 1 / time^2, zero at the nodes without a joint of the block; see :mod:`crashproof.explicit.joint_sum`.
+        """
+        self._row_sums(solver.X0 + solver.u, solver.mass, getattr(solver, 'Ir', torch.zeros_like(solver.mass)))
+        return torch.maximum(self.lam_t, self.lam_r)
 
     @property
     def dt_conn(self):
@@ -1000,6 +1022,9 @@ class CohesiveContact:
         other blocks at that node; see the Notes of :class:`CohesiveContact`.
         """
         Ir = getattr(solver, 'Ir', None)
+        J = joint_sum(solver) if self.combine_dt else None
+        if J is not None:                                      # the rows were evaluated by joint_part
+            return J.steps(solver, self.dt_conn, self.active, self._lam_contacts(solver))
         self._row_sums(solver.X0 + solver.u, solver.mass,
                        torch.zeros_like(solver.mass) if Ir is None else Ir)
         return self._dt_pairs(self._lam_elements(solver) if self.combine_dt else None)

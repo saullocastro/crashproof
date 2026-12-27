@@ -115,38 +115,26 @@ FEX_HD inline double sym_eig_max(double S[N][N]) {
     return m;
 }
 
-// tri_freq_ratio: Shell3.frequency_ratio with E = rho = 1. The nonzero eigenvalues of M^-1/2 K M^-1/2,
+// tri_stiffness: scaled stiffness of the free element, Sm (membrane) and Sb (bending, transverse shear), with
+// E = rho = 1, for the nodal masses m and rotary inertias I. The nonzero eigenvalues of M^-1/2 K M^-1/2,
 // K = B^T S B, are those of S^1/2 B M^-1 B^T S^1/2: 3 x 3 for the membrane (three strains), 5 x 5 for
 // the bending with the transverse shear (three curvatures, two shear strains); S^1/2 is the Cholesky
 // factor of the section stiffness (rows scaled below).
-// Notes:
-//   r = omega L_c / (2 c), omega the highest natural frequency of the free element with its lumped
-//   masses m_a = p_a rho t A and rotary inertias m_a (2 A / 9 + t^2 / 12); p_a the node fractions
-//   (corner angle / pi, or 1/3). r does not depend on E and rho.
+// Notes: the squares of the natural frequencies are the eigenvalues of Sm and Sb.
 // References:
-//   shell3.py, Shell3.frequency_ratio and Shell3._node_fractions (torch reference).
-FEX_HD inline double tri_freq_ratio(const ShellParams& P, const double xe[3][3], double t, double A, const double* bx,
-                                    const double* by, const double* xl, const double* yl) {
+//   shell3.py, Shell3._scaled_stiffness (torch reference, with the 6 x 6 and 9 x 9 matrices).
+FEX_HD inline void tri_stiffness(const ShellParams& P, double t, double A, const double* bx, const double* by,
+                                 const double* xl, const double* yl, const double* m, const double* I, double Sm[3][3],
+                                 double Sb[5][5]) {
     const double nu = P.m.nu, D = 1. / (1. - nu * nu), G = 1. / (2. * (1. + nu));
     TriShear c;
     tri_shear(bx, by, xl, yl, c);
-    double p[3];                     // Shell3._node_fractions
-    for (int i = 0; i < 3; i++) {
-        if (P.frame == 1) { p[i] = 1. / 3.; continue; }
-        const int j = (i + 1) % 3, k = (i + 2) % 3;
-        const double a[3] = {xe[j][0] - xe[i][0], xe[j][1] - xe[i][1], xe[j][2] - xe[i][2]};
-        const double b[3] = {xe[k][0] - xe[i][0], xe[k][1] - xe[i][1], xe[k][2] - xe[i][2]};
-        double cs = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (norm3(a) * norm3(b));
-        cs = cs > 1. ? 1. : (cs < -1. ? -1. : cs);
-        p[i] = acos(cs) / 3.14159265358979323846;
-    }
-    const double me = t * A, ie = me * (2. * A / 9. + t * t / 12.);
     // D^1/2: e -> sqrt(D) (e1 + nu e2, sqrt(1 - nu^2) e2, sqrt((1 - nu) / 2) e3)
     const double d0 = sqrt(D), d1 = sqrt(D * (1. - nu * nu)), d2 = sqrt(D * 0.5 * (1. - nu));
     double Bm[3][6], Bb[5][9];
     const double fm = sqrt(A * t), fb = sqrt(A * (t * t * t) / 12.), fs = sqrt(A * P.kshear * G * t);
     for (int a = 0; a < 3; a++) {
-        const double im = 1. / sqrt(me * p[a]), ir = 1. / sqrt(ie * p[a]);
+        const double im = 1. / sqrt(m[a]), ir = 1. / sqrt(I[a]);
         Bm[0][a] = fm * d0 * bx[a] * im; Bm[0][3 + a] = fm * d0 * nu * by[a] * im;
         Bm[1][a] = 0.;                   Bm[1][3 + a] = fm * d1 * by[a] * im;
         Bm[2][a] = fm * d2 * by[a] * im; Bm[2][3 + a] = fm * d2 * bx[a] * im;
@@ -158,7 +146,6 @@ FEX_HD inline double tri_freq_ratio(const ShellParams& P, const double xe[3][3],
         Bb[3][a] = fs * bx[a] * im; Bb[3][3 + a] = fs * c.cxx[a] * ir; Bb[3][6 + a] = fs * c.cxy[a] * ir;
         Bb[4][a] = fs * by[a] * im; Bb[4][3 + a] = fs * c.cyx[a] * ir; Bb[4][6 + a] = fs * c.cyy[a] * ir;
     }
-    double Sm[3][3], Sb[5][5];
     for (int i = 0; i < 3; i++)
         for (int j = 0; j < 3; j++) {
             Sm[i][j] = 0.;
@@ -169,6 +156,31 @@ FEX_HD inline double tri_freq_ratio(const ShellParams& P, const double xe[3][3],
             Sb[i][j] = 0.;
             for (int k = 0; k < 9; k++) Sb[i][j] += Bb[i][k] * Bb[j][k];
         }
+}
+
+// tri_freq_ratio: Shell3.frequency_ratio with E = rho = 1.
+// Notes:
+//   r = omega L_c / (2 c), omega the highest natural frequency of the free element with its lumped
+//   masses m_a = p_a rho t A and rotary inertias m_a (2 A / 9 + t^2 / 12); p_a the node fractions
+//   (corner angle / pi, or 1/3). r does not depend on E and rho.
+// References:
+//   shell3.py, Shell3.frequency_ratio and Shell3._node_fractions (torch reference).
+FEX_HD inline double tri_freq_ratio(const ShellParams& P, const double xe[3][3], double t, double A, const double* bx,
+                                    const double* by, const double* xl, const double* yl) {
+    double p[3];                     // Shell3._node_fractions
+    for (int i = 0; i < 3; i++) {
+        if (P.frame == 1) { p[i] = 1. / 3.; continue; }
+        const int j = (i + 1) % 3, k = (i + 2) % 3;
+        const double a[3] = {xe[j][0] - xe[i][0], xe[j][1] - xe[i][1], xe[j][2] - xe[i][2]};
+        const double b[3] = {xe[k][0] - xe[i][0], xe[k][1] - xe[i][1], xe[k][2] - xe[i][2]};
+        double cs = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (norm3(a) * norm3(b));
+        cs = cs > 1. ? 1. : (cs < -1. ? -1. : cs);
+        p[i] = acos(cs) / 3.14159265358979323846;
+    }
+    const double me = t * A, ie = me * (2. * A / 9. + t * t / 12.);
+    double m[3], I[3], Sm[3][3], Sb[5][5];
+    for (int a = 0; a < 3; a++) { m[a] = me * p[a]; I[a] = ie * p[a]; }
+    tri_stiffness(P, t, A, bx, by, xl, yl, m, I, Sm, Sb);
     const double w2 = dmax(sym_eig_max<3>(Sm), sym_eig_max<5>(Sb));
     return sqrt(w2 < 0. ? 0. : w2) * tri_charlen(xe, A) / 2.;
 }
@@ -181,6 +193,41 @@ FEX_HD inline double tri_dt_of(const ShellParams& P, const ShellArrays& S, int e
                                const double* bx, const double* by, const double* xl, const double* yl) {
     const double f = P.dn / tri_freq_ratio(P, xe, S.kdr[e], A, bx, by, xl, yl);
     return tri_charlen(xe, A) / P.wave * (f > 1. ? 1. : f);
+}
+
+// sq_norm: Frobenius norm of S S, whose square root is not below the largest eigenvalue of S.
+// Notes: none.
+// References: none (elementary algebra).
+template <int N>
+FEX_HD inline double sq_norm(const double S[N][N]) {
+    double q = 0.;
+    for (int i = 0; i < N; i++)
+        for (int j = 0; j < N; j++) {
+            double a = 0.;
+            for (int k = 0; k < N; k++) a += S[i][k] * S[k][j];
+            q += a * a;
+        }
+    return sqrt(q);
+}
+
+// tri_dt_fallen: Shell3._stable_dt_fallen on the positions xe, S.hgv (5 per element): the first step, the nodal
+// masses and the ratio of the rotary inertias of the start, for rho = 1
+// Notes: dt = min(dt_0, 2 r_0 / (c omega)), omega with the current geometry and thickness and the masses of the start. The
+// eigenvalues are needed only where the bound sqrt(|S S|) of the largest one does not exclude a fall.
+// References:
+//   shell3.py, Shell3._stable_dt_fallen (torch reference).
+FEX_HD inline double tri_dt_fallen(const ShellParams& P, const ShellArrays& S, int e, double A, const double* bx,
+                                   const double* by, const double* xl, const double* yl) {
+    const double* s = S.hgv + 5 * e;
+    const double m[3] = {s[1], s[2], s[3]}, I[3] = {s[1] * s[4], s[2] * s[4], s[3] * s[4]};
+    double Sm[3][3], Sb[5][5];
+    tri_stiffness(P, S.thk[e], A, bx, by, xl, yl, m, I, Sm, Sb);
+    const double w0 = 2. * P.dn / (P.wave * s[0]);
+    if (sqrt(sq_norm<3>(Sm)) <= w0 * w0 && sqrt(sq_norm<5>(Sb)) <= w0 * w0) return s[0];
+    const double w2m = sym_eig_max<3>(Sm), w2b = sym_eig_max<5>(Sb);
+    if (!(w2m < INFINITY && w2b < INFINITY)) return 0.;          // no area
+    const double d = 2. * P.dn / (P.wave * sqrt(dmax(w2m, w2b)));
+    return d < s[0] * (1. - 1e-12) ? d : s[0];
 }
 
 // tri_element: one increment of element e (Shell3.forces)
@@ -248,13 +295,15 @@ FEX_HD inline void tri_element(const ShellParams& P, const ShellArrays& S, int e
         double dte = act ? tri_dt_of(P, S, e, xe, A, bx, by, xl, yl) : INFINITY;
         del_small_dt(S, e, act, P.dtrel > 0. ? dmax(P.dtdel, P.dtrel * S.estab[e]) : P.dtdel, dte);
         S.dte[e] = dte;
+    } else if (S.hgv) {
+        S.dte[e] = act ? tri_dt_fallen(P, S, e, A, bx, by, xl, yl) : S.hgv[5 * e];
     }
 }
 
-// tri_dt: element time step on the current geometry (Shell3._stable_dt_current_opt)
-// Notes: INFINITY for a deleted element.
+// tri_dt: element time step on the current geometry (Shell3._stable_dt_current_opt, Shell3._stable_dt_fallen)
+// Notes: a deleted element has INFINITY with the time-step options and its first step without them.
 // References:
-//   shell3.py, Shell3._stable_dt_current_opt (torch reference).
+//   shell3.py, Shell3._stable_dt_current_opt, Shell3._stable_dt_fallen (torch reference).
 FEX_HD inline void tri_dt(const ShellParams& P, const ShellArrays& S, int e) {
     double xe[3][3], R[3][3], bx[3], by[3], xl[3], yl[3];
     for (int a = 0; a < 3; a++) {
@@ -262,7 +311,8 @@ FEX_HD inline void tri_dt(const ShellParams& P, const ShellArrays& S, int e) {
         for (int i = 0; i < 3; i++) xe[a][i] = S.X0[3 * nd + i] + S.u[3 * nd + i];
     }
     const double A = tri_geometry(xe, R, bx, by, xl, yl);
-    S.dte[e] = S.active[e] ? tri_dt_of(P, S, e, xe, A, bx, by, xl, yl) : INFINITY;
+    if (S.hgv) S.dte[e] = S.active[e] ? tri_dt_fallen(P, S, e, A, bx, by, xl, yl) : S.hgv[5 * e];
+    else S.dte[e] = S.active[e] ? tri_dt_of(P, S, e, xe, A, bx, by, xl, yl) : INFINITY;
 }
 
 }  // namespace fexs

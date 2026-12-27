@@ -33,6 +33,7 @@ from crashproof.explicit.fastener import FastenerLaw, Fasteners  # noqa: E402
 from crashproof.explicit.fused_contact import CompiledContact, fuse_contacts  # noqa: E402
 from crashproof.explicit.fused_rigid import fuse_rigid  # noqa: E402
 from crashproof.explicit.fused_shell import fuse_model  # noqa: E402
+from crashproof.explicit.joint_sum import start_joints  # noqa: E402
 from crashproof.explicit.model import Amplitude, CrashModel, Prescribed  # noqa: E402
 from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening  # noqa: E402
 from crashproof.explicit.pretension import FastenerCut, PretensionSection, add_pretension  # noqa: E402
@@ -263,6 +264,7 @@ def test_one_increment(name, tmp_path):
             q.fint.zero_()
             for b in q.model.blocks[2:]:
                 b.forces(q, q.dt)
+            start_joints(q)
             dt = [b.stable_dt_current(q).clone() for b in q.model.blocks[2:]]
             st = state(q, 2)
             out.append({**{k: v for k, v in st.items() if k == 'fint' or k[0].isdigit()},
@@ -409,6 +411,10 @@ def test_pretension_reaches_its_force():
 def test_element_bounds(name):
     r"""The largest bounds of the other elements at the nodes of the joints are those of the torch blocks bit for bit"""
     s, c = solver(name, False, 50), solver(name, True, 50)
+    if s._joint_sum is not None:                               # with the parts of the other joints: round-off of their own steps
+        x, y = s._joint_sum.nodal(s), c._joint_sum.nodal(c)
+        assert torch.allclose(x, y, rtol=1e-11, atol=0.)
+    s._joint_sum = c._joint_sum = None
     for a, b in zip(s.model.blocks[2:], c.model.blocks[2:]):
         c._dt_last = dict(s._dt_last)
         if isinstance(a, Fasteners):

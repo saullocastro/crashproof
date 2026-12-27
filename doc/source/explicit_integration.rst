@@ -161,8 +161,29 @@ scaling.
 
 **Joints without mass.** Springs without mass, fasteners and cohesive contacts have no time step of their own. Theirs is
 `2 / \sqrt{\lambda}` with `\lambda = \lambda^0 + \max_I \lambda_I`: the part of the joint and the largest value
-`(2 / \Delta t_e)^2` of the elements and of the joints evaluated before it at its nodes `I`. They are evaluated after the elements, in the order of
-``model.blocks``, and forget the values of the increment before; the last joint at a node then holds the sum of all.
+`(2 / \Delta t_e)^2` of the elements at its nodes `I`. When a model has several blocks of joints (ties with rupture included; all springs
+without mass count as one block), a node gets the sum of the parts of all blocks that act on it, because each of them uses the
+whole mass of the node:
+
+.. math::
+    \Delta t = \min_I \frac{2}{\sqrt{\lambda^E_I + \sum_k \lambda^k_I}}, \qquad \lambda^E_I = \max_{e \ni I} (2 / \Delta t_e)^2 .
+
+With two or more blocks this is below the critical step for any number and mix of them (:mod:`crashproof.explicit.joint_sum` has the proof,
+and the limits of a model with a single block: ties with rupture do not count the shells then, and need a smaller ``dt_factor`` when
+they are stiff). In a delamination model
+with one cohesive interface between each two layers, an inner layer has two interfaces, whatever the number of layers. The increment is
+then `\sqrt{(E + o) / (E + 2 o)}` of that with one interface, where `E` is the part of the shells and `o` that of an interface: 0.95 for
+`o = 0.12 E`, 0.82 for `o = E` and at worst 0.71.
+
+**Three-node shells.** The step of a :class:`~crashproof.explicit.shell3.Shell3` element is that of the initial geometry, and less when the
+element is crushed: `\Delta t_e = \min(\Delta t_e^0, 2 r_{eq} / \omega_e)` with the frequency `\omega_e` of the element in its current shape
+and thickness and with its constant mass
+(:meth:`~crashproof.explicit.shell3.Shell3.stable_dt_current`). A triangle of usual shape keeps its first step until about 70 % of
+its height, then the step falls as the square root of the height. A run with crushed triangles therefore needs more
+increments, and the warning below names the element if it goes too far. Versions before 27 December 2026 kept the first step for the
+whole run: a strip pressed to a tenth of its height became unstable without a message, and the QA tube ``crashtriangles`` had 16 %
+less internal energy than with a small increment (16771 instead of 20000; now 20047, OpenRadioss 20025). The deletion by time step of the
+reader and of ``set_dt_delete`` compares, as before, the step of an element of the current size (``stable_dt_of``).
 
 **When the increment falls towards zero.** A run whose increment becomes very short does not end. The solver warns once when the
 increment is below 1 % of the first one, and names the element, joint, contact or node that sets it, its part and what
@@ -185,8 +206,8 @@ can be done (:mod:`crashproof.explicit.short_increment`; ``solver.short_incremen
       - 11452
       - 0.96
     * - Tube of 3-node shells, ``crashtriangles`` (QA)
-      - 1543
-      - 1.00
+      - 1860
+      - 0.75
     * - Tube of 35k 4-node shells (``ShellQEPH``), axial crash
       - 15597
       - 0.52

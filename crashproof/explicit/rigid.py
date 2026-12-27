@@ -12,9 +12,12 @@ The class plugs into :class:`crashproof.explicit.solver.CrashSolver` through ``s
 ``update_velocity``, ``update_acceleration``, ``kinetic_energy`` and ``reactions``.
 """
 import math
+import warnings
 
 import numpy as np
 import torch
+
+from .short_increment import _node, _part
 
 
 def _hat(v):
@@ -181,6 +184,42 @@ def _parallel(d, m):
     return (m[:, None, None] * (dd[:, None, None] * eye - d[:, :, None] * d[:, None, :])).sum(0)
 
 
+def _warn_moved_master(body, solver, x, xg):
+    r"""Warn when ``icog`` 1 or 2 moves the master of ``body`` from ``x[master]`` to ``xg`` and elements outside the body use the node
+
+    An element with all its nodes in the body moves with it and does not count. In a decomposed run the first process warns, for the
+    whole model.
+    """
+    if getattr(solver, 'rank', 0):
+        return
+    model, m = getattr(solver, 'gm', None) or solver.model, body.master
+    inside = np.zeros(solver.nn + 1, bool)                     # the last entry: no node (-1)
+    inside[body.nodes.cpu().numpy()] = inside[-1] = True
+    info, found, size, count = getattr(model, 'radioss', None), [], 0., 0
+    for i, b in enumerate(model.blocks):
+        c = getattr(b, 'conn', None)
+        c = np.asarray(c.cpu() if isinstance(c, torch.Tensor) else [] if c is None else c)
+        if c.ndim != 2 or c.dtype.kind not in 'iu' or not c.size:
+            continue
+        e = np.nonzero((c == m).any(1) & ~inside[c].all(1))[0]
+        if len(e):
+            nd = np.unique(c[e])
+            size = max(size, float((x[torch.as_tensor(nd[nd >= 0], device=x.device)] - x[m]).norm(dim=1).max()))
+            ids = getattr(b, 'elem_id', None)
+            found.append('%s: element%s %s%s' % (_part(b, i, info), 's' * (len(e) > 1), ', '.join(
+                str(int(j if ids is None else ids[j])) for j in e[:3]), ', ...' * (len(e) > 3)))
+            count += len(e)
+    move = float((xg - x[m]).norm())
+    if not found or move <= 1e-6 * size:
+        return
+    name = getattr(solver, 'name', None)
+    warnings.warn('%s%s: icog = %d moves the main node, %s, by %.3g to the centre of mass, but %d element%s outside the rigid body use%s it '
+                  'and start%s distorted by this distance (%s). Give the body a main node of its own that no element uses, or keep the node '
+                  'in place with icog = 3 (/RBODY: ICoG = 3)' % (
+                      'design %s: ' % name if name else '', body.name, body.icog, _node(m, info), move, count, 's' * (count > 1),
+                      's' * (count == 1), 's' * (count == 1), '; '.join(found)), UserWarning, stacklevel=2)
+
+
 class RigidBody:
     r"""Rigid body with a master node and a group of slave nodes (OpenRadioss ``/RBODY``)
 
@@ -319,7 +358,7 @@ class RigidBody:
     (:class:`~crashproof.explicit.tied.TiedType2`, ``ValueError``); slaves must not have
     prescribed dofs; no sensors,
     no rigid-wall flag, no failure (``Ifail``); a master moved by ``icog = 1, 2`` should not be
-    connected to elements (they were set up on the initial position).
+    connected to elements outside the body (they were set up on the initial position and start distorted: the set-up warns).
 
     References
     ----------
@@ -432,6 +471,7 @@ class RigidBody:
         self.M, self.Jp, self.R, self.I0 = M, lam, Q, I
         # the master is the centre
         if self.icog in (1, 2):
+            _warn_moved_master(self, solver, x, xg)
             solver.X0[m] = xg - solver.u[m]
         solver.rot[m] = True
         self.rho = (xs - xg) @ Q                      # body coordinates of the slaves, (ns, 3)
