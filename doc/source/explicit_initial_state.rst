@@ -74,7 +74,10 @@ hence the force-controlled settle after such a hand-over with a version 1
 file. Format version 2 (below) carries the contact state and removes the
 settle step. Stick friction
 forces are not carried and start at zero; the hourglass forces of the
-one-point shells are (``elements/shell/hourglass``).
+one-point shells are (``elements/shell/hourglass``), and so are the stresses of the physical stabilisation of
+:class:`~crashproof.explicit.shell4.ShellQEPH` (``elements/shell/stabilisation``). The state holds the velocities of
+the current time, so that a moving
+structure goes on as in the uninterrupted run, except for the viscous hourglass forces of the first increment.
 :func:`~crashproof.explicit.handover.state_from_solver` writes the state of a
 crashproof run in the same format, and refuses a state that the format cannot hold
 (forces of springs, fasteners and cohesive interfaces, deleted elements, damage;

@@ -53,6 +53,11 @@ dataset                                 content
 ``elements/shell/hourglass`` (ne, 3)    hourglass forces of the stiffness hourglass
                                         control of one-point quadrilaterals (``hgf`` of
                                         Shell4; optional, crashproof only)
+``elements/shell/stabilisation``        (ne, 12) stresses of the physical stabilisation of ShellQEPH (``hgs``), with
+                                        ``stabilisation_energy`` (ne,), their part of the internal energy, and
+                                        ``drilling`` (ne, 7), the stresses of its drilling model ``'zhu'``;
+                                        ``drilling_moment`` (ne, 4), those of the drilling stiffness (``mdr``)
+                                        (optional, crashproof only)
 ``elements/beam/id`` (ne,)              beam element identifiers
 ``elements/beam/force_local`` (ne, 3)   axial force and shears ``N V2 V3`` in the beam
                                         local axes (Abaqus ``SF1 SF2 SF3``)
@@ -865,7 +870,16 @@ class StateHook:
             b.sv[r, :, 0] = torch.as_tensor(d['epsp'], dtype=dt, device=dev)
         if 'hourglass' in d and hasattr(b, 'hgf'):
             b.hgf[r] = torch.as_tensor(d['hourglass'], dtype=dt, device=dev).reshape(-1, 3)
+        if 'stabilisation' in d and hasattr(b, 'hgs'):
+            b.hgs[r] = torch.as_tensor(d['stabilisation'], dtype=dt, device=dev).reshape(-1, 12)
+        if 'drilling' in d and hasattr(b, 'hgd'):
+            b.hgd[r] = torch.as_tensor(d['drilling'], dtype=dt, device=dev).reshape(-1, 7)
+        if 'drilling_moment' in d and hasattr(b, 'mdr'):
+            b.mdr[r] = torch.as_tensor(d['drilling_moment'], dtype=dt, device=dev).reshape(-1, 4)
         b.eint[r] = elastic_energy_shell(b, rows)
+        if 'stabilisation_energy' in d and hasattr(b, 'estab'):
+            b.estab[r] = torch.as_tensor(d['stabilisation_energy'], dtype=dt, device=dev).reshape(-1)
+            b.eint[r] += b.estab[r]
 
     # -- beams -------------------------------------------------------------------------------
     def _beam(self, s, b, rows, d):
@@ -1073,6 +1087,8 @@ def _voigt(S):
 def state_from_solver(solver, source='crashproof', contact=True, missing='error'):
     r"""The current state of a solver as a :class:`PreloadState`
 
+    The velocities are those of the current time, `v^n = v^{n-1/2} + \tfrac12\Delta t\,a^n`: the run that starts from the state takes them so
+    and its first half-step velocity is that of the run that goes on.
     Displacements include ``model.u_offset`` (a run started by :func:`apply_state`); shell
     stresses in global axes at the section points; beam resultants in the beam local axes, with the axes and the
     plastic strain of the section, fibre and quadratic beams with the
@@ -1125,8 +1141,9 @@ def state_from_solver(solver, source='crashproof', contact=True, missing='error'
     off = getattr(m, 'u_offset', None)
     if off is not None:
         u += np.asarray(off)[:nn0]
-    nodes = dict(id=ids, u=u, v=s.v.detach().cpu().numpy()[:nn0].copy(),
-                 w=s.w.detach().cpu().numpy()[:nn0].copy())
+    half = 0.5 * float(s.dt_prev) if s.inc else 0.             # the velocities of the solver are half an increment behind
+    nodes = dict(id=ids, u=u, v=(s.v + half * s.a).detach().cpu().numpy()[:nn0].copy(),
+                 w=(s.w + half * s.wdot * s.rot[:, None]).detach().cpu().numpy()[:nn0].copy())
     elements = {}
     counts = {}
     lost = ['block %d, %s' % (i, w) for i, w in enumerate(map(_lost, m.blocks)) if w]
@@ -1170,6 +1187,9 @@ def state_from_solver(solver, source='crashproof', contact=True, missing='error'
             # zeros for shells without stiffness hourglass forces (keeps the rows aligned)
             new['hourglass'] = (b.hgf.detach().cpu().numpy() if hasattr(b, 'hgf')
                                 else np.zeros((b.ne, 3)))
+            for key, a in (('stabilisation', 'hgs'), ('stabilisation_energy', 'estab'), ('drilling', 'hgd'), ('drilling_moment', 'mdr')):
+                if hasattr(b, a):                              # zeros for the other blocks: _append
+                    new[key] = getattr(b, a).detach().cpu().numpy()
         elif k == 'truss':
             new = {key: getattr(b, a).detach().cpu().numpy() for key, a in _TRUSS if hasattr(b, a)}
             new.update(id=np.asarray(eid), active=b.active.cpu().numpy().astype(float))
