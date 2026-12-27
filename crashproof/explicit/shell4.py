@@ -24,6 +24,7 @@ import torch
 
 from .plane_stress import ElasticPlaneStress, shell_equivalent_strain_rate
 from .determinism import index_add
+from .section_shear import bind_section, check_factor, dt_factor
 
 __all__ = ['Shell4', 'ShellQEPH', 'thickness_rule', 'section_points', 'ElasticPlaneStress', 'set_dt_delete',
            'set_dt_damaged', 'MAX_THICKNESS_POINTS']
@@ -416,8 +417,10 @@ class Shell4:
     hm, hf, hr : float
         Hourglass coefficients of the membrane, out-of-plane and rotational modes (``/PROP/SHELL``
         defaults 0.01).
-    shear_factor : float
-        Transverse shear factor, default 5/6.
+    shear_factor : float or 'section'
+        Transverse shear factor, default 5/6, of the mean transverse shear moduli of the plies. ``'section'``: the stiffness
+        of the layered section from the equilibrium of the plies, in two directions (:mod:`crashproof.explicit.section_shear`);
+        needed for a sandwich. 5/6 for a single material.
     ithick : bool
         Update the thickness from the thickness strain of the points (``Ithick = 1``).
         Default ``False`` (constant thickness, the OpenRadioss default ``Ithick = 2``).
@@ -834,7 +837,8 @@ class Shell4:
             raise ValueError('ishell must be 1 or 4')
         self.ishell = ishell
         self.hm, self.hf, self.hr = float(hm), float(hf), float(hr)
-        self.kshear = float(shear_factor)
+        self.shear_factor = check_factor(shear_factor)
+        self.kshear = 5. / 6. if self.shear_factor == 'section' else self.shear_factor
         self.ithick = bool(ithick)
         if frame not in ('bisector', 'v4'):
             raise ValueError(frame)
@@ -870,6 +874,9 @@ class Shell4:
     dt_damaged = False
     #: smallest stiffness ratio of the time step on the damaged moduli
     dt_damaged_floor = 0.01
+    #: factor of the element time steps with ``shear_factor='section'`` (ne,), or None
+    #: (:func:`~crashproof.explicit.section_shear.dt_factor`)
+    _dt_f = None
     #: geometry of the drilling stiffness: ``'initial'`` area and thickness (default, constant
     #: stiffness, energy-conserving) or ``'current'`` (before 2026-12; see Notes, drilling)
     drill_geometry = 'initial'
@@ -930,9 +937,9 @@ class Shell4:
         R0, _, _, xl0, yl0, _, A0 = self.geometry(solver.X0[self.c])
         self.A0 = A0
         self._xl0, self._yl0 = xl0, yl0
-        if hasattr(self.material, 'bind'):
-            # ply axes fixed in the corotational frame of the initial geometry
-            self.material.bind(R0)
+        # ply axes fixed in the corotational frame of the initial geometry
+        bind_section(self, R0)
+        self._set_dt_factor()
         self._setup_dt_options()
 
     # -----------------------------------------------------------------------------------------
@@ -1066,9 +1073,19 @@ class Shell4:
             Lc2 = torch.minimum(Lc2, 0.5 * (lmin2 + Lc2) / hmax)
         return Lc2.sqrt()
 
+    def _set_dt_factor(self):
+        r"""Factor of the time steps for the bending and shear modes of the section (``setup``)"""
+        self._dt_f = None
+        if self.shear_factor == 'section':
+            self._dt_f = dt_factor(self, self.X0[self.c])
+
+    def _dt_section(self, dte):
+        r"""Element time steps with the factor of :meth:`_set_dt_factor`"""
+        return dte if self._dt_f is None else dte * self._dt_f
+
     def stable_dt(self):
         r"""Element time steps `L_c / c` on the initial geometry (before the safety factor)"""
-        return self.char_length() / self.wave_speed
+        return self._dt_section(self.char_length() / self.wave_speed)
 
     def stable_dt_current(self, solver):
         r"""Element time steps on the current geometry ``solver.X0 + solver.u`` (before the
@@ -1101,7 +1118,7 @@ class Shell4:
         (ne,) tensor
             Time steps before the safety factor, in the time unit of the model.
         """
-        return self.char_length(xe) / self.wave_speed
+        return self._dt_section(self.char_length(xe) / self.wave_speed)
 
     def dt_delete_threshold(self):
         r"""Time-step deletion threshold `\Delta t_{del}` of the block (0: off); see the Notes.
@@ -1499,8 +1516,10 @@ class ShellQEPH(Shell4):
     dm : float
         Coefficient of the membrane damping (``dm``). Default 0.015, the value OpenRadioss uses
         for ``Ishell = 24`` with ``/MAT/LAW1`` and ``/MAT/PLAS_JOHNS`` when ``dm`` is 0.
-    shear_factor : float
-        Transverse shear factor, default 5/6 (0 for ``N = 1``).
+    shear_factor : float or 'section'
+        Transverse shear factor, default 5/6 (0 for ``N = 1``), of the mean transverse shear moduli of the plies. ``'section'``: the stiffness
+        of the layered section from the equilibrium of the plies, in two directions (:mod:`crashproof.explicit.section_shear`);
+        needed for a sandwich. 5/6 for a single material.
     ithick : bool
         Update the thickness (``Ithick = 1``). Default ``False``.
     projection : bool
@@ -1918,7 +1937,7 @@ class ShellQEPH(Shell4):
             Time steps before the safety factor, in the time unit of the model.
         """
         mu = self.dt_damping
-        return self.char_length(xe) * (math.sqrt(1. + mu * mu) - mu) / self.wave_speed
+        return self._dt_section(self.char_length(xe) * (math.sqrt(1. + mu * mu) - mu) / self.wave_speed)
 
     # -----------------------------------------------------------------------------------------
     def _bmatrix(self, g):

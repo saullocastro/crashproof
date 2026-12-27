@@ -82,6 +82,8 @@ class TransverseShear(object):
         Positions of the ply surfaces, fractions of the thickness from -1/2 to 1/2.
     phi : (n,) ndarray
         Ply angles from the 0 direction of the section, rad.
+    Q : (n, 3, 3) ndarray
+        Elastic plane-stress stiffness of each ply in the axes of the section, stress unit of the model.
     G : (2, 2) ndarray
         Transverse shear stiffness divided by the thickness that belongs to the distribution, in the axes of the
         section, stress unit of the model (:meth:`stiffness`).
@@ -156,6 +158,7 @@ class TransverseShear(object):
         self.phi = np.radians([p.angle for p in section.plies])
         Q = np.array([_turned(ply_stiffness(p.material), a) for p, a in zip(section.plies, self.phi)])
         d = lambda k: np.diff(z ** k)[:, None, None] / k
+        self.Q = Q
         A, B, D = [(Q * d(k)).sum(0) for k in (1, 2, 3)]
         C = np.linalg.inv(np.block([[A, B], [B, D]]))
         pick = lambda G: np.stack((np.stack((G[:, 0, 0], G[:, 2, 1]), -1), np.stack((G[:, 2, 0], G[:, 1, 1]), -1)), 1)

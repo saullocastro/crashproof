@@ -292,7 +292,14 @@ class LayeredSection(object):
         :meth:`bind`).
     Gts : (ne, 2, 2) tensor or None
         Transverse shear stiffness of the section in the element axes, MPa, acting on the
-        transverse shear strains 13, 23 (after :meth:`bind`).
+        transverse shear strains 13, 23 (after :meth:`bind`): the mean of the moduli of the plies, or
+        ``shear_stiffness`` in the element axes.
+    given_shear : (2, 2) array_like or None
+        Transverse shear stiffness per unit thickness given by the user, axes of the section, MPa; default ``None``. With
+        ``shear_factor='section'`` it is used in place of the one computed from the plies.
+    shear_stiffness : (2, 2) ndarray or None
+        Set by the shells with ``shear_factor='section'``
+        (:func:`~crashproof.explicit.section_shear.section_factor`), axes of the section, MPa.
 
     Notes
     -----
@@ -389,6 +396,8 @@ class LayeredSection(object):
                                 for m, _ in self._groups)
         self.rho = float(sum(w * plies[k].material.rho for w, k in zip(self.wN, self.ply_of_point)))
         self.psi = None
+        self.given_shear = None
+        self.shear_stiffness = None
         self.Gts = None
         self._cs = None
 
@@ -471,6 +480,13 @@ class LayeredSection(object):
         c, s = torch.cos(th), torch.sin(th)
         self._cs = (c, s)
         ne = psi.shape[0]
+        if getattr(self, 'shear_stiffness', None) is not None:    # shear_factor='section'
+            S, cp, sp = self.shear_stiffness, torch.cos(psi), torch.sin(psi)
+            a, b, d = float(S[0, 0]), float(S[0, 1]), float(S[1, 1])
+            Gxy = (a - d) * cp * sp + b * (cp * cp - sp * sp)
+            self.Gts = torch.stack((a * cp * cp + d * sp * sp - 2. * b * cp * sp, Gxy,
+                                    Gxy, a * sp * sp + d * cp * cp + 2. * b * cp * sp), 1).reshape(ne, 2, 2)
+            return
         Gts = torch.zeros(ne, 2, 2, dtype=dt, device=dev)
         for i in range(self.N):
             m = self.plies[self.ply_of_point[i]].material

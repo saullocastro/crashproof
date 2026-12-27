@@ -192,7 +192,8 @@ FEX_HD inline double tri_freq_ratio(const ShellParams& P, const double xe[3][3],
 FEX_HD inline double tri_dt_of(const ShellParams& P, const ShellArrays& S, int e, const double xe[3][3], double A,
                                const double* bx, const double* by, const double* xl, const double* yl) {
     const double f = P.dn / tri_freq_ratio(P, xe, S.kdr[e], A, bx, by, xl, yl);
-    return tri_charlen(xe, A) / P.wave * (f > 1. ? 1. : f);
+    const double dt = tri_charlen(xe, A) / P.wave * (f > 1. ? 1. : f);
+    return S.dtf ? dt * S.dtf[e] : dt;
 }
 
 // sq_norm: Frobenius norm of S S, whose square root is not below the largest eigenvalue of S.
@@ -222,11 +223,12 @@ FEX_HD inline double tri_dt_fallen(const ShellParams& P, const ShellArrays& S, i
     const double m[3] = {s[1], s[2], s[3]}, I[3] = {s[1] * s[4], s[2] * s[4], s[3] * s[4]};
     double Sm[3][3], Sb[5][5];
     tri_stiffness(P, S.thk[e], A, bx, by, xl, yl, m, I, Sm, Sb);
-    const double w0 = 2. * P.dn / (P.wave * s[0]);
+    const double c = S.dtf ? P.wave / S.dtf[e] : P.wave;         // the first step has the factor of the section
+    const double w0 = 2. * P.dn / (c * s[0]);
     if (sqrt(sq_norm<3>(Sm)) <= w0 * w0 && sqrt(sq_norm<5>(Sb)) <= w0 * w0) return s[0];
     const double w2m = sym_eig_max<3>(Sm), w2b = sym_eig_max<5>(Sb);
     if (!(w2m < INFINITY && w2b < INFINITY)) return 0.;          // no area
-    const double d = 2. * P.dn / (P.wave * sqrt(dmax(w2m, w2b)));
+    const double d = 2. * P.dn / (c * sqrt(dmax(w2m, w2b)));
     return d < s[0] * (1. - 1e-12) ? d : s[0];
 }
 

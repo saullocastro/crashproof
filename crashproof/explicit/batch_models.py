@@ -940,6 +940,8 @@ class BatchSolver(CrashSolver):
                     q.__dict__.update(opt)
                     if n:                                              # for outputs in ply axes of the design
                         own, x = q.material, psi[e0 * n:e1 * n].clone()
+                        if hasattr(own, 'shear_stiffness'):
+                            own.shear_stiffness = b.material.shear_stiffness
                         own._set_angles(x) if hasattr(own, '_set_angles') else setattr(own, 'psi', x)
         for v in self.views:
             m = v.model

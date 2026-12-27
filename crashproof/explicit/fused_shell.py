@@ -494,6 +494,7 @@ class _FusedShellMixin:
         fallen = tri and not (self._dt_del > 0 or self._dt_rel > 0)      # Shell3.stable_dt_current
         self._T.append(self.hgv if hgv else self._start.x.contiguous() if fallen else torch.zeros(0, **f64))
         self._T.append(self.edmd)
+        self._T.append(torch.zeros(0, **f64) if self._dt_f is None else self._dt_f.to(**f64).contiguous())   # Shell4._dt_section
         self._blk = _ext(dev).ShellBlock(self._T, self._params(extra))
         self._u_ref, self._u_ver = None, -1
 

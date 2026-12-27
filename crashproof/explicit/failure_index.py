@@ -925,10 +925,10 @@ class StrengthAssessment(object):
             self._note('block %d: the plies %s look like a core (shear modulus below a tenth of the largest): check them with '
                        "'core_shear' and the strength of the core" % (ib, soft))
         f = float(getattr(b, 'kshear', 5. / 6.)) / shear.shear_factor(sec)
-        if f.max() > 1.5:
+        if f.max() > 1.5 and getattr(b, 'shear_factor', None) != 'section':
             self._note('block %d: the shell is %.3g times too stiff in transverse shear for this section. The shear forces of a '
                        'statically determinate part are right; deflections, frequencies and the shear forces of others need '
-                       'shear_factor=%.4g in the shell (TransverseShear.shear_factor)' % (ib, f.max(), shear.shear_factor(sec).min()))
+                       "shear_factor=%.4g in the shell (TransverseShear.shear_factor), or shear_factor='section'" % (ib, f.max(), shear.shear_factor(sec).min()))
 
     def _assign(self, ib, b, m, slots, rules, used, ne, kind):
         checks = []

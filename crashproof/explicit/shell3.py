@@ -21,6 +21,7 @@ import torch
 from .plane_stress import ElasticPlaneStress, shell_equivalent_strain_rate
 from .shell4 import Shell4, _accepts, _check_rule, _section_stiffness, section_points
 from .determinism import index_add
+from .section_shear import bind_section, check_factor
 from .device_loads import Derived
 
 __all__ = ['Shell3', 'ElasticPlaneStress']
@@ -58,8 +59,10 @@ class Shell3:
         Formulation flag of the OpenRadioss ``/PROP/SHELL`` reproduced: 1 (standard C0
         triangle) or 2 (C0 triangle with the correction for large in-plane rotations, the
         OpenRadioss default). Default 2. ``Ish3n = 30, 31`` (DKT18, DKT-S3) are not implemented.
-    shear_factor : float
-        Transverse shear factor, default 5/6.
+    shear_factor : float or 'section'
+        Transverse shear factor, default 5/6, of the mean transverse shear moduli of the plies. ``'section'``: the stiffness
+        of the layered section from the equilibrium of the plies, in two directions (:mod:`crashproof.explicit.section_shear`);
+        needed for a sandwich. 5/6 for a single material.
     ithick : bool
         Update the thickness from the thickness strain of the points (``Ithick = 1``). Default
         ``False`` (constant thickness).
@@ -236,7 +239,8 @@ class Shell3:
         if ish3n not in (1, 2):
             raise ValueError('ish3n must be 1 or 2 (DKT18/DKT-S3 not implemented)')
         self.ish3n = int(ish3n)
-        self.kshear = float(shear_factor)
+        self.shear_factor = check_factor(shear_factor)
+        self.kshear = 5. / 6. if self.shear_factor == 'section' else self.shear_factor
         self.ithick = bool(ithick)
         if lumping not in ('angle', 'equal'):
             raise ValueError(lumping)
@@ -283,9 +287,10 @@ class Shell3:
         self.X0 = solver.X0
         g0 = self.geometry(solver.X0[self.c])
         self.A0 = g0[5]
-        if hasattr(self.material, 'bind'):
-            # ply axes fixed in the corotational frame of the initial geometry
-            self.material.bind(g0[0])
+        # ply axes fixed in the corotational frame of the initial geometry
+        bind_section(self, g0[0])
+        self._set_dt_factor()
+        self.__dict__.pop('_dt0', None)                     # compiled block: stored before the factor
         self.__dict__.pop('stable_dt_current', None)
         self._req = self.reference_ratio()
         if self.dt_delete > 0 or self.dt_delete_ratio > 0 or self.dt_damaged:
@@ -532,7 +537,7 @@ class Shell3:
         :class:`Shell3`.
         """
         f = (self.reference_ratio() / self.frequency_ratio()).clamp(max=1.)
-        return self.char_length() / self.wave_speed * f
+        return self._dt_section(self.char_length() / self.wave_speed * f)
 
     # -----------------------------------------------------------------------------------------
     # time-step options, as Shell4 (Notes of Shell4: time-step deletion, damaged moduli); with
@@ -546,6 +551,9 @@ class Shell3:
     _setup_dt_options = Shell4._setup_dt_options
     _dt_threshold = Shell4._dt_threshold
     _dt_now = Shell4._dt_now
+    _dt_f = None
+    _set_dt_factor = Shell4._set_dt_factor
+    _dt_section = Shell4._dt_section
     _delete_small_dt = Shell4._delete_small_dt
 
     def stable_dt_of(self, xe):
@@ -563,7 +571,7 @@ class Shell3:
         """
         req = getattr(self, '_req', None)
         req = self.reference_ratio() if req is None else req
-        return self.char_length(xe) / self.wave_speed * (req / self.frequency_ratio(xe)).clamp(max=1.)
+        return self._dt_section(self.char_length(xe) / self.wave_speed * (req / self.frequency_ratio(xe)).clamp(max=1.))
 
     def _stable_dt_current_opt(self, solver):
         r"""Element time steps on the current geometry with the time-step options (before the
@@ -602,7 +610,9 @@ class Shell3:
     def _stable_dt_fallen(self, xe):
         r"""Time steps of :meth:`stable_dt_current` for the nodal positions ``xe`` (ne, 3, 3)"""
         dt0, m, ir = self._start.x[:, 0], self._start.x[:, 1:4], self._start.x[:, 4:]
-        w0, c = 2. * self._req / (self.wave_speed * dt0), self.wave_speed
+        # with the factor of the section, the time steps of an element without it
+        c = self.wave_speed if self._dt_f is None else self.wave_speed / self._dt_f
+        w0 = 2. * self._req / (c * dt0)
         S = self._scaled_stiffness(xe, self.thk, m, m * ir)
         low = torch.stack([(q @ q).flatten(1).norm(dim=1).sqrt() for q in S]).amax(0) <= w0 * w0
         dte, e = dt0.clone(), torch.nonzero(self.active & ~low).reshape(-1)

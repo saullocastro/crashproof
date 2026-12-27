@@ -210,6 +210,7 @@ struct ShellArrays : fexb::DesignRows {
     bool* active;
     double *tau, *Nres, *Mres, *Qres, *hg, *eint, *ehg, *edis, *estab, *fe, *dte;
     double *mdr, *edrill, *hgd, *hgv;
+    const double *dtf;             // (ne,) factor of the time steps of the section (Shell4._dt_section), null: none
     const double* kdr;             // drilling stiffness of each element (Shell4.drill_geometry = 'initial'),
                                    // null: on the current area and thickness
     const double *lc, *ls, *Gts;   // layered section: cos, sin of the ply angle of each point
@@ -1594,6 +1595,7 @@ FEX_HD inline double dt_options(const ShellParams& P, const ShellArrays& S, int 
         A0 = shell_geometry(x0, P.frame, R, b0x, b0y, xl, yl, zl);
         dte0 = bt_charlen(P, xl, yl, A0) / P.wave;
     }
+    if (S.dtf) dte0 = dte0 * S.dtf[e];
     if ((LAY == 1 || LAY == 2) && P.dtdam) dte = dte * dmg_dt_factor(P, S, e, bx, by, A0);
     return P.dtrel > 0. ? dmax(P.dtdel, P.dtrel * dte0) : P.dtdel;
 }
@@ -2228,6 +2230,7 @@ FEX_HD inline void qeph_element(const ShellParams& P, const ShellArrays& S, int 
         for (int i = 0; i < 3; i++) { f3[a][i] = fl[a][i]; m3[a][i] = fl[a][3 + i]; }
     store_forces(S, e, g.R, f3, m3);
     double dte = act ? qeph_dt_of(P, g) : INFINITY;
+    if (S.dtf) dte = dte * S.dtf[e];
     double thr = P.dtdel;
     if (act) thr = dt_options<LAY>(P, S, e, g.bx, g.by, dte);
     del_small_dt(S, e, act, thr, dte);
@@ -2247,6 +2250,7 @@ FEX_HD inline void qeph_dt(const ShellParams& P, const ShellArrays& S, int e) {
     QGeom g;
     qeph_geom(xe, P.N, g);
     double dte = S.active[e] ? qeph_dt_of(P, g) : INFINITY;
+    if (S.dtf) dte = dte * S.dtf[e];
     if (P.dtdam && S.active[e]) dt_options<1>(P, S, e, g.bx, g.by, dte);
     S.dte[e] = dte;
 }
@@ -2447,6 +2451,7 @@ FEX_HD inline void bt_element(const ShellParams& P, const ShellArrays& S, int e,
     }
     store_forces(S, e, R, fl, ml);
     double dte = act ? bt_charlen(P, xl, yl, A) / P.wave : INFINITY;
+    if (S.dtf) dte = dte * S.dtf[e];
     double thr = P.dtdel;
     if (act) thr = dt_options<LAY>(P, S, e, bx, by, dte);
     del_small_dt(S, e, act, thr, dte);
@@ -2467,6 +2472,7 @@ FEX_HD inline void bt_dt(const ShellParams& P, const ShellArrays& S, int e) {
     double R[3][3], bx[4], by[4], xl[4], yl[4], zl[4];
     double A = shell_geometry(xe, P.frame, R, bx, by, xl, yl, zl);
     double dte = S.active[e] ? bt_charlen(P, xl, yl, A) / P.wave : INFINITY;
+    if (S.dtf) dte = dte * S.dtf[e];
     if (P.dtdam && S.active[e]) dt_options<1>(P, S, e, bx, by, dte);
     S.dte[e] = dte;
 }

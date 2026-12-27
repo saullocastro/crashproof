@@ -23,6 +23,7 @@ import torch
 from .plane_stress import shell_equivalent_strain_rate
 from .shell4 import Shell4, section_points, _accepts, _check_rule, dmg_dt_factor
 from .determinism import index_add
+from .section_shear import bind_section, check_factor
 
 __all__ = ['Shell4FI']
 
@@ -69,8 +70,10 @@ class Shell4FI:
         Number of points through the thickness (1 to 15), see
         :func:`~crashproof.explicit.shell4.thickness_rule`. Default 5. Ignored for a layered
         section (``material.N``).
-    shear_factor : float
-        Transverse shear factor `k`, default 5/6.
+    shear_factor : float or 'section'
+        Transverse shear factor `k`, default 5/6, of the mean transverse shear moduli of the plies. ``'section'``: the stiffness
+        of the layered section from the equilibrium of the plies, in two directions (:mod:`crashproof.explicit.section_shear`);
+        needed for a sandwich. 5/6 for a single material.
     ithick : bool
         Update the thickness from the thickness strain of the points (``Ithick = 1``). Default
         ``False``.
@@ -292,7 +295,8 @@ class Shell4FI:
         self.material = material
         self.N = int(material.N) if hasattr(material, 'zeta') else int(N)
         self.thickness_rule = _check_rule(thickness_rule, material, self.N)
-        self.kshear = float(shear_factor)
+        self.shear_factor = check_factor(shear_factor)
+        self.kshear = 5. / 6. if self.shear_factor == 'section' else self.shear_factor
         self.ithick = bool(ithick)
         if inplane_shear not in ('membrane', 'both', 'full'):
             raise ValueError(inplane_shear)
@@ -367,10 +371,10 @@ class Shell4FI:
         self.X0 = solver.X0
         g = self._kinematics(solver.X0[self.c])
         self.A0 = g['j'][:, :4].sum(1)
-        if hasattr(self.material, 'bind'):
-            # ply axes fixed in the corotational axes of the Gauss points (initial geometry)
-            Rg = torch.einsum('epij,ejk->epik', g['Q'][:, :4], g['R'])
-            self.material.bind(Rg.reshape(ne * 4, 3, 3))
+        # ply axes fixed in the corotational axes of the Gauss points (initial geometry)
+        Rg = torch.einsum('epij,ejk->epik', g['Q'][:, :4], g['R'])
+        bind_section(self, Rg.reshape(ne * 4, 3, 3))
+        self._set_dt_factor()
         self._setup_dt_options()
 
     # -----------------------------------------------------------------------------------------
@@ -493,7 +497,7 @@ class Shell4FI:
             Time steps before the safety factor, in the time unit of the model.
         """
         mu = self.dn
-        return self.char_length(xe) * (math.sqrt(1. + mu * mu) - mu) / self.wave_speed
+        return self._dt_section(self.char_length(xe) * (math.sqrt(1. + mu * mu) - mu) / self.wave_speed)
 
     def stable_dt_current(self, solver):
         r"""Element time steps on the current geometry ``solver.X0 + solver.u`` (before the
@@ -523,6 +527,9 @@ class Shell4FI:
     _setup_dt_options = Shell4._setup_dt_options
     _dt_threshold = Shell4._dt_threshold
     _dt_now = Shell4._dt_now
+    _dt_f = None
+    _set_dt_factor = Shell4._set_dt_factor
+    _dt_section = Shell4._dt_section
     _delete_small_dt = Shell4._delete_small_dt
     local_frame = Shell4.local_frame
 

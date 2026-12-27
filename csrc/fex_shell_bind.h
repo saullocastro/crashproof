@@ -20,7 +20,7 @@ constexpr int NPLYPAR = 90;
 constexpr int NFAILP = 6 + 5 * MAXFLD + MAXN;
 constexpr int NSMAT = 7 + fexv::MAXCRIT + MAXN + fexv::NMATB + fexv::NMATX + 1 + NANMAT;
 constexpr int NPARAM = 52 + 4 * MAXN + MAXPLY * NPLYPAR + NFAILP + NSMAT;
-constexpr int NELEM_T = 30;
+constexpr int NELEM_T = 31;
 
 // make_params: ShellParams from the flat settings vector of FusedShellMixin._params:
 //   0 kind 1 ne 2 N 3 nsv 4 ishell 5 frame 6 rotcorr 7 hgE 8 ithick 9 proj
@@ -185,6 +185,7 @@ inline ShellParams make_params(const std::vector<double>& p, PlyMat* Y0, CCF3DPr
 //          28 hgv (ne, 6)  viscous hourglass forces, float64 (empty: hg_visc_energy 'end'); Shell3 without time-step
 //             options: (ne, 5) first step, nodal masses, ratio of the rotary inertias (tri_dt_fallen)
 //          29 edmd (ne,)  damage part of edis, float64
+//          30 dtf (ne,)  factor of the time steps of the section (shear_factor='section'), float64 (empty: none)
 //   p     settings vector (make_params)
 // The ply materials (MAXPLY PlyMat, then MAXPLY CCF3DProps, ~27 kB) and the ShellMat of LAY 4 are kept in the uint8 tensor
 // mats on the device of the block and reached through the pointers P.ply, P.ccf and P.sm, so the
@@ -272,6 +273,8 @@ struct ShellBlockBase {
         A.edmd = T[29].data_ptr<double>();
         TORCH_CHECK(T[28].numel() == 0 || T[28].numel() == (P.kind == 2 ? 5 : 6) * P.ne, "fex_shell: viscous hourglass forces");
         A.hgv = T[28].numel() ? T[28].data_ptr<double>() : nullptr;
+        TORCH_CHECK(T[30].numel() == 0 || T[30].numel() == P.ne, "fex_shell: factor of the time steps");
+        A.dtf = T[30].numel() ? T[30].data_ptr<double>() : nullptr;
         const int nn = P.kind == 2 ? 3 : 4;   // nodes per element
         TORCH_CHECK(T[0].numel() == nn * P.ne && T[18].numel() == 6 * nn * P.ne, "fex_shell: element count");
         TORCH_CHECK(P.kind != 2 || T[26].numel() == P.ne, "fex_shell: initial thickness of Shell3");
