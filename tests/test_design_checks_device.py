@@ -3,6 +3,10 @@ r"""Design checks (strength, quasi-static, natural frequencies) in the other mod
 A composite and a metal panel in compiled blocks run with the time increment on the device, on CUDA and with CUDA
 graphs, under loads that vary in time. The reference is the default CPU run of the same model.
 """
+import json
+import os
+import sys
+
 import numpy as np
 import pytest
 import torch
@@ -107,3 +111,70 @@ def test_run_folder_equals_cpu(tmp_path, kw):
     for k in v:
         assert v[k] == (pytest.approx(w[k], rel=1e-6) if isinstance(v[k], float) else w[k]), k
     assert out[0]['strength']['min_rf'] == pytest.approx(out[1]['strength']['min_rf'], rel=1e-7)
+
+
+def test_graph_slots_keep_their_tensors():
+    r"""A slot that the host binds to another tensor between two increments gets the tensor of the capture back, with the new value;
+    another shape, or a tensor of two slots, asks for a new capture. (Runs on the CPU: nothing is captured.)"""
+    from crashproof.explicit.step_graph import StepGraph
+    s = solver('metal', device_time=True)
+    s.step()
+    g = StepGraph(s)
+    g.changed = {}
+    g._hold()
+    assert g.keep() == 0
+    u, v = s.u, s.v
+    s.u, s.v = v, u + 1.                                       # exchanged: the sources are read first
+    x, y = v.clone(), u + 1.
+    assert g.keep() == 2 and s.u is u and s.v is v
+    assert torch.equal(u, x) and torch.equal(v, y) and g.kept == {'u': 1, 'v': 1} and g.changed == {}
+    s.u = u[:-1]
+    assert g.keep() == 1 and g.changed is None and g.held == [] and g.keep() == 0
+
+
+class _Rebind:
+    r"""Monitor that binds a part of the state to new tensors, and the time steps to a new dict"""
+
+    def after_step(self, s):
+        if s.inc % 7 == 0:
+            s.a = s.a.clone()
+            s._dt_last = {k: x.clone() for k, x in s._dt_last.items()}
+
+
+@cuda
+@pytest.mark.parametrize('case', ['erosion', 'rebind'])
+def test_graphs_leave_other_memory_alone(case, request):
+    r"""CUDA graphs write only into tensors that are still in use: state and strength envelope are bit for bit those of the device-time
+    mode without graphs
+
+    ``erosion``: row 284 of ``verif/crash/matrix``. ``TimeStepErosion`` bound the time steps of the joints to new tensors in every
+    increment; the graphs went on writing into the old memory, which then held the envelope. ``rebind``: a monitor that does the same."""
+    request.addfinalizer(lambda d=torch.get_default_dtype(): torch.set_default_dtype(d))
+    torch.set_default_dtype(torch.float64)
+    if case == 'erosion':
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        sys.path.insert(0, os.path.join(root, 'verif', 'crash', 'matrix'))
+        import models
+        import ways
+        with open(os.path.join(root, 'verif', 'crash', 'matrix', 'rows.json')) as f:
+            row = json.load(f)[284]
+        assert row['delete'] == 'dt-erosion' and row['output'] == 'strength' and row['joint'] == 'cohesive-contact', models
+        make = lambda **kw: CrashSolver(ways.new(row, 'compiled'), device='cuda', device_time=True, **kw)
+    else:
+        make = lambda **kw: solver('metal', device='cuda', device_time=True, **kw)
+    out = []
+    for graph in (False, True):
+        s = make(cuda_graph=graph)
+        a = StrengthAssessment(every=5)
+        a.setup(s)
+        s.model.monitors += [a] + ([_Rebind()] if case == 'rebind' else [])
+        spare = []
+        for _ in range(100):
+            s.step()
+            # zeros in freed memory of the same sizes stay zero
+            spare = spare[-60:] + [torch.zeros_like(x) for x in s._dt_last.values() for _ in range(3)]
+            assert not any(bool(x.any()) for x in spare)
+        out.append([x.clone() for e in a._env if e is not None for x in e.values()] + [s.u.clone(), s.v.clone()])
+    g = s._graph
+    assert g.replays > 50 and (case == 'rebind') == bool(g.kept), (g.replays, g.captures, g.kept)
+    assert all(torch.equal(x, y) for x, y in zip(*out))

@@ -707,11 +707,20 @@ class CrashSolver:
         B = [(i, b) for i, b in enumerate(self.model.blocks) if hasattr(b, 'stable_dt_current')]
         joints = [q for q in B if getattr(q[1], 'dt_of_others', False)]
         for i, _ in joints:                                        # not the values of an earlier evaluation
-            self._dt_last[i] = torch.full_like(self._dt_last[i], math.inf)
+            self._put_dt(i, torch.full_like(self._dt_last[i], math.inf))
         for i, b in [q for q in B if q not in joints] + joints:
             x = b.stable_dt_current(self)
             if x is not None:                                      # None: block of a design in a batch that has ended
-                self._dt_last[i] = x
+                self._put_dt(i, x)
+
+    def _put_dt(self, i, x):
+        r"""Time steps ``x`` of block ``i`` from the host; with CUDA graphs into the tensor that the graphs write (they do not see another
+        one, and would write into the memory of the old one after it was freed)"""
+        y = self._dt_last[i]
+        if self.__dict__.get('_graph') is not None and y is not x and y.shape == x.shape and y.dtype == x.dtype:
+            y.copy_(x)
+        else:
+            self._dt_last[i] = x
 
     def drop_dt(self, block, kill):
         r"""Infinite time steps for deleted elements

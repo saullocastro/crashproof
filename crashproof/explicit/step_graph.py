@@ -33,6 +33,12 @@ the phase: it is replayed right after, so the capture increment does the Python 
 an increment once; in the following increments the replay does the device work and
 :meth:`step` the Python side effects (the increment counters of the solver and the contacts).
 
+**Changes by the host.** A monitor or a user may bind a slot to a new tensor between two increments. The graphs would not see it, and
+would go on writing into the old tensor, whose memory may already belong to another one: the results of that one would be destroyed
+without a message. So the graphs hold a reference to every slot of the capture, and :meth:`StepGraph.keep` looks before each increment
+whether the slots still have these tensors. A new value is copied into the old tensor, which is bound again; when this is not
+possible (another shape, a tensor of several slots) the graphs are made again.
+
 The graphs are recaptured when a contact interface reallocated its candidate or gather
 buffers (``buf_gen``) or was switched by a sensor, and dropped by :meth:`reset` (e.g. after a restart).
 """
@@ -139,6 +145,8 @@ class StepGraph:
         Number of captures so far.
     replays : int
         Increments replayed from the graphs.
+    kept : dict
+        Names of the slots that the host had bound to another tensor (:meth:`keep`), and how often.
     """
 
     PHASES = ('a1', 'a2', 'b')
@@ -150,6 +158,9 @@ class StepGraph:
         self.captures = 0
         self.replays = 0
         self.gen = None
+        self.held = []                              # (dict, key, tensor) of the slots of the capture
+        self.dicts = []                             # (dict, key, dict) of the attributes that hold slots
+        self.kept = {}
 
     def reset(self, probe=False):
         r"""Drop the graphs (recaptured at the next increment)
@@ -162,8 +173,51 @@ class StepGraph:
         """
         self.graphs = None
         self.gen = None
+        self.held, self.dicts = [], []
         if probe:
             self.changed = None
+
+    def _hold(self):
+        r"""Note the tensors of the slots after a capture"""
+        x = [(o.__dict__ if kind == 'a' else o, k, t) for o, k, kind, t in _slots(self.s).values()]
+        self.held, n = x, {}
+        for _, _, t in x:
+            n[id(t)] = n.get(id(t), 0) + 1
+        self._shared = {i for i, c in n.items() if c > 1}
+        slots = {id(D) for D, _, _ in x}
+        self.dicts = [(vars(o), k, v) for o in _objects(self.s) for k, v in vars(o).items() if isinstance(v, dict) and id(v) in slots]
+
+    def keep(self):
+        r"""Give the slots that the host has bound to other tensors since the capture their old ones, with the new values (see the
+        module docstring)
+
+        Returns
+        -------
+        int
+            Number of slots that had another tensor.
+        """
+        for D, k, d in self.dicts:
+            x = D.get(k)
+            if x is not d:
+                if not isinstance(x, dict) or x.keys() != d.keys():
+                    self.reset(probe=True)
+                    return 1
+                d.update(x)
+                D[k] = d
+        new = [(D, k, t, D.get(k)) for D, k, t in self.held if D.get(k) is not t]
+        if not new:
+            return 0
+        for _, k, _, _ in new:
+            self.kept[k] = self.kept.get(k, 0) + 1
+        if any(not isinstance(x, torch.Tensor) or x.shape != t.shape or x.dtype != t.dtype or x.device != t.device or id(t) in self._shared
+               for _, _, t, x in new):
+            self.reset(probe=True)
+            return len(new)
+        src = [x.clone() for _, _, _, x in new]                # a new value may be the old tensor of another slot
+        for (D, k, t, _), x in zip(new, src):
+            t.copy_(x)
+            D[k] = t
+        return len(new)
 
     def _gen(self):
         return tuple(getattr(c, 'buf_gen', 0) for c in self.s.model.contacts)
@@ -219,6 +273,7 @@ class StepGraph:
             The phase, called without arguments.
         """
         s = self.s
+        self.keep()
         before = _slots(s)
         fn()
         after = _slots(s)
@@ -267,6 +322,7 @@ class StepGraph:
     def step(self):
         r"""One increment from the graphs (capturing them first when needed)"""
         s = self.s
+        self.keep()
         if self.changed is None:
             self._probe()
             return
@@ -290,6 +346,7 @@ class StepGraph:
             self.graphs = gs
             self.gen = self._gen()
             self.captures += 1
+            self._hold()
             return
         gs = self.graphs
         _dbg(s, 'previous increment')
@@ -308,6 +365,7 @@ class StepGraph:
             gs['b'] = self._capture('b', self.pool)
             self.gen = self._gen()
             self.captures += 1
+            self._hold()
         gs['b'].replay()
         _dbg(s, 'replay b')
         self.replays += 1
