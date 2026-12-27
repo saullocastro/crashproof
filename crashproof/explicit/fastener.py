@@ -990,7 +990,7 @@ class Fasteners:
         r = xc - (w[..., None] * xc).sum(1)[:, None, :]
         g = (torch.where(mm > 0, w * w / mm.clamp_min(1e-300), torch.zeros_like(w))[..., None] * r).sum(1).norm(dim=1)
         T = self._inertia(w, r)
-        A = torch.linalg.cross(T[:, [1, 2, 0]], T[:, [2, 0, 1]], dim=2)                 # adjugate, in rows
+        A = torch.linalg.cross(T.roll(-1, 1), T.roll(1, 1), dim=2)     # adjugate, in rows (rows by a list: copied from the host)
         z = 2. * g * A.flatten(1).norm(dim=1) / (T[:, 0] * A[:, 0]).sum(1)
         xF, rF = self._xF(x), torch.einsum('cij,cj->ci', self.R, self.rF0).norm(dim=1)
         ca, cb = self.ca, self.cb
