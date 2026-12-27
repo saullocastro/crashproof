@@ -96,7 +96,9 @@ Supported keywords
         INTEGRATION=GAUSS``: equally spaced points, approximated); ``COMPOSITE``: :class:`~crashproof.explicit.composite.LayeredSection`,
         ``(n + 1) // 2`` Gauss points per ply of ``n`` Abaqus points (1:
         midpoint), ply angles about the local 1 axis of ``ORIENTATION``
-        (default the projection of global X)
+        (default the projection of global X); transverse shear stiffness from the plies (``shear_factor='section'``), or the
+        values of ``*TRANSVERSE SHEAR STIFFNESS``, as the Abaqus Analysis User's Guide documents for S3, S3R, S4 and S4R
+        (2016, section 29.6.4); ``S4RS`` keeps 5/6 of the mean moduli (approximated)
     * - ``S4``, ``S3R``, ``S3``
       - :class:`~crashproof.explicit.shell4fi.Shell4FI`,
         :class:`~crashproof.explicit.shell3.Shell3` (approximated)
@@ -307,8 +309,9 @@ codes), :doc:`explicit_verification`. Single S4R and C3D8R elements agree with
 Abaqus within 4e-2 on forces and 7e-3 on energies; the cantilevers and the
 cohesive and Hashin elements of the earlier verifications within 2e-2; the
 rigid-cap impacts within 2.4e-2 (steel, Simpson rule; the plastic
-dissipation was 0.13 high with trapezoidal weights) and 7e-2 (composite with
-damage) on the impactor and the energies; the DCB within 1e-2 on the
+dissipation was 0.13 high with trapezoidal weights) and 5.4e-2 (composite with
+damage, transverse shear stiffness from the plies; 6.7e-2 with 5/6) on the impactor and
+the internal and kinetic energies, while its damage energy differs by up to 0.23 during the run and 0.03 at the end; the DCB within 1e-2 on the
 energies and 3e-3 on the peak force; three columns of C3D4, C3D10M and C3D6
 struck by rigid plates with their mass on the reference node within 4.2e-2
 on the displacements and 1.6e-2 on the energies

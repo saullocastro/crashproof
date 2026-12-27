@@ -1667,6 +1667,10 @@ Checks of :doc:`design_checks` (``tests/test_failure_index.py``, ``tests/test_qu
     * - transverse shear through a section
       - parabola, sandwich `V/d`, equilibrium of unsymmetric layups; exact solution of Pagano (1969), 7 sections, spans 10 and 50
       - round-off; error at the interfaces up to 4.3 % and 0.2 % (``tests/test_interlaminar.py``)
+    * - transverse shear stiffness of the section
+      - sandwich strips in three-point bending and free vibration, core with two moduli, four shells, against the beam with shear;
+        element frequencies against the matrix from the forces (``tests/test_section_shear.py``, ``verif/crash/section_shear``)
+      - deflection 0.2 %, frequency 0.05 %; time step within the stability limit of each element
     * - interlaminar and core shear in shells
       - given shear strain, four shells, three orientations, torch and compiled, device time, batch; strip under a sine load
       - reserve factor to 1e-4, the same interface; strip within 6 % of the exact solution

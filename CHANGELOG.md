@@ -8,6 +8,10 @@ take the section "Unreleased".
 
 ### Notes for users of earlier versions of `main`
 
+- **New warning at the set-up for layered shells whose `shear_factor` does not fit the section**, above all sandwiches: the default 5/6 of the mean
+  shear moduli is far too stiff with a soft core. Results do not change; `shear_factor='section'` gives the right stiffness.
+- **Composite shell sections of Abaqus decks (S3R, S4, S4R) take the transverse shear stiffness from the plies**, as Abaqus does, and
+  results of such decks change: little for solid laminates, much for sandwiches. `*TRANSVERSE SHEAR STIFFNESS` is read; it was refused before.
 - **CUDA graphs with `TimeStepErosion` could destroy results in memory** (versions f6b12c4 and 0a3f1d3 of 26 December 2026) with fasteners,
   springs without mass or cohesive contacts. The deletion bound arrays of these joints to new tensors in every increment, and the graphs went
   on writing into the freed memory. In the case found, the envelope of `StrengthAssessment` was wrong; other results in such a run cannot
@@ -149,6 +153,9 @@ take the section "Unreleased".
 
 ### Added
 
+- `shear_factor='section'` in `Shell4`, `ShellQEPH`, `Shell4FI` and `Shell3`: transverse shear stiffness of a layered section from its plies, in two
+  directions, with a time step that stays stable when a bending or shear mode of a thick sandwich governs.
+- Layered shells with `ElasticPlaneStress` plies (foam cores) run compiled, about ten times faster than before.
 - **Worked example** `notebooks/ex_sandwich_fasteners.ipynb`: natural frequencies and strength of a bolted sandwich panel.
 - **Natural frequencies of models with joints.** `lowest_modes` now takes springs, spring joints, fasteners, ties with rupture, cohesive contacts,
   RBE3 and locked pretension sections. The messages for what stays refused say why and what to do.

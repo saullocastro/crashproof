@@ -338,6 +338,7 @@ The compiled shell blocks (:mod:`~crashproof.explicit.fused_shell`,
 ``csrc/fex_shell.h``, one thread per element on the CPU or the GPU) take
 layered sections of
 :class:`~crashproof.explicit.composite.OrthotropicPlaneStress`,
+:class:`~crashproof.explicit.plane_stress.ElasticPlaneStress`,
 :class:`~crashproof.explicit.composite.TsaiWuCompSh`,
 :class:`~crashproof.explicit.ply_damage.PlyDamage` and
 :class:`~crashproof.explicit.composite.CCF3DPlaneStress` plies (up to 32 points

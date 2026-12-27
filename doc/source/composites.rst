@@ -13,7 +13,7 @@ section and decides the deletion of the element. It is built from
 material. The ply materials are
 
 * :class:`~crashproof.explicit.composite.OrthotropicPlaneStress`, linear
-  orthotropic;
+  orthotropic, and :class:`~crashproof.explicit.plane_stress.ElasticPlaneStress`, isotropic;
 * :class:`~crashproof.explicit.composite.TsaiWuCompSh`, orthotropic with
   Tsai-Wu plasticity, tensile damage and failure (``/MAT/COMPSH``,
   ``LAW25``);
@@ -27,6 +27,86 @@ The energy a layered section dissipates goes to ``ALLDMD`` when all its
 dissipating plies are damage models (``PlyDamage``, ``CCF3DPlaneStress``;
 elastic ``OrthotropicPlaneStress`` plies do not count) and to ``ALLPD``
 otherwise (a section with a Tsai-Wu ply).
+
+.. _section-shear:
+
+Transverse shear stiffness of a section
+---------------------------------------
+
+A shell with one shear strain through its thickness needs a stiffness that stands for the real, uneven distribution of the shear. The
+shells take
+
+.. math::
+    \boldsymbol Q = k\,t\,\bar{\boldsymbol G}\,\boldsymbol\gamma, \qquad \bar{\boldsymbol G} = \sum_k h_k\,\boldsymbol G_k ,
+
+the mean transverse shear moduli of the plies times the factor ``shear_factor``, 5/6 by default. The factor 5/6 belongs to the parabola of a
+homogeneous section. In a sandwich the core carries the shear force and the stiff faces fill the mean: the right factor of a panel with foam
+core is often below 0.05, and with 5/6 the shear deformation is lost. Deflections come out too small and frequencies too high.
+
+``shear_factor='section'`` computes the stiffness from the plies:
+
+.. code-block:: python
+
+    ShellQEPH(conn, t, LayeredSection([Ply(1., 0., face), Ply(18., 0., core), Ply(1., 0., face)]), shear_factor='section')
+
+:class:`~crashproof.explicit.interlaminar.TransverseShear` gives the shear stresses from equilibrium for a shear force in each of the two
+directions of the layup; equal shear energy then gives a 2 x 2 stiffness, as Rolfes and Rohwer (1997) do. The shell turns it into the axes of each
+element. The two directions are independent, as a honeycomb needs, and the result does not depend on the numbering of the nodes. A shell of one
+material keeps 5/6. The option exists in the four shell classes, in torch and compiled, and in all ways to run. ``section.given_shear`` replaces the computed stiffness by
+a measured one.
+
+**What it does not follow.** The stiffness is the elastic one of the start. Yielding and damage of the plies do not reduce it, as with a number; the shear
+force falls only when the element is deleted. With ``ithick`` the stiffness is proportional to the current thickness. The hourglass
+control and the drilling stiffness use the mean factor `k = \operatorname{tr}\boldsymbol K/(t\operatorname{tr}\bar{\boldsymbol G})`.
+
+**Time step.** The time step of the shells is that of the membrane waves. A sandwich has up to three times the bending stiffness of a homogeneous
+section of the same membrane stiffness, so that in an element about as thick as long its bending mode is the fastest one. With
+the option the set-up computes the highest frequency of each element from its elastic stiffness and lumped masses, and where a bending or shear mode governs it reduces the
+step to the stability limit `2/\omega` (:func:`~crashproof.explicit.section_shear.dt_factor`), before the safety factor. With a number as
+factor nothing is reduced, and a thick sandwich can become unstable: use the option, or a smaller safety factor.
+
+**Warning.** The set-up warns once for each block whose stiffness is more than twice, or less than half, that of its section in a direction, and names
+both factors. The limit of 2 comes from 1016 layups of 0, 90 and 45 degree plies in six materials: the ratio with 5/6 stays below 1.72 for glass, aramid, fabric and two
+usual carbon plies, and reaches 2.02 only for a high-modulus carbon (290 GPa) in one kind of layup. A sandwich with a foam core has 10 to 100. Laminates of metal sheets and glass plies have 2.1 to 2.5 and
+warn too (``verif/crash/section_shear/threshold.py``).
+
+**Verification.** Simply supported sandwich strips with a core of different moduli in its two directions, spans of 10 and 20 thicknesses, against the
+beam with bending and shear deformation, `\delta = PL^3/(48D) + PL/(4S)` and `\omega^2 = (\pi/L)^4 D/(m(1 + \pi^2 D/(L^2S)))` with `S = G_c d^2/t_c`:
+
+.. list-table::
+    :header-rows: 1
+
+    * - Span, direction of the core
+      - deflection, ``'section'``
+      - deflection, 5/6
+      - frequency, ``'section'``
+      - frequency, 5/6
+    * - 200 mm, 100 MPa
+      - 0.999
+      - 0.354
+      - 1.000
+      - 1.583
+    * - 200 mm, 40 MPa
+      - 0.998
+      - 0.176
+      - 1.000
+      - 2.207
+    * - 400 mm, 100 MPa
+      - 0.999
+      - 0.672
+      - 1.000
+      - 1.183
+    * - 400 mm, 40 MPa
+      - 0.999
+      - 0.445
+      - 1.000
+      - 1.423
+
+(values divided by the closed form, the same to 3 digits for the four shell classes, ``verif/crash/section_shear/beam.py``). An explicit three-point bending run of the short strip gives 0.998. With
+5/6 the same run, with elements twice as thick as long, diverges. The highest element frequencies agree with those of the stiffness matrix assembled from the element forces within 0.7 % where they govern.
+
+Reference: R. Rolfes, K. Rohwer, Improved transverse shear stresses in composite finite elements based on first order shear deformation
+theory, International Journal for Numerical Methods in Engineering 40 (1997) 51-60.
 
 The section reproduces classical lamination theory to round-off on
 distorted meshes. Delamination is modelled with cohesive elements between

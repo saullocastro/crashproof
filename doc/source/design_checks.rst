@@ -201,16 +201,12 @@ distribution uses the elastic stiffnesses of the start, also after damage. A one
 
 **Stiffness of a sandwich in shear.** The shells take the mean of the transverse shear moduli of the plies times ``shear_factor`` (5/6). In a
 sandwich the faces dominate this mean, and the shell is far too stiff in shear. The shear force of a statically determinate part is
-right all the same; deflections and natural frequencies are not. The assessment then gives a note with the factor to use, which can also be
-computed before the model is made:
+right all the same; deflections and natural frequencies are not. The assessment then gives a note with the factor to use. The right stiffness is
+computed by the shells with ``shear_factor='section'`` (:ref:`section-shear`):
 
 .. code-block:: python
 
-    k = TransverseShear(section).shear_factor(section)         # for the 0 and the 90 direction
-    ShellQEPH(conn, t, section, shear_factor=k.min())
-
-A foam core given as :class:`~crashproof.explicit.composite.OrthotropicPlaneStress` with equal moduli lets the section run compiled; as
-:class:`~crashproof.explicit.plane_stress.ElasticPlaneStress` the block stays in torch.
+    ShellQEPH(conn, t, section, shear_factor='section')
 
 Envelope and output
 ~~~~~~~~~~~~~~~~~~~
