@@ -951,6 +951,16 @@ class Fasteners:
         lam_e = self._lam_elements(solver) if self.combine_dt else None
         return self._dt(solver.mass, solver.X0 + solver.u, lam_e)
 
+    @property
+    def sum_alone(self):
+        r"""Whether a node is in more than one coupling: then the step of each connector alone is not a bound for the model
+        (:mod:`crashproof.explicit.joint_sum`)"""
+        q = self.__dict__.get('_overlap')
+        if q is None:
+            nd = self.cn[self.cw > 0]
+            q = self._overlap = bool(self.combine_dt and len(torch.unique(nd)) < len(nd))
+        return q
+
     def joint_part(self, solver):
         r"""Part of the block in the bound of the frequency at each node, for models with several blocks of joints
 

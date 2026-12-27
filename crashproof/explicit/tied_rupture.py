@@ -135,9 +135,8 @@ class TiedType2Rupture:
     which a soft tie ensures. Only translations are tied.
 
     The forces act on the secondary node (`f`) and on the main nodes (`-H_j f`); each secondary
-    node keeps its own mass. Time step: `\Delta t \le 2/\sqrt{k (1/m_s + \sum_j H_j^2/m_j)}`, the limit of one tie on free masses. In a
-    model with other blocks of joints without mass the step counts all ties at the nodes, the elements and the other joints:
-    :mod:`crashproof.explicit.joint_sum`.
+    node keeps its own mass. Time step: `\Delta t \le 2/\sqrt{k (1/m_s + \sum_j H_j^2/m_j)}`, the limit of one tie on free masses,
+    reduced by the other ties, the elements and the other joints at its nodes: :mod:`crashproof.explicit.joint_sum`.
 
     References
     ----------
@@ -145,7 +144,8 @@ class TiedType2Rupture:
     comment 6), https://help.altair.com/hwsolvers/rad/topics/solvers/rad/inter_type2_starter_r.htm
     """
 
-    dt_of_others = True             # with other joints in the model: evaluated after the elements at its nodes
+    dt_of_others = True             # evaluated after the elements at its nodes
+    sum_alone = True                # the step of one tie on free masses is not a bound for the model
 
     def __init__(self, secondary, main, sn, st, k, sr=None, rupt=2, dn_max=1e20, dt_max=1e20,
                  isym=0, ifiltr=0, alpha=1., scale_stress=1., scale_rate=1., scale_dist=1.,

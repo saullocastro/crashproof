@@ -131,8 +131,23 @@ def test_mix_of_all_kinds():
         assert 0.3 < ratio(make, n=5, shift=s) <= 1. + 1e-6
 
 
+@pytest.mark.parametrize('compiled', [False, True])
+def test_one_block(compiled):
+    r"""One block whose joints share nodes: ties with the same main nodes (1.45 times the critical step on their own) and overlapping
+    fasteners (1.35 and 1.91)"""
+    pts = np.array([[4., 4., 1.], [5., 5., 1.], [4., 5., 1.], [5., 4., 1.]])
+    fast = lambda n: [Fasteners(pts[:n], [QUADS, QUADS + 9], FastenerLaw(800., 500., evolution='none'), radius=12.)]
+    r = [ratio(lambda: [_joint('tie', 0)], compiled, shift=s) for s in (0., 0.3, 0.7)] + [ratio(lambda: fast(n), compiled) for n in (2, 3, 4)]
+    assert 0.4 < min(r) and max(r) <= 1. + 1e-6
+
+
 def test_groups():
-    r"""All springs without mass are one block for the sum; one block alone keeps its own step"""
+    r"""All springs without mass are one block for the sum; one block of springs, of cohesive contact or of fasteners without common nodes
+    keeps its own step"""
+    for kind, alone in (('cohesive', False), ('fasteners', False), ('tie', True)):
+        s = CrashSolver(_model([_joint(kind, 0)]))
+        s.next_dt()
+        assert (s._joint_sum is not None) == alone
     S = [_joint('spring', 0), _joint('spring', 1)]
     m = _model(S, n=3)
     s = CrashSolver(m)
@@ -178,7 +193,7 @@ def _growth(s, n=1500):
 
 
 @pytest.mark.parametrize('way', ['torch', 'compiled', 'device'])
-@pytest.mark.parametrize('kinds', [('cohesive',) * 2, ('fasteners',) * 2, ('tie',) * 2, ('tie', 'fasteners'), ('cohesive', 'tie', 'spring')],
+@pytest.mark.parametrize('kinds', [('tie',), ('cohesive',) * 2, ('fasteners',) * 2, ('tie',) * 2, ('tie', 'fasteners'), ('cohesive', 'tie', 'spring')],
                          ids='-'.join)
 def test_layers_are_stable(kinds, way):
     r"""Shell layers with one block of joints per interface at 0.9 of the step: the kinetic energy never exceeds twice the first one
@@ -226,7 +241,7 @@ def test_ways_to_run_agree(way):
 def test_batch(device):
     r"""Designs of a batch with several blocks of joints, with one and with one of each kind have the time steps of their single runs, bit for
     bit: the sum is that of each design, not of the batch. In the device-time mode each design has its own increment: 20 increments are equal"""
-    make = [lambda: _compiled(_stack(('cohesive', 'cohesive'), 1e4)), lambda: _compiled(_stack(('tie',), 1e4)), lambda: _compiled(_stack(ALL, 1e4))]
+    make = [lambda: _compiled(_stack(('cohesive', 'cohesive'), 1e4)), lambda: _compiled(_stack(('spring',), 1e4)), lambda: _compiled(_stack(ALL, 1e4))]
     one, B = [CrashSolver(f(), device_time=device) for f in make], BatchSolver([f() for f in make], device_time=device)
     if device:
         for _ in range(20):

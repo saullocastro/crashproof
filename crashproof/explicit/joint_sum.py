@@ -6,7 +6,7 @@ Joints without mass (:class:`~crashproof.explicit.fastener.Fasteners`,
 :class:`~crashproof.explicit.cohesive_contact.CohesiveContact`, :class:`~crashproof.explicit.tied_rupture.TiedType2Rupture` and springs of
 zero mass, :mod:`crashproof.explicit.spring`) add stiffness to nodes whose masses belong to the elements. :class:`JointSum` adds the parts
 of all blocks of joints of a model at each node, so that the increment is below the critical one for any number and mix of them. A model
-with one block of joints does not use it.
+with one block of joints uses it only if the step of that block alone is not a bound (Notes, *One block of joints*).
 
 Notes
 -----
@@ -39,10 +39,13 @@ without mass at the two nodes (one block for this purpose, also when the model h
 which counts the connectors on the same coupling, plus the coupling of translation and rotation for unequal masses
 (``Fasteners._off_centre``). Couplings of different fasteners that share nodes are not counted there; their parts are added at the node.
 
-**One block of joints.** A model with a single block keeps the step of that block, which is not always below the critical one: a block of
-:class:`~crashproof.explicit.tied_rupture.TiedType2Rupture` counts neither the elements nor the other ties at its nodes, and a block of
-:class:`~crashproof.explicit.fastener.Fasteners` not the couplings of different fasteners with common nodes (two fasteners with the
-same cloud of nodes: 1.35 times the critical step). Use a smaller ``dt_factor`` there.
+**One block of joints.** The step of a single block of cohesive contact, of springs or of fasteners whose couplings have no node in
+common counts the elements and all its joints, and is used as it is. The sum is also taken for a single block whose own step does not
+(attribute ``sum_alone``): :class:`~crashproof.explicit.tied_rupture.TiedType2Rupture`, whose own step is that of one tie on free masses
+(without the elements and the other ties at its nodes: up to 1.45 times the critical one), and
+:class:`~crashproof.explicit.fastener.Fasteners` with nodes in more than one coupling (1.35 times for two fasteners with the same cloud of
+nodes, 1.91 for four). One fastener on nodes whose masses differ by a factor of ten can still exceed the critical step by 2 %, which the
+safety factor covers.
 
 **Dampers.** The scheme with the velocity at mid-increment needs `\Delta t^2 \boldsymbol K + 2 \Delta t\, \boldsymbol C \le 4
 \boldsymbol M`. Only springs have dashpots; their own step solves this equation with the stiffness of all others at their nodes, and it
@@ -65,7 +68,7 @@ import math
 
 import torch
 
-__all__ = ['JointSum', 'joint_groups', 'start_joints', 'joint_sum', 'largest_at_nodes']
+__all__ = ['JointSum', 'joint_groups', 'needs_sum', 'start_joints', 'joint_sum', 'largest_at_nodes']
 
 
 def joint_groups(blocks):
@@ -84,6 +87,22 @@ def joint_groups(blocks):
     springs = [b for b in blocks if getattr(b, 'massless', False) and hasattr(b, 'joint_part')]
     out = [[b] for b in blocks if hasattr(b, 'joint_part') and not hasattr(b, 'massless')]
     return out + ([springs] if springs else [])
+
+
+def needs_sum(groups):
+    r"""Whether the time steps of the joints need the sum over the nodes
+
+    Parameters
+    ----------
+    groups : list of lists
+        The blocks of a model (:func:`joint_groups`).
+
+    Returns
+    -------
+    bool
+        ``True`` for two or more groups, and for one block whose own step does not bound the frequency (``sum_alone``).
+    """
+    return len(groups) > 1 or any(getattr(b, 'sum_alone', False) for g in groups for b in g)
 
 
 def largest_at_nodes(nn, nodes, lam):
@@ -133,7 +152,7 @@ class JointSum:
     solver : CrashSolver
         The solver, or the view of a design in a batch.
     groups : list of lists
-        The blocks (:func:`joint_groups`), at least two lists.
+        The blocks (:func:`joint_groups`).
 
     Attributes
     ----------
@@ -223,7 +242,7 @@ class JointSum:
 def start_joints(solver):
     r"""Prepare the sum of the joints for the evaluation of the time steps; call it before that of the first block
 
-    Nothing is done for a model with less than two blocks of joints (springs without mass count as one).
+    Nothing is done for a model whose joints do not need the sum (:func:`needs_sum`).
 
     Parameters
     ----------
@@ -234,7 +253,7 @@ def start_joints(solver):
     for s in [solver] if views is None else [v for v in views if not v.ended]:
         g = joint_groups(s.model.blocks)
         J = s.__dict__.get('_joint_sum')
-        if len(g) < 2:
+        if not needs_sum(g):
             s.__dict__['_joint_sum'] = None
             continue
         if J is None or J.key != [id(b) for q in g for b in q]:
@@ -253,7 +272,7 @@ def joint_sum(solver):
     Returns
     -------
     JointSum or None
-        ``None`` for a model with less than two blocks of joints, whose block takes its step on its own.
+        ``None`` for a model that does not need it (:func:`needs_sum`), whose block takes its step on its own.
 
     Notes
     -----

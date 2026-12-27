@@ -155,7 +155,7 @@ from .fused_rigid import FusedRigidBody
 from .fused_tied import FusedTiedType2
 from .handover import StateHook
 from .initial_state import _CONTACT_ACCUMULATORS
-from .joint_sum import joint_groups, start_joints
+from .joint_sum import joint_groups, needs_sum, start_joints
 from .joints import KJoint2
 from .nodal_dt import KinematicNodes
 from .pressure import Pressure
@@ -209,7 +209,7 @@ _MONITOR_WHY = {
 
 def _joints_read_elements(blocks):
     r"""Whether joints without mass in ``blocks`` need the time steps of the elements at their nodes"""
-    return len(joint_groups(blocks)) > 1 or any(hasattr(b, '_lam_nodes') and getattr(b, 'massless', False) or hasattr(b, '_lam_elements')
+    return needs_sum(joint_groups(blocks)) or any(hasattr(b, '_lam_nodes') and getattr(b, 'massless', False) or hasattr(b, '_lam_elements')
                                                 for b in blocks)
 
 

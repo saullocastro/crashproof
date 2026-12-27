@@ -24,7 +24,12 @@ take the section "Unreleased".
   any number and mix of `Fasteners`, `CohesiveContact`, `TiedType2Rupture` and springs without mass (`crashproof.explicit.joint_sum`).
   **Models with several such blocks get another increment and their results change**, for example delamination models with
   one cohesive interface per ply: at most 0.71 times the increment of one interface, for any number of layers. In models with different
-  types the increment can also grow. Models with one block of joints do not change, bit for bit.
+  types the increment can also grow. Models with one block of cohesive contact, of springs or of fasteners without common nodes do not
+  change, bit for bit.
+- **The time increment was too long with a single block of `TiedType2Rupture`, and with fasteners whose clouds of nodes overlap.** The ties
+  did not count the shells at their nodes nor each other (1.45 times the critical increment; unstable between shells at the default factor
+  and the stiffness of the reader, without a message); two fasteners with the same cloud gave 1.35 times, four 1.91 times. They use the
+  same sum now. **Models with `/INTER/TYPE2` with rupture (`Spotflag` 20 to 22) or with overlapping fasteners can get a shorter increment, and their results change.**
 - **New warning at the set-up when a rigid body with `icog` 1 or 2 moves a main node that elements outside the body use.** The node goes to
   the centre of mass and distorts these elements; the results of such a model are wrong and it can become unstable. Give the body a
   main node of its own, or use `icog = 3`. Nothing else changes.
