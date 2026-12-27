@@ -1370,6 +1370,11 @@ Constraints, walls, loads and contact
       - no divergence; rebound (v = 0 at 1.86 ms, impactor free at 4.5 ms with +1363 mm/s);
         released 2657 / 1779 mm2; balance with ALLCT within +0.51 % (to 10 ms: -0.12 %);
         ALLHG/ALLIE 31 % at 4.5 ms (34 % at 10 ms), see the hourglass row
+    * -
+      - impact demonstrator (two interfaces) with the time step that adds both interfaces, since 2026-12-27; compiled blocks, h = 4 mm to
+        3 ms and h = 2.667 mm to 1.3 ms against the step before. The other rows of the demonstrator were made with the step before
+      - 15 % and 31 % more increments; impactor velocity +2277 (before +2226) and -1041 mm/s (-1025), released 1712 / 368 mm2
+        (1808 / 384) and 2140 / 363 (2155 / 384), energy balance within 0.1 %
     * - automatic layer contact (``CohesiveContact(layer_contact='auto')``, default)
       - stacked shell plates, release in shear under compression
         (``tests/test_layer_contact.py``); switches (off, contacts given, no

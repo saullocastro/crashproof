@@ -168,7 +168,9 @@ whole mass of the node:
 .. math::
     \Delta t = \min_I \frac{2}{\sqrt{\lambda^E_I + \sum_k \lambda^k_I}}, \qquad \lambda^E_I = \max_{e \ni I} (2 / \Delta t_e)^2 .
 
-This is below the critical step for any number and mix of blocks (:mod:`crashproof.explicit.joint_sum` has the proof). In a delamination model
+With two or more blocks this is below the critical step for any number and mix of them (:mod:`crashproof.explicit.joint_sum` has the proof,
+and the limits of a model with a single block: ties with rupture do not count the shells then, and need a smaller ``dt_factor`` when
+they are stiff). In a delamination model
 with one cohesive interface between each two layers, an inner layer has two interfaces, whatever the number of layers. The increment is
 then `\sqrt{(E + o) / (E + 2 o)}` of that with one interface, where `E` is the part of the shells and `o` that of an interface: 0.95 for
 `o = 0.12 E`, 0.82 for `o = E` and at worst 0.71.

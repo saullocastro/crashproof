@@ -39,6 +39,11 @@ without mass at the two nodes (one block for this purpose, also when the model h
 which counts the connectors on the same coupling, plus the coupling of translation and rotation for unequal masses
 (``Fasteners._off_centre``). Couplings of different fasteners that share nodes are not counted there; their parts are added at the node.
 
+**One block of joints.** A model with a single block keeps the step of that block, which is not always below the critical one: a block of
+:class:`~crashproof.explicit.tied_rupture.TiedType2Rupture` counts neither the elements nor the other ties at its nodes, and a block of
+:class:`~crashproof.explicit.fastener.Fasteners` not the couplings of different fasteners with common nodes (two fasteners with the
+same cloud of nodes: 1.35 times the critical step). Use a smaller ``dt_factor`` there.
+
 **Dampers.** The scheme with the velocity at mid-increment needs `\Delta t^2 \boldsymbol K + 2 \Delta t\, \boldsymbol C \le 4
 \boldsymbol M`. Only springs have dashpots; their own step solves this equation with the stiffness of all others at their nodes, and it
 is one of the steps whose smallest is taken. The damping of an element is that of its own step (exact at `\Delta t = \Delta t_e`, and a
