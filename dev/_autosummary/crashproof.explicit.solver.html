@@ -792,6 +792,7 @@
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">crashproof.explicit.solver</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.short_increment.html">crashproof.explicit.short_increment</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.determinism.html">crashproof.explicit.determinism</a></li>
@@ -1181,6 +1182,13 @@ increment from the value without them. Sets and returns <a class="reference inte
 </dl>
 </dd></dl>
 
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.solver.CrashSolver.short_increment">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">short_increment</span></span><a class="headerlink" href="#crashproof.explicit.solver.CrashSolver.short_increment" title="Link to this definition">#</a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">None</span></code>, or what set the increment when it fell below 1 % of the first one: a dict
+(<code class="xref py py-attr docutils literal notranslate"><span class="pre">crashproof.explicit.short_increment.ShortIncrement.found</span></code>)</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.solver.CrashSolver.step">
 <span class="sig-name descname"><span class="pre">step</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">dt</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.solver.CrashSolver.step" title="Link to this definition">#</a></dt>
@@ -1316,6 +1324,7 @@ Abaqus dissipates by viscoelasticity.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.CrashSolver.dt_prev"><code class="docutils literal notranslate"><span class="pre">CrashSolver.dt_prev</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.CrashSolver.next_dt"><code class="docutils literal notranslate"><span class="pre">CrashSolver.next_dt()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.CrashSolver.run"><code class="docutils literal notranslate"><span class="pre">CrashSolver.run()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.CrashSolver.short_increment"><code class="docutils literal notranslate"><span class="pre">CrashSolver.short_increment</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.CrashSolver.step"><code class="docutils literal notranslate"><span class="pre">CrashSolver.step()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.CrashSolver.t"><code class="docutils literal notranslate"><span class="pre">CrashSolver.t</span></code></a></li>
 </ul>

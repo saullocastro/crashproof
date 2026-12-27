@@ -1,0 +1,6 @@
+﻿crashproof.explicit.short\_increment
+====================================
+
+.. automodule:: crashproof.explicit.short_increment
+    :members:
+    :show-inheritance:

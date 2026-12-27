@@ -54,7 +54,7 @@
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="crashproof.explicit.ams" href="crashproof.explicit.ams.html" />
+    <link rel="next" title="crashproof.explicit.short_increment" href="crashproof.explicit.short_increment.html" />
     <link rel="prev" title="crashproof.explicit.device_loads" href="crashproof.explicit.device_loads.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
@@ -792,6 +792,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solver.html">crashproof.explicit.solver</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">crashproof.explicit.nodal_dt</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.short_increment.html">crashproof.explicit.short_increment</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.determinism.html">crashproof.explicit.determinism</a></li>
@@ -1213,6 +1214,26 @@ is deterministic on the GPU.</p>
 <p>Radioss Theory Manual, Dynamic Analysis, “Time Step Control”.
 Radioss User Guide, “Contact Interface Time Step”.</p>
 <dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.nodal_dt.NodalTimeStep.contact_share">
+<span class="sig-name descname"><span class="pre">contact_share</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.nodal_dt.NodalTimeStep.contact_share" title="Link to this definition">#</a></dt>
+<dd><p>Part of the interfaces, 0 to 1, in the stiffness behind the last nodal time step</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>float or None</dt><dd><p><code class="docutils literal notranslate"><span class="pre">None</span></code> for a node of a rigid body or an RBE2, whose stiffness is a sum over many nodes.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.nodal_dt.NodalTimeStep.min_t">
 <span class="sig-name descname"><span class="pre">min_t</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dte</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.nodal_dt.NodalTimeStep.min_t" title="Link to this definition">#</a></dt>
 <dd><p>Smallest nodal time step as a device scalar (no synchronisation; <code class="xref py py-attr docutils literal notranslate"><span class="pre">dt_node</span></code> and
@@ -1257,6 +1278,12 @@ Radioss User Guide, “Contact Interface Time Step”.</p>
 </dl>
 </dd></dl>
 
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.nodal_dt.NodalTimeStep.where">
+<span class="sig-name descname"><span class="pre">where</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dte</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.nodal_dt.NodalTimeStep.where" title="Link to this definition">#</a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">(dt,</span> <span class="pre">node)</span></code>: the smallest nodal time step before the safety factor and its node, evaluated now (see <code class="xref py py-meth docutils literal notranslate"><span class="pre">__call__()</span></code>)</p>
+</dd></dl>
+
 </dd></dl>
 
 </section>
@@ -1281,11 +1308,11 @@ Radioss User Guide, “Contact Interface Time Step”.</p>
       </div>
     </a>
     <a class="right-next"
-       href="crashproof.explicit.ams.html"
+       href="crashproof.explicit.short_increment.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">crashproof.explicit.ams</p>
+        <p class="prev-next-title">crashproof.explicit.short_increment</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>
@@ -1316,8 +1343,10 @@ Radioss User Guide, “Contact Interface Time Step”.</p>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.nodal_dt.NodalTimeStep"><code class="docutils literal notranslate"><span class="pre">NodalTimeStep</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.nodal_dt.NodalTimeStep.contact_share"><code class="docutils literal notranslate"><span class="pre">NodalTimeStep.contact_share()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.nodal_dt.NodalTimeStep.min_t"><code class="docutils literal notranslate"><span class="pre">NodalTimeStep.min_t()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.nodal_dt.NodalTimeStep.stiffness"><code class="docutils literal notranslate"><span class="pre">NodalTimeStep.stiffness()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.nodal_dt.NodalTimeStep.where"><code class="docutils literal notranslate"><span class="pre">NodalTimeStep.where()</span></code></a></li>
 </ul>
 </li>
 </ul>

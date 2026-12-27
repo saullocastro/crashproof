@@ -978,6 +978,54 @@ of a tie and of the reference node of an RBE3 goes to the nodes that carry their
 increment, not measured on OpenRadioss). The rule and what was measured on OpenRadioss to complete it
 are in <a class="reference internal" href="_autosummary/crashproof.explicit.nodal_dt.html#module-crashproof.explicit.nodal_dt" title="crashproof.explicit.nodal_dt"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.nodal_dt</span></code></a>. It is not used together with mass
 scaling.</p>
+<p><strong>Joints without mass.</strong> Springs without mass, fasteners and cohesive contacts have no time step of their own. Theirs is
+<span class="math notranslate nohighlight">\(2 / \sqrt{\lambda}\)</span> with <span class="math notranslate nohighlight">\(\lambda = \lambda^0 + \max_I \lambda_I\)</span>: the part of the joint and the largest value
+<span class="math notranslate nohighlight">\((2 / \Delta t_e)^2\)</span> of the elements and of the joints evaluated before it at its nodes <span class="math notranslate nohighlight">\(I\)</span>. They are evaluated after the elements, in the order of
+<code class="docutils literal notranslate"><span class="pre">model.blocks</span></code>, and forget the values of the increment before; the last joint at a node then holds the sum of all.</p>
+<p><strong>When the increment falls towards zero.</strong> A run whose increment becomes very short does not end. The solver warns once when the
+increment is below 1 % of the first one, and names the element, joint, contact or node that sets it, its part and what
+can be done (<a class="reference internal" href="_autosummary/crashproof.explicit.short_increment.html#module-crashproof.explicit.short_increment" title="crashproof.explicit.short_increment"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.short_increment</span></code></a>; <code class="docutils literal notranslate"><span class="pre">solver.short_increment</span></code>, and the event <code class="docutils literal notranslate"><span class="pre">short_increment</span></code> of
+<a class="reference internal" href="explicit_agent_output.html"><span class="doc">Output for AI agents</span></a>). Normal crash runs stay far above this limit:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Run (compiled blocks)</p></th>
+<th class="head"><p>Increments</p></th>
+<th class="head"><p>Smallest increment / first one</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Box beam, TYPE7 (OpenRadioss QA <code class="docutils literal notranslate"><span class="pre">AMS/boxbeam</span></code> without <code class="docutils literal notranslate"><span class="pre">/AMS</span></code>)</p></td>
+<td><p>34665</p></td>
+<td><p>0.39</p></td>
+</tr>
+<tr class="row-odd"><td><p>Crash box <code class="docutils literal notranslate"><span class="pre">crashsection/box1</span></code> (QA)</p></td>
+<td><p>1102</p></td>
+<td><p>0.87</p></td>
+</tr>
+<tr class="row-even"><td><p>Specimen with failure, <code class="docutils literal notranslate"><span class="pre">SUBMODEL/update_v_100</span></code> (QA)</p></td>
+<td><p>11452</p></td>
+<td><p>0.96</p></td>
+</tr>
+<tr class="row-odd"><td><p>Tube of 3-node shells, <code class="docutils literal notranslate"><span class="pre">crashtriangles</span></code> (QA)</p></td>
+<td><p>1543</p></td>
+<td><p>1.00</p></td>
+</tr>
+<tr class="row-even"><td><p>Tube of 35k 4-node shells (<code class="docutils literal notranslate"><span class="pre">ShellQEPH</span></code>), axial crash</p></td>
+<td><p>15597</p></td>
+<td><p>0.52</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The usual causes:</p>
+<ul class="simple">
+<li><p>an element is badly deformed: delete it (<a class="reference internal" href="_autosummary/crashproof.explicit.failure.html#crashproof.explicit.failure.TimeStepErosion" title="crashproof.explicit.failure.TimeStepErosion"><code class="xref py py-class docutils literal notranslate"><span class="pre">TimeStepErosion</span></code></a>, or a failure criterion), scale its mass, or
+mesh more coarsely;</p></li>
+<li><p>a contact or a joint is stiff for the mass of its nodes: lower the stiffness, or add mass;</p></li>
+<li><p>stiffness damping: with <span class="math notranslate nohighlight">\(\xi = \beta / \Delta t\)</span> the increment is <span class="math notranslate nohighlight">\(\sqrt{1 + \xi^2} - \xi\)</span> times that without damping,
+0.45 at <span class="math notranslate nohighlight">\(\beta = 0.9 \Delta t\)</span>. This is a constant factor, not a fall.</p></li>
+</ul>
+<p>The command <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">crashproof.explicit.short_increment</span> <span class="pre">NAME_0000.rad</span></code> runs a deck and prints the increment and its cause.</p>
 </section>
 <section id="prescribed-motion-in-the-coupon-solver">
 <h2>Prescribed motion in the coupon solver<a class="headerlink" href="#prescribed-motion-in-the-coupon-solver" title="Link to this heading">#</a></h2>

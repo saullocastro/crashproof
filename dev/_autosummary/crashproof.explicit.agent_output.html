@@ -792,6 +792,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solver.html">crashproof.explicit.solver</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.short_increment.html">crashproof.explicit.short_increment</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.determinism.html">crashproof.explicit.determinism</a></li>
@@ -994,7 +995,9 @@ and the user probes (<a class="reference internal" href="#crashproof.explicit.ag
 <p>Events: <code class="docutils literal notranslate"><span class="pre">run_start</span></code>, <code class="docutils literal notranslate"><span class="pre">warning</span></code> (Python warnings issued during the run), <code class="docutils literal notranslate"><span class="pre">erosion</span></code> (count
 of eroded elements grew, tested at history rows and status writes), <code class="docutils literal notranslate"><span class="pre">sensor</span></code> (a sensor of the
 monitors became active), <code class="docutils literal notranslate"><span class="pre">contact_rebuilds</span></code> (broad-phase rebuilds since the last status),
-<code class="docutils literal notranslate"><span class="pre">dt_drop</span></code> (the increment fell below 1/2, 1/4, … of the initial one), <code class="docutils literal notranslate"><span class="pre">energy_error</span></code>
+<code class="docutils literal notranslate"><span class="pre">dt_drop</span></code> (the increment fell below 1/2, 1/4, … of the initial one), <code class="docutils literal notranslate"><span class="pre">short_increment</span></code> (it fell below 1 % of the
+first one: the element, joint, contact or node that sets it and what to do,
+<a class="reference internal" href="crashproof.explicit.short_increment.html#module-crashproof.explicit.short_increment" title="crashproof.explicit.short_increment"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.short_increment</span></code></a>), <code class="docutils literal notranslate"><span class="pre">energy_error</span></code>
 (<span class="math notranslate nohighlight">\(|e|\)</span> above <code class="docutils literal notranslate"><span class="pre">energy_error_event</span></code>, then each doubling), <code class="docutils literal notranslate"><span class="pre">nonfinite</span></code>, <code class="docutils literal notranslate"><span class="pre">field_frame</span></code>,
 <code class="docutils literal notranslate"><span class="pre">stop</span></code>, <code class="docutils literal notranslate"><span class="pre">error</span></code>, <code class="docutils literal notranslate"><span class="pre">run_end</span></code>.</p>
 <p>Example:</p>

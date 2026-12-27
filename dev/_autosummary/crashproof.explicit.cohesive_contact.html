@@ -792,6 +792,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solver.html">crashproof.explicit.solver</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.short_increment.html">crashproof.explicit.short_increment</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.determinism.html">crashproof.explicit.determinism</a></li>
@@ -1267,6 +1268,12 @@ initiation and evolution of cohesive surfaces).</p>
 <p>Altair Engineering. Radioss Theory Manual, “Tied Interface (TYPE2)” (projection of the
 secondary nodes) and “Time Step Control” (nodal time step <span class="math notranslate nohighlight">\(\sqrt{2m/k}\)</span>).</p>
 <dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.cohesive_contact.CohesiveContact.dt_conn">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">dt_conn</span></span><a class="headerlink" href="#crashproof.explicit.cohesive_contact.CohesiveContact.dt_conn" title="Link to this definition">#</a></dt>
+<dd><p>All nodes of the time step of each pair, (ne, k) long tensor: where other joints count it</p>
+</dd></dl>
+
+<dl class="py property">
 <dt class="sig sig-object py" id="crashproof.explicit.cohesive_contact.CohesiveContact.edis">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">edis</span></span><a class="headerlink" href="#crashproof.explicit.cohesive_contact.CohesiveContact.edis" title="Link to this definition">#</a></dt>
 <dd><p>Dissipated energy of each pair, <code class="docutils literal notranslate"><span class="pre">eint</span> <span class="pre">-</span> <span class="pre">ese</span></code></p>
@@ -1504,6 +1511,7 @@ segments <span class="math notranslate nohighlight">\(e\)</span> that contain it
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#cohesive-tiebreak-contact-between-stacked-shell-layers-crashproof-explicit-cohesive-contact">Cohesive (tiebreak) contact between stacked shell layers (<code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.cohesive_contact</span></code>)</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.cohesive_contact.CohesiveContact"><code class="docutils literal notranslate"><span class="pre">CohesiveContact</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.cohesive_contact.CohesiveContact.dt_conn"><code class="docutils literal notranslate"><span class="pre">CohesiveContact.dt_conn</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.cohesive_contact.CohesiveContact.edis"><code class="docutils literal notranslate"><span class="pre">CohesiveContact.edis</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.cohesive_contact.CohesiveContact.exclude"><code class="docutils literal notranslate"><span class="pre">CohesiveContact.exclude()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.cohesive_contact.CohesiveContact.forces"><code class="docutils literal notranslate"><span class="pre">CohesiveContact.forces()</span></code></a></li>

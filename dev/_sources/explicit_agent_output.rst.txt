@@ -52,7 +52,8 @@ Layout
       - appended as they happen
       - one JSON object per line: ``run_start``, ``warning`` (Python
         warnings of the run), ``erosion``, ``sensor``, ``contact_rebuilds``,
-        ``dt_drop``, ``energy_error``, ``nonfinite``, ``field_frame``,
+        ``dt_drop``, ``short_increment`` (what sets the increment when it is
+        below 1 % of the first one), ``energy_error``, ``nonfinite``, ``field_frame``,
         ``checkpoint``, ``stop``, ``error``, ``run_end``; each with wall time,
         UTC time, level, message, model time, increment and data
     * - ``summary.json``

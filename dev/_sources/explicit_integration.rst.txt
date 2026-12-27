@@ -159,6 +159,48 @@ increment, not measured on OpenRadioss). The rule and what was measured on OpenR
 are in :mod:`crashproof.explicit.nodal_dt`. It is not used together with mass
 scaling.
 
+**Joints without mass.** Springs without mass, fasteners and cohesive contacts have no time step of their own. Theirs is
+`2 / \sqrt{\lambda}` with `\lambda = \lambda^0 + \max_I \lambda_I`: the part of the joint and the largest value
+`(2 / \Delta t_e)^2` of the elements and of the joints evaluated before it at its nodes `I`. They are evaluated after the elements, in the order of
+``model.blocks``, and forget the values of the increment before; the last joint at a node then holds the sum of all.
+
+**When the increment falls towards zero.** A run whose increment becomes very short does not end. The solver warns once when the
+increment is below 1 % of the first one, and names the element, joint, contact or node that sets it, its part and what
+can be done (:mod:`crashproof.explicit.short_increment`; ``solver.short_increment``, and the event ``short_increment`` of
+:doc:`explicit_agent_output`). Normal crash runs stay far above this limit:
+
+.. list-table::
+    :header-rows: 1
+
+    * - Run (compiled blocks)
+      - Increments
+      - Smallest increment / first one
+    * - Box beam, TYPE7 (OpenRadioss QA ``AMS/boxbeam`` without ``/AMS``)
+      - 34665
+      - 0.39
+    * - Crash box ``crashsection/box1`` (QA)
+      - 1102
+      - 0.87
+    * - Specimen with failure, ``SUBMODEL/update_v_100`` (QA)
+      - 11452
+      - 0.96
+    * - Tube of 3-node shells, ``crashtriangles`` (QA)
+      - 1543
+      - 1.00
+    * - Tube of 35k 4-node shells (``ShellQEPH``), axial crash
+      - 15597
+      - 0.52
+
+The usual causes:
+
+- an element is badly deformed: delete it (:class:`~crashproof.explicit.failure.TimeStepErosion`, or a failure criterion), scale its mass, or
+  mesh more coarsely;
+- a contact or a joint is stiff for the mass of its nodes: lower the stiffness, or add mass;
+- stiffness damping: with `\xi = \beta / \Delta t` the increment is `\sqrt{1 + \xi^2} - \xi` times that without damping,
+  0.45 at `\beta = 0.9 \Delta t`. This is a constant factor, not a fall.
+
+The command ``python -m crashproof.explicit.short_increment NAME_0000.rad`` runs a deck and prints the increment and its cause.
+
 
 Prescribed motion in the coupon solver
 --------------------------------------

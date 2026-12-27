@@ -792,6 +792,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.solver.html">crashproof.explicit.solver</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.short_increment.html">crashproof.explicit.short_increment</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.determinism.html">crashproof.explicit.determinism</a></li>
@@ -1327,6 +1328,12 @@ integration of rate constitutive equations arising in large-deformation analysis
 </dl>
 </dd></dl>
 
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.fastener.Fasteners.dt_conn">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">dt_conn</span></span><a class="headerlink" href="#crashproof.explicit.fastener.Fasteners.dt_conn" title="Link to this definition">#</a></dt>
+<dd><p>All coupled nodes of each connector, (ne, 2 k) long tensor: where other joints count its time step</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.fastener.Fasteners.forces">
 <span class="sig-name descname"><span class="pre">forces</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fastener.Fasteners.forces" title="Link to this definition">#</a></dt>
@@ -1527,6 +1534,7 @@ radius, the nodes of the facet <code class="docutils literal notranslate"><span 
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fastener.Fasteners"><code class="docutils literal notranslate"><span class="pre">Fasteners</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fastener.Fasteners.agent_probes"><code class="docutils literal notranslate"><span class="pre">Fasteners.agent_probes()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fastener.Fasteners.build_geometry"><code class="docutils literal notranslate"><span class="pre">Fasteners.build_geometry()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fastener.Fasteners.dt_conn"><code class="docutils literal notranslate"><span class="pre">Fasteners.dt_conn</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fastener.Fasteners.forces"><code class="docutils literal notranslate"><span class="pre">Fasteners.forces()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fastener.Fasteners.history"><code class="docutils literal notranslate"><span class="pre">Fasteners.history()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fastener.Fasteners.masses"><code class="docutils literal notranslate"><span class="pre">Fasteners.masses()</span></code></a></li>
