@@ -29,7 +29,8 @@ run folder (:doc:`explicit_agent_output`):
     summary['strength']['parts'][0]         # the worst part: RF, element, ply, mode, time
 
 ``python -m crashproof.results runs/panel`` prints the same results, and ``checks_passed`` of the
-summary includes them. :doc:`notebooks/ex_design_checks` is a complete example.
+summary includes them. :doc:`notebooks/ex_design_checks` is a complete example, :doc:`notebooks/ex_sandwich_fasteners`
+one with a sandwich and bolts.
 
 
 Strength assessment
@@ -207,6 +208,9 @@ computed before the model is made:
 
     k = TransverseShear(section).shear_factor(section)         # for the 0 and the 90 direction
     ShellQEPH(conn, t, section, shear_factor=k.min())
+
+A foam core given as :class:`~crashproof.explicit.composite.OrthotropicPlaneStress` with equal moduli lets the section run compiled; as
+:class:`~crashproof.explicit.plane_stress.ElasticPlaneStress` the block stays in torch.
 
 Envelope and output
 ~~~~~~~~~~~~~~~~~~~

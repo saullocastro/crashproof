@@ -149,6 +149,7 @@ take the section "Unreleased".
 
 ### Added
 
+- **Worked example** `notebooks/ex_sandwich_fasteners.ipynb`: natural frequencies and strength of a bolted sandwich panel.
 - **Natural frequencies of models with joints.** `lowest_modes` now takes springs, spring joints, fasteners, ties with rupture, cohesive contacts,
   RBE3 and locked pretension sections. The messages for what stays refused say why and what to do.
 - **Delamination and core shear in the strength assessment.** `Rule('interlaminar', dict(S13=, S23=))` checks every interface of a layered shell
