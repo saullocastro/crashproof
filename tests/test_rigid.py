@@ -452,18 +452,18 @@ def _moved(f):
     return [str(q.message) for q in w if 'moves the main node' in str(q.message)]
 
 
-@pytest.mark.parametrize('icog', [1, 2])
-def test_warning_main_node_of_elements(icog):
+def test_warning_main_node_of_elements():
     r"""The set-up moves a main node that elements outside the body use: one warning with the body, the node, the part and what to do"""
-    w = _moved(lambda: CrashSolver(_plate_with_body(icog)))
-    assert len(w) == 1 and w[0].startswith('clamp: icog = %d moves the main node, node 1 (0-based)' % icog)
-    assert '1 element outside the rigid body uses it' in w[0] and 'part 3 (Shell4): element 101)' in w[0] and 'icog = 3' in w[0]
+    for icog in (1, 2):
+        w = _moved(lambda: CrashSolver(_plate_with_body(icog)))
+        assert len(w) == 1 and w[0].startswith('clamp: icog = %d moves the main node, node 1 (0-based)' % icog)
+        assert '1 element outside the rigid body uses it' in w[0] and 'part 3 (Shell4): element 101)' in w[0] and 'icog = 3' in w[0]
 
 
-@pytest.mark.parametrize('kw', [dict(icog=3), dict(icog=4), dict(free=True), dict(elements_in_body=True)], ids=str)
-def test_no_warning_main_node(kw):
+def test_no_warning_main_node():
     r"""No warning when the node stays in place, when no element uses it, and when all elements at it belong to the body"""
-    assert _moved(lambda: CrashSolver(_plate_with_body(**kw))) == []
+    for kw in (dict(icog=3), dict(icog=4), dict(free=True), dict(elements_in_body=True)):
+        assert _moved(lambda: CrashSolver(_plate_with_body(**kw))) == [], kw
 
 
 def test_warning_main_node_batch():
@@ -480,8 +480,11 @@ def _main_node_job(rank, path):
         f.write('\n'.join(w))
 
 
-def test_warning_main_node_decomposed(tmp_path):
+def test_warning_main_node_decomposed():
     r"""In a decomposed run the first process warns, with the elements of the whole model"""
+    import tempfile
     from crashproof.explicit.distributed import spawn
-    spawn(_main_node_job, 2, (str(tmp_path),), threads=1)
-    assert 'element 101)' in (tmp_path / '0').read_text() and (tmp_path / '1').read_text() == ''
+    with tempfile.TemporaryDirectory() as path:
+        spawn(_main_node_job, 2, (path,), threads=1)
+        a, b = [open(os.path.join(path, str(k))).read() for k in (0, 1)]
+    assert 'element 101)' in a and b == ''

@@ -582,7 +582,7 @@ class Shell3:
         Returns
         -------
         (ne,) tensor
-            Time steps before the safety factor, in the time unit of the model; ``inf`` for deleted elements.
+            Time steps before the safety factor, in the time unit of the model; for deleted elements that of the initial geometry.
 
         Notes
         -----
@@ -611,7 +611,7 @@ class Shell3:
             lam = torch.stack([torch.linalg.eigvalsh(torch.where(ok[:, None, None], q[e], torch.zeros_like(q[e])))[:, -1] for q in S]).amax(0)
             d = torch.where(ok, 2. * self._req / (c * lam.clamp_min(1e-300).sqrt()), torch.zeros_like(lam))
             dte[e] = torch.where(d < dt0[e] * (1. - 1e-12), d, dt0[e])
-        return torch.where(self.active, dte, torch.full_like(dte, math.inf))
+        return dte
 
     def _dmg_factor(self, xe):
         r"""Factor `1/\sqrt{r_e}` of the time step on the damaged moduli: `r_e` from the highest

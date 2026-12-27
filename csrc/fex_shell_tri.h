@@ -296,12 +296,12 @@ FEX_HD inline void tri_element(const ShellParams& P, const ShellArrays& S, int e
         del_small_dt(S, e, act, P.dtrel > 0. ? dmax(P.dtdel, P.dtrel * S.estab[e]) : P.dtdel, dte);
         S.dte[e] = dte;
     } else if (S.hgv) {
-        S.dte[e] = act ? tri_dt_fallen(P, S, e, A, bx, by, xl, yl) : INFINITY;
+        S.dte[e] = act ? tri_dt_fallen(P, S, e, A, bx, by, xl, yl) : S.hgv[5 * e];
     }
 }
 
 // tri_dt: element time step on the current geometry (Shell3._stable_dt_current_opt, Shell3._stable_dt_fallen)
-// Notes: INFINITY for a deleted element.
+// Notes: a deleted element has INFINITY with the time-step options and its first step without them.
 // References:
 //   shell3.py, Shell3._stable_dt_current_opt, Shell3._stable_dt_fallen (torch reference).
 FEX_HD inline void tri_dt(const ShellParams& P, const ShellArrays& S, int e) {
@@ -311,7 +311,7 @@ FEX_HD inline void tri_dt(const ShellParams& P, const ShellArrays& S, int e) {
         for (int i = 0; i < 3; i++) xe[a][i] = S.X0[3 * nd + i] + S.u[3 * nd + i];
     }
     const double A = tri_geometry(xe, R, bx, by, xl, yl);
-    if (S.hgv) S.dte[e] = S.active[e] ? tri_dt_fallen(P, S, e, A, bx, by, xl, yl) : INFINITY;
+    if (S.hgv) S.dte[e] = S.active[e] ? tri_dt_fallen(P, S, e, A, bx, by, xl, yl) : S.hgv[5 * e];
     else S.dte[e] = S.active[e] ? tri_dt_of(P, S, e, xe, A, bx, by, xl, yl) : INFINITY;
 }
 

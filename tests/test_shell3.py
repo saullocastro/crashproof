@@ -502,7 +502,7 @@ def test_crushed_triangles_are_stable(way):
 
 def test_step_of_crushed_triangles():
     r"""The step against its definition: the first one until the frequency of the element, with the masses of the start, has grown by `r_{eq} /
-    r_e`, then `2 r_{eq} / \omega_e`; never above the first one, infinite for deleted elements, zero without area. Torch and compiled agree"""
+    r_e`, then `2 r_{eq} / \omega_e`; never above the first one, the first one for deleted elements, zero without area. Torch and compiled agree"""
     from crashproof.explicit.fused_shell import fuse_model
     a, b = CrashSolver(_pressed(1.)), _pressed(1.)
     fuse_model(b)
@@ -529,7 +529,7 @@ def test_step_of_crushed_triangles():
         s.u = torch.zeros_like(s.u)
         s.u[:, 1] = -y                                          # flat
         x = blk.stable_dt_current(s)
-        assert float(x[0]) == math.inf and float(x[1:].max()) == 0.
+        assert float(x[0]) == float(dt0[0]) and float(x[1:].max()) == 0.
 
 
 def test_uniform_size_does_not_shorten_the_step():
