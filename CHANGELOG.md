@@ -8,6 +8,8 @@ take the section "Unreleased".
 
 ### Notes for users of earlier versions of `main`
 
+- **The increment after a deletion by `TimeStepErosion` was too short with CUDA graphs** when a deleted element had set it: the graphs still used the
+  time step of the deleted element once. The runs were stable, but not those without graphs (0.4 % in one increment of the case found).
 - **Layered shells about as thick as long got a time step that was too long.** The step was that of the membrane waves, but in a sandwich the bending
   and shear modes of such an element are faster: a strip with aluminium faces and foam core, twice as thick as its elements are long, diverged. The set-up now
   reduces the step of these elements to their stability limit, for every `shear_factor`. Results of models with such elements change; thin elements keep their step.

@@ -123,6 +123,13 @@ class _DevEnergies(dict):
         self._s.__dict__['_E_cache'] = (-1, None)
 
 
+def dt_copies(solver, block):
+    r"""Tensors that hold the last time steps of the elements of a block: that of the solver, and that of a compiled block, which gives it
+    again at the next increment. They are one tensor, except with CUDA graphs, in which every tensor has one name"""
+    x, y = solver._dt_last[block], getattr(solver.model.blocks[block], 'dte', None)
+    return [x] if y is x or not isinstance(y, torch.Tensor) or y.shape != x.shape else [x, y]
+
+
 class CrashSolver:
     r"""Central-difference integration of a :class:`~crashproof.explicit.model.CrashModel`
 
@@ -734,7 +741,8 @@ class CrashSolver:
         kill : (ne,) bool tensor
             The deleted elements.
         """
-        self._dt_last[block].masked_fill_(kill, math.inf)          # in place: the compiled shells keep and reuse this tensor
+        for x in dt_copies(self, block):
+            x.masked_fill_(kill, math.inf)
 
     def _dt_order(self):
         r"""Numbers and blocks in the order in which their time steps are evaluated: blocks with ``dt_of_others`` last"""

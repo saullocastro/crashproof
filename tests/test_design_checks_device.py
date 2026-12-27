@@ -155,6 +155,28 @@ def test_graph_slots_keep_their_tensors():
     assert g.keep() == 1 and g.changed is None and g.held == [] and g.keep() == 0
 
 
+@pytest.mark.parametrize('device', ['cpu', pytest.param('cuda', marks=cuda)])
+def test_increment_after_a_deletion_in_graphs(device, request, monkeypatch):
+    r"""Row 426 of ``verif/crash/matrix``: ``TimeStepErosion`` deletes the element that sets the increment. The graphs (on the CPU recorded
+    operations) used the time step of the deleted element once more; the run is that of the device-time mode, bit for bit"""
+    request.addfinalizer(lambda d=torch.get_default_dtype(): torch.set_default_dtype(d))
+    torch.set_default_dtype(torch.float64)
+    folder = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'verif', 'crash', 'matrix')
+    monkeypatch.syspath_prepend(folder)
+    import ways
+    from crashproof.explicit.determinism import set_deterministic
+    monkeypatch.setattr(ways, 'DEVICE', device)
+    request.addfinalizer(lambda d=set_deterministic(True): set_deterministic(d))
+    with open(os.path.join(folder, 'rows.json')) as f:
+        row = json.load(f)[426]
+    assert row['delete'] == 'dt-erosion' and row['mat'] == 'ccf3d'
+    H = []
+    a = ways.state(ways.go(ways.attach(CrashSolver(ways.new(row, 'compiled'), device=device, device_time=True)), H), H)
+    b = ways.recorded(row)
+    assert a['N'][0] == b['N'][0] and a['N'][1] == b['N'][1]
+    assert np.array_equal(a['n:u'], b['n:u']) and np.array_equal(a['E@'], b['E@'])
+
+
 class _Rebind:
     r"""Monitor that binds a part of the state to new tensors, and the time steps to a new dict"""
 

@@ -42,7 +42,7 @@ from .rbe import link_ties
 from .sections import Section
 from .sensors import Controls
 from .short_increment import ShortIncrement
-from .solver import _EKEYS, DT_GROWTH, CrashSolver, _dissipated
+from .solver import _EKEYS, DT_GROWTH, CrashSolver, _dissipated, dt_copies
 
 __all__ = ['BatchModel', 'BatchSolver', 'DesignView', 'batch_models', 'why_not']
 
@@ -612,8 +612,8 @@ class DesignView(CrashSolver):
     def drop_dt(self, block, kill):
         r"""Infinite time steps for deleted elements, in the rows of the design (see :meth:`CrashSolver.drop_dt`)"""
         i, rows = self._where[block]
-        x = self.batch._dt_last[i]
-        x[rows] = x[rows].masked_fill(kill, math.inf)
+        for x in dt_copies(self.batch, i):
+            x[rows] = x[rows].masked_fill(kill, math.inf)
 
     @property
     def _presc(self):
