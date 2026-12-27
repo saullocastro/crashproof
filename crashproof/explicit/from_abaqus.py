@@ -1823,8 +1823,11 @@ def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem
         return None
     if kw.has('NODAL THICKNESS'):
         rep.error(kw, 'NODAL THICKNESS')
+    given = None
     for o in kw.options:
-        rep.error(o, 'transverse shear stiffness not used')
+        given = _transverse_shear(o, rep)
+        if given is None:
+            return None
     integ = kw.pname('SECTION INTEGRATION') or 'SIMPSON'
     hrule = 'trapezoid'          # rule of a homogeneous isotropic section (Simpson below)
     ref = Q[:, 0] if Q is not None else (1., 0., 0.)
@@ -1906,27 +1909,67 @@ def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem
             else:
                 rep.mapped(kw, 'homogeneous, %d points' % n)
         Emax = _E_of(m)
+    shear = _shell_shear(kw, et, material, t_total, given, rep)
+    if shear is None:
+        return None
     drill = 1.
     if ctl is not None and ctl.has('DRILL STIFFNESS'):
         drill = float(ctl.p('DRILL STIFFNESS'))
     if et in ('S4R', 'S4RS'):
         from crashproof.explicit.shell4 import Shell4
         blk = Shell4(conn, t_total, material, N=N, drilling=drill, ithick=shell_ithick,
-                     thickness_rule=hrule)
+                     thickness_rule=hrule, shear_factor=shear)
         hg = (ctl.pname('HOURGLASS') if ctl is not None else None) or 'RELAX STIFFNESS'
         rep.approx(kw, '%s -> Shell4 (Belytschko-Tsay, drill penalty %g); hourglass %s by the '
                    'Shell4 coefficients' % (et, drill, hg))
     elif et == 'S4':
         from crashproof.explicit.shell4fi import Shell4FI
-        blk = Shell4FI(conn, t_total, material, N=N, ithick=shell_ithick, thickness_rule=hrule)
+        blk = Shell4FI(conn, t_total, material, N=N, ithick=shell_ithick, thickness_rule=hrule, shear_factor=shear)
         rep.approx(kw, 'S4 -> Shell4FI (QBAT, fully integrated)')
     else:
         from crashproof.explicit.shell3 import Shell3
-        blk = Shell3(conn, t_total, material, N=N, ithick=shell_ithick, thickness_rule=hrule)
+        blk = Shell3(conn, t_total, material, N=N, ithick=shell_ithick, thickness_rule=hrule, shear_factor=shear)
         rep.approx(kw, '%s -> Shell3 (C0 triangle)' % et)
     for r, e in enumerate(sel):
         elem_seg_k[int(e)] = (t_total, Emax * t_total)
     return blk
+
+
+def _transverse_shear(o, rep):
+    r"""``K11, K22, K12`` of ``*TRANSVERSE SHEAR STIFFNESS`` (force per length), or ``None`` with an entry in the report"""
+    if o.name != 'TRANSVERSE SHEAR STIFFNESS' or not o.data:
+        rep.error(o, 'not supported in a shell section' if o.name != 'TRANSVERSE SHEAR STIFFNESS' else 'no data')
+        return None
+    r = _trim(o.data[0])
+    v = [_float(x) if x else 0. for x in r] + [0.] * 3
+    k = np.array([[v[0], v[2]], [v[2], v[1]]])
+    if np.linalg.eigvalsh(k)[0] <= 0.:
+        rep.error(o, 'the stiffness must be positive definite')
+        return None
+    rep.approx(o, 'transverse shear stiffness %.4g, %.4g, %.4g as given; the reduction of Abaqus for thin elements is not used' % (v[0], v[1], v[2]))
+    return k
+
+
+def _shell_shear(kw, et, material, t, given, rep):
+    r"""Argument ``shear_factor`` of the shells of a section (Abaqus Analysis User's Guide 2016, 29.6.4): the given stiffness;
+    for a section of plies that of the plies, S3, S3R, S4 and S4R; else 5/6. ``None`` with an entry in the report: not possible"""
+    from crashproof.explicit.composite import LayeredSection
+    layered = isinstance(material, LayeredSection)
+    if given is not None:
+        if layered:
+            material.given_shear = given / t
+            return 'section'
+        if abs(given[0, 0] - given[1, 1]) > 1e-6 * given[0, 0] or given[0, 1] != 0.:
+            rep.error(kw, 'transverse shear stiffness different in two directions of an isotropic section')
+            return None
+        return float(given[0, 0] / (t * material.E / (2. * (1. + material.nu))))
+    if not layered:
+        return 5. / 6.
+    if et in ('S4RS', 'S3RS', 'S4RSW'):
+        rep.approx(kw, '%s: transverse shear stiffness 5/6 of the mean moduli of the plies (Abaqus: effective shear modulus)' % et)
+        return 5. / 6.
+    rep.mapped(kw, "transverse shear stiffness of the section from the plies (shear_factor='section')")
+    return 'section'
 
 
 def _E_of(m):
