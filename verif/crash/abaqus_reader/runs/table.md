@@ -17,11 +17,11 @@
 | se_c3d8r | ALLPD | 7.24e-03 | 138.02 | 137.08 |
 | se_noamp | U3_TOPN | 0.00e+00 | 0 (0) | 0 (0) |
 | se_noamp | V3_TOPN | 0.00e+00 | 0 (0) | 0 (0) |
-| plate_hashin | U3_RP | 5.86e-02 | 3.8628 (3.863) | 4.089 (4.089) |
-| plate_hashin | V3_RP | 5.46e-02 | 5858.8 (-8000) | 5963.5 (-8000) |
-| plate_hashin | ALLIE | 6.03e-02 | 278.92 | 268.31 |
-| plate_hashin | ALLKE | 6.66e-02 | 345.61 | 363.71 |
-| plate_hashin | ALLDMD | 9.86e-02 | 258.28 | 262.57 |
+| plate_hashin | U3_RP | 4.71e-02 | 3.8628 (3.863) | 4.0448 (4.045) |
+| plate_hashin | V3_RP | 5.32e-02 | 5858.8 (-8000) | 5913.7 (-8000) |
+| plate_hashin | ALLIE | 4.81e-02 | 278.92 | 272.9 |
+| plate_hashin | ALLKE | 5.38e-02 | 345.61 | 359.02 |
+| plate_hashin | ALLDMD | 2.27e-01 | 258.28 | 266.89 |
 | plate_hashin | deleted elements | | 0 | 0 |
 | impact_steel | U3_RP | 1.06e-02 | 3.1276 (3.128) | 3.0945 (3.094) |
 | impact_steel | V3_RP | 1.91e-02 | 4365.9 (-1e+04) | 4358.4 (-1e+04) |

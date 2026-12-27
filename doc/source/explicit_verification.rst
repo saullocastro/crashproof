@@ -1546,10 +1546,12 @@ difference over the history divided by the largest absolute Abaqus value.
     * - ``plate_hashin``: [0/90/90/0] composite plate, Hashin with energy
         evolution, struck by a rigid cap
       - impactor displacement, velocity; ALLIE, ALLKE; ALLDMD (end 258
-        and 263 mJ)
-      - 5.9e-2, 5.5e-2 (rebound velocity 1.8 % higher); 6.0e-2, 6.7e-2;
-        9.9e-2 (1.7 % at the end); unchanged with the cap mass on its
-        reference node instead of spread over the cap's nodes
+        and 267 mJ)
+      - 4.7e-2, 5.3e-2 (rebound velocity 0.9 % higher); 4.8e-2, 5.4e-2;
+        0.23 (3.3 % at the end): the damage energy rises from 29 to 222 mJ
+        in 50 us, and the rise comes 2 to 8 us later than in Abaqus. With 5/6
+        in place of the transverse shear stiffness of the plies 5.9e-2, 5.5e-2;
+        6.0e-2, 6.7e-2; 9.9e-2 (1.7 % at the end)
     * - ``mixed_tet``: three steel columns (C3D4, C3D10M, C3D6; 96, 96, 32
         elements, tabular J2), each struck by a rigid plate whose mass is
         all on its reference node, general contact
