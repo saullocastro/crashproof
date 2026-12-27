@@ -320,3 +320,26 @@ def test_solid_and_cohesive_elements():
     with pytest.raises(ValueError, match='no element of the selected'):   # solids only when the rule names them
         StrengthAssessment(Rule('interlaminar', dict(S=2.))).setup(CrashSolver(CrashModel(
             X0=X, rot=np.zeros(8, bool), blocks=[Hex8R(c, ElasticSolid(E, nu, 1e-9))], T=1.)))
+
+
+def test_restart_keeps_the_interface(tmp_path):
+    r"""The envelope continues from a restart file: reserve factor, interface, ply and position are those of the run without a stop"""
+    from crashproof.explicit.restart import load_restart, save_restart
+    rule = lambda: StrengthAssessment(Rule('interlaminar', dict(S13=90., S23=50.)), every=5)
+
+    def start():
+        s = CrashSolver(sheared(laminate((0., 45., -45., 90.)), g=(1e-3, 4e-4)))
+        a = rule()
+        a.setup(s)
+        s.model.monitors.append(a)
+        return s, a
+    s, a = start()
+    for _ in range(20):
+        s.step()
+    save_restart(s, str(tmp_path / 'r.pt'))
+    t, b = start()
+    load_restart(t, str(tmp_path / 'r.pt'))
+    x, y = a.envelope(0), b.envelope(0)
+    assert b.n_eval == a.n_eval == 4 and (x['interface'] >= -1).all() and np.isfinite(x['zeta']).all()
+    for k in x:
+        assert np.array_equal(x[k], y[k], equal_nan=x[k].dtype.kind == 'f'), k
