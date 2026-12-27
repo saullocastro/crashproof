@@ -111,16 +111,17 @@ def test_section_used_again_and_arguments():
         b.setup(s)
 
 
+@pytest.mark.parametrize('factor', ['section', 5. / 6.])
 @pytest.mark.parametrize('kind', list(em.KINDS))
 @pytest.mark.parametrize('name', ['aluminium/foam 1-18-1', 'stiff faces, equal G', 'unsymmetric 0/90', 'CFRP/honeycomb'])
-def test_time_step(kind, name):
+def test_time_step(kind, name, factor):
     r"""The highest frequency in closed form is that of the stiffness matrix of the element, assembled from the forces for unit velocities
-    (0.7 %, the hourglass modes are left out), and the time step with the option is stable for one free element where bending or shear
+    (0.7 %, the hourglass modes are left out), and the time step, with the option or a number, is stable for one free element where bending or shear
     governs: `\Delta t\,\omega/2 \le 1` with 0.7 % for the same reason. The factor acts in the thick elements of the sandwich."""
     reduced = 0
     for shape in em.QUAD:
         for tl in (0.05, 1., 2.):
-            b, s = em.block(kind, name, shape, 10. * tl)
+            b, s = em.block(kind, name, shape, 10. * tl, factor)
             w = em.frequency(b, s)[0]
             top, mem = (float(x[0]) for x in em.element_frequencies(b, s.X0[b.c]))
             r = float(b.stable_dt()[0]) * w / 2.
@@ -131,6 +132,41 @@ def test_time_step(kind, name):
             reduced += b._dt_f is not None
     if kind == 'Shell4' and name.startswith('aluminium/foam'):
         assert reduced >= 2
+
+
+@pytest.mark.parametrize('cls', KINDS)
+def test_thick_strip_is_stable(cls):
+    r"""A sandwich strip twice as thick as its elements are long, factor 5/6, keeps its energy in free vibration over 600 increments (2 %). With
+    the time step of the membrane waves it diverged after about 50"""
+    m = strip(cls, honeycomb(), 200., 20, factor=5. / 6.)
+    m.v0 = np.zeros_like(m.X0)
+    m.v0[:, 2] = 1e3 * np.sin(np.pi * m.X0[:, 0] / 200.) * (1. + 1e-3 * np.random.default_rng(0).uniform(-1, 1, len(m.X0)))
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        s = CrashSolver(m)
+    assert s.model.blocks[0]._dt_f is not None
+    s.step()
+    E0 = s.E['ALLKE'] + s.E['ALLIE']
+    for _ in range(600):
+        s.step()
+    assert s.E['ALLKE'] + s.E['ALLIE'] == pytest.approx(E0, rel=2e-2)
+
+
+def test_time_step_without_elastic_constants():
+    r"""A layered block with plies that have no elastic constants keeps the time step of the membrane waves"""
+    class Bare(object):
+        r"""Elastic ply that does not tell its constants"""
+
+        def __init__(self):
+            self.m = OrthotropicPlaneStress(70e3, 70e3, .3, 27e3, 2.7e-9)
+
+        def __getattr__(self, k):
+            if k in ('m', 'E1', 'E2', 'nu12', 'G12') or k.startswith('__'):
+                raise AttributeError(k)
+            return getattr(self.m, k)
+    b = Shell4([[0, 1, 2, 3]], 20., LayeredSection([Ply(1., 0., AL, 3), Ply(18., 0., Bare(), 2), Ply(1., 0., AL, 3)]))
+    b.setup(em.State(np.c_[np.array(em.QUAD['square']) * 10., np.zeros(4)]))
+    assert b._dt_f is None
 
 
 def reference(turn, L):
@@ -160,7 +196,7 @@ def test_frequency_of_a_sandwich_beam(cls, turn):
 @pytest.mark.parametrize('name', ['fused', 'device time', 'restart', 'hand-over'])
 def test_ways_to_run(tmp_path, name):
     r"""Thick sandwich plate of three shell types with ply damage in the faces: compiled blocks, device time, and restart give the
-    torch run (1e-9 of the largest displacement; the restart bitwise the run without it); a hand-over keeps the shear stresses and the stiffness"""
+    torch run (1e-9 of the largest displacement; the restart bitwise the run without it); after a hand-over the motion goes on as without it (1e-3)"""
     n = 120
 
     def go(s, k):
@@ -189,9 +225,14 @@ def test_ways_to_run(tmp_path, name):
             assert x.kshear == y.kshear and torch.allclose(x._dt_f, y._dt_f, rtol=tol, atol=0.)
             assert torch.allclose(x.material.Gts, y.material.Gts, rtol=0., atol=tol * float(x.material.Gts.max()))
         if name == 'hand-over':                               # the motion afterwards is that of a new run (first half step)
-            assert torch.equal(b.X0 + b.u, q.X0 + q.u) and torch.equal(b.v, q.v)
-            go(b, 5)
-            assert float(b.model.blocks[0].tau.abs().max()) > 0.
+            assert torch.equal(b.X0 + b.u, q.X0 + q.u) and torch.allclose(b.v, q.v + 0.5 * q.dt_prev * q.a, rtol=1e-14, atol=0.)
+            # without the viscous hourglass forces of the last increment, which follow from the velocities again
+            assert float((b.fint - q.fint).abs().max()) < 1e-2 * float(q.fint.abs().max())
+            x1, h = (q.X0 + q.u).clone(), 0.999 * q.dt
+            for s, t1 in ((q, float(q.t)), (b, 0.)):          # the same times in both runs
+                for k in range(60):
+                    s.step(t1 + (k + 1) * h - float(s.t))
+            assert float((b.X0 + b.u - q.X0 - q.u).abs().max()) < 1e-3 * float((q.X0 + q.u - x1).abs().max())
             return
         go(b, n // 2)
         assert torch.equal(b.u, go(q, n // 2).u)

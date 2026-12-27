@@ -185,7 +185,7 @@ inline ShellParams make_params(const std::vector<double>& p, PlyMat* Y0, CCF3DPr
 //          28 hgv (ne, 6)  viscous hourglass forces, float64 (empty: hg_visc_energy 'end'); Shell3 without time-step
 //             options: (ne, 5) first step, nodal masses, ratio of the rotary inertias (tri_dt_fallen)
 //          29 edmd (ne,)  damage part of edis, float64
-//          30 dtf (ne,)  factor of the time steps of the section (shear_factor='section'), float64 (empty: none)
+//          30 dtf (ne,)  factor of the time steps of a layered section, float64 (empty: none)
 //   p     settings vector (make_params)
 // The ply materials (MAXPLY PlyMat, then MAXPLY CCF3DProps, ~27 kB) and the ShellMat of LAY 4 are kept in the uint8 tensor
 // mats on the device of the block and reached through the pointers P.ply, P.ccf and P.sm, so the

@@ -20,7 +20,7 @@ import numpy as np
 import torch
 
 from .composite import LayeredSection, _transverse_moduli
-from .interlaminar import TransverseShear
+from .interlaminar import TransverseShear, _turned, ply_stiffness
 
 __all__ = ['mean_shear_moduli', 'section_factor', 'stiffness_ratio', 'dt_factor', 'warn_shear_factor', 'SHEAR_WARN_RATIO']
 
@@ -162,16 +162,19 @@ def bind_section(block, R0):
         m.bind(R0)
 
 
-def _section_matrix(section):
+def _section_matrix(section, factor='section'):
     r"""Stiffness (8, 8) per unit thickness on the strains, the curvatures times the thickness and the transverse shear
-    strains, section axes, from the points through the thickness"""
-    Q = TransverseShear(section).Q[section.ply_of_point]
+    strains, section axes, from the points through the thickness; ``factor``: the ``shear_factor`` of the shell"""
+    Q = np.array([_turned(ply_stiffness(p.material), math.radians(p.angle)) for p in section.plies])[section.ply_of_point]
     z, w = np.asarray(section.zeta), np.asarray(section.wN)
     A, B, D = [((w * z ** k)[:, None, None] * Q).sum(0) for k in (0, 1, 2)]
     C = np.zeros((8, 8))
     C[:3, :3], C[:3, 3:6], C[3:6, :3], C[3:6, 3:6] = A, B, B, D
-    k, S = section_factor(section)
-    C[6:, 6:] = k * S
+    if factor == 'section':
+        k, S = section_factor(section)
+        C[6:, 6:] = k * S
+    else:
+        C[6:, 6:] = factor * mean_shear_moduli(section)
     return C
 
 
@@ -238,9 +241,10 @@ def element_frequencies(block, xe):
             for j, x in enumerate(r):
                 T[:, o + i, o + j] = x
     T[:, 6, 6], T[:, 6, 7], T[:, 7, 6], T[:, 7, 7] = c, s, -s, c
-    e, V = np.linalg.eigh(_section_matrix(sec))
+    C = _section_matrix(sec, 'section' if getattr(block, 'shear_factor', None) == 'section' else float(block.kshear))
+    e, V = np.linalg.eigh(C)
     root = torch.as_tensor((V * np.sqrt(np.clip(e, 0., None))) @ V.T, dtype=xe.dtype, device=xe.device)
-    em, Vm = np.linalg.eigh(_section_matrix(sec)[:3, :3])
+    em, Vm = np.linalg.eigh(C[:3, :3])
     rm = torch.as_tensor((Vm * np.sqrt(np.clip(em, 0., None))) @ Vm.T, dtype=xe.dtype, device=xe.device)
     f = torch.sqrt(A * t / sec.rho)[:, None, None]
     TB = f * (T @ B) / torch.cat((m, m, m, Ir, Ir), 1).sqrt()[:, None, :]
@@ -250,7 +254,7 @@ def element_frequencies(block, xe):
 
 
 def dt_factor(block, xe):
-    r"""Factor of the element time steps with ``shear_factor='section'``
+    r"""Factor of the element time steps of a layered shell in which bending or transverse shear governs
 
     Parameters
     ----------
@@ -262,7 +266,8 @@ def dt_factor(block, xe):
     Returns
     -------
     (ne,) tensor or None
-        Factors, at most 1; ``None`` when no element needs one.
+        Factors, at most 1; ``None`` when no element needs one, for a block without a layered section, and for plies without
+        elastic constants.
 
     Notes
     -----
@@ -274,11 +279,17 @@ def dt_factor(block, xe):
         f_e = \min\left(1, \frac{2}{\omega_{max}\,\Delta t_e}\right) \quad\text{where}\quad \omega_{max} > \omega_m ,
 
     and 1 where a membrane mode is the fastest: the step is then that of a homogeneous shell. The rotary inertias do not change during the run and the
-    membrane and bending modes have the same dependence on the size of the element, so the factor of the start is kept.
+    membrane and bending modes have the same dependence on the size of the element, so the factor of the start is kept. The transverse shear
+    stiffness is the one of the block, from the section or from a number as ``shear_factor``.
     """
     if not isinstance(block.material, LayeredSection) or block.ne == 0:
         return None
-    w, wm = element_frequencies(block, xe)
+    try:
+        w, wm = element_frequencies(block, xe)
+    except (ValueError, np.linalg.LinAlgError):
+        if getattr(block, 'shear_factor', None) == 'section':
+            raise
+        return None                                           # plies without elastic constants
     f = torch.where(w > wm * (1. + 1e-6), (2. / (block.stable_dt() * w)).clamp(max=1.), torch.ones_like(w))
     return f if bool((f < 1. - 1e-9).any()) else None
 

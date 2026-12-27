@@ -60,10 +60,10 @@ force falls only when the element is deleted. With ``ithick`` the stiffness is p
 control and the drilling stiffness use the mean factor `k = \operatorname{tr}\boldsymbol K/(t\operatorname{tr}\bar{\boldsymbol G})`.
 
 **Time step.** The time step of the shells is that of the membrane waves. A sandwich has up to three times the bending stiffness of a homogeneous
-section of the same membrane stiffness, so that in an element about as thick as long its bending mode is the fastest one. With
-the option the set-up computes the highest frequency of each element from its elastic stiffness and lumped masses, and where a bending or shear mode governs it reduces the
-step to the stability limit `2/\omega` (:func:`~crashproof.explicit.section_shear.dt_factor`), before the safety factor. With a number as
-factor nothing is reduced, and a thick sandwich can become unstable: use the option, or a smaller safety factor.
+section of the same membrane stiffness, and a number as ``shear_factor`` can make it many times too stiff in shear, so that in an element about as thick as long a bending or
+shear mode is the fastest one. The set-up of every layered shell computes the highest frequency of each element from its elastic stiffness and lumped masses, and where a bending or
+shear mode governs it reduces the step to the stability limit `2/\omega` (:func:`~crashproof.explicit.section_shear.dt_factor`), before the safety
+factor. Thin elements, in which a membrane mode governs, keep their step.
 
 **Warning.** The set-up warns once for each block whose stiffness is more than twice, or less than half, that of its section in a direction, and names
 both factors. The limit of 2 comes from 1016 layups of 0, 90 and 45 degree plies in six materials: the ratio with 5/6 stays below 1.72 for glass, aramid, fabric and two
@@ -102,8 +102,7 @@ beam with bending and shear deformation, `\delta = PL^3/(48D) + PL/(4S)` and `\o
       - 1.000
       - 1.423
 
-(values divided by the closed form, the same to 3 digits for the four shell classes, ``verif/crash/section_shear/beam.py``). An explicit three-point bending run of the short strip gives 0.998. With
-5/6 the same run, with elements twice as thick as long, diverges. The highest element frequencies agree with those of the stiffness matrix assembled from the element forces within 0.7 % where they govern.
+(values divided by the closed form, the same to 3 digits for the four shell classes, ``verif/crash/section_shear/beam.py``). An explicit three-point bending run of the short strip gives 0.998. The highest element frequencies agree with those of the stiffness matrix assembled from the element forces within 0.7 % where they govern.
 
 Reference: R. Rolfes, K. Rohwer, Improved transverse shear stresses in composite finite elements based on first order shear deformation
 theory, International Journal for Numerical Methods in Engineering 40 (1997) 51-60.

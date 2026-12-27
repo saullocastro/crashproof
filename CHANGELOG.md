@@ -8,6 +8,9 @@ take the section "Unreleased".
 
 ### Notes for users of earlier versions of `main`
 
+- **Layered shells about as thick as long got a time step that was too long.** The step was that of the membrane waves, but in a sandwich the bending
+  and shear modes of such an element are faster: a strip with aluminium faces and foam core, twice as thick as its elements are long, diverged. The set-up now
+  reduces the step of these elements to their stability limit, for every `shear_factor`. Results of models with such elements change; thin elements keep their step.
 - **New warning at the set-up for layered shells whose `shear_factor` does not fit the section**, above all sandwiches: the default 5/6 of the mean
   shear moduli is far too stiff with a soft core. Results do not change; `shear_factor='section'` gives the right stiffness.
 - **Composite shell sections of Abaqus decks (S3R, S4, S4R) take the transverse shear stiffness from the plies**, as Abaqus does, and
@@ -95,6 +98,10 @@ take the section "Unreleased".
 - **Errors corrected:** field output with a `TiedType2Rupture`, restart files of decomposed runs with joints, selective mass scaling with a
   cohesive contact that has a penalty contact, a rigid wall with an `RBE2` in the model, `Shell4FI` with an anisotropic material in a
   decomposed run, `TimeStepErosion` in a batch with blocks that have a constant time step (`Hex8R`, `Shell3`).
+- **`handover.state_from_solver` writes the velocities of the current time**, not those of half an increment earlier. The run that started from the
+  state lost half an increment of acceleration; states at rest are not affected.
+- **The hand-over left out the stresses of the physical stabilisation of `ShellQEPH`** (`elements/shell/stabilisation`, new). A loaded part of these shells
+  did not start in equilibrium: in a bent sandwich plate the internal forces at the start were wrong by more than half.
 - **`handover.state_from_solver` refuses a state that its file cannot hold**: forces of springs, fasteners, joints and cohesive interfaces, solids
   other than `Hex8R`, deleted elements, damage, and the deformation of hyperelastic solids and foams. They were left out without a message.
   `missing='skip'` leaves them out with a warning; a restart file holds the whole state.

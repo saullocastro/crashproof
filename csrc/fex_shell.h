@@ -210,7 +210,7 @@ struct ShellArrays : fexb::DesignRows {
     bool* active;
     double *tau, *Nres, *Mres, *Qres, *hg, *eint, *ehg, *edis, *estab, *fe, *dte;
     double *mdr, *edrill, *hgd, *hgv;
-    const double *dtf;             // (ne,) factor of the time steps of the section (Shell4._dt_section), null: none
+    const double *dtf;             // (ne,) factor of the time steps of a layered section (Shell4._dt_section), null: none
     const double* kdr;             // drilling stiffness of each element (Shell4.drill_geometry = 'initial'),
                                    // null: on the current area and thickness
     const double *lc, *ls, *Gts;   // layered section: cos, sin of the ply angle of each point

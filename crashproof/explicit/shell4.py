@@ -874,7 +874,7 @@ class Shell4:
     dt_damaged = False
     #: smallest stiffness ratio of the time step on the damaged moduli
     dt_damaged_floor = 0.01
-    #: factor of the element time steps with ``shear_factor='section'`` (ne,), or None
+    #: factor of the element time steps of a layered section in which bending or shear governs (ne,), or None
     #: (:func:`~crashproof.explicit.section_shear.dt_factor`)
     _dt_f = None
     #: geometry of the drilling stiffness: ``'initial'`` area and thickness (default, constant
@@ -1076,8 +1076,7 @@ class Shell4:
     def _set_dt_factor(self):
         r"""Factor of the time steps for the bending and shear modes of the section (``setup``)"""
         self._dt_f = None
-        if self.shear_factor == 'section':
-            self._dt_f = dt_factor(self, self.X0[self.c])
+        self._dt_f = dt_factor(self, self.X0[self.c])
 
     def _dt_section(self, dte):
         r"""Element time steps with the factor of :meth:`_set_dt_factor`"""
