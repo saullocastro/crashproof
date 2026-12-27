@@ -119,6 +119,7 @@ Initial state, control and output
     crashproof.explicit.vtk_out
     crashproof.explicit.agent_output
     crashproof.explicit.failure_index
+    crashproof.explicit.interlaminar
     crashproof.explicit.quasi_static
     crashproof.explicit.modes
 

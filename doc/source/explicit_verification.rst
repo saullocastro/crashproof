@@ -1664,11 +1664,22 @@ Checks of :doc:`design_checks` (``tests/test_failure_index.py``, ``tests/test_qu
     * - damaged ply
       - transverse tension to three times the initiation strain, torch and compiled
       - 1/3 within 2 %, although the nominal stress has dropped
+    * - transverse shear through a section
+      - parabola, sandwich `V/d`, equilibrium of unsymmetric layups; exact solution of Pagano (1969), 7 sections, spans 10 and 50
+      - round-off; error at the interfaces up to 4.3 % and 0.2 % (``tests/test_interlaminar.py``)
+    * - interlaminar and core shear in shells
+      - given shear strain, four shells, three orientations, torch and compiled, device time, batch; strip under a sine load
+      - reserve factor to 1e-4, the same interface; strip within 6 % of the exact solution
     * - natural frequencies
       - cantilever strip, simply supported plate, axial stress up to beyond the Euler load, tip mass on a
         rigid body and on an RBE2, tied strips, resultant beams
       - 0.05 % to 0.5 % on 20 to 40 elements, second order in the element size on the plate; negative eigenvalue
         beyond the Euler load
+    * - frequencies with joints
+      - shells with springs, fasteners, ties with rupture, cohesive contact, one kind and several, torch and compiled, against the matrix
+        assembled one degree of freedom at a time; two masses and a joint, RBE3 with an arm, closed pretension section
+        (``tests/test_modes_joints.py``)
+      - six frequencies to 1e-5; closed forms to 1e-6
     * - axial chain of hexahedra
       - exact frequencies of the lumped chain
       - equal to 1e-6

@@ -571,6 +571,13 @@ Loads, mass scaling, state and output
       - yes
       - no (refused)
       - Design checks; ``test_failure_index``
+    * - Delamination and core shear in the strength assessment
+      - --
+      - ``TSHR13``, ``TSHR23`` (stresses)
+      - rules ``'interlaminar'``, ``'core_shear'``; :class:`~crashproof.explicit.interlaminar.TransverseShear`
+      - yes
+      - no (refused)
+      - Pagano (1969); ``test_interlaminar``
     * - Quasi-static assessment
       - --
       - --

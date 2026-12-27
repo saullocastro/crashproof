@@ -272,6 +272,44 @@ def test_compiled_line_blocks(name):
     assert not torch.allclose(s.views[0].u, s.views[1].u)
 
 
+@pytest.mark.parametrize('kw', [{}, dict(device_time=True)], ids=['host', 'device_time'])
+def test_interlaminar_shear_per_design(kw):
+    r"""Laminates of two layups and thicknesses in one batch, with a rule for the transverse shear: envelope of each design equal to that
+    of its own run with the same increments (1e-8)"""
+    from crashproof.explicit.composite import LayeredSection, OrthotropicPlaneStress, Ply
+    from crashproof.explicit.failure_index import Rule, StrengthAssessment
+    from crashproof.explicit.fused_shell import fuse_model
+
+    def make(k):
+        m = strip((1., 1.4)[k], (20., 45.)[k])
+        ort = OrthotropicPlaneStress(135e3, 9e3, 0.3, 5e3, 1.6e-9, G13=5e3, G23=3e3)
+        t = (1., 1.4)[k]
+        c = m.blocks[0].c if hasattr(m.blocks[0], 'c') else m.blocks[0].conn
+        m.blocks = [ShellQEPH(np.asarray(c), t, LayeredSection([Ply(t / 4, a, ort) for a in ((0., 90., 90., 0.), (0., 45., -45., 90.))[k]]))]
+        assert fuse_model(m, strict=True) == 1
+        return m
+    s = (Batch if not kw else BatchSolver)([make(0), make(1)], **kw)
+    a = []
+    for v in s.views:
+        a.append(StrengthAssessment(Rule('interlaminar', dict(S13=60., S23=35.)), every=1000))
+        a[-1].setup(v)
+    for _ in range(60):
+        s.step()
+    for k, v in enumerate(s.views):
+        a[k].evaluate()
+        if kw:                                                 # own increments of the design: its own run takes the same
+            o = CrashSolver(make(k), device_time=True)
+            for _ in range(60):
+                o.step()
+        else:
+            o = own(v, make(k))
+        b = StrengthAssessment(Rule('interlaminar', dict(S13=60., S23=35.)), every=1000)
+        b.setup(o)
+        b.evaluate()
+        x, y = a[k].envelope(0), b.envelope(0)
+        assert np.allclose(x['rf'], y['rf'], rtol=1e-8) and (x['interface'] == y['interface']).all() and x['rf'].min() < 1e3
+
+
 def test_design_checks_per_design(tmp_path):
     r"""Strength and quasi-static assessment in the run folder of each design equal those of its own run, with the period
     computed beforehand; natural frequencies are refused for a design in a batch and leave it unchanged"""

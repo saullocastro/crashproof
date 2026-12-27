@@ -149,6 +149,15 @@ take the section "Unreleased".
 
 ### Added
 
+- **Worked example** `notebooks/ex_sandwich_fasteners.ipynb`: natural frequencies and strength of a bolted sandwich panel.
+- **Natural frequencies of models with joints.** `lowest_modes` now takes springs, spring joints, fasteners, ties with rupture, cohesive contacts,
+  RBE3 and locked pretension sections. The messages for what stays refused say why and what to do.
+- **Delamination and core shear in the strength assessment.** `Rule('interlaminar', dict(S13=, S23=))` checks every interface of a layered shell
+  and the interior of its plies, `Rule('core_shear', dict(S=), material=foam)` the core of a sandwich. The distribution of the
+  transverse shear through the section comes from equilibrium (`crashproof.explicit.interlaminar.TransverseShear`, Rolfes and Rohwer 1997).
+  Solid and cohesive elements also get a through-thickness tensile stress (`ZT`). The strengths are input: without them `not_assessed` of the
+  summary now has an entry for each laminate. New keys in the summary: `interface`, `zeta`, and `check` in `not_assessed`; new field
+  `element/RF_interface`. A note names sandwich sections whose shells are too stiff in transverse shear and the `shear_factor` that corrects it.
 General explicit solver (`crashproof.explicit`)
 
 - Explicit integration with six degrees of freedom per node, energy balance, conventional and selective mass scaling

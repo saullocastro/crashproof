@@ -221,7 +221,7 @@ def text(c):
         L.append('strength min RF %s (MS %s), required %s%s%s' % (
             '> 1000' if st['min_rf'] is None else _g(st['min_rf']), _g(st['min_ms']), _g(st['required_rf']),
             {True: ' PASS', False: ' FAIL', None: ''}[st['passed']],
-            ' | %d blocks or plies not assessed' % st['n_not_assessed'] if st['n_not_assessed'] else ''))
+            ' | %d checks missing (not_assessed)' % st['n_not_assessed'] if st['n_not_assessed'] else ''))
         for p in st['parts']:
             name = 'block %d' % p['block'] if p['part'] is None else 'part %s' % p['part']
             if p['min_rf'] is None:
@@ -229,7 +229,8 @@ def text(c):
                 continue
             L.append('  %-10s RF %s  element %s%s%s  %s %s  t %s  | %d of %d below %s' % (
                 name, _g(p['min_rf']), p['element'], '' if p['element_id'] is None else ' (id %s)' % p['element_id'],
-                '' if p['ply'] is None else ' ply %d' % p['ply'], p['criterion'], p['mode'], _g(p['time']), p['n_below'],
+                ('' if p['ply'] is None else ' ply %d' % p['ply']) + (
+                    '' if p.get('interface') is None else ' (interface %d|%d)' % (p['interface'], p['interface'] + 1)), p['criterion'], p['mode'], _g(p['time']), p['n_below'],
                 p['n_elements'], _g(st['required_rf'] or 1.)))
         if st['n_parts'] > len(st['parts']):
             L.append('  ... %d more in summary.json' % (st['n_parts'] - len(st['parts'])))

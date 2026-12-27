@@ -10,7 +10,8 @@ smallest reserve factor over the points and over time, with the ply, the point, 
 time at which it occurs. Plies: :class:`MaxStress`, :class:`MaxStrain`, :class:`TsaiWu`, and the
 :class:`~crashproof.explicit.ply_damage.HashinCriterion` and
 :class:`~crashproof.explicit.ply_damage.PuckCriterion` of the damage model. Metals:
-:class:`VonMises` against the yield and the ultimate stress.
+:class:`VonMises` against the yield and the ultimate stress. Transverse shear of laminates and sandwich cores:
+:class:`~crashproof.explicit.interlaminar.Interlaminar` and :class:`~crashproof.explicit.interlaminar.CoreShear`.
 
 A criterion is an object with ``name``, ``modes`` and ``exposure(s)``, which returns the stress
 exposures of the modes, homogeneous of degree one in the stress ``s`` and equal to 1 on the failure
@@ -36,7 +37,8 @@ import time as _time
 
 import torch
 
-from .composite import LayeredSection, TsaiWuCompSh, rotate_stress
+from .composite import LayeredSection, TsaiWuCompSh, _transverse_moduli, rotate_stress
+from .interlaminar import CoreShear, Interlaminar, TransverseShear, layer_traction, section_points, section_shear
 from .plane_stress import J2JohnsonCookPlaneStress
 from .ply_damage import MODES, SV, HashinCriterion, PlyDamage, PuckCriterion
 from .solid_materials import J2JohnsonCookSolid
@@ -326,7 +328,9 @@ class VonMises(object):
 
 # ---------------------------------------------------------------------------------------------
 _CRITERIA = {'max_stress': MaxStress, 'max_strain': MaxStrain, 'tsai_wu': TsaiWu, 'hashin': HashinCriterion,
-             'puck': PuckCriterion, 'von_mises': VonMises}
+             'puck': PuckCriterion, 'von_mises': VonMises, 'interlaminar': Interlaminar, 'core_shear': CoreShear}
+#: summary entries of ``not_assessed``: the check that is missing
+_IN_PLANE = 'in-plane'
 
 
 def _base(m):
@@ -398,27 +402,37 @@ class Rule(object):
     Parameters
     ----------
     criterion : str or object
-        ``'max_stress'``, ``'max_strain'``, ``'tsai_wu'``, ``'hashin'``, ``'puck'``, ``'von_mises'``, or a
-        criterion object (``name``, ``modes``, ``exposure(s)``).
+        ``'max_stress'``, ``'max_strain'``, ``'tsai_wu'``, ``'hashin'``, ``'puck'``, ``'von_mises'``, ``'interlaminar'``,
+        ``'core_shear'``, or a criterion object (``name``, ``modes``, ``exposure(s)``; with ``transverse = True`` it gets the
+        stresses 13, 23, 33 instead of those in the plane).
     strengths : dict, optional
         Arguments of the criterion: ``XT``, ``XC``, ``YT``, ``YC``, ``SL`` (and e.g. ``ST``, ``f12``,
         ``fibre``); ``yield``, ``ultimate`` for ``'von_mises'``; for ``'max_strain'`` allowable strains.
-        Default ``None``: those of each material (:func:`material_strengths`). Not used with a criterion object.
+        ``S13``, ``S23`` or ``S`` for ``'interlaminar'`` (also ``ZT``) and ``'core_shear'``.
+        Default ``None``: those of each material (:func:`material_strengths`). Not used with a criterion object. The two transverse
+        criteria need them, except for cohesive elements, whose law holds its strengths.
     parts : sequence of int, optional
         Part numbers (``part_id`` of the blocks). Default ``None``: all.
     blocks : sequence of int, optional
         Indices in ``model.blocks``. Default ``None``: all.
     material : object, optional
         Only points of this material object, e.g. the face plies of a sandwich. Default ``None``: all.
+    plies : sequence of int, optional
+        Only for ``'interlaminar'`` and ``'core_shear'``: ply numbers of the section, 0 at the bottom. Default ``None``: see Notes.
 
     Notes
     -----
     A ply criterion applies to plies with two moduli, ``'von_mises'`` to the other materials that have a
     stress. ``'max_strain'`` without ``strengths`` uses the strengths of the material divided by its
     moduli `E_1`, `E_2`, `G_{12}`: linear behaviour up to failure.
+
+    ``'core_shear'`` needs ``material`` or ``plies``: nothing in a section says which layer is the core. ``'interlaminar'`` checks
+    the interfaces between the plies that it selects, and their interior: by default the plies with two moduli that no
+    ``'core_shear'`` rule covers. In solid and cohesive elements it is used only when the rule names them (``parts``, ``blocks`` or
+    ``material``), or, for cohesive elements, when it has no strengths of its own.
     """
 
-    def __init__(self, criterion, strengths=None, parts=None, blocks=None, material=None):
+    def __init__(self, criterion, strengths=None, parts=None, blocks=None, material=None, plies=None):
         if isinstance(criterion, str) and criterion not in _CRITERIA:
             raise ValueError('unknown criterion %r (one of %s)' % (criterion, ', '.join(sorted(_CRITERIA))))
         if not isinstance(criterion, str) and not hasattr(criterion, 'exposure'):
@@ -427,6 +441,10 @@ class Rule(object):
         self.parts = None if parts is None else {int(p) for p in parts}
         self.blocks = None if blocks is None else {int(b) for b in blocks}
         self.material = material
+        self.plies = None if plies is None else sorted({int(p) for p in plies})
+        self.transverse = getattr(_CRITERIA[criterion] if isinstance(criterion, str) else criterion, 'transverse', False)
+        if plies is not None and not self.transverse:
+            raise ValueError('strength rule %s: plies is for interlaminar and core_shear; select the plies by their material' % self.name)
 
     @property
     def name(self):
@@ -451,13 +469,39 @@ class Rule(object):
         bool
             Selected, and of the kind that the criterion can check.
         """
-        if self.blocks is not None and ib not in self.blocks:
-            return False
-        if self.parts is not None and getattr(block, 'part_id', None) not in self.parts:
+        if self.transverse or not self.in_block(ib, block):
             return False
         if self.material is not None and material is not self.material:
             return False
         return _is_ply(material) != (self.name == 'von_mises')
+
+    def in_block(self, ib, block):
+        r"""True when ``blocks`` and ``parts`` of the rule contain the block
+
+        Parameters
+        ----------
+        ib : int
+            Index of the block.
+        block : object
+            Element block.
+
+        Returns
+        -------
+        bool
+            Selected.
+        """
+        return (self.blocks is None or ib in self.blocks) and \
+            (self.parts is None or getattr(block, 'part_id', None) in self.parts)
+
+    def _section_plies(self, section):
+        r"""Plies of a section that a transverse rule names, ``None`` when it names none"""
+        if self.plies is None and self.material is None:
+            return None
+        n = len(section.plies)
+        if self.plies is not None and not 0 <= self.plies[0] <= self.plies[-1] < n:
+            raise ValueError('strength rule %s: plies %s, but the section has the plies 0 to %d' % (self.name, self.plies, n - 1))
+        return [k for k, p in enumerate(section.plies) if (self.plies is None or k in self.plies)
+                and (self.material is None or p.material is self.material)]
 
     def build(self, material):
         r"""The criterion object for ``material``, ``None`` when its strengths are not known
@@ -481,6 +525,13 @@ class Rule(object):
             return self.criterion
         k = self.criterion
         given = self.strengths is not None
+        if self.transverse:
+            if not given:
+                return Interlaminar(S=material.TS, ZT=material.TN) if hasattr(material, 'TS') and hasattr(material, 'TN') else None
+            bad = set(self.strengths) - ({'S13', 'S23', 'S'} | ({'ZT'} if k == 'interlaminar' else set()))
+            if bad:
+                raise ValueError('%s: unknown strengths %s' % (k, sorted(bad)))
+            return _CRITERIA[k](**self.strengths)
         s = dict(self.strengths) if given else material_strengths(material)
         if not s:
             return None
@@ -545,6 +596,12 @@ class _Group(object):
 
     def __init__(self, ib, block, material, slots, checks, kind):
         self.ib, self.block, self.material, self.slots, self.checks, self.kind = ib, block, material, slots, checks, kind
+        self.offset = 0                                  # number of its first point in the envelope
+
+
+def _elastic(m):
+    r"""True for a material without damage and yielding"""
+    return type(m).__name__ in ('ElasticPlaneStress', 'OrthotropicPlaneStress')
 
 
 def _effective(m):
@@ -586,7 +643,8 @@ class StrengthAssessment(object):
     labels : list of (str, str)
         Criterion and mode of each number in the field ``RF_mode``.
     not_assessed : list of dict
-        Blocks or plies without a check: ``block``, ``part``, ``material``, ``n_elements``, ``reason``.
+        Blocks or plies without a check: ``block``, ``part``, ``material``, ``n_elements``, ``check`` (``'in-plane'``,
+        ``'interlaminar'``, ``'core_shear'``), ``reason``.
     notes : list of str
         Remarks for the reader of the results.
     n_eval : int
@@ -611,7 +669,15 @@ class StrengthAssessment(object):
       centre: the stress at the surface of a ply, or at the edge of the element, can be larger.
     * The proportional load factor holds while the response is linear. After yielding, damage,
       buckling or contact it is only a local measure of the stress state.
-    * The transverse shear stresses and the stresses between the plies are not checked.
+    * The transverse shear in laminates and sandwich cores is checked only by the rules ``'interlaminar'`` and
+      ``'core_shear'``, whose strengths must be given. Without them ``not_assessed`` has an entry for every
+      laminate.
+
+    **Transverse shear.** The shells have one shear force per direction (at each in-plane point). Its distribution through
+    the plies comes from equilibrium, :class:`~crashproof.explicit.interlaminar.TransverseShear`, with the elastic stiffnesses of the plies at the
+    start, also when plies are damaged. The stresses are taken at the interfaces, in the middle of the plies and at the maxima
+    of the parabolas. The normal stress `\sigma_{33}` exists in solid and cohesive elements only: there the traction on the plane of
+    the layer is used, and for cohesive elements the undamaged traction `E\delta`.
 
     **Damaged materials.** The nominal stress of a damaged ply drops, and a criterion on it would
     report a growing reserve. The criteria therefore take the effective (undamaged) stress where the
@@ -673,6 +739,7 @@ class StrengthAssessment(object):
         self._used = rules
         used = [False] * len(rules)
         self.labels, self.not_assessed, self.notes, self._groups, self._env = [], [], [], [], []
+        self.FIELDS = type(self).FIELDS
         dev, dt = solver.dev, solver.dtype
         for ib, b in enumerate(solver.model.blocks):
             ne = len(connectivity(b))
@@ -680,7 +747,12 @@ class StrengthAssessment(object):
             n0 = len(self._groups)
             sig = getattr(b, 'sig', None)
             tensor = isinstance(sig, torch.Tensor) and sig.shape[0] == ne and sig.shape[-1] in (3, 6)
-            if not tensor and not hasattr(b, 'mises'):
+            cohesive = not tensor and hasattr(b, 'delta') and hasattr(b, 'trac')
+            if ne:
+                self._assign_transverse(ib, b, mat, rules, used, ne, cohesive)
+            if cohesive and len(self._groups) > n0:
+                pass
+            elif not tensor and not hasattr(b, 'mises'):
                 self._skip(ib, b, mat, ne, 'the element has no stress tensor')
             elif isinstance(mat, LayeredSection):
                 for m, slots in mat._groups:
@@ -694,7 +766,12 @@ class StrengthAssessment(object):
         for r, u in zip(rules, used):
             if not u and self.rules is not None:
                 raise ValueError('strength rule %s: no element of the selected parts, blocks or material can be checked '
-                                 'with it (ply criteria need an orthotropic ply, von_mises an isotropic stress)' % r.name)
+                                 'with it (%s)' % (r.name, 'transverse criteria need a layered shell section, or solid or cohesive '
+                                                   'elements that the rule names; cohesive contacts are not covered' if r.transverse
+                                                   else 'ply criteria need an orthotropic ply, von_mises an isotropic stress'))
+        if any(g.kind == 'section' for g in self._groups):
+            self.FIELDS += (('RF_interface', 'none', 'interface of the smallest reserve factor, k between the plies k and k + 1 '
+                                                     '(-1: not an interface)'),)
         if not self._groups:
             raise ValueError('strength assessment: nothing to check; give rules with strengths')
         if solver.__dict__.get('_envelopes') is not None:       # a restart file was read before
@@ -724,10 +801,134 @@ class StrengthAssessment(object):
         warnings.warn('StrengthAssessment: the restart file has no envelope with these rules; the envelope starts at t = %.6g, and '
                       'earlier peaks are missing from the reserve factors' % float(solver.t), stacklevel=3)
 
-    def _skip(self, ib, b, mat, ne, why):
+    def _skip(self, ib, b, mat, ne, why, check=_IN_PLANE):
         if ne:                                   # not for gravity and other blocks without elements
             self.not_assessed.append(dict(block=ib, part=getattr(b, 'part_id', None), material=type(mat).__name__,
-                                          n_elements=ne, reason=why))
+                                          n_elements=ne, check=check, reason=why))
+
+    def _note(self, t):
+        if t not in self.notes:
+            self.notes.append(t)
+
+    def _label(self, c):
+        r"""Number of the first mode of a criterion in the labels, and the number of modes"""
+        lab = [(c.name, k) for k in getattr(c, 'modes', MODES)]
+        if lab[0] not in self.labels:
+            self.labels += lab
+        return self.labels.index(lab[0]), len(lab)
+
+    def _assign_transverse(self, ib, b, mat, rules, used, ne, cohesive):
+        r"""Groups of the rules ``'interlaminar'`` and ``'core_shear'`` for a block"""
+        mine = [(i, r) for i, r in enumerate(rules) if r.transverse and r.in_block(ib, b)]
+        if isinstance(mat, LayeredSection) and hasattr(b, 'tau'):
+            return self._assign_section(ib, b, mat, mine, used, ne)
+        sig = getattr(b, 'sig', None)
+        layer = isinstance(sig, torch.Tensor) and sig.shape[-1] == 6 and connectivity(b).shape[1] in (6, 8)
+        for i, r in mine:
+            if r.name == 'core_shear' and not (layer and (r.parts or r.blocks or r.material is mat)):
+                continue
+            named = r.parts is not None or r.blocks is not None or r.material is not None
+            if r.material is not None and r.material is not mat or r.plies is not None or not (
+                    layer and named or cohesive and (named or r.strengths is None)):
+                continue
+            c = r.build(mat)
+            if c is None:
+                raise ValueError('strength rule %s: block %d (%s) has no transverse strengths, give them in the rule' % (
+                    r.name, ib, type(b).__name__))
+            if getattr(c, 'S13', None) != getattr(c, 'S23', None):
+                raise ValueError('strength rule %s: solid and cohesive elements have no fibre direction in their layer; give one shear '
+                                 'strength S' % r.name)
+            used[i] = True
+            if getattr(c, 'ZT', 1.) is None:
+                self._note('block %d: interlaminar tension is not checked (no strength ZT)' % ib)
+            if layer and _effective(mat)[0] != 'stress':
+                self._note('block %d: interlaminar stresses are the nominal ones, which drop with damage' % ib)
+            g = _Group(ib, b, mat, None, [(c,) + self._label(c)], 'cohesive' if cohesive else 'layer')
+            if layer:
+                g.conn = torch.as_tensor(connectivity(b), device=self.solver.dev)
+            self._groups.append(g)
+
+    def _assign_section(self, ib, b, sec, mine, used, ne):
+        r"""Points of a layered shell section for the transverse rules; what stays without a check goes to ``not_assessed``"""
+        n = len(sec.plies)
+        mats = [p.material for p in sec.plies]
+        ortho = [_is_ply(m) for m in mats]
+        core, sel = set(), []
+        for i, r in mine:
+            if r.name != 'interlaminar':
+                k = r._section_plies(sec)
+                if k is None:
+                    raise ValueError("strength rule %s: name the core with material= or plies=; block %d has the plies %s" % (
+                        r.name, ib, ', '.join('%d %s %.4g' % (q, type(m).__name__, sec.plies[q].t) for q, m in enumerate(mats))))
+                if k:
+                    core |= set(k)
+                    sel.append((i, r, k))
+        for i, r in mine:
+            if r.name == 'interlaminar':
+                k = r._section_plies(sec)
+                k = [q for q in range(n) if ortho[q] and q not in core] if k is None else k
+                if k:
+                    sel.append((i, r, k))
+        no_shear = b.N == 1 or getattr(b, 'kshear', 1.) == 0.
+        shear, faces, inside = None, set(), set(core)
+        if sel and not no_shear:
+            try:
+                shear = TransverseShear(sec)
+            except ValueError as e:
+                self._skip(ib, b, sec, ne, 'transverse shear: %s' % e, 'interlaminar')
+                for i, _, _ in sel:
+                    used[i] = True
+                return
+        for i, r, k in sel:
+            used[i] = True
+            if no_shear:
+                continue
+            c = r.build(sec)
+            if c is None:
+                continue
+            if getattr(c, 'ZT', None) is not None:
+                self._note('the interlaminar strength ZT is not used in shells: they have no stress through the thickness')
+            own = r.name == 'interlaminar'
+            faces_r = [q for q in range(n - 1) if q in k and q + 1 in k] if own else \
+                [q for q in range(n - 1) if q in k or q + 1 in k]
+            P, ply, iface, zeta = section_points(shear, k, faces_r, True)
+            faces |= set(faces_r)
+            inside |= set(k)
+            g = _Group(ib, b, sec, None, [(c,) + self._label(c)], 'section')
+            g.P = torch.as_tensor(P, dtype=self.solver.dtype, device=self.solver.dev)
+            g.ply, g.iface, g.zeta, g.phi0 = ply, iface, zeta, float(sec.phi[0])
+            # numbers of these points in the envelope: behind those of the stresses in the plane
+            g.offset = b.sig.shape[1] * (b.sig.shape[2] if b.sig.dim() == 4 else 1) + sum(
+                len(q.P) * q.nip for q in self._groups if q.ib == ib and q.kind == 'section')
+            g.nip = b.tau.shape[1] if b.tau.dim() == 3 else 1
+            self._groups.append(g)
+        if no_shear:
+            if n > 1:
+                self._skip(ib, b, sec, ne, 'the shell has no transverse shear (one point through the thickness)', 'interlaminar')
+            return
+        open_ = [q for q in range(n - 1) if q not in faces and ortho[q] and ortho[q + 1]]
+        if open_:
+            self._skip(ib, b, sec, ne, "interlaminar shear at %d of %d interfaces: no strengths S13, S23 (rule 'interlaminar')" % (
+                len(open_), n - 1), 'interlaminar')
+        iso = [q for q in range(n) if not ortho[q] and q not in inside]
+        if iso and any(m is not mats[0] for m in mats):
+            self._skip(ib, b, sec, ne, "transverse shear of the isotropic plies %s and their interfaces: no strengths "
+                                       "(rule 'core_shear' with material= or plies=)" % iso, 'core_shear')
+        if shear is None:
+            return
+        if not all(_elastic(m) for m in mats):
+            self._note('the transverse shear stresses are distributed with the elastic stiffnesses of the plies at the start; '
+                       'damage and yielding do not change the distribution')
+        g13 = [_transverse_moduli(m)[0] for m in mats]
+        soft = [q for q in range(n) if g13[q] < 0.1 * max(g13) and q not in core and q in inside]
+        if soft:
+            self._note('block %d: the plies %s look like a core (shear modulus below a tenth of the largest): check them with '
+                       "'core_shear' and the strength of the core" % (ib, soft))
+        f = float(getattr(b, 'kshear', 5. / 6.)) / shear.shear_factor(sec)
+        if f.max() > 1.5:
+            self._note('block %d: the shell is %.3g times too stiff in transverse shear for this section. The shear forces of a '
+                       'statically determinate part are right; deflections, frequencies and the shear forces of others need '
+                       'shear_factor=%.4g in the shell (TransverseShear.shear_factor)' % (ib, f.max(), shear.shear_factor(sec).min()))
 
     def _assign(self, ib, b, m, slots, rules, used, ne, kind):
         checks = []
@@ -745,10 +946,7 @@ class StrengthAssessment(object):
                 raise ValueError('strength rule %s: block %d has a 3D stress, the ply criteria are for plane stress'
                                  % (r.name, ib))
             used[i] = True
-            lab = [(c.name, k) for k in getattr(c, 'modes', MODES)]
-            if lab[0] not in self.labels:
-                self.labels += lab
-            checks.append((c, self.labels.index(lab[0]), len(lab)))
+            checks.append((c,) + self._label(c))
         if not checks:
             self._skip(ib, b, m, ne, 'no rule with strengths for this material')
             return
@@ -770,6 +968,15 @@ class StrengthAssessment(object):
         b, m = g.block, g.material
         if g.kind == 'mises':
             return b.mises()[:, None], None, 1
+        if g.kind == 'section':
+            return section_shear(b, g.P, g.phi0), None, len(g.P) * g.nip
+        if g.kind == 'layer':
+            sig = b.sig.reshape(len(g.conn), -1, 6)
+            return layer_traction(sig, self.solver.X0 + self.solver.u, g.conn), None, sig.shape[1]
+        if g.kind == 'cohesive':                         # undamaged traction; no tension in compression
+            t = torch.stack((m.ES * b.delta[..., 0], m.ES * b.delta[..., 1], m.EN * b.delta[..., 2]), -1) \
+                if hasattr(m, 'ES') and hasattr(m, 'EN') else b.trac
+            return t.reshape(-1, 3), None, t.shape[1]
         ne = b.sig.shape[0]
         sig = b.sig.reshape(ne, -1, b.sig.shape[-1])
         base = _base(m)
@@ -828,6 +1035,7 @@ class StrengthAssessment(object):
                 if g.slots is not None:                  # point of the element: in-plane point * N + slot
                     n = len(g.slots)
                     p = torch.div(p, n, rounding_mode='floor') * b.material.N + g.slots[p % n]
+                p = p + g.offset
                 up = act & (fm > env['f'])
                 env['f'] = torch.where(up, fm, env['f'])
                 env['point'] = torch.where(up, p, env['point'])
@@ -869,7 +1077,10 @@ class StrengthAssessment(object):
         dict or None
             ``rf`` (``inf`` where unstressed), ``point`` (through the thickness, 0 at the bottom), ``ip``
             (in-plane point), ``ply`` (-1 without plies), ``label`` (index in :attr:`labels`), ``time`` (time
-            unit of the model), ``bad`` (a stress was not finite). -1 where nothing was found.
+            unit of the model), ``bad`` (a stress was not finite). -1 where nothing was found. ``interface``: `k` between
+            the plies `k` and `k + 1` when the transverse shear there governs, else -1; ``zeta``: position of a governing
+            transverse shear stress, fraction of the thickness from -1/2 to 1/2, else nan. ``point`` is -1 for these: they are not at
+            an integration point.
         """
         e = self._env[ib]
         if e is None:
@@ -888,8 +1099,17 @@ class StrengthAssessment(object):
         ply = torch.full_like(p, -1)
         if isinstance(getattr(b, 'material', None), LayeredSection):
             ply = torch.where(p >= 0, torch.as_tensor(b.material.ply_of_point)[pt.clamp_min(0)], ply)
+        iface, zeta = torch.full_like(p, -1), torch.full_like(q['f'], math.nan)
+        for g in self._groups:                           # points of the transverse shear
+            if g.ib == ib and g.kind == 'section':
+                K = len(g.ply)
+                on = (p >= g.offset) & (p < g.offset + K * g.nip)
+                j, r = (p[on] - g.offset) % K, torch.div(p[on] - g.offset, K, rounding_mode='floor')
+                pt[on], ip[on], ply[on] = -1, r, torch.as_tensor(g.ply)[j]
+                iface[on], zeta[on] = torch.as_tensor(g.iface)[j], torch.as_tensor(g.zeta, dtype=zeta.dtype)[j]
         return dict(rf=reserve_factor(q['f']).numpy(), point=pt.numpy(), ip=ip.numpy(), ply=ply.numpy(),
-                    label=q['label'].numpy(), time=q['time'].numpy(), bad=q['bad'].numpy())
+                    label=q['label'].numpy(), time=q['time'].numpy(), bad=q['bad'].numpy(), interface=iface.numpy(),
+                    zeta=zeta.numpy())
 
     #: element fields of the frames: name -> (dimension, description)
     FIELDS = (('RF', 'ratio', 'smallest reserve factor so far (at most %g; nan: not checked)' % RF_CAP),
@@ -915,7 +1135,9 @@ class StrengthAssessment(object):
             none = np.full(ne, -1, np.int32)
             out['RF'].append(np.full(ne, np.nan) if e is None else np.minimum(e['rf'], RF_CAP))
             out['RF_time'].append(np.full(ne, np.nan) if e is None else e['time'])
-            for k, n in (('RF_ply', 'ply'), ('RF_point', 'point'), ('RF_ip', 'ip'), ('RF_mode', 'label')):
+            for k, n in (('RF_ply', 'ply'), ('RF_point', 'point'), ('RF_ip', 'ip'), ('RF_mode', 'label'), ('RF_interface', 'interface')):
+                if k not in out:
+                    continue
                 out[k].append(none if e is None else e[n].astype(np.int32))
         return {k: np.concatenate(v) for k, v in out.items()}
 
@@ -928,7 +1150,8 @@ class StrengthAssessment(object):
             ``min_rf``, ``min_ms``, ``required_rf``, ``passed`` (``None`` without ``required_rf``), ``n_eroded``,
             ``n_nonfinite``, ``evaluations``, ``wall_s``, ``ms_per_evaluation``, ``labels``, ``parts`` (rows with
             ``part``, ``title``, ``block``, ``n_elements``, ``min_rf``, ``ms``, ``element`` (row in the block),
-            ``element_id``, ``ply``, ``point``, ``ip``, ``criterion``, ``mode``, ``time``, ``n_below`` (elements below
+            ``element_id``, ``ply``, ``point``, ``ip``, ``interface`` and ``zeta`` (:meth:`envelope`; ``None`` when a stress in the
+            plane governs), ``criterion``, ``mode``, ``time``, ``n_below`` (elements below
             ``required_rf`` or 1), ``n_eroded``, ``n_nonfinite``), ``not_assessed`` and ``notes``. Reserve
             factors above :data:`RF_CAP` are ``None``.
         """
@@ -953,7 +1176,9 @@ class StrengthAssessment(object):
             r.update(min_rf=float(rf[i]) if some else None, ms=float(rf[i]) - 1. if some else None,
                      element=i if some else None, element_id=int(ids[i]) if some and ids is not None else None,
                      ply=int(e['ply'][i]) if some and e['ply'][i] >= 0 else None,
-                     point=int(e['point'][i]) if some else None, ip=int(e['ip'][i]) if some else None,
+                     point=int(e['point'][i]) if some and e['point'][i] >= 0 else None,
+                     interface=int(e['interface'][i]) if some and e['interface'][i] >= 0 else None,
+                     zeta=float(e['zeta'][i]) if some and e['zeta'][i] == e['zeta'][i] else None, ip=int(e['ip'][i]) if some else None,
                      criterion=lab[0], mode=lab[1], time=float(e['time'][i]) if some else None)
             rows.append(r)
         rows.sort(key=lambda r: math.inf if r['min_rf'] is None else r['min_rf'])
