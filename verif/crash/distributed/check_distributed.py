@@ -65,7 +65,7 @@ from crashproof.explicit.beam import Beam  # noqa: E402
 from crashproof.explicit.beam_sections import abaqus_section  # noqa: E402
 from crashproof.explicit.cohesive import BilinearTractionSeparation, Cohesive8  # noqa: E402
 from crashproof.explicit.cohesive_contact import CohesiveContact  # noqa: E402
-from crashproof.explicit.composite import LayeredSection, Ply  # noqa: E402
+from crashproof.explicit.composite import LayeredSection, OrthotropicPlaneStress, Ply  # noqa: E402
 from crashproof.explicit.contact import Surface, Type7, Type25  # noqa: E402
 from crashproof.explicit.contact_extra import Lines, Type11, Type24  # noqa: E402
 from crashproof.explicit.damping import DynamicRelaxation, KineticRelaxation, RayleighDamping, add_damping  # noqa: E402
@@ -73,7 +73,7 @@ from crashproof.explicit.fastener import FastenerLaw, Fasteners  # noqa: E402
 from crashproof.explicit.fibre_beam import FibreBeam  # noqa: E402
 from crashproof.explicit.hex8r import ElasticSolid, Hex8R  # noqa: E402
 from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed  # noqa: E402
-from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening  # noqa: E402
+from crashproof.explicit.plane_stress import ElasticPlaneStress, J2JohnsonCookPlaneStress, JohnsonCookHardening  # noqa: E402
 from crashproof.explicit.ply_damage import HashinCriterion, PlyDamage  # noqa: E402
 from crashproof.explicit.pressure import Pressure  # noqa: E402
 from crashproof.explicit.pretension import (ElementCut, FastenerCut, PretensionSection, SurfaceCut,  # noqa: E402
@@ -207,6 +207,29 @@ def ply():
                    prescribed=[Prescribed(edge, (0, 1, 2, 3, 4, 5))])
     set_dt_delete(M, ratio=0.999)
     return M
+
+
+def sandwich(factor='section', scale=1., speed=1e5, damage=True):
+    r"""Sandwich plate hit in the middle: faces with ply damage, foam core (``ElasticPlaneStress``), stiffness of the section
+    in transverse shear, thick elements of the three compiled shells in which the bending mode governs the time step"""
+    rng = np.random.default_rng(8)
+    n, h = 16, 4. * scale
+    X = np.array([[h * i, h * j, 0.] for j in range(n + 1) for i in range(n + 1)])
+    X[:, :2] += 0.08 * h * rng.uniform(-1, 1, (len(X), 2))
+    m = PlyDamage(135000., 9000., 0.3, 5000., 1.6e-9, HashinCriterion(2200., 1200., 60., 150., 80.),
+                  (12., 10., 0.6, 1.2), failure='fibre+matrix') if damage else OrthotropicPlaneStress(135000., 9000., 0.3, 5000., 1.6e-9)
+    foam = ElasticPlaneStress(200., 0.3, 1e-10)
+    sec = lambda: LayeredSection([Ply(0.25, 0., m), Ply(0.25, 15., m), Ply(7., 0., foam, 2), Ply(0.25, 15., m), Ply(0.25, 0., m)], ref=(1., 0.3, 0.))
+    c = _grid(n, n)
+    third = np.arange(len(c)) % n // 6
+    q = c[third == 2]
+    blocks = [Shell4(c[third == 0], 8., sec(), shear_factor=factor), ShellQEPH(c[third == 1], 8., sec(), shear_factor=factor),
+              Shell3(np.concatenate((q[:, [0, 1, 2]], q[:, [0, 2, 3]])), 8., sec(), shear_factor=factor)]
+    r = np.hypot(X[:, 0] - h * n / 2, X[:, 1] - h * n / 2)
+    v0 = np.zeros_like(X)
+    v0[r < 2.4 * h, 2] = -speed
+    edge = np.nonzero((X[:, 0] < 0.4 * h) | (X[:, 0] > h * (n - 0.4)))[0]
+    return CrashModel(X0=X, rot=np.ones(len(X), bool), blocks=blocks, v0=v0, T=1e-3, prescribed=[Prescribed(edge, (0, 1, 2, 3, 4, 5))])
 
 
 def shells():
@@ -646,7 +669,7 @@ MODELS = {'damped25': (damped25, 300), 'kerel25': (kerel25, 300), 'bolted': (bol
           'bars': (bars, 300), 'quads': (quads, 300), 'tiesdt': (tiesdt, 300), 'ties': (ties, 300), 'contact7': (contact7, 300), 'contact11': (contact11, 300), 'contact24': (contact24, 300),
           'contact25': (contact25, 300), 'tied25': (tied25, 300), 'press25': (press25, 300), 'layers': (layers, 300), 'links': (links, 300),
           'hooks': (hooks, 400), 'planes': (planes, 300), 'mixed': (mixed, 400), 'fixed': (lambda: mixed(False), 400), 'scaled': (lambda: mixed(True, 1.2e-6), 200),
-          'ply': (ply, 300), 'shells': (shells, 300), 'solids': (solids, 200),
+          'ply': (ply, 300), 'sandwich': (sandwich, 300), 'shells': (shells, 300), 'solids': (solids, 200),
           'tet10': (lambda: solids(('tet10',)), 200)}
 CASES = ['hooks/torch', 'hooks/fused', 'mixed/torch', 'mixed/fused', 'fixed/dev', 'scaled/fused', 'ply/torch', 'ply/fused', 'ply/dev',
          'shells/torch', 'solids/torch', 'solids/fused', 'solids/dev', 'tet10/fused']
