@@ -25,6 +25,9 @@ take the section "Unreleased".
   **Models with several such blocks get another increment and their results change**, for example delamination models with
   one cohesive interface per ply: at most 0.71 times the increment of one interface, for any number of layers. In models with different
   types the increment can also grow. Models with one block of joints do not change, bit for bit.
+- **New warning at the set-up when a rigid body with `icog` 1 or 2 moves a main node that elements outside the body use.** The node goes to
+  the centre of mass and distorts these elements; the results of such a model are wrong and it can become unstable. Give the body a
+  main node of its own, or use `icog = 3`. Nothing else changes.
 - **New warning when the increment falls below 1 % of the first one.** It names the element, joint, contact or node that sets the increment, its
   part and what can be done; also in `solver.short_increment`, in the run folder (event `short_increment`, `summary.json`) and for
   each design of a batch. In the device-time mode the host sees it at its next regular look.
