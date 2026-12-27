@@ -956,8 +956,8 @@ that of the elements;</p></li>
 <li><p>conventional mass scaling to a target (<code class="docutils literal notranslate"><span class="pre">dt_min_target</span></code>) fixes the
 increment and adds mass to the elements that would need a smaller one;</p></li>
 <li><p>selective mass scaling sets the increment itself
-(<code class="docutils literal notranslate"><span class="pre">model.ams.next_dt</span></code>), by default without the contact time steps, as
-OpenRadioss under <code class="docutils literal notranslate"><span class="pre">/DT/AMS</span></code>;</p></li>
+(<code class="docutils literal notranslate"><span class="pre">model.ams.next_dt</span></code>), by default also limited by the contacts
+that can touch in the next increment (<a class="reference internal" href="explicit_mass_scaling.html"><span class="doc">Mass scaling</span></a>);</p></li>
 <li><p>objects of <code class="docutils literal notranslate"><span class="pre">model.walls</span></code> with a <code class="docutils literal notranslate"><span class="pre">limit_dt</span></code> method may shorten it last
 (Rayleigh damping shortens the increment as OpenRadioss does). With conventional
 mass scaling they do so from the fixed increment,

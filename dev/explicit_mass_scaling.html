@@ -895,8 +895,19 @@ increment). Prescribed translations are eliminated and their reactions are
 those of the scaled mass; rigid bodies whose nodes belong to scaled elements
 enter the system with their six accelerations. The kinetic energy of the
 added mass is part of <code class="docutils literal notranslate"><span class="pre">ALLKE</span></code>.</p>
-<p>Under selective mass scaling the solver sets the increment itself and, as
-OpenRadioss under <code class="docutils literal notranslate"><span class="pre">/DT/AMS</span></code>, without the contact time step.</p>
+<p>Under selective mass scaling the solver sets the increment itself. The added
+mass does not resist a motion that a patch of elements has in common, so a
+contact spring still needs its own time step. By default the increment is
+shortened before a pair can touch, and it returns to the target when no pair is
+in reach. In a long contact of full stiffness the gain in time is therefore
+small. OpenRadioss leaves the contact time step out under <code class="docutils literal notranslate"><span class="pre">/DT/AMS</span></code>; so does
+<code class="docutils literal notranslate"><span class="pre">AMS(...,</span> <span class="pre">contact_dt=False)</span></code>, with a warning when a contact needs a shorter
+increment. The motion can then be wrong while the energy balance looks right: a
+clearly negative <code class="docutils literal notranslate"><span class="pre">ALLCT</span></code> is the sign. Rigid walls and nodal damping act on the
+scaled mass, and the energy balance can be judged as in other runs.</p>
+<p>The equations are solved to the tolerance <code class="docutils literal notranslate"><span class="pre">tol</span></code>, by default 1e-5. OpenRadioss
+uses 1e-3, which gave displacement errors of up to 5 % in small impact models;
+the energy balance does not show them.</p>
 </section>
 <section id="which-to-use">
 <h2>Which to use<a class="headerlink" href="#which-to-use" title="Link to this heading">#</a></h2>

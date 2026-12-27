@@ -1228,8 +1228,9 @@ evaluations is missed. An eroded element keeps the envelope of the time before i
 counts in <code class="docutils literal notranslate"><span class="pre">n_eroded</span></code>; the check <code class="docutils literal notranslate"><span class="pre">reserve_factor</span></code> fails when an element was eroded or had a stress
 that is not finite, whatever the factor. All tensors stay on the device of the solver; the results
 are copied to the host only for <a class="reference internal" href="#crashproof.explicit.failure_index.StrengthAssessment.fields" title="crashproof.explicit.failure_index.StrengthAssessment.fields"><code class="xref py py-meth docutils literal notranslate"><span class="pre">fields()</span></code></a> and <a class="reference internal" href="#crashproof.explicit.failure_index.StrengthAssessment.summary" title="crashproof.explicit.failure_index.StrengthAssessment.summary"><code class="xref py py-meth docutils literal notranslate"><span class="pre">summary()</span></code></a>.</p>
-<p>The object only reads the state of the solver, so the run is unchanged. It is not part of a
-restart file: a continued run starts a new envelope.</p>
+<p>The object only reads the state of the solver, so the run is unchanged. A restart file keeps the envelope of an assessment in
+<code class="docutils literal notranslate"><span class="pre">model.monitors</span></code> or of the agent output. The envelope continues when the new run has the same rules, whether <a class="reference internal" href="#crashproof.explicit.failure_index.StrengthAssessment.setup" title="crashproof.explicit.failure_index.StrengthAssessment.setup"><code class="xref py py-meth docutils literal notranslate"><span class="pre">setup()</span></code></a> comes
+before or after <a class="reference internal" href="crashproof.explicit.restart.html#crashproof.explicit.restart.load_restart" title="crashproof.explicit.restart.load_restart"><code class="xref py py-func docutils literal notranslate"><span class="pre">load_restart()</span></code></a>. Otherwise a warning says that it starts anew.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="crashproof.explicit.failure_index.StrengthAssessment.FIELDS">
 <span class="sig-name descname"><span class="pre">FIELDS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">(('RF',</span> <span class="pre">'ratio',</span> <span class="pre">'smallest</span> <span class="pre">reserve</span> <span class="pre">factor</span> <span class="pre">so</span> <span class="pre">far</span> <span class="pre">(at</span> <span class="pre">most</span> <span class="pre">1000;</span> <span class="pre">nan:</span> <span class="pre">not</span> <span class="pre">checked)'),</span> <span class="pre">('RF_ply',</span> <span class="pre">'none',</span> <span class="pre">'ply</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">smallest</span> <span class="pre">reserve</span> <span class="pre">factor</span> <span class="pre">(0</span> <span class="pre">at</span> <span class="pre">the</span> <span class="pre">bottom,</span> <span class="pre">-1:</span> <span class="pre">no</span> <span class="pre">plies)'),</span> <span class="pre">('RF_point',</span> <span class="pre">'none',</span> <span class="pre">'point</span> <span class="pre">through</span> <span class="pre">the</span> <span class="pre">thickness</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">smallest</span> <span class="pre">reserve</span> <span class="pre">factor</span> <span class="pre">(0</span> <span class="pre">at</span> <span class="pre">the</span> <span class="pre">bottom)'),</span> <span class="pre">('RF_ip',</span> <span class="pre">'none',</span> <span class="pre">'in-plane</span> <span class="pre">integration</span> <span class="pre">point</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">smallest</span> <span class="pre">reserve</span> <span class="pre">factor'),</span> <span class="pre">('RF_mode',</span> <span class="pre">'none',</span> <span class="pre">'criterion</span> <span class="pre">and</span> <span class="pre">mode</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">smallest</span> <span class="pre">reserve</span> <span class="pre">factor:</span> <span class="pre">index</span> <span class="pre">in</span> <span class="pre">summary.json</span> <span class="pre">strength.labels'),</span> <span class="pre">('RF_time',</span> <span class="pre">'time',</span> <span class="pre">'time</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">smallest</span> <span class="pre">reserve</span> <span class="pre">factor</span> <span class="pre">(nan:</span> <span class="pre">not</span> <span class="pre">checked)'))</span></span><a class="headerlink" href="#crashproof.explicit.failure_index.StrengthAssessment.FIELDS" title="Link to this definition">#</a></dt>
@@ -1298,6 +1299,26 @@ unit of the model), <code class="docutils literal notranslate"><span class="pre"
 </dl>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.failure_index.StrengthAssessment.resume">
+<span class="sig-name descname"><span class="pre">resume</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.failure_index.StrengthAssessment.resume" title="Link to this definition">#</a></dt>
+<dd><p>Continue the envelope that <a class="reference internal" href="crashproof.explicit.restart.html#crashproof.explicit.restart.load_restart" title="crashproof.explicit.restart.load_restart"><code class="xref py py-func docutils literal notranslate"><span class="pre">load_restart()</span></code></a> has read, or warn that it starts anew</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver that has read the file.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.failure_index.StrengthAssessment.saved">
+<span class="sig-name descname"><span class="pre">saved</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.failure_index.StrengthAssessment.saved" title="Link to this definition">#</a></dt>
+<dd><p>The envelope for a restart file: dict of labels, counters and tensors of the blocks</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1597,6 +1618,8 @@ load factor.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.StrengthAssessment.envelope"><code class="docutils literal notranslate"><span class="pre">StrengthAssessment.envelope()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.StrengthAssessment.evaluate"><code class="docutils literal notranslate"><span class="pre">StrengthAssessment.evaluate()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.StrengthAssessment.fields"><code class="docutils literal notranslate"><span class="pre">StrengthAssessment.fields()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.StrengthAssessment.resume"><code class="docutils literal notranslate"><span class="pre">StrengthAssessment.resume()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.StrengthAssessment.saved"><code class="docutils literal notranslate"><span class="pre">StrengthAssessment.saved()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.StrengthAssessment.setup"><code class="docutils literal notranslate"><span class="pre">StrengthAssessment.setup()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.failure_index.StrengthAssessment.summary"><code class="docutils literal notranslate"><span class="pre">StrengthAssessment.summary()</span></code></a></li>
 </ul>

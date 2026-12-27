@@ -994,7 +994,7 @@ nodes;</p></li>
 </section>
 <dl class="py class">
 <dt class="sig sig-object py" id="crashproof.explicit.ams.AMS">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.ams.</span></span><span class="sig-name descname"><span class="pre">AMS</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">dtmin</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tsca</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tol</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.001</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">niter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">res_floor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1e-10</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">blocks</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">elements</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">update</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rotary</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">contact_dt</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ams.AMS" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.ams.</span></span><span class="sig-name descname"><span class="pre">AMS</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">dtmin</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tsca</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tol</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1e-05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">niter</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">res_floor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1e-10</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">blocks</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">elements</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">update</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rotary</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">contact_dt</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ams.AMS" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
 <p>Selective (advanced) mass scaling with a conjugate-gradient solve per increment</p>
 <dl class="field-list simple">
@@ -1009,7 +1009,8 @@ blocks are the limit.</p>
 </dd>
 <dt><strong>tol</strong><span class="classifier">float, optional</span></dt><dd><p>Convergence tolerance on the squared residual, relative to the squared residual of the
 initial (Jacobi) guess: the iterations stop when
-<span class="math notranslate nohighlight">\(\|r_k\|^2 \le \mathrm{tol}\, \|r_0\|^2\)</span>. Default 1e-3, the OpenRadioss default.</p>
+<span class="math notranslate nohighlight">\(\|r_k\|^2 \le \mathrm{tol}\, \|r_0\|^2\)</span>. Default 1e-5: displacement errors below 0.2 % for 40 % to 55 % more iterations than with
+1e-3, the default of OpenRadioss, which gave up to 5 % (table in the Notes).</p>
 </dd>
 <dt><strong>niter</strong><span class="classifier">int, optional</span></dt><dd><p>Maximum number of iterations per increment (default 1000, the OpenRadioss default),
 limited to the number of unknowns.</p>
@@ -1029,10 +1030,8 @@ element never decreases. Default True. False: initial geometry only.</p>
 <dt><strong>rotary</strong><span class="classifier">bool, optional</span></dt><dd><p>Scale the rotary inertias of the nodes of scaled shells so that the rotations are stable
 at the target time step (OpenRadioss nodal treatment of the rotations). Default True.</p>
 </dd>
-<dt><strong>contact_dt</strong><span class="classifier">bool, optional</span></dt><dd><p>Limit the increment by the contact time steps (<code class="docutils literal notranslate"><span class="pre">contact.stable_dt()</span></code>), as the solver
-does without mass scaling. Default False: element time steps only, which is what
-OpenRadioss does under <code class="docutils literal notranslate"><span class="pre">/DT/AMS</span></code> (its interface time step is not computed unless an
-interface time-step option is given).</p>
+<dt><strong>contact_dt</strong><span class="classifier">bool, optional</span></dt><dd><p>Limit the increment to what the contacts need (Notes, “Contacts”). Default True. False: element time steps only, as OpenRadioss
+under <code class="docutils literal notranslate"><span class="pre">/DT/AMS</span></code> without an interface time-step option; a warning then says once when the increment is too long for a contact.</p>
 </dd>
 </dl>
 </dd>
@@ -1045,6 +1044,11 @@ interface time-step option is given).</p>
 <dt><strong>res0, res</strong><span class="classifier">float</span></dt><dd><p>Squared residuals of the initial guess and at exit, last increment.</p>
 </dd>
 <dt><strong>converged</strong><span class="classifier">bool</span></dt><dd><p>Last solve met the tolerance (False: stopped at <code class="docutils literal notranslate"><span class="pre">niter</span></code>).</p>
+</dd>
+<dt><strong>work</strong><span class="classifier">float</span></dt><dd><p>Kinetic energy that the added mass has gained by its own change (growth, deletion of elements) and by prescribed velocities that
+overwrite others; part of <code class="docutils literal notranslate"><span class="pre">ALLWK</span></code>.</p>
+</dd>
+<dt><strong>dt_touch</strong><span class="classifier">float</span></dt><dd><p>Limit of the contacts for the current increment, with the safety factor.</p>
 </dd>
 </dl>
 </dd>
@@ -1089,7 +1093,41 @@ preconditioner; the initial guess is <span class="math notranslate nohighlight">
 \mathbf f\)</span> and the conjugate-gradient iterations (Hestenes and Stiefel 1952) stop on the
 criterion of <code class="docutils literal notranslate"><span class="pre">tol</span></code> or after <code class="docutils literal notranslate"><span class="pre">niter</span></code> iterations (both as in OpenRadioss).
 The added mass has no resultant in an exact solution. The residual that is left changes the total momentum by an error of the order of
-<span class="math notranslate nohighlight">\(\sqrt{\mathrm{tol}}\)</span> of the largest impulse (small free assembly, 84 increments: 2.5e-3 with <code class="docutils literal notranslate"><span class="pre">tol</span> <span class="pre">=</span> <span class="pre">1e-4</span></code>, 3.7e-5 with 1e-8).</p>
+<span class="math notranslate nohighlight">\(\sqrt{\mathrm{tol}}\)</span> of the largest impulse (small free assembly, 84 increments: 2.5e-3 with <code class="docutils literal notranslate"><span class="pre">tol</span> <span class="pre">=</span> <span class="pre">1e-4</span></code>, 3.7e-5 with 1e-8).
+Largest relative error of the displacements against <code class="docutils literal notranslate"><span class="pre">tol</span> <span class="pre">=</span> <span class="pre">1e-12</span></code>, and iterations per increment, for that assembly and for a
+projectile on a plate, each at 2 and 6 times the element time step:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p><code class="docutils literal notranslate"><span class="pre">tol</span></code></p></th>
+<th class="head"><p>error of the displacements</p></th>
+<th class="head"><p>iterations</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>1e-3</p></td>
+<td><p>5.4e-3, 6.1e-3, 2.0e-2, 5.4e-2</p></td>
+<td><p>5.2, 12.1, 8.9, 31.3</p></td>
+</tr>
+<tr class="row-odd"><td><p>1e-4</p></td>
+<td><p>1.5e-3, 3.1e-3, 6.3e-3, 1.3e-2</p></td>
+<td><p>6.5, 15.2, 11.5, 39.1</p></td>
+</tr>
+<tr class="row-even"><td><p>1e-5</p></td>
+<td><p>5.0e-4, 1.7e-3, 1.8e-3, 1.7e-3</p></td>
+<td><p>7.2, 17.9, 13.9, 45.0</p></td>
+</tr>
+<tr class="row-odd"><td><p>1e-6</p></td>
+<td><p>1.5e-4, 1.1e-3, 4.8e-4, 8.1e-4</p></td>
+<td><p>8.0, 20.0, 16.8, 47.4</p></td>
+</tr>
+<tr class="row-even"><td><p>1e-8</p></td>
+<td><p>1.0e-5, 2.5e-5, 4.8e-5, 4.9e-5</p></td>
+<td><p>9.9, 26.0, 16.5, 48.5</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The energy balance hardly shows this error.</p>
 <p><strong>Constraints.</strong> Prescribed translational dofs (<code class="docutils literal notranslate"><span class="pre">solver.presc</span></code>) are eliminated: their
 accelerations (argument <code class="docutils literal notranslate"><span class="pre">acc</span></code>) enter the right-hand side through the coupling terms, and
 the reaction is the one of the scaled mass, <span class="math notranslate nohighlight">\((\hat{\mathbf M}\mathbf a - \mathbf f)_i\)</span>
@@ -1105,15 +1143,16 @@ by the solver in <code class="docutils literal notranslate"><span class="pre">so
 and so reproduces the accelerations of the solve (exactly at convergence). Its sum over all
 nodes is zero (the rows of <span class="math notranslate nohighlight">\(\Delta\mathbf M\)</span> sum to zero), so the linear momentum balance
 is that of the external, contact and internal forces.</p>
-<p><strong>Rigid walls</strong> (<a class="reference internal" href="crashproof.explicit.rwall.html#module-crashproof.explicit.rwall" title="crashproof.explicit.rwall"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.rwall</span></code></a>) are not in the system: they act on the
-half-step velocities after the update, with the lumped mass of the impacted nodes, as
-without mass scaling. The impulse of a wall then stops the impacted nodes but not the part
-of their added mass coupled to their neighbours; that part is passed on through the next
-solve. OpenRadioss projects the wall conditions inside its conjugate-gradient iterations
-instead. Doing the same here needs the wall contacts at the acceleration stage (the wall
-acts on the velocities of the next half step) and constraints along the wall normal rather
-than along the global axes; it is not done. Differences are expected only for walls
-hitting scaled elements.</p>
+<p><strong>Rigid walls</strong> (<a class="reference internal" href="crashproof.explicit.rwall.html#module-crashproof.explicit.rwall" title="crashproof.explicit.rwall"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.rwall</span></code></a>) act on the half-step velocities after the update. The nodes in contact get the
+impulses <span class="math notranslate nohighlight">\(\mathbf J\)</span> that give them the velocity of the wall law, and all nodes the velocities of
+<span class="math notranslate nohighlight">\(\hat{\mathbf M}\,\Delta\mathbf v = \mathbf J\)</span> (<a class="reference internal" href="#crashproof.explicit.ams.AMS.wall_impulse" title="crashproof.explicit.ams.AMS.wall_impulse"><code class="xref py py-meth docutils literal notranslate"><span class="pre">wall_impulse()</span></code></a>), so the added mass between a stopped node and its neighbours
+takes part in the impact. For two nodes of mass <span class="math notranslate nohighlight">\(m\)</span> joined by <span class="math notranslate nohighlight">\(\kappa\)</span>, of which one with velocity <span class="math notranslate nohighlight">\(v\)</span> is stopped, the other changes
+by <span class="math notranslate nohighlight">\(-v \kappa / (m + \kappa)\)</span>. Stopping the node alone would raise the kinetic energy for <span class="math notranslate nohighlight">\(\kappa &gt; m\)</span>. A node that only the added
+mass would pull to the wall is released. Limits: the friction filter (<code class="docutils literal notranslate"><span class="pre">ifq</span></code>) is not applied; several walls act one after the other;
+elements at nodes of rigid bodies are left out of the impulse, and wall nodes of a rigid body keep the rule of the lumped mass.</p>
+<p><strong>Damping.</strong> The forces of <a class="reference internal" href="crashproof.explicit.damping.html#crashproof.explicit.damping.RayleighDamping" title="crashproof.explicit.damping.RayleighDamping"><code class="xref py py-class docutils literal notranslate"><span class="pre">RayleighDamping</span></code></a> and
+<a class="reference internal" href="crashproof.explicit.damping.html#crashproof.explicit.damping.DynamicRelaxation" title="crashproof.explicit.damping.DynamicRelaxation"><code class="xref py py-class docutils literal notranslate"><span class="pre">DynamicRelaxation</span></code></a> are on the right-hand side, with <span class="math notranslate nohighlight">\(\mathbf C = \alpha \mathbf M\)</span> of the lumped
+mass: <span class="math notranslate nohighlight">\((\hat{\mathbf M} + \tfrac12 \Delta t\, \mathbf C)\,\mathbf a = \mathbf f + \mathbf f_d\)</span>. The added mass is not damped.</p>
 <p><strong>Rotations.</strong> The rotational dofs of shells are not in the system (diagonal rotary
 inertia, as in OpenRadioss). Their inertia is raised so that they are stable at the target
 step: with the element rotational stiffness estimate <span class="math notranslate nohighlight">\(k_{r,e} = k_e \rho_e\)</span>, where
@@ -1126,19 +1165,30 @@ rotary inertia only, not mass.</p>
 <p><strong>Time step.</strong> The element time step of a scaled element is
 <span class="math notranslate nohighlight">\(f\,\Delta t_e \sqrt{1 + \Delta m_e/(2 m_e)}\)</span> (<span class="math notranslate nohighlight">\(= \Delta t_{min}\)</span> once scaled), of an
 unscaled one <span class="math notranslate nohighlight">\(f\,\Delta t_e\)</span>, of the other blocks <code class="docutils literal notranslate"><span class="pre">model.dt_factor</span></code> <span class="math notranslate nohighlight">\(\Delta t_e\)</span>; the
-increment is the smallest of these and, only with <code class="docutils literal notranslate"><span class="pre">contact_dt</span></code>, of the contact time
-steps.</p>
+increment is the smallest of these and, with <code class="docutils literal notranslate"><span class="pre">contact_dt</span></code>, of the limit of the contacts.</p>
+<p><strong>Contacts.</strong> The added mass does not resist a motion that a patch of elements has in common, so a contact spring still acts on the
+lumped masses of its nodes. Its force at the first touch lasts a whole increment. A node that enters a spring with
+<span class="math notranslate nohighlight">\(r = \Delta t / \Delta t_c\)</span>, <span class="math notranslate nohighlight">\(\Delta t_c = 2\sqrt{m/k}\)</span>, can leave it with up to <span class="math notranslate nohighlight">\((4 r^2 - 1)^2\)</span> times its energy: 9 times at <span class="math notranslate nohighlight">\(r = 1\)</span>
+and 225 times at <span class="math notranslate nohighlight">\(r = 2\)</span>. A shorter increment after the touch comes too late. With <code class="docutils literal notranslate"><span class="pre">contact_dt</span></code> the increment is therefore
+limited before the touch: the pairs that can touch in the next increment are searched, their stiffnesses are summed at the nodes,
+and the increment is <code class="docutils literal notranslate"><span class="pre">model.dt_factor</span></code> times the smallest <span class="math notranslate nohighlight">\(\sqrt{2 m_i / k_i}\)</span>. It grows by at most 2 % from one increment to the next,
+because abrupt changes feed energy to vibrations. The increment returns to the target when no pair is in reach.</p>
+<p>While a contact of full stiffness is in reach, the increment is then about that of the contact, and selective mass scaling
+gains little. With <code class="docutils literal notranslate"><span class="pre">contact_dt=False</span></code> the result can be wrong without a sign in the energy balance: a plate that fell flat on another
+with 10 m/s left with 206 m/s at 8 times the element time step, and <code class="docutils literal notranslate"><span class="pre">ALLCT</span></code> became negative by the energy gained. A clearly
+negative <code class="docutils literal notranslate"><span class="pre">ALLCT</span></code> is the sign to look for.</p>
 <p><strong>Kinetic energy.</strong> The kinetic energy of the scaled mass is
 <span class="math notranslate nohighlight">\(\tfrac12 \mathbf v^T \hat{\mathbf M} \mathbf v\)</span>; <a class="reference internal" href="#crashproof.explicit.ams.AMS.kinetic_energy_added" title="crashproof.explicit.ams.AMS.kinetic_energy_added"><code class="xref py py-meth docutils literal notranslate"><span class="pre">kinetic_energy_added()</span></code></a> returns the
 part <span class="math notranslate nohighlight">\(\tfrac12 \mathbf v^T \Delta\mathbf M \mathbf v\)</span> beyond the lumped mass, which the
 solver adds to <code class="docutils literal notranslate"><span class="pre">ALLKE</span></code> (with the full-step velocity), as OpenRadioss includes it in its
 kinetic energy. It is not zero for an initial velocity field that is not a rigid motion.</p>
-<p><strong>Energy balance.</strong> The sum <code class="docutils literal notranslate"><span class="pre">ALLKE</span> <span class="pre">+</span> <span class="pre">ALLIE</span> <span class="pre">+</span> <span class="pre">ALLCT</span> <span class="pre">-</span> <span class="pre">ALLWK</span></code> is not constant when a contact, a rigid wall, Rayleigh damping or
-the deletion of elements acts on scaled elements, and a smaller increment does not improve it. In the small models of
-<code class="docutils literal notranslate"><span class="pre">verif/crash/matrix</span></code> it changed by 10 % to 80 % of the largest energy with a contact or a wall, by 14 % to 90 % with Rayleigh
-damping, and by more than the energy itself after deletions; without these it changed by 3 % to 4 %. With <code class="docutils literal notranslate"><span class="pre">contact_dt=False</span></code> the
-example with a TYPE7 contact stayed within 2.5 %. Do not judge such a run by its energy error; compare it with a run without
-<code class="docutils literal notranslate"><span class="pre">/AMS</span></code> or with a smaller target increment.</p>
+<p><strong>Energy balance.</strong> <code class="docutils literal notranslate"><span class="pre">ALLKE</span> <span class="pre">+</span> <span class="pre">ALLIE</span> <span class="pre">+</span> <span class="pre">ALLCT</span> <span class="pre">-</span> <span class="pre">ALLWK</span></code> can be judged as without mass scaling. Its error is the term
+<span class="math notranslate nohighlight">\(\tfrac18 \Delta t^2\, \mathbf a^T \hat{\mathbf M} \mathbf a\)</span> of central differences between the start and the end, which is of second order
+in the increment and does not accumulate with a constant one; it is larger than without mass scaling because the increment is. The rows of
+<code class="docutils literal notranslate"><span class="pre">verif/crash/matrix</span></code> stay within 10 % (walls 9 %, Rayleigh damping 8 %, contacts 1 %), and
+half the target gives less than half of that. Two cases stay outside, also without <code class="docutils literal notranslate"><span class="pre">/AMS</span></code>:
+<code class="xref py py-class docutils literal notranslate"><span class="pre">NodalContactMassScaling</span></code>, whose mass changes the momentum, and a sensor that switches a loaded
+contact off, whose stored energy is lost.</p>
 <p><strong>Output order in OpenRadioss.</strong> Under <code class="docutils literal notranslate"><span class="pre">/AMS</span></code> the OpenRadioss engine writes the elements
 of a <code class="docutils literal notranslate"><span class="pre">/TH/SHEL</span></code> group in its internal order, which differs from the order of the
 identifiers (the time-history file and the <code class="docutils literal notranslate"><span class="pre">th_to_csv</span></code> column titles carry the
@@ -1152,6 +1202,12 @@ systems. Journal of Research of the National Bureau of Standards, 49(6), 409.
 <a class="reference external" href="https://doi.org/10.6028/jres.049.044">https://doi.org/10.6028/jres.049.044</a></p>
 <p>OpenRadioss (release latest-20260615): keywords <code class="docutils literal notranslate"><span class="pre">/AMS</span></code> and <code class="docutils literal notranslate"><span class="pre">/DT/AMS</span></code> (fields <code class="docutils literal notranslate"><span class="pre">Tsca</span></code>,
 <code class="docutils literal notranslate"><span class="pre">Tmin</span></code>, tolerance and maximum iterations; defaults as printed in the engine listing).</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="crashproof.explicit.ams.AMS.GROWTH">
+<span class="sig-name descname"><span class="pre">GROWTH</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1.02</span></span><a class="headerlink" href="#crashproof.explicit.ams.AMS.GROWTH" title="Link to this definition">#</a></dt>
+<dd><p>largest growth of the contact limit from one increment to the next: abrupt changes of the increment feed energy to vibrations</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.ams.AMS.accelerations">
 <span class="sig-name descname"><span class="pre">accelerations</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fnet</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mnet</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">acc</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ams.AMS.accelerations" title="Link to this definition">#</a></dt>
@@ -1190,6 +1246,30 @@ accelerations <span class="math notranslate nohighlight">\(m / I\)</span> with t
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.ams.AMS.contact_limit">
+<span class="sig-name descname"><span class="pre">contact_limit</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">d</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">active</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ams.AMS.contact_limit" title="Link to this definition">#</a></dt>
+<dd><p>Increment <code class="docutils literal notranslate"><span class="pre">d</span></code> reduced for the contacts</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver, at the end of an increment (of a decomposed run: its shared nodes).</p>
+</dd>
+<dt><strong>d</strong><span class="classifier">float</span></dt><dd><p>Increment that the elements allow, in the time unit of the model.</p>
+</dd>
+<dt><strong>active</strong><span class="classifier">float</span></dt><dd><p>Smallest time step of the pairs in contact (<code class="docutils literal notranslate"><span class="pre">contact.stable_dt()</span></code>, before the safety factor).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>float</dt><dd><p>In the time unit of the model.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.ams.AMS.coupling_force">
 <span class="sig-name descname"><span class="pre">coupling_force</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ams.AMS.coupling_force" title="Link to this definition">#</a></dt>
 <dd><p>Force of the added mass on the nodes, <span class="math notranslate nohighlight">\(-\Delta\mathbf M \mathbf a\)</span> (nn, 3)</p>
@@ -1221,17 +1301,41 @@ its sum over the nodes is zero.</p>
 
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.ams.AMS.dm_matvec">
-<span class="sig-name descname"><span class="pre">dm_matvec</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ams.AMS.dm_matvec" title="Link to this definition">#</a></dt>
+<span class="sig-name descname"><span class="pre">dm_matvec</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kappa</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ams.AMS.dm_matvec" title="Link to this definition">#</a></dt>
 <dd><p>Product <span class="math notranslate nohighlight">\(\Delta\mathbf M \mathbf x\)</span> of the added mass with nodal vectors</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>x</strong><span class="classifier">(nn, 3) tensor</span></dt><dd></dd>
+<dt><strong>kappa</strong><span class="classifier">list of (ne,) tensors, optional</span></dt><dd><p>Factors <span class="math notranslate nohighlight">\(\kappa_e\)</span> of each scaled block. Default: the current ones.</p>
+</dd>
 </dl>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
 <dt>(nn, 3) tensor</dt><dd></dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.ams.AMS.impulse">
+<span class="sig-name descname"><span class="pre">impulse</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">f</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ams.AMS.impulse" title="Link to this definition">#</a></dt>
+<dd><p>Change of the nodal velocities by impulses at free nodes, <span class="math notranslate nohighlight">\(\hat{\mathbf M}\,\Delta\mathbf v = \mathbf J\)</span></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+<dt><strong>f</strong><span class="classifier">(nn, 3) tensor</span></dt><dd><p>Impulses, mass times velocity in the units of the model.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(nn, 3) tensor</dt><dd><p>Zero at prescribed components and at nodes of rigid bodies.</p>
+</dd>
 </dl>
 </dd>
 </dl>
@@ -1309,6 +1413,12 @@ set-up, before the first contact search).</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.ams.AMS.overwrite_work">
+<span class="sig-name descname"><span class="pre">overwrite_work</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">v0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ams.AMS.overwrite_work" title="Link to this definition">#</a></dt>
+<dd><p>Add to <code class="xref py py-attr docutils literal notranslate"><span class="pre">work</span></code> the kinetic energy that the added mass gets when prescribed velocities replace <code class="docutils literal notranslate"><span class="pre">v0</span></code> (nn, 3)</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.ams.AMS.reactions">
 <span class="sig-name descname"><span class="pre">reactions</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">a</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fnet</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ams.AMS.reactions" title="Link to this definition">#</a></dt>
 <dd><p>Reactions at the prescribed translations, <span class="math notranslate nohighlight">\((\hat{\mathbf M}\mathbf a - \mathbf f)_i\)</span></p>
@@ -1371,6 +1481,76 @@ mass <code class="docutils literal notranslate"><span class="pre">solver.mass.su
 </dl>
 </dd></dl>
 
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.ams.AMS.touch_dt">
+<span class="sig-name descname"><span class="pre">touch_dt</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ams.AMS.touch_dt" title="Link to this definition">#</a></dt>
+<dd><p>Time step that the contacts need when their pairs in reach touch (before the safety factor)</p>
+<p>Evaluated again only after a new search of the pairs.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver, at the end of an increment.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>float</dt><dd><p>Time unit of the model; <code class="docutils literal notranslate"><span class="pre">inf</span></code> without a pair in reach.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p><span class="math notranslate nohighlight">\(\min_i \sqrt{2 m_i / k_i}\)</span> with the lumped masses <span class="math notranslate nohighlight">\(m_i\)</span> and the sums <span class="math notranslate nohighlight">\(k_i\)</span> of the stiffnesses of the pairs at the nodes
+(<code class="xref py py-meth docutils literal notranslate"><span class="pre">crashproof.explicit.contact.Type7.touch_stiffness()</span></code>). As the weights of a pair have the sum 2 of their magnitudes, <span class="math notranslate nohighlight">\(2 k_i / m_i\)</span> bounds
+the highest eigenvalue <span class="math notranslate nohighlight">\(\omega^2\)</span> of all pairs together (Gershgorin). A single pair is not enough: 54 pairs of lines that
+touched at once had a critical step of 0.4 of the smallest one of a pair. The lumped mass is the right one: the
+nodes of a surface that touch at once move together, and the added mass does not resist a common translation.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.ams.AMS.wall_impulse">
+<span class="sig-name descname"><span class="pre">wall_impulse</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">idx</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">con</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">v</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vnew</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vw</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">slide</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fric</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ams.AMS.wall_impulse" title="Link to this definition">#</a></dt>
+<dd><p>Rigid wall on the scaled mass: velocities after the impact and the impulses of the wall</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">v</span></code> of the nodes that the wall does not know is changed in place.</p>
+</dd>
+<dt><strong>idx</strong><span class="classifier">(k,) tensor</span></dt><dd><p>Secondary nodes of the wall.</p>
+</dd>
+<dt><strong>con</strong><span class="classifier">(k,) bool tensor</span></dt><dd><p>Nodes in contact.</p>
+</dd>
+<dt><strong>v, vnew</strong><span class="classifier">(k, 3) tensors</span></dt><dd><p>Velocities before the impact and those that the wall prescribes (its normal component; all of it with <code class="docutils literal notranslate"><span class="pre">slide</span> <span class="pre">=</span> <span class="pre">1</span></code>).</p>
+</dd>
+<dt><strong>n</strong><span class="classifier">(3,) or (k, 3) tensor</span></dt><dd><p>Normals of the wall.</p>
+</dd>
+<dt><strong>vw</strong><span class="classifier">(3,) tensor</span></dt><dd><p>Velocity of the wall.</p>
+</dd>
+<dt><strong>slide</strong><span class="classifier">int</span></dt><dd><p>0 sliding, 1 tied, 2 friction, as <a class="reference internal" href="crashproof.explicit.rwall.html#crashproof.explicit.rwall.RigidWallPlane" title="crashproof.explicit.rwall.RigidWallPlane"><code class="xref py py-class docutils literal notranslate"><span class="pre">RigidWallPlane</span></code></a>.</p>
+</dd>
+<dt><strong>fric</strong><span class="classifier">float</span></dt><dd><p>Friction coefficient.</p>
+</dd>
+<dt><strong>dt</strong><span class="classifier">float</span></dt><dd><p>Increment, in the time unit of the model.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>vnew, imp</strong><span class="classifier">(k, 3) tensors</span></dt><dd><p>Velocities after the impact and impulses of the nodes on the wall.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p><span class="math notranslate nohighlight">\(\hat{\mathbf M}\,\Delta\mathbf v = \mathbf J\)</span> with impulses only at the nodes in contact, whose normal velocity is given. The
+kinetic energy of the scaled mass then changes by <span class="math notranslate nohighlight">\(\tfrac12 \mathbf J\cdot(\mathbf v^- + \mathbf v^+)\)</span>, which is not positive
+for a fixed wall. A node that the wall would have to pull only because of the added mass is released, and the equations are solved again. With friction,
+the nodes first stick; those whose tangential impulse exceeds <span class="math notranslate nohighlight">\(\mu |J_n|\)</span> slide with that impulse.
+The elements at the nodes of rigid bodies are left out (the body does not feel the impulse in the same increment), and
+nodes of the wall that belong to a rigid body keep the rule of the lumped mass.</p>
+</dd></dl>
+
 </dd></dl>
 
 </section>
@@ -1424,16 +1604,22 @@ mass <code class="docutils literal notranslate"><span class="pre">solver.mass.su
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#selective-mass-scaling-crashproof-explicit-ams">Selective mass scaling (<code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.ams</span></code>)</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ams.AMS"><code class="docutils literal notranslate"><span class="pre">AMS</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ams.AMS.GROWTH"><code class="docutils literal notranslate"><span class="pre">AMS.GROWTH</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ams.AMS.accelerations"><code class="docutils literal notranslate"><span class="pre">AMS.accelerations()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ams.AMS.contact_limit"><code class="docutils literal notranslate"><span class="pre">AMS.contact_limit()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ams.AMS.coupling_force"><code class="docutils literal notranslate"><span class="pre">AMS.coupling_force()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ams.AMS.dense"><code class="docutils literal notranslate"><span class="pre">AMS.dense()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ams.AMS.dm_matvec"><code class="docutils literal notranslate"><span class="pre">AMS.dm_matvec()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ams.AMS.impulse"><code class="docutils literal notranslate"><span class="pre">AMS.impulse()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ams.AMS.kinetic_energy_added"><code class="docutils literal notranslate"><span class="pre">AMS.kinetic_energy_added()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ams.AMS.matvec"><code class="docutils literal notranslate"><span class="pre">AMS.matvec()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ams.AMS.next_dt"><code class="docutils literal notranslate"><span class="pre">AMS.next_dt()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ams.AMS.overwrite_work"><code class="docutils literal notranslate"><span class="pre">AMS.overwrite_work()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ams.AMS.reactions"><code class="docutils literal notranslate"><span class="pre">AMS.reactions()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ams.AMS.setup"><code class="docutils literal notranslate"><span class="pre">AMS.setup()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ams.AMS.total_mass"><code class="docutils literal notranslate"><span class="pre">AMS.total_mass()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ams.AMS.touch_dt"><code class="docutils literal notranslate"><span class="pre">AMS.touch_dt()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ams.AMS.wall_impulse"><code class="docutils literal notranslate"><span class="pre">AMS.wall_impulse()</span></code></a></li>
 </ul>
 </li>
 </ul>

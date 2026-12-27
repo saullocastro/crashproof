@@ -987,7 +987,9 @@ OpenRadioss, which counts the damping work in the external work, so the energy b
 <code class="docutils literal notranslate"><span class="pre">ALLKE</span> <span class="pre">+</span> <span class="pre">ALLIE</span> <span class="pre">=</span> <span class="pre">ALLWK</span></code> holds with damping. A dof with prescribed motion gets no damping force: its
 motion is given, and the reaction in <code class="docutils literal notranslate"><span class="pre">ALLWK</span></code> does not contain one. Nodes of rigid bodies are damped as nodes; the
 rigid bodies then overwrite their velocities (as OpenRadioss, damping a node group with rigid
-body nodes has no effect on the bodies).</p>
+body nodes has no effect on the bodies). A force that acts on nothing does no work, so these nodes add nothing to <code class="docutils literal notranslate"><span class="pre">work</span></code>.</p>
+<p>With selective mass scaling (<a class="reference internal" href="crashproof.explicit.ams.html#crashproof.explicit.ams.AMS" title="crashproof.explicit.ams.AMS"><code class="xref py py-class docutils literal notranslate"><span class="pre">AMS</span></code></a>) the forces of <a class="reference internal" href="#crashproof.explicit.damping.RayleighDamping" title="crashproof.explicit.damping.RayleighDamping"><code class="xref py py-class docutils literal notranslate"><span class="pre">RayleighDamping</span></code></a> and
+<a class="reference internal" href="#crashproof.explicit.damping.DynamicRelaxation" title="crashproof.explicit.damping.DynamicRelaxation"><code class="xref py py-class docutils literal notranslate"><span class="pre">DynamicRelaxation</span></code></a> are part of its equations, with the coefficients of the lumped mass.</p>
 <p>Nodes of kinematic ties (<a class="reference internal" href="crashproof.explicit.tied.html#crashproof.explicit.tied.TiedType2" title="crashproof.explicit.tied.TiedType2"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedType2</span></code></a>) and of the elements
 <a class="reference internal" href="crashproof.explicit.rbe.html#crashproof.explicit.rbe.RBE2" title="crashproof.explicit.rbe.RBE2"><code class="xref py py-class docutils literal notranslate"><span class="pre">RBE2</span></code></a> and <a class="reference internal" href="crashproof.explicit.rbe.html#crashproof.explicit.rbe.RBE3" title="crashproof.explicit.rbe.RBE3"><code class="xref py py-class docutils literal notranslate"><span class="pre">RBE3</span></code></a> are damped after
 these have moved their forces (<code class="docutils literal notranslate"><span class="pre">after_kinematics</span></code>, called by the solver after <code class="docutils literal notranslate"><span class="pre">model.rigid</span></code>): the
@@ -1041,6 +1043,30 @@ the same for the angular velocities. The work of the forces <span class="math no
 </dd>
 <dt><strong>a, wd</strong><span class="classifier">(nn, 3) tensors</span></dt><dd><p>Accelerations and angular accelerations of all nodes, in the units of the model,
 changed in place.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.damping.DynamicRelaxation.scaled_mass_force">
+<span class="sig-name descname"><span class="pre">scaled_mass_force</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">f</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.damping.DynamicRelaxation.scaled_mass_force" title="Link to this definition">#</a></dt>
+<dd><p>Damping forces on the lumped mass, for the equations of selective mass scaling</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+<dt><strong>f</strong><span class="classifier">(nn, 3) tensor</span></dt><dd><p>Net nodal forces without damping, in the units of the model.</p>
+</dd>
+<dt><strong>dt</strong><span class="classifier">float</span></dt><dd><p>Increment that ends now, in the time unit of the model.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>fd, c</strong><span class="classifier">(nn, 3) tensors</span></dt><dd><p>Forces, and coefficients of a further force <span class="math notranslate nohighlight">\(-\tfrac12 \Delta t\, c\, a\)</span> that the equations take implicitly.</p>
 </dd>
 </dl>
 </dd>
@@ -1274,6 +1300,30 @@ Scheme Stability”, with <span class="math notranslate nohighlight">\(c/m = 2\z
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.damping.RayleighDamping.scaled_mass_force">
+<span class="sig-name descname"><span class="pre">scaled_mass_force</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">f</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.damping.RayleighDamping.scaled_mass_force" title="Link to this definition">#</a></dt>
+<dd><p>Damping forces on the lumped mass, for the equations of selective mass scaling</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+<dt><strong>f</strong><span class="classifier">(nn, 3) tensor</span></dt><dd><p>Net nodal forces without damping, in the units of the model.</p>
+</dd>
+<dt><strong>dt</strong><span class="classifier">float</span></dt><dd><p>Increment that ends now, in the time unit of the model.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>fd, c</strong><span class="classifier">(nn, 3) tensors</span></dt><dd><p>Forces, and coefficients of a further force <span class="math notranslate nohighlight">\(-\tfrac12 \Delta t\, c\, a\)</span> that the equations take implicitly.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.damping.RayleighDamping.setup">
 <span class="sig-name descname"><span class="pre">setup</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.damping.RayleighDamping.setup" title="Link to this definition">#</a></dt>
 <dd><p>Masses and flags of the damped nodes, coefficients on the device of the solver</p>
@@ -1437,6 +1487,7 @@ the y, z, xx, yy, zz dofs (the first line then holds x). <code class="docutils l
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#nodal-damping-and-relaxation-crashproof-explicit-damping">Nodal damping and relaxation (<code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.damping</span></code>)</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.DynamicRelaxation"><code class="docutils literal notranslate"><span class="pre">DynamicRelaxation</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.DynamicRelaxation.after_kinematics"><code class="docutils literal notranslate"><span class="pre">DynamicRelaxation.after_kinematics()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.DynamicRelaxation.scaled_mass_force"><code class="docutils literal notranslate"><span class="pre">DynamicRelaxation.scaled_mass_force()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.DynamicRelaxation.update_acceleration"><code class="docutils literal notranslate"><span class="pre">DynamicRelaxation.update_acceleration()</span></code></a></li>
 </ul>
 </li>
@@ -1451,6 +1502,7 @@ the y, z, xx, yy, zz dofs (the first line then holds x). <code class="docutils l
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.RayleighDamping"><code class="docutils literal notranslate"><span class="pre">RayleighDamping</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.RayleighDamping.after_kinematics"><code class="docutils literal notranslate"><span class="pre">RayleighDamping.after_kinematics()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.RayleighDamping.limit_dt"><code class="docutils literal notranslate"><span class="pre">RayleighDamping.limit_dt()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.RayleighDamping.scaled_mass_force"><code class="docutils literal notranslate"><span class="pre">RayleighDamping.scaled_mass_force()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.RayleighDamping.setup"><code class="docutils literal notranslate"><span class="pre">RayleighDamping.setup()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.RayleighDamping.update_acceleration"><code class="docutils literal notranslate"><span class="pre">RayleighDamping.update_acceleration()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.damping.RayleighDamping.update_velocity"><code class="docutils literal notranslate"><span class="pre">RayleighDamping.update_velocity()</span></code></a></li>

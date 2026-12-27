@@ -996,6 +996,11 @@ that a phase creates is left bound to its graph-pool tensor. The capture itself 
 the phase: it is replayed right after, so the capture increment does the Python side effects of
 an increment once; in the following increments the replay does the device work and
 <code class="xref py py-meth docutils literal notranslate"><span class="pre">step()</span></code> the Python side effects (the increment counters of the solver and the contacts).</p>
+<p><strong>Changes by the host.</strong> A monitor or a user may bind a slot to a new tensor between two increments. The graphs would not see it, and
+would go on writing into the old tensor, whose memory may already belong to another one: the results of that one would be destroyed
+without a message. So the graphs hold a reference to every slot of the capture, and <a class="reference internal" href="#crashproof.explicit.step_graph.StepGraph.keep" title="crashproof.explicit.step_graph.StepGraph.keep"><code class="xref py py-meth docutils literal notranslate"><span class="pre">StepGraph.keep()</span></code></a> looks before each increment
+whether the slots still have these tensors. A new value is copied into the old tensor, which is bound again; when this is not
+possible (another shape, a tensor of several slots) the graphs are made again.</p>
 <p>The graphs are recaptured when a contact interface reallocated its candidate or gather
 buffers (<code class="docutils literal notranslate"><span class="pre">buf_gen</span></code>) or was switched by a sensor, and dropped by <code class="xref py py-meth docutils literal notranslate"><span class="pre">reset()</span></code> (e.g. after a restart).</p>
 </section>
@@ -1017,6 +1022,8 @@ buffers (<code class="docutils literal notranslate"><span class="pre">buf_gen</s
 </dd>
 <dt><strong>replays</strong><span class="classifier">int</span></dt><dd><p>Increments replayed from the graphs.</p>
 </dd>
+<dt><strong>kept</strong><span class="classifier">dict</span></dt><dd><p>Names of the slots that the host had bound to another tensor (<a class="reference internal" href="#crashproof.explicit.step_graph.StepGraph.keep" title="crashproof.explicit.step_graph.StepGraph.keep"><code class="xref py py-meth docutils literal notranslate"><span class="pre">keep()</span></code></a>), and how often.</p>
+</dd>
 </dl>
 </dd>
 </dl>
@@ -1029,6 +1036,21 @@ that the graphs stay valid (the increments of the device-time mode that the host
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>fn</strong><span class="classifier">callable</span></dt><dd><p>The phase, called without arguments.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.step_graph.StepGraph.keep">
+<span class="sig-name descname"><span class="pre">keep</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.step_graph.StepGraph.keep" title="Link to this definition">#</a></dt>
+<dd><p>Give the slots that the host has bound to other tensors since the capture their old ones, with the new values (see the
+module docstring)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>int</dt><dd><p>Number of slots that had another tensor.</p>
 </dd>
 </dl>
 </dd>
@@ -1116,6 +1138,7 @@ the increment have changed (a contact switched by a sensor). Default <code class
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#cuda-graphs-of-the-crash-solver-increment-crashproof-explicit-step-graph">CUDA graphs of the crash-solver increment (<code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.step_graph</span></code>)</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.step_graph.StepGraph"><code class="docutils literal notranslate"><span class="pre">StepGraph</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.step_graph.StepGraph.eager"><code class="docutils literal notranslate"><span class="pre">StepGraph.eager()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.step_graph.StepGraph.keep"><code class="docutils literal notranslate"><span class="pre">StepGraph.keep()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.step_graph.StepGraph.ready"><code class="docutils literal notranslate"><span class="pre">StepGraph.ready()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.step_graph.StepGraph.reset"><code class="docutils literal notranslate"><span class="pre">StepGraph.reset()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.step_graph.StepGraph.step"><code class="docutils literal notranslate"><span class="pre">StepGraph.step()</span></code></a></li>

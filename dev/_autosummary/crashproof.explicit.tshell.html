@@ -1174,7 +1174,9 @@ and differ where they do.</p>
 <p><strong>Time step.</strong> With <code class="docutils literal notranslate"><span class="pre">length</span> <span class="pre">=</span> <span class="pre">'radioss'</span></code> the largest frequency of a single flat element
 times its time step is 2.00-2.02 (thin elements), but 2.45-2.73 for a free cube-like
 element (as for <code class="xref py py-class docutils literal notranslate"><span class="pre">Hex8R</span></code> with the same length and as in OpenRadioss): use
-<code class="docutils literal notranslate"><span class="pre">length</span> <span class="pre">=</span> <span class="pre">'fb'</span></code> or a smaller safety factor for elements that are not thin.</p>
+<code class="docutils literal notranslate"><span class="pre">length</span> <span class="pre">=</span> <span class="pre">'fb'</span></code> or a smaller safety factor for elements that are not thin. The set-up warns when the highest frequency of the
+constant strains (<a class="reference internal" href="#crashproof.explicit.tshell.TShell8.strain_frequency" title="crashproof.explicit.tshell.TShell8.strain_frequency"><code class="xref py py-meth docutils literal notranslate"><span class="pre">strain_frequency()</span></code></a>) is above the limit: with the factor 0.9 and <span class="math notranslate nohighlight">\(\nu = 0.3\)</span>, square elements thicker
+than about 0.65 of their side.</p>
 <p><strong>Verification</strong> (<code class="docutils literal notranslate"><span class="pre">verif/crash/tshell</span></code>, <code class="docutils literal notranslate"><span class="pre">tests/test_tshell.py</span></code>). Exact strain energy of
 pure, cylindrical and twisting bending of one element; patch test; six zero-energy modes
 for any <code class="docutils literal notranslate"><span class="pre">N</span></code>. No locking: cantilever strip within 0.6 % of the beam deflection for
@@ -1361,6 +1363,31 @@ as the Reference Guide states.</p>
 </dl>
 </dd></dl>
 
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.tshell.TShell8.strain_frequency">
+<span class="sig-name descname"><span class="pre">strain_frequency</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">xe</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tshell.TShell8.strain_frequency" title="Link to this definition">#</a></dt>
+<dd><p>Highest frequency of the constant strains of each element</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>xe</strong><span class="classifier">(ne, 8, 3) tensor</span></dt><dd><p>Nodal positions of the elements.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(ne,) tensor</dt><dd><p>Circular frequencies, 1/time in the unit of the model.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>With the uniform-strain matrix <span class="math notranslate nohighlight">\(B\)</span> (6 x 24), the isotropic elastic matrix <span class="math notranslate nohighlight">\(C\)</span>, the volume <span class="math notranslate nohighlight">\(V\)</span> and the nodal masses <span class="math notranslate nohighlight">\(\rho V / 8\)</span>, the
+eigenvalues of <span class="math notranslate nohighlight">\(M^{-1} V B^T C B\)</span> that are not zero are those of the 6 x 6 matrix <span class="math notranslate nohighlight">\((8/\rho)\, C B B^T\)</span>. For a cube of side <span class="math notranslate nohighlight">\(a\)</span>
+the highest one is <span class="math notranslate nohighlight">\(\omega^2 = 4 (3\lambda + 2\mu) / (\rho a^2)\)</span>, the uniform volume change; for a thin element it is
+<span class="math notranslate nohighlight">\(4 (\lambda + 2\mu) / (\rho t^2)\)</span>. Finite differences of the forces give the same highest frequency for the whole element.</p>
+</dd></dl>
+
 </dd></dl>
 
 <dl class="py function">
@@ -1442,6 +1469,7 @@ as the Reference Guide states.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tshell.TShell8.stable_dt"><code class="docutils literal notranslate"><span class="pre">TShell8.stable_dt()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tshell.TShell8.stable_dt_current"><code class="docutils literal notranslate"><span class="pre">TShell8.stable_dt_current()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tshell.TShell8.stable_dt_of"><code class="docutils literal notranslate"><span class="pre">TShell8.stable_dt_of()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tshell.TShell8.strain_frequency"><code class="docutils literal notranslate"><span class="pre">TShell8.strain_frequency()</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tshell.thickness_points"><code class="docutils literal notranslate"><span class="pre">thickness_points()</span></code></a></li>
