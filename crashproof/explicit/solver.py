@@ -716,8 +716,8 @@ class CrashSolver:
     def _put_dt(self, i, x):
         r"""Time steps ``x`` of block ``i`` from the host; with CUDA graphs into the tensor that the graphs write (they do not see another
         one, and would write into the memory of the old one after it was freed)"""
-        y = self._dt_last[i]
-        if self.__dict__.get('_graph') is not None and y is not x and y.shape == x.shape and y.dtype == x.dtype:
+        y = self._dt_last[i] if self.__dict__.get('_graph') is not None else None
+        if y is not None and y is not x and y.shape == x.shape and y.dtype == x.dtype:
             y.copy_(x)
         else:
             self._dt_last[i] = x
