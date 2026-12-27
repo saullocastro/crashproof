@@ -73,6 +73,16 @@ def test_index_add_matches(option, device):
     assert torch.allclose(m, torch.zeros_like(m).index_add_(0, idx, val[:, 0]), rtol=0, atol=1e-12)
 
 
+@pytest.mark.parametrize('device', ['cpu', pytest.param('cuda', marks=pytest.mark.skipif(not CUDA, reason='needs CUDA'))])
+def test_index_add_of_nothing(option, device):
+    r"""No contributions (no contact pair in reach): the target is unchanged, with values of one or three components"""
+    set_deterministic(True)
+    for shape in ((5,), (5, 3)):
+        out = torch.ones(shape, dtype=torch.float64, device=device)
+        x = index_add(out, torch.zeros(0, dtype=torch.long, device=device), out[:0])
+        assert x is out and bool((out == 1.).all())
+
+
 @pytest.mark.skipif(not CUDA, reason='needs CUDA')
 def test_cuda_runs_bitwise_equal(option):
     r"""Two CUDA runs of a shell plate with the option on give bitwise equal masses, displacements
