@@ -293,8 +293,12 @@ def test_refusals_and_notes():
     mod.rot = np.ones(k + 1, bool)
     mod.added_mass = np.r_[np.zeros(k), 1e-6]
     mod.rigid = [RBE3(k, [(1., tip)])]
-    with pytest.raises(NotImplementedError, match='RBE3'):
-        lowest_modes(CrashSolver(mod), 1)
+    sv = CrashSolver(mod)
+    assert lowest_modes(sv, 1).frequency[0] > 0.                      # RBE3: tests/test_modes_joints.py
+    hook = type('Hook', (), dict(setup=lambda self, s: None))()
+    sv.model.walls = list(sv.model.walls) + [hook]
+    with pytest.raises(NotImplementedError, match='the hook Hook .* Compute the modes of a solver without it'):
+        lowest_modes(sv, 1)
     X = np.array([[x, y, z] for x in (0, 1, 2, 3) for y in (0, 1) for z in (0, 1)], float)
     n = lambda i, j, k: 4 * i + 2 * j + k
     c = [[n(i, 0, 0), n(i + 1, 0, 0), n(i + 1, 1, 0), n(i, 1, 0), n(i, 0, 1), n(i + 1, 0, 1), n(i + 1, 1, 1), n(i, 1, 1)]

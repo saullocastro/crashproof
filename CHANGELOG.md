@@ -149,6 +149,8 @@ take the section "Unreleased".
 
 ### Added
 
+- **Natural frequencies of models with joints.** `lowest_modes` now takes springs, spring joints, fasteners, ties with rupture, cohesive contacts,
+  RBE3 and locked pretension sections. The messages for what stays refused say why and what to do.
 - **Delamination and core shear in the strength assessment.** `Rule('interlaminar', dict(S13=, S23=))` checks every interface of a layered shell
   and the interior of its plies, `Rule('core_shear', dict(S=), material=foam)` the core of a sandwich. The distribution of the
   transverse shear through the section comes from equilibrium (`crashproof.explicit.interlaminar.TransverseShear`, Rolfes and Rohwer 1997).

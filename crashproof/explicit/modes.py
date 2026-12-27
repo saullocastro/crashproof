@@ -5,8 +5,8 @@ Lowest natural frequencies of a model (:mod:`crashproof.explicit.modes`)
 .. currentmodule:: crashproof.explicit.modes
 
 :func:`lowest_modes` gives the lowest eigenfrequencies and mode shapes of the lumped-mass model of a
-:class:`~crashproof.explicit.solver.CrashSolver` at its current state, with the supports, rigid bodies
-and ties of the model. The stiffness comes from finite differences of the internal forces of the
+:class:`~crashproof.explicit.solver.CrashSolver` at its current state, with the supports, rigid bodies,
+ties, interpolation elements and joints of the model. The stiffness comes from finite differences of the internal forces of the
 element blocks, so every element and material of the solver can be used, compiled or not. The state
 of the solver is put back exactly: a run continued afterwards is bitwise the same.
 
@@ -23,7 +23,9 @@ import time as _time
 import numpy as np
 import torch
 
-from .rbe import RBE2
+from .joints import KJoint2
+from .pretension import PretensionSection
+from .rbe import RBE2, RBE3
 from .rigid import RigidBody
 from .tied import TiedType2
 from .vtk_out import connectivity
@@ -146,9 +148,7 @@ class TangentProduct(object):
                                       'quasi-static assessment give its period, QuasiStatic(period=...)')
         self.eps = float(eps)
         self.n_forces = 0
-        ed = [torch.linalg.norm(s.X0[c[:, 1]] - s.X0[c[:, 0]], dim=1) for c in _conns(s)]
-        ed = torch.cat(ed)
-        ed = ed[ed > 0]
+        ed = _edges(s)
         self.length = float(ed.median()) if len(ed) else 1.
         self.snap = StateSnapshot(s)
         self._names = ('u', 'v', 'w', 'th', 'fint', 'mint', 'fext', 'mext', 'fcont', 'mcont', 'fadd')
@@ -221,8 +221,48 @@ class TangentProduct(object):
         return torch.cat((fp - fm, mp - mm), 1) / (2. * h)
 
 
+def _stencil(b):
+    r"""Nodes that the forces of each element of a block act on and depend on: list of (m, k) integer tensors
+
+    The connectivity of the block. Joints between surfaces act on more nodes than those of their two ends: fasteners on their two clouds,
+    rupture ties on the secondary node and the main segment, a cohesive contact also on the nodes that turn its offsets.
+    """
+    if hasattr(b, 'cn') and hasattr(b, 'ca'):                              # Fasteners
+        return [torch.cat((b.cn[b.ca], b.cn[b.cb]), 1)]
+    if hasattr(b, 'sec') and hasattr(b, 'seg'):                            # TiedType2Rupture, CohesiveContact
+        q = [b.sec.reshape(-1, 1), b.seg]
+        off = getattr(b, 'offset', None)
+        if off in ('rotations', 'filtered'):
+            q += [b.rn_s, b.rn_m]
+        elif off == 'normals':
+            q += [b.sseg, b.mseg]
+        return [torch.cat([x.reshape(len(b.sec), -1) for x in q], 1)]
+    if isinstance(b, KJoint2):
+        return [torch.stack((b.n1, b.n2), 1)]
+    return [torch.as_tensor(connectivity(b), dtype=torch.long)]
+
+
 def _conns(s):
-    return [torch.as_tensor(connectivity(b), dtype=torch.long, device=s.dev) for b in s.model.blocks]
+    out = []
+    for b in s.model.blocks:
+        for c in _stencil(b):
+            c = c.to(s.dev, torch.long)
+            out.append(torch.where(c < 0, c[:, :1], c))                    # -1: no node there (skew node of a spring)
+    return out
+
+
+def _edges(s):
+    r"""Lengths of the first edge of the elements, for the size of the perturbation (joints left out unless there is nothing else)"""
+    joint = lambda b: getattr(b, 'dt_of_others', False) or isinstance(b, KJoint2)
+    for left_out in (True, False):
+        ed = [torch.linalg.norm(s.X0[c[:, 1]] - s.X0[c[:, 0]], dim=1)
+              for c in (torch.as_tensor(connectivity(b)[:, :2], dtype=torch.long, device=s.dev) for b in s.model.blocks
+                        if not (left_out and joint(b)))]
+        ed = torch.cat(ed) if ed else torch.zeros(0, dtype=s.dtype)
+        ed = ed[ed > 0]
+        if len(ed):
+            break
+    return ed
 
 
 def _colouring(conns, nn):
@@ -353,7 +393,7 @@ def _constraints(s):
     notes = []
     mass, Ir = N(s.mass).copy(), N(s.Ir) * rot
     Mb = {}                                              # 3 x 3 blocks that are not a multiple of the identity
-    tie, rbe, rb = _Rows(nn), _Rows(nn), _Rows(nn)
+    ghost, tie, rbe, rb = _Rows(nn), _Rows(nn), _Rows(nn), _Rows(nn)
     I3 = np.eye(3)
     for r in s.model.rigid:
         if isinstance(r, RigidBody):
@@ -382,6 +422,14 @@ def _constraints(s):
                             Mb[(int(i), k)] = (mass if k == 0 else Ir)[i] * (I3 - P)
                     (mass if k == 0 else Ir)[sl] = 0.
             mass[m], Ir[m] = float(r.M), float(r.I)
+        elif isinstance(r, RBE3):                        # its mass went to the independent nodes in the set-up
+            r._matrices(s)
+            B = np.linalg.solve(N(r.A), N(r.WG).transpose(0, 2, 1))      # (n, 6, 6): motion of the reference node
+            nd = N(r.nodes)
+            m = np.full(len(nd), int(r.ref))
+            for a in (0, 3) if r.rot_ref else (0,):
+                for b in (0, 3):
+                    rbe.add(m, a, nd, b, B[:, a:a + 3, b:b + 3])
         elif isinstance(r, TiedType2):
             on = N(r.tied)
             sl, seg, H = N(r.sec)[on], N(r.seg)[on], N(r.H)[on]
@@ -393,11 +441,22 @@ def _constraints(s):
                     tie.add(sl, 0, seg[:, a], 3, h * _skew(d))
                     tie.add(sl, 3, seg[:, a], 3, h * I3)
         else:
-            raise NotImplementedError('modes: the constraint %s (%s) is not supported; rigid bodies, RBE2 and TYPE2 ties are'
+            raise NotImplementedError('modes: the constraint %s (%s) is not supported; rigid bodies, RBE2, RBE3 and TYPE2 ties are'
                                       % (getattr(r, 'name', ''), type(r).__name__))
     for w in s.model.walls:
+        if isinstance(w, PretensionSection):
+            if w._state(float(s.t)) != 'locked':
+                raise NotImplementedError(
+                    'modes: the pretension section %s is still being tightened at t = %.6g: its force is prescribed and its length is '
+                    'free. Compute the modes after t_lock, or make the section with mode=\'locked\'' % (w.name, float(s.t)))
+            if len(w.cut.ghosts):                        # the ghost nodes move with their masters
+                g, m = N(w.g), N(w.m)
+                ghost.add(g, 0, m, 0, I3)
+                ghost.add(g, 3, m, 3, I3)
+            continue
         if type(w).__module__.rsplit('.', 1)[-1] not in _IGNORED_HOOKS:
-            raise NotImplementedError('modes: the hook %s of model.walls is not supported' % type(w).__name__)
+            raise NotImplementedError('modes: the hook %s of model.walls is not supported: its effect on the stiffness is not known. '
+                                      'Compute the modes of a solver without it' % type(w).__name__)
         t = '%s is left out (no stiffness)' % type(w).__name__
         if t not in notes and type(w).__name__ != 'RigidPredictor':
             notes.append(t)
@@ -420,8 +479,8 @@ def _constraints(s):
     M = sparse.diags(diag.reshape(-1)).tocsr()
     if R:
         M = M + sparse.csr_matrix((np.concatenate(V), (np.concatenate(R), np.concatenate(C))), shape=M.shape)
-    # a tie can end on nodes of an RBE2: the ties first
-    return tie.matrix() @ rbe.matrix() @ rb.matrix(), M, notes
+    # a cut element hangs on ghost nodes, and a tie can end on nodes of an RBE2 or RBE3: these first
+    return ghost.matrix() @ tie.matrix() @ rbe.matrix() @ rb.matrix(), M, notes
 
 
 def _basis(K, free, tol):
@@ -583,8 +642,9 @@ def lowest_modes(solver, n=6, eps=1e-6, null_tol=1e-8):
     ------
     NotImplementedError
         For a decomposed solver or a batch, constraints other than :class:`~crashproof.explicit.rigid.RigidBody`,
-        :class:`~crashproof.explicit.rbe.RBE2` and :class:`~crashproof.explicit.tied.TiedType2`, pretension
-        sections, and blocks whose forces act on nodes outside their connectivity.
+        :class:`~crashproof.explicit.rbe.RBE2`, :class:`~crashproof.explicit.rbe.RBE3` and
+        :class:`~crashproof.explicit.tied.TiedType2`, pretension sections that are not locked yet, unknown hooks, and blocks whose
+        forces act on nodes that the matrix does not know.
     ValueError
         The model has no free degree of freedom with stiffness, or hourglass modes hide the others.
 
@@ -602,10 +662,16 @@ def lowest_modes(solver, n=6, eps=1e-6, null_tol=1e-8):
     integration; a rigid body has its mass and inertia tensor at the main node.
 
     **Constraints.** Every prescribed degree of freedom is held, a driven one too. The dependent nodes of
-    rigid bodies, RBE2 and ties follow the independent ones, `\boldsymbol u = \boldsymbol T\boldsymbol q`,
+    rigid bodies, RBE2 and ties, the reference node of an RBE3 and the ghost nodes of a locked pretension section follow the
+    independent ones, `\boldsymbol u = \boldsymbol T\boldsymbol q`,
     with the matrices `\boldsymbol T^T\boldsymbol K\boldsymbol T` and
     `\boldsymbol T^T\boldsymbol M\boldsymbol T`. Contacts, rigid walls and damping are left out and named in
     ``notes``.
+
+    **Joints.** Springs, spring joints, fasteners, rupture ties, cohesive elements and cohesive contacts are blocks: their tangent
+    comes from the same differences, with the nodes on which they act. Their damping has no part in it. A damaged joint has its secant
+    stiffness when it unloads and its tangent when it loads (``nonlinearity``). The number of products grows with the number of nodes in the clouds of
+    the fasteners. A joint without mass at its own nodes is allowed.
 
     **Eigenvalues.** Shift-invert Lanczos (ARPACK through scipy, Ericsson and Ruhe 1980) with a shift
     just below zero, `\sigma = -10^{-10}\,(2/\Delta t)^2`, so that free structures can be solved too.
@@ -646,8 +712,8 @@ def lowest_modes(solver, n=6, eps=1e-6, null_tol=1e-8):
     if perr > 1e-4:
         raise NotImplementedError(
             'modes: the stiffness matrix does not reproduce the internal forces (relative error %.2g): a block acts on nodes '
-            'outside its connectivity (fasteners, cohesive contact), or the state is at a point where the forces are not '
-            'smooth (yielding, failure). Blocks: %s' % (perr, ', '.join(type(b).__name__ for b in s.model.blocks)))
+            'that the matrix does not know (a block of your own?), or the state is at a point where the forces are not '
+            'smooth (yielding, failure, a joint at its limit): compute the modes before the load or after unloading. Blocks: %s' % (perr, ', '.join(type(b).__name__ for b in s.model.blocks)))
     if nonlin > 1e-2:
         notes.append('the stiffness differs between loading and unloading (%.1g): points are yielding or failing at the '
                      'current state; the frequencies are between the elastic and the tangent ones' % nonlin)
@@ -666,8 +732,12 @@ def lowest_modes(solver, n=6, eps=1e-6, null_tol=1e-8):
         raise ValueError('modes: no free degree of freedom with stiffness')
     Kz, Mz = (Z.T @ Kr @ Z).tocsc(), (Z.T @ Mr @ Z).tocsc()
     lmax = (2. / float(s.dt_elem)) ** 2
+    if not 0. < lmax < np.inf:                           # joints between rigid bodies only: they give no element time step
+        d = Mz.diagonal()
+        lmax = float((np.asarray(abs(Kz).sum(1)).reshape(-1)[d > 0] / d[d > 0]).max(initial=0.)) or 1.
     sigma, zero = -1e-10 * lmax, 1e-13 * lmax
-    k, kmax = min(n + 6, nd - 1 if nd > 1 else 1), min(nd - 1 if nd > 1 else 1, n + 200)
+    top = nd if nd <= 300 else nd - 1                    # the dense solution of a small model gives all modes, ARPACK one less
+    k, kmax = min(n + 6, top), min(top, n + 200)
     while True:
         lam, X = _solve(Kz, Mz, k, sigma)
         good = lam > zero

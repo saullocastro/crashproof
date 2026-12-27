@@ -389,7 +389,7 @@ current stresses. It can be called before the run or between two increments; the
 
 **How.** The stiffness comes from central differences of the internal forces of the element blocks, so every element
 and material works without its own stiffness routine. Nodes without a common neighbour are perturbed together; 56
-products give the matrix of any mesh of quadrilaterals. The lowest modes then follow from shift-invert Lanczos
+products give the matrix of any mesh of quadrilaterals. Fasteners need more, in proportion to the number of nodes in their clouds. The lowest modes then follow from shift-invert Lanczos
 iterations.
 
 .. list-table:: Accuracy: computed / exact frequency, ShellQEPH
@@ -406,6 +406,8 @@ iterations.
       - 0.996, 0.993, 0.984
     * - free strip, first bending mode, 20 elements
       - 0.987
+    * - two rigid plates and one joint (spring, fastener, tie with rupture, cohesive contact), `\sqrt{k(1/m_1 + 1/m_2)}/2\pi`
+      - 1 to 1e-6
 
 The error is that of the elements and of the lumped masses. On the plate it falls with the
 square of the element size. The strips also contain the shear deformation and rotary inertia that the Euler-Bernoulli
@@ -441,9 +443,16 @@ CPU. The first call in the process, for 4 900 shells, took 26 s; the cause was n
 The iteration without a matrix was tried first (Lanczos on the products): the first mode of a plate of 40 x 40 elements
 needs 2341 products at a side of 100 thicknesses and 20971 at 400 thicknesses, against 56 for the matrix.
 
-**What is included.** Prescribed degrees of freedom are held, driven ones too. Rigid bodies, RBE2 and TYPE2 ties are
-respected. RBE3, joints, pretension sections, fasteners, cohesive contact and distributed runs are refused with an error.
-Contacts, rigid walls, damping, follower pressures and selective mass scaling are left out, and ``notes`` names them: a structure held
+**What is included.** Prescribed degrees of freedom are held, driven ones too. Rigid bodies, RBE2, RBE3 and TYPE2 ties are
+respected. Joints have their stiffness: springs, spring joints, fasteners, ties with rupture, cohesive elements, cohesive contact. A pretension
+section counts as closed once it is locked: compute the modes after ``t_lock``, so that they contain the stress of the preload.
+
+**What is refused, and what to do.** A pretension section that is still being tightened (its force is given and its length is free: wait for
+``t_lock``, or use ``mode='locked'``); a decomposed run or a batch of models (use a solver of the whole model, or of the design alone); a hook of
+``model.walls`` that the function does not know (leave it out of the model for the modes); a state in which points yield or joints are at their limit
+(compute the modes before the load or after unloading).
+
+**What is left out.** Contacts, rigid walls, damping, follower pressures and selective mass scaling are left out, and ``notes`` names them: a structure held
 by contact alone has lower computed frequencies than the real one.
 
 **What to look at.** ``n_negative > 0``: the state is unstable (buckled). ``n_zero > 6``: mechanisms, loose parts, or the

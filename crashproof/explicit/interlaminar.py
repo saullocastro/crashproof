@@ -1,6 +1,6 @@
 r"""
 Transverse shear through laminates and sandwich sections (:mod:`crashproof.explicit.interlaminar`)
-=================================================================================================
+=========================================================================================================
 
 .. currentmodule:: crashproof.explicit.interlaminar
 

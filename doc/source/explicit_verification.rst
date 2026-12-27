@@ -1675,6 +1675,11 @@ Checks of :doc:`design_checks` (``tests/test_failure_index.py``, ``tests/test_qu
         rigid body and on an RBE2, tied strips, resultant beams
       - 0.05 % to 0.5 % on 20 to 40 elements, second order in the element size on the plate; negative eigenvalue
         beyond the Euler load
+    * - frequencies with joints
+      - shells with springs, fasteners, ties with rupture, cohesive contact, one kind and several, torch and compiled, against the matrix
+        assembled one degree of freedom at a time; two masses and a joint, RBE3 with an arm, closed pretension section
+        (``tests/test_modes_joints.py``)
+      - six frequencies to 1e-5; closed forms to 1e-6
     * - axial chain of hexahedra
       - exact frequencies of the lumped chain
       - equal to 1e-6
