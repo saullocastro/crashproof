@@ -211,7 +211,7 @@ def _ply_supported(m):
     :class:`PuckCriterion` of ``method = 'closed'`` (exact types; the angle search stays in
     torch), or :class:`CCF3DPlaneStress` (exact type, any ``search`` mode: the compiled ply
     searches the fracture plane at every point whose bound fails, as ``search='compact'``)"""
-    if type(m) in (OrthotropicPlaneStress, TsaiWuCompSh, CCF3DPlaneStress):
+    if type(m) in (OrthotropicPlaneStress, ElasticPlaneStress, TsaiWuCompSh, CCF3DPlaneStress):
         return True
     if type(m) is not PlyDamage:
         return False
@@ -237,7 +237,7 @@ def _ply_reason(m):
     r"""Why the ply material ``m`` has no compiled version ('' when it has one)"""
     if _ply_supported(m):
         return ''
-    known = (OrthotropicPlaneStress, TsaiWuCompSh, CCF3DPlaneStress, PlyDamage)
+    known = (OrthotropicPlaneStress, ElasticPlaneStress, TsaiWuCompSh, CCF3DPlaneStress, PlyDamage)
     if isinstance(m, known) and type(m) not in known:
         return 'ply material %s is a subclass of %s (only the exact classes are compiled)' % (
             type(m).__name__, [k for k in known if isinstance(m, k)][0].__name__)
@@ -594,6 +594,8 @@ def _ply_params(m):
         p = [3, m.nsv] + [0.] * 65 + [float(v) for v in m.props[:23]]
         assert len(p) == NPLYPAR
         return p
+    if type(m) is ElasticPlaneStress:   # isotropic: the elastic ply with equal moduli
+        m = OrthotropicPlaneStress(m.E, m.E, m.nu, m.G, m.rho)
     Q = m.Q
     kind = {OrthotropicPlaneStress: 0, TsaiWuCompSh: 1, PlyDamage: 2}[type(m)]
     p = [kind, int(getattr(m, 'nsv', 0)), m.E1, m.E2, m.nu12, m.nu21,
