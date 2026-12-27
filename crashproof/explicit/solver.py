@@ -40,6 +40,7 @@ from crashproof.explicit.determinism import set_deterministic
 from crashproof.explicit.device_loads import DeviceLoads, hook_why_not, hostprop, load_why_not
 from crashproof.explicit.joint_sum import start_joints
 from crashproof.explicit.rbe import link_ties
+from crashproof.explicit.section_shear import warn_shear_factor
 from crashproof.explicit.short_increment import ShortIncrement
 
 _EKEYS = ('ALLWK', 'ALLIE', 'ALLHG', 'ALLKE', 'ALLCT', 'ALLDMD', 'ALLPD', 'ALLCD')
@@ -286,6 +287,7 @@ class CrashSolver:
         Ir = torch.zeros(nn, dtype=dtype, device=self.dev)
         for b in model.blocks:
             b.setup(self)
+        warn_shear_factor(model.blocks)
         dte = [b.stable_dt() for b in model.blocks]
         self._dt_block0 = [float(d.min()) for d in dte]
         self._dt_last = dict(enumerate(dte))    # element time steps of each block (last evaluation)
