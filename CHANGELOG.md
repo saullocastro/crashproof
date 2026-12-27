@@ -8,8 +8,9 @@ take the section "Unreleased".
 
 ### Notes for users of earlier versions of `main`
 
-- **CUDA graphs with `TimeStepErosion` could destroy results in memory** (versions of 26 December 2026, 0a3f1d3, only). The deletion bound the
-  time steps of joints to new tensors in every increment, and the graphs went on writing into the freed memory. In the case found, the
+- **CUDA graphs with `TimeStepErosion` could destroy results in memory** (versions f6b12c4 and 0a3f1d3 of 26 December 2026) with fasteners,
+  springs without mass or cohesive contacts. The deletion bound arrays of these joints to new tensors in every increment, and the graphs went
+  on writing into the freed memory. In the case found, the
   envelope of `StrengthAssessment` was wrong; other results in such a run cannot be trusted either. Runs without graphs were right. The
   graphs now hold their tensors and notice such a change, also when a monitor of the user makes it.
 - **Selective mass scaling (`AMS`, `/DT/AMS`) with contacts gave wrong motions.** The first touch lasted an increment that was too long: a

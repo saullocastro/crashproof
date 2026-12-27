@@ -176,5 +176,7 @@ def test_graphs_leave_other_memory_alone(case, request):
             assert not any(bool(x.any()) for x in spare)
         out.append([x.clone() for e in a._env if e is not None for x in e.values()] + [s.u.clone(), s.v.clone()])
     g = s._graph
-    assert g.replays > 50 and (case == 'rebind') == bool(g.kept), (g.replays, g.captures, g.kept)
+    # the cohesive contact notes the masses when the host asks for its time steps
+    assert g.replays > 50 and set(g.kept) <= ({'_m'} if case == 'erosion' else set(g.kept)) and (case == 'erosion' or g.kept), (g.captures, g.kept)
+    assert case == 'rebind' or g.captures == 1
     assert all(torch.equal(x, y) for x, y in zip(*out))
