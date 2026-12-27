@@ -135,8 +135,10 @@ SCHEMA = {
                              'stresses; null above 1000), min_ms (margin of safety RF - 1), required_rf, passed, n_eroded, '
                              'n_nonfinite, evaluations, wall_s, ms_per_evaluation, labels (criterion and mode of each number in '
                              'element/RF_mode), parts [{part, title, block, n_elements, min_rf, ms, element (row in the block), '
-                             'element_id, ply (0 at the bottom), point, ip, criterion, mode, time, n_below, n_eroded, '
-                             'n_nonfinite}] worst first, not_assessed [{block, part, material, n_elements, reason}], notes'},
+                             'element_id, ply (0 at the bottom), point, ip, interface (k: transverse shear between the plies k and k + 1 governs, '
+                             'else null), zeta (its position / thickness, -0.5 to 0.5), criterion, mode, time, n_below, n_eroded, '
+                             'n_nonfinite}] worst first, not_assessed [{block, part, material, n_elements, check (in-plane | '
+                             'interlaminar | core_shear), reason}]: checks that were not made, notes'},
                 'quasi_static': {'type': 'dict', 'optional': True, 'description': 'quasi-static assessment '
                                  '(AgentOutput(quasi_static=...)): verdict (quasi-static | not quasi-static | not assessed), '
                                  'passed, failed, not_evaluated, criteria [{name, value, comparison, limit, passed, '

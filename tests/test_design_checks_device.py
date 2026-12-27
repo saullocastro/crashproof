@@ -13,7 +13,7 @@ import torch
 
 from crashproof.explicit.agent_output import AgentOutput
 from crashproof.explicit.composite import LayeredSection, Ply
-from crashproof.explicit.failure_index import StrengthAssessment
+from crashproof.explicit.failure_index import Rule, StrengthAssessment
 from crashproof.explicit.fused_shell import fuse_model
 from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed
 from crashproof.explicit.modes import lowest_modes
@@ -69,6 +69,29 @@ def test_strength_equals_cpu(kind, kw):
     k = r['rf'] < 100.
     assert (r['label'][k] == t['label'][k]).all() and np.allclose(r['time'], t['time'], rtol=1e-9)
     assert (x['parts'][0]['ply'], x['parts'][0]['mode']) == (y['parts'][0]['ply'], y['parts'][0]['mode'])
+
+
+@pytest.mark.parametrize('kw', MODES)
+def test_interlaminar_shear_equals_cpu(kw):
+    r"""Transverse shear rules in all ways to run: reserve factors of the CPU to 1e-7, the same ply, interface and position; a strength
+    in the plane is checked at the same time and governs some elements"""
+    out = []
+    for q in ({}, kw):
+        s = solver('plies', **q)
+        a = StrengthAssessment([Rule('interlaminar', dict(S13=15., S23=9.)), Rule('hashin')], every=10)
+        a.setup(s)
+        s.model.monitors.append(a)
+        for _ in range(180):
+            s.step()
+        assert a.n_eval == 18 and all(v.device.type == s.dev.type for v in a._env[0].values())
+        out.append((a.envelope(0), a.fields()))
+    (r, x), (t, y) = out
+    n = (r['label'] < 2).sum()                                 # labels 0 and 1: interlaminar
+    assert 0 < n < len(r['rf']) and np.allclose(t['rf'], r['rf'], rtol=1e-7, atol=0.)
+    k = r['rf'] < 100.
+    for q in ('label', 'ply', 'interface', 'point'):
+        assert (r[q][k] == t[q][k]).all(), q
+    assert np.allclose(r['zeta'][k], t['zeta'][k], equal_nan=True) and (x['RF_interface'][k] == y['RF_interface'][k]).all()
 
 
 @pytest.mark.parametrize('kind', ['plies', 'metal'])

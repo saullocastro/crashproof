@@ -80,6 +80,12 @@ are evaluated as a stress exposure `f`, homogeneous of degree one in the stress,
     * - ``'von_mises'``
       - ``yield``, ``ultimate`` (one or both)
       - ``yield``, ``ultimate``
+    * - ``'interlaminar'``
+      - ``S13``, ``S23`` or ``S``; ``ZT``
+      - ``shear``, ``tension`` (:class:`~crashproof.explicit.interlaminar.Interlaminar`), see :ref:`design-checks-interlaminar`
+    * - ``'core_shear'``
+      - ``S13``, ``S23`` or ``S``
+      - ``shear`` (:class:`~crashproof.explicit.interlaminar.CoreShear`)
 
 A :class:`~crashproof.explicit.failure_index.Rule` joins a criterion, its strengths and the parts that it
 checks. Without strengths it takes those of the material: the criterion of a
@@ -105,9 +111,102 @@ Which stress is used
   ``'von_mises'`` with an ultimate stress the stress of a yielded point stays near the flow stress: judge
   yielded parts by their plastic strain.
 
-Transverse shear stresses and the stresses between plies are not checked. Resultant beams
-(:class:`~crashproof.explicit.beam.Beam`), springs and cohesive elements have no stress tensor and are listed
-in ``not_assessed``.
+Resultant beams (:class:`~crashproof.explicit.beam.Beam`) and springs have no stress tensor and are listed in ``not_assessed``.
+
+.. _design-checks-interlaminar:
+
+Delamination and core shear
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. code-block:: python
+
+    rules = [Rule('puck', skin_strengths, material=skin),
+             Rule('interlaminar', dict(S13=90., S23=50.)),
+             Rule('core_shear', dict(S=1.2), material=foam)]        # or plies=[2]
+
+The strengths are input. Without them the check is not made, and ``not_assessed`` has an entry for the laminate with ``check``
+``'interlaminar'`` or ``'core_shear'``.
+
+**Stresses in shells.** A shell element has one transverse shear force per direction. :class:`~crashproof.explicit.interlaminar.TransverseShear`
+distributes it through the plies from equilibrium, with the method of Rolfes and Rohwer [RR97]_: the stresses in the plane follow
+lamination theory, their gradients follow from the shear forces for two cylindrical bending modes in the 0 and 90 directions of the
+section, and the gradients of the membrane forces are neglected. The coupling of an unsymmetric layup is included. A homogeneous
+section gives the parabola with `1.5\,V/h`, a sandwich with thin faces `V/d` in the core, `d` the distance of the middle planes of the
+faces.
+
+**Where it is checked.** ``'interlaminar'`` checks every interface between plies with two moduli, in the fibre axes of both plies, and
+inside the plies: in [90/0/90] the largest stress is in the middle of the 0 ply. ``'core_shear'`` checks the layer that the rule names at both
+surfaces and inside. The criterion is quadratic, `(\tau_{13}/S_{13})^2 + (\tau_{23}/S_{23})^2 \le 1`. The results name the
+``interface`` `k` (between the plies `k` and `k + 1`), the ``ply`` whose axes govern, and the position ``zeta``.
+
+**Tension through the thickness.** A shell has no such stress. The term `(\langle\sigma_{33}\rangle/Z_T)^2` of Brewer and Lagace [BL88]_ is
+used in solid elements (:class:`~crashproof.explicit.hex8r.Hex8R`, :class:`~crashproof.explicit.tshell.TShell8`,
+:class:`~crashproof.explicit.tetpenta.Penta6`; the plane of the layer is that of the nodes 1-4) and in cohesive elements, when the rule names
+their part, block or material. ``Rule('interlaminar')`` without strengths takes those of the cohesive law.
+
+.. list-table:: Largest shear stress and stress at the interfaces, in units of `V/h`: recovered / exact solution of Pagano [PAG69]_ - 1
+    :header-rows: 1
+    :widths: 28 18 18 18 18
+
+    * - Section
+      - span/thickness 4
+      - 10
+      - 20
+      - 50
+    * - homogeneous, maximum (1.5)
+      - +0.5 %
+      - +0.1 %
+      - 0.0 %
+      - 0.0 %
+    * - [0/90/0], maximum
+      - +12 %
+      - +4.3 %
+      - +1.1 %
+      - +0.2 %
+    * - [0/90], maximum
+      - +8.4 %
+      - +1.5 %
+      - +0.4 %
+      - +0.1 %
+    * - [0/90], interface
+      - -14 %
+      - -3.2 %
+      - -0.8 %
+      - -0.1 %
+    * - [0/90/90/0], maximum
+      - +9.5 %
+      - +2.3 %
+      - +0.6 %
+      - +0.1 %
+    * - [90/0/90], maximum
+      - +5.6 %
+      - +1.0 %
+      - +0.3 %
+      - +0.1 %
+    * - sandwich 1/20/1, core interfaces, largest difference
+      - 9 %
+      - 1.6 %
+      - 0.4 %
+      - 0.1 %
+
+The strip is simply supported under a sine pressure, plane strain; the laminates have the material of the paper (`E_L/E_T = 25`), the sandwich
+isotropic faces and a core with a thousandth of their modulus (``verif/crash/interlaminar/pagano.py``). The error is that of lamination
+theory and falls with the square of the span. The recovery is on the safe side for the largest stress of these laminates, but not at each
+interface: near a loaded or supported edge of a thick part leave a margin, or use solid elements. In a very short sandwich
+(span 4) with unequal faces the faces bend on their own: the largest shear stress is then in a face, and twice the value of the recovery.
+
+**What is not covered.** Free edges, holes, ply drops, inserts and concentrated loads: their stresses are three-dimensional. The
+distribution uses the elastic stiffnesses of the start, also after damage. A one-point element has the shear force of its centre.
+
+**Stiffness of a sandwich in shear.** The shells take the mean of the transverse shear moduli of the plies times ``shear_factor`` (5/6). In a
+sandwich the faces dominate this mean, and the shell is far too stiff in shear. The shear force of a statically determinate part is
+right all the same; deflections and natural frequencies are not. The assessment then gives a note with the factor to use, which can also be
+computed before the model is made:
+
+.. code-block:: python
+
+    k = TransverseShear(section).shear_factor(section)         # for the 0 and the 90 direction
+    ShellQEPH(conn, t, section, shear_factor=k.min())
 
 Envelope and output
 ~~~~~~~~~~~~~~~~~~~
@@ -126,6 +225,8 @@ vibrations that matter.
     * - ``fields.h5``: ``element/RF``, ``RF_ply``, ``RF_point``, ``RF_ip``, ``RF_mode``, ``RF_time``
       - envelope up to the time of the frame; ``RF`` at most 1000, ``nan`` where nothing is checked;
         ``RF_mode`` is an index in ``strength.labels`` of the summary
+    * - ``fields.h5``: ``element/RF_interface``
+      - with a rule for the transverse shear of a section: the governing interface, -1 where another check governs
     * - ``summary.json``: ``strength``
       - ``min_rf``, ``required_rf``, ``passed`` and one row per block, the worst first
     * - ``summary.json``: check ``reserve_factor``
@@ -135,7 +236,8 @@ vibrations that matter.
 **Cost.** One evaluation of 10 000 layered shells with 8 plies (80 000 points) takes 10 ms with Hashin,
 13 ms with Puck and 24 ms with five criteria, against 7.5 ms for one increment of the compiled solver (4
 threads): 1.4, 1.7 and 3.3 increments. With 200 history rows in a run of 20 000 increments that is 1.4 % to
-3.3 %. Metal shells cost 0.2 increments. All tensors stay on the device of the solver.
+3.3 %. Metal shells cost 0.2 increments. ``'interlaminar'`` on the same laminate (15 points) takes 9.8 ms, in the same run where Hashin takes 5.9 ms and
+an increment 8.4 ms. All tensors stay on the device of the solver.
 
 On one slice of an A100 (MIG 1g.10gb; job 2329042, one series, not repeated) an evaluation costs about as much as an increment:
 
@@ -348,6 +450,16 @@ by contact alone has lower computed frequencies than the real one.
 hourglass modes of a viscous hourglass control. ``rotation_fraction`` near 1: a local vibration of nodal rotations;
 ``structural()`` gives the first mode without them.
 
+
+.. [RR97] R. Rolfes, K. Rohwer, Improved transverse shear stresses in composite finite elements based on first order shear
+   deformation theory, International Journal for Numerical Methods in Engineering 40 (1997) 51-60.
+   https://doi.org/10.1002/(SICI)1097-0207(19970115)40:1<51::AID-NME49>3.0.CO;2-3
+
+.. [BL88] J. C. Brewer, P. A. Lagace, Quadratic stress criterion for initiation of delamination, Journal of Composite Materials 22
+   (1988) 1141-1155. https://doi.org/10.1177/002199838802201205
+
+.. [PAG69] N. J. Pagano, Exact solutions for composite laminates in cylindrical bending, Journal of Composite Materials 3 (1969)
+   398-411. https://doi.org/10.1177/002199836900300304
 
 .. [ABQ] Dassault Systemes, Getting Started with Abaqus/CAE, version 2016, chapter 13, Quasi-static analysis with
    Abaqus/Explicit.

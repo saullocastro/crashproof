@@ -1664,6 +1664,12 @@ Checks of :doc:`design_checks` (``tests/test_failure_index.py``, ``tests/test_qu
     * - damaged ply
       - transverse tension to three times the initiation strain, torch and compiled
       - 1/3 within 2 %, although the nominal stress has dropped
+    * - transverse shear through a section
+      - parabola, sandwich `V/d`, equilibrium of unsymmetric layups; exact solution of Pagano (1969), 7 sections, spans 10 and 50
+      - round-off; error at the interfaces up to 4.3 % and 0.2 % (``tests/test_interlaminar.py``)
+    * - interlaminar and core shear in shells
+      - given shear strain, four shells, three orientations, torch and compiled, device time, batch; strip under a sine load
+      - reserve factor to 1e-4, the same interface; strip within 6 % of the exact solution
     * - natural frequencies
       - cantilever strip, simply supported plate, axial stress up to beyond the Euler load, tip mass on a
         rigid body and on an RBE2, tied strips, resultant beams

@@ -257,7 +257,7 @@ def test_rules_and_refusals():
     mod = plate(LayeredSection([Ply(0.5, 0., ort), Ply(2., 0., ElasticPlaneStress(70., 0.3, 1e-10)), Ply(0.5, 0., ort)]))
     a = StrengthAssessment(Rule('hashin', S))
     a.setup(CrashSolver(mod))
-    assert [x['material'] for x in a.not_assessed] == ['ElasticPlaneStress']
+    assert [(x['material'], x['check']) for x in a.not_assessed] == [('LayeredSection', 'core_shear'), ('ElasticPlaneStress', 'in-plane')]
 
 
 @pytest.mark.parametrize('fused', [False, True])
