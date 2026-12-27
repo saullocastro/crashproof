@@ -155,6 +155,7 @@ from .fused_rigid import FusedRigidBody
 from .fused_tied import FusedTiedType2
 from .handover import StateHook
 from .initial_state import _CONTACT_ACCUMULATORS
+from .joint_sum import joint_groups, start_joints
 from .joints import KJoint2
 from .nodal_dt import KinematicNodes
 from .pressure import Pressure
@@ -204,6 +205,12 @@ _MONITOR_WHY = {
     'Section': 'a section adds the forces of single elements while a torch block computes them, and its elements would be '
                'in several partitions; run in one process, or use the reaction of a support or the force of a rigid wall or body',
     'VTKWriter': 'it writes the solver of one process; use DistributedOutput, which writes the whole model'}
+
+
+def _joints_read_elements(blocks):
+    r"""Whether joints without mass in ``blocks`` need the time steps of the elements at their nodes"""
+    return len(joint_groups(blocks)) > 1 or any(hasattr(b, '_lam_nodes') and getattr(b, 'massless', False) or hasattr(b, '_lam_elements')
+                                                for b in blocks)
 
 
 def why_not(model):
@@ -266,7 +273,7 @@ def why_not(model):
                 if (ams is None or i in ams) and not {'Shell4', 'Shell3', 'Hex8R'} & {k.__name__ for k in type(b).__mro__}:
                     out.append('selective mass scaling of block %d: %s has none (AMS(blocks=...) selects blocks)'
                                % (i, _torch_class(b).__name__))
-            if any(hasattr(b, '_lam_nodes') and getattr(b, 'massless', False) or hasattr(b, '_lam_elements') for b in model.blocks):
+            if _joints_read_elements(model.blocks):
                 out.append('selective mass scaling with massless springs, fasteners or cohesive interfaces: their time step '
                            'needs that of the elements at their nodes')
     fl = [ld for ld in model.loads if hasattr(ld, 'add_fext') and type(ld) is not Pressure]
@@ -959,8 +966,7 @@ class SharedNodes(CrashSolver):
         self._ghosts = any(isinstance(w, PretensionSection) for w in m.walls)
         idel = any(getattr(m.loads[i], 'idel', 0) for i in self.follow)
         self._rupture = any(getattr(r, 'rupture', None) is not None for r in m.rigid)
-        self._lam = any(hasattr(b, '_lam_nodes') and getattr(b, 'massless', False) or hasattr(b, '_lam_elements')
-                        for b in m.blocks)
+        self._lam = _joints_read_elements(m.blocks)
         self._surf = []                                        # partitioned blocks whose elements may leave a contact
         for i, b in enumerate(m.blocks):
             if getattr(b, 'part', False) and (m.contacts or idel):
@@ -1351,8 +1357,7 @@ class SharedNodes(CrashSolver):
                 b.c, b.conn, self._dt_last[i] = self._gshared[:, None], self.nodes[:, None], T[:, j]
         order = [(i, self.model.blocks[i]) for i in self.replicated]
         joints = [q for q in order if getattr(q[1], 'dt_of_others', False)]
-        for i, _ in joints if len(joints) > 1 else ():         # CrashSolver._forget_joints
-            self._dt_last[i] = torch.full_like(self._dt_last[i], np.inf)
+        start_joints(self)
         for i, b in [q for q in order if q not in joints] + joints:
             if hasattr(b, 'stable_dt_current'):
                 self._dt_last[i] = b.stable_dt_current(self)

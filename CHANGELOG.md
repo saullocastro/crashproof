@@ -18,6 +18,13 @@ take the section "Unreleased".
   shorter in every increment, without end. Such models now keep their increment (in a small model 5.4e-7 s instead of 5e-9 s after 1000
   increments) and their results change. A joint now also counts at all nodes on which it acts when other joints read its time step.
   Models with one kind of joint do not change.
+- **The time increment was too long in models with several blocks of the same type of joint at common nodes** (two blocks of `Fasteners`: 1.41
+  times the critical increment; three shell layers with two `CohesiveContact` blocks: unstable), and with `TiedType2Rupture` next to
+  other joints, which did not count it. The time step now adds the parts of all blocks of joints at each node, which is proven to be stable for
+  any number and mix of `Fasteners`, `CohesiveContact`, `TiedType2Rupture` and springs without mass (`crashproof.explicit.joint_sum`).
+  **Models with several such blocks get another increment and their results change**, for example delamination models with
+  one cohesive interface per ply: at most 0.71 times the increment of one interface, for any number of layers. In models with different
+  types the increment can also grow. Models with one block of joints do not change, bit for bit.
 - **New warning when the increment falls below 1 % of the first one.** It names the element, joint, contact or node that sets the increment, its
   part and what can be done; also in `solver.short_increment`, in the run folder (event `short_increment`, `summary.json`) and for
   each design of a batch. In the device-time mode the host sees it at its next regular look.

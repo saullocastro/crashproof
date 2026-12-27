@@ -33,6 +33,7 @@ import numpy as np
 import torch
 
 from .determinism import index_add
+from .joint_sum import start_joints
 from .rigid import contact_masses
 
 
@@ -385,6 +386,7 @@ class AMS:
         diagonal of the scaled mass and the rotary inertias from the current element time steps"""
         dts = self.dtmin / self.tsca
         self.dt_eff = []
+        start_joints(solver)
         kr = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         for k, b in enumerate(self.blocks):
             d, sel = self.data[k], self.sel[k]
@@ -550,6 +552,7 @@ class AMS:
         """
         model = solver.model
         d = min([float(e.min()) for e in self.dt_eff if e.numel()] + [math.inf])
+        start_joints(solver)
         for b in self.others:
             dte = b.stable_dt_current(solver) if hasattr(b, 'stable_dt_current') else b.stable_dt()
             d = min(d, model.dt_factor * float(dte.min()))

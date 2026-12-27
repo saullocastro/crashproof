@@ -161,8 +161,17 @@ scaling.
 
 **Joints without mass.** Springs without mass, fasteners and cohesive contacts have no time step of their own. Theirs is
 `2 / \sqrt{\lambda}` with `\lambda = \lambda^0 + \max_I \lambda_I`: the part of the joint and the largest value
-`(2 / \Delta t_e)^2` of the elements and of the joints evaluated before it at its nodes `I`. They are evaluated after the elements, in the order of
-``model.blocks``, and forget the values of the increment before; the last joint at a node then holds the sum of all.
+`(2 / \Delta t_e)^2` of the elements at its nodes `I`. When a model has several blocks of joints (ties with rupture included; all springs
+without mass count as one block), a node gets the sum of the parts of all blocks that act on it, because each of them uses the
+whole mass of the node:
+
+.. math::
+    \Delta t = \min_I \frac{2}{\sqrt{\lambda^E_I + \sum_k \lambda^k_I}}, \qquad \lambda^E_I = \max_{e \ni I} (2 / \Delta t_e)^2 .
+
+This is below the critical step for any number and mix of blocks (:mod:`crashproof.explicit.joint_sum` has the proof). In a delamination model
+with one cohesive interface between each two layers, an inner layer has two interfaces, whatever the number of layers. The increment is
+then `\sqrt{(E + o) / (E + 2 o)}` of that with one interface, where `E` is the part of the shells and `o` that of an interface: 0.95 for
+`o = 0.12 E`, 0.82 for `o = E` and at worst 0.71.
 
 **When the increment falls towards zero.** A run whose increment becomes very short does not end. The solver warns once when the
 increment is below 1 % of the first one, and names the element, joint, contact or node that sets it, its part and what

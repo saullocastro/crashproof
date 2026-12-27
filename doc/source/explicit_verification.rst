@@ -1131,6 +1131,12 @@ Constraints, walls, loads and contact
         assembled system, in both orders of the blocks; 40 increments at rest (``tests/test_short_increment.py``)
       - not above the critical step, not below a fifth of it; constant to 1e-12
     * -
+      - several blocks of joints without mass (fasteners, cohesive contacts, ties with rupture, springs): all pairs of types between two
+        plates and stacks of 3 to 5 layers against the largest frequency of the assembled system; runs of shell layers at 0.9 of
+        the step in torch, compiled and device-time blocks, batches and two processes (``tests/test_joint_sum.py``)
+      - not above the critical step, not below 0.4 of it (0.3 for a mix of nine blocks); kinetic energy below twice the first one; the same
+        increments in all ways
+    * -
       - largest stable increment by bisection over that rule (the smaller of the nodal and the element time
         step): two shell plates decoupled and joined by a tie, an RBE2 or an RBE3, free or with a stiff contact
         (100 times `E` per unit length) on the joined nodes, offsets up to 0.6 of the element size
