@@ -858,6 +858,11 @@ class Fasteners:
         tr = T.diagonal(dim1=1, dim2=2).sum(-1)
         return T + (1e-12 * tr + 1e-300)[:, None, None] * I
 
+    @property
+    def dt_conn(self):
+        r"""All coupled nodes of each connector, (ne, 2 k) long tensor: where other joints count its time step"""
+        return torch.cat((self.cn[self.ca], self.cn[self.cb]), 1)
+
     def _dt(self, m, x, lam_e=None):
         ct, lam, rF = self._compliance(m, x)
         ca, cb = self.ca, self.cb
@@ -905,9 +910,7 @@ class Fasteners:
             x = last.get(i)
             if isinstance(b, Fasteners) or x is None:
                 continue
-            conn = getattr(b, 'c', None)
-            if conn is None:
-                conn = getattr(b, 'conn', None)
+            conn = next((q for q in (getattr(b, k, None) for k in ('dt_conn', 'c', 'conn')) if q is not None), None)
             if conn is None:
                 continue
             conn = torch.as_tensor(np.asarray(conn.cpu() if isinstance(conn, torch.Tensor) else conn),

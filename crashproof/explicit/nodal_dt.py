@@ -465,6 +465,28 @@ class NodalTimeStep:
         """
         return self._candidates(solver, dte).min()
 
+    def where(self, solver, dte):
+        r"""``(dt, node)``: the smallest nodal time step before the safety factor and its node, evaluated now (see :meth:`__call__`)"""
+        return self(solver, dte), self.node
+
+    def contact_share(self, solver):
+        r"""Part of the interfaces, 0 to 1, in the stiffness behind the last nodal time step
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+
+        Returns
+        -------
+        float or None
+            ``None`` for a node of a rigid body or an RBE2, whose stiffness is a sum over many nodes.
+        """
+        if self.node < 0 or not bool(self.kin.check[self.node]):
+            return None
+        k = 2. * float(solver.mass[self.node]) / self.dt_node ** 2
+        return min(sum(float(x.nodal_stiffness()[self.node]) for x in self._interfaces(solver)) / k, 1.) if k > 0 else None
+
     def __call__(self, solver, dte):
         r"""Smallest nodal time step (before the safety factor); sets :attr:`dt_node`, :attr:`node`
 

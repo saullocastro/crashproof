@@ -494,6 +494,13 @@ Loads, mass scaling, state and output
       - yes
       - yes
       - ``test_nodal_dt``
+    * - Warning about a very short increment, with its cause
+      - --
+      - --
+      - :mod:`crashproof.explicit.short_increment`
+      - yes; at the regular looks of the host
+      - yes
+      - ``test_short_increment``
     * - Rayleigh damping
       - ``/DAMP`` (helper function)
       - --

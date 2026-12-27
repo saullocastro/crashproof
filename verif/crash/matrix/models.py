@@ -374,7 +374,7 @@ def _wall(s, k):
 
 def _hook(s, k):
     if k == 'rayleigh':
-        s.after.append(lambda m: dp.add_damping(m, dp.RayleighDamping(alpha=(4e3, 4e3, 6e3, 1e3, 1e3, 1e3), beta=1e-7)))
+        s.after.append(lambda m: dp.add_damping(m, dp.RayleighDamping(alpha=(4e3, 4e3, 6e3, 1e3, 1e3, 1e3), beta=2e-8)))
     elif k == 'dynamic':
         s.after.append(lambda m: dp.add_damping(m, dp.DynamicRelaxation(2e-3, nodes=np.arange(m.nn // 3, m.nn), tstart=2e-5, tstop=8e-5)))
     elif k == 'kinetic':

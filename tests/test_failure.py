@@ -250,8 +250,8 @@ def test_time_step_erosion():
     blk = SimpleNamespace(active=torch.tensor([True, True, True, False]),
                           off=torch.ones(4), stable_dt_current=lambda s: T(1e-6, 1e-8, 5e-7, 1e-9))
     s = SimpleNamespace(model=SimpleNamespace(blocks=[blk]), _dt_last={})
+    s._dt_order, s._forget_joints = lambda: CrashSolver._dt_order(s), lambda: CrashSolver._forget_joints(s)
     s.current_dt, s.drop_dt = lambda: CrashSolver.current_dt(s), lambda i, kill: CrashSolver.drop_dt(s, i, kill)
-    s._put_dt = lambda i, x: CrashSolver._put_dt(s, i, x)
     er = fl.TimeStepErosion(1e-7, fscale=0.9, blocks=[blk])
     er(s)
     assert blk.active.tolist() == [True, False, True, False]

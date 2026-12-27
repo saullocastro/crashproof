@@ -1127,6 +1127,10 @@ Constraints, walls, loads and contact
         The rule follows from the mass distribution; it was not compared with OpenRadioss
       - 1e-10; energy within 0.4 % of the initial kinetic energy (0.24 %, second order)
     * -
+      - time step of springs without mass and fasteners or cohesive contacts at common nodes against the largest frequency of the
+        assembled system, in both orders of the blocks; 40 increments at rest (``tests/test_short_increment.py``)
+      - not above the critical step, not below a fifth of it; constant to 1e-12
+    * -
       - largest stable increment by bisection over that rule (the smaller of the nodal and the element time
         step): two shell plates decoupled and joined by a tie, an RBE2 or an RBE3, free or with a stiff contact
         (100 times `E` per unit length) on the joined nodes, offsets up to 0.6 of the element size

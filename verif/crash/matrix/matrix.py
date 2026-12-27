@@ -97,7 +97,7 @@ def free_rows():
     return out
 
 
-def call(row, group, ref, ways=None, limit=500):
+def call(row, group, ref, ways=None, limit=1800):
     cmd = [sys.executable, os.path.join(HERE, 'ways.py'), '--row', json.dumps(row), '--group', group, '--ref', ref]
     p = subprocess.Popen(cmd + (['--ways', ','.join(ways)] if ways else []), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                          env=dict(os.environ, OMP_NUM_THREADS='1'))
@@ -106,9 +106,6 @@ def call(row, group, ref, ways=None, limit=500):
     except subprocess.TimeoutExpired:
         p.kill()
         p.communicate()
-        if group == 'one' and not ways and row.get('end', 1.) > 0.2:     # very small increments
-            row['end'] = 0.2                                           # for the other groups too
-            return call(row, group, ref, ways, limit)
         return {group: ['ERROR', 'no end after %d s' % limit, {}]}
     x = [q for q in o.splitlines() if q.startswith('RESULT ')]
     return json.loads(x[-1][7:]) if x else {group: ['ERROR', 'exit code %s: %s' % (p.returncode, e[-400:]), {}]}

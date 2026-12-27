@@ -39,6 +39,7 @@ import torch
 from crashproof.explicit.determinism import set_deterministic
 from crashproof.explicit.device_loads import DeviceLoads, hook_why_not, hostprop, load_why_not
 from crashproof.explicit.rbe import link_ties
+from crashproof.explicit.short_increment import ShortIncrement
 
 _EKEYS = ('ALLWK', 'ALLIE', 'ALLHG', 'ALLKE', 'ALLCT', 'ALLDMD', 'ALLPD', 'ALLCD')
 #: device-time mode: the increments between two host checks of the end time assume that the
@@ -402,6 +403,7 @@ class CrashSolver:
         if cuda_graph and not (self.device_time and self.dev.type == 'cuda'):
             raise ValueError('cuda_graph needs the device-time mode on CUDA')
         self.cuda_graph = bool(cuda_graph)
+        self._short = ShortIncrement(self.dt)
 
     def device_time_support(self):
         r"""``(True, '')`` if the model supports the device-time mode, else ``(False, reason)``"""
@@ -567,6 +569,8 @@ class CrashSolver:
             return self._step_dev(dt)
         if dt is None:
             dt = self.next_dt()
+            if dt < self._short.limit:
+                self._short.report(self, dt)
         if self.t + dt > self.model.T * (1 - 1e-12):
             dt = self.model.T - self.t
         if not dt > 0.:
@@ -704,23 +708,18 @@ class CrashSolver:
         earlier evaluations, and are the same with torch and compiled blocks (compiled shells write into the same tensor in every
         increment, torch blocks return a new one). The increment is not changed.
         """
-        B = [(i, b) for i, b in enumerate(self.model.blocks) if hasattr(b, 'stable_dt_current')]
-        joints = [q for q in B if getattr(q[1], 'dt_of_others', False)]
-        for i, _ in joints:                                        # not the values of an earlier evaluation
-            self._put_dt(i, torch.full_like(self._dt_last[i], math.inf))
-        for i, b in [q for q in B if q not in joints] + joints:
+        old = {} if self.__dict__.get('_graph') is None else dict(self._dt_last)
+        self._forget_joints()
+        for i, b in self._dt_order():
+            if not hasattr(b, 'stable_dt_current'):
+                continue
             x = b.stable_dt_current(self)
             if x is not None:                                      # None: block of a design in a batch that has ended
-                self._put_dt(i, x)
-
-    def _put_dt(self, i, x):
-        r"""Time steps ``x`` of block ``i`` from the host; with CUDA graphs into the tensor that the graphs write (they do not see another
-        one, and would write into the memory of the old one after it was freed)"""
-        y = self._dt_last[i] if self.__dict__.get('_graph') is not None else None
-        if y is not None and y is not x and y.shape == x.shape and y.dtype == x.dtype:
-            y.copy_(x)
-        else:
-            self._dt_last[i] = x
+                self._dt_last[i] = x
+        for i, y in old.items():                                   # CUDA graphs write into the tensors that they know
+            x = self._dt_last[i]
+            if x is not y and x.shape == y.shape and x.dtype == y.dtype:
+                self._dt_last[i] = y.copy_(x)
 
     def drop_dt(self, block, kill):
         r"""Infinite time steps for deleted elements
@@ -739,11 +738,60 @@ class CrashSolver:
         B = list(enumerate(self.model.blocks))
         return sorted(B, key=lambda q: bool(getattr(q[1], 'dt_of_others', False)))
 
+    @property
+    def short_increment(self):
+        r"""``None``, or what set the increment when it fell below 1 % of the first one: a dict
+        (:attr:`crashproof.explicit.short_increment.ShortIncrement.found`)"""
+        return self._short.found
+
+    def _dt_sources(self):
+        r"""Last element time steps for :func:`~crashproof.explicit.short_increment.governing`: ``(number of the block, block, rows of the
+        elements or None for all, time steps)``"""
+        ams, f = self._dt_ams(), self.model.dt_factor
+        if ams is not None:                                    # the steps with the added mass contain a safety factor
+            ids = range(len(self.model.blocks)) if ams.block_ids is None else ams.block_ids
+            eff = {i: x / f for i, x in zip(ids, ams.dt_eff)}
+        for i, b in enumerate(self.model.blocks):
+            if ams is None:
+                yield i, b, None, self._dt_last[i]
+            else:
+                yield i, b, None, eff[i] if i in eff else b.stable_dt_current(self) if hasattr(b, 'stable_dt_current') else b.stable_dt()
+
+    def _dt_ams(self):
+        r"""Selective mass scaling of the whole model, or ``None``"""
+        return self.model.ams
+
+    def _dt_contacts(self):
+        r"""Contacts whose time steps limit the increment, and the nodal masses in their numbering"""
+        return self.model.contacts, self.mass
+
+    def _dt_agree(self, best):
+        r"""The answer of all processes of a decomposed run"""
+        return best
+
+    def _forget_joints(self):
+        r"""Infinite time steps for the blocks with ``dt_of_others``, before they are evaluated
+
+        Notes
+        -----
+        A joint `k` without mass has the bound `\lambda_k = \lambda^0_k + \max_{I \in k} \lambda_I` with its own part `\lambda^0_k` and the
+        largest bound `\lambda_I = (2 / \Delta t)^2` of the elements and of the joints evaluated before it at its nodes. At a node of
+        several joints the last one then contains the sum of all of them, and `u^T K u \le \sum_I \lambda_I m_I |u_I|^2` holds for the
+        assembled stiffness, so that `\Delta t = 2 / \sqrt{\max \lambda}` is stable. With the value that a later joint had in the
+        increment before, two joints with a common node would add their parts again in every increment, `\lambda^{n+1} = \lambda^n +
+        \lambda^0_1 + \lambda^0_2`, and the increment would fall towards zero as `1 / \sqrt n` (as `1 / n` with a dashpot). One such
+        block alone does not read its own value: nothing to forget.
+        """
+        J = [i for i, b in enumerate(self.model.blocks) if getattr(b, 'dt_of_others', False)]
+        for i in J if len(J) > 1 else ():
+            self._dt_last[i] = torch.full_like(self._dt_last[i], math.inf)     # a new tensor: the block may own the old one
+
     def _next_dt_raw(self):
         if self.model.ams is not None:
             return self.model.ams.next_dt(self)
         if self.model.dt_min_target:
             return self.dt_const
+        self._forget_joints()
         d = np.inf
         nod = self.nodal_dt
         dte = {}
@@ -870,6 +918,8 @@ class CrashSolver:
         if e:
             g.check()
         self._t_host = t
+        if self.inc and dt < self._short.limit and t < self.model.T * (1 - 1e-12):
+            self._short.report(self, dt)
         Tr = self.__dict__.get('_T_run')
         Tm = self.model.T if Tr is None else min(Tr, self.model.T)
         if self.inc and dt > 0:                    # a short increment (after a restart in a peak of the stiffness) grows back to the mean one
@@ -891,6 +941,7 @@ class CrashSolver:
         r"""Device version of :meth:`_next_dt_raw` (same minima, no synchronisation)"""
         if self.model.dt_min_target:
             return self._dt_const_dev()
+        self._forget_joints()
         nod = self.nodal_dt
         d = torch.full((), math.inf, dtype=self.dtype, device=self.dev)
         dte = {}

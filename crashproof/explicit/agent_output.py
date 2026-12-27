@@ -30,7 +30,9 @@ and the user probes (:func:`node_probe`, :class:`Probe`).
 Events: ``run_start``, ``warning`` (Python warnings issued during the run), ``erosion`` (count
 of eroded elements grew, tested at history rows and status writes), ``sensor`` (a sensor of the
 monitors became active), ``contact_rebuilds`` (broad-phase rebuilds since the last status),
-``dt_drop`` (the increment fell below 1/2, 1/4, ... of the initial one), ``energy_error``
+``dt_drop`` (the increment fell below 1/2, 1/4, ... of the initial one), ``short_increment`` (it fell below 1 % of the
+first one: the element, joint, contact or node that sets it and what to do,
+:mod:`crashproof.explicit.short_increment`), ``energy_error``
 (:math:`|e|` above ``energy_error_event``, then each doubling), ``nonfinite``, ``field_frame``,
 ``stop``, ``error``, ``run_end``.
 
@@ -507,6 +509,7 @@ class AgentOutput:
         self._E0 = None
         self._den_max = 0.
         self._nonfinite = False
+        self._short_seen = False
         self._sensors = self._find_sensors()
         self._rebuilds = self._wrap_contacts()
         self._rebuilds_last = 0
@@ -666,6 +669,11 @@ class AgentOutput:
             if d > self.dt_max:
                 self.dt_max = d
         self._sensor_events(s, not s.device_time or inc % self.dev_every == 0)
+        if not self._short_seen and s.short_increment is not None:
+            self._short_seen = True
+            q = {k: v for k, v in s.short_increment.items() if k not in ('message', 'time', 'increment')}
+            self.w.event('short_increment', s.short_increment['message'], level='warning', time=s.short_increment['time'],
+                         increment=s.short_increment['increment'], **q)
         hist = self.hist_every and inc % self.hist_every == 0
         frame = self.fields_every and inc % self.fields_every == 0
         if (self.hist_dt or self.fields_dt) and (not s.device_time or inc % self.dev_every == 0):
@@ -806,6 +814,8 @@ class AgentOutput:
                       fraction=self._eroded / self.n_elem if self.n_elem else None)
         dt = dict(initial=self.dt0, min=self.dt_min, max=self.dt_max, final=float(s.dt),
                   note='stable increments (before the end-time truncation)')
+        if s.short_increment is not None:
+            dt['short'] = dict(s.short_increment)
         out = dict(mass=mass, eroded=eroded, dt=dt)
         design = {}
         if self.strength is not None:
