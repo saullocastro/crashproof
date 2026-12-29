@@ -1,0 +1,29 @@
+// =======================================================================================
+// fex_shell_fi_loops.h: arrays of the fully integrated shell (Shell4FI) besides those of ShellArrays, and
+// its CPU loops, compiled without torch headers: fex_shell_fi_loops.cpp (any processor), _avx2.cpp and
+// _avx512.cpp (x86-64, chosen at run time by the binding fex_shell4fi_cpu.cpp). All give the same bits.
+// =======================================================================================
+#pragma once
+#include "fex_shell.h"
+
+namespace fexs {
+// State of the four Gauss points.
+//   Ng, Mg (ne, 4, 3), Qg (ne, 4, 2)   resultants; Nel (ne, 4, 3) those without the numerical damping (the
+//            array of Ng itself when dn = 0)
+//   edamp (ne,)   work of the damping; taud (ne, 4)   drilling stress
+//   nofilter      the strain rate is not filtered (alpha = 1 at every increment)
+struct FiArrays {
+    double *Ng, *Mg, *Qg, *Nel, *edamp, *taud;
+    int nofilter;
+};
+// mat: 0 elastic, 1 J2 Johnson-Cook, 2 the point materials of LAY 4
+typedef void (*FiLoop)(const ShellParams&, const ShellArrays&, const FiArrays&, double, double, int);
+typedef void (*FiDt)(const ShellParams&, const ShellArrays&);
+#define FEX_FI_DECL(ns) namespace ns { \
+    void loop(const ShellParams& P, const ShellArrays& S, const FiArrays& F, double dt, double alpha, int mat); \
+    void loop_dt(const ShellParams& P, const ShellArrays& S); }
+FEX_FI_DECL(fi_base)
+FEX_FI_DECL(fi_avx2)
+FEX_FI_DECL(fi_avx512)
+void fi_gather(const ShellArrays& S);
+}  // namespace fexs

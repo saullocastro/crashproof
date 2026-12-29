@@ -150,7 +150,7 @@ inline ShellParams make_params(const std::vector<double>& p, PlyMat* Y0, CCF3DPr
             TORCH_CHECK(P.grp[k] >= 0 && P.grp[k] < P.nply && Y0[P.grp[k]].nsv <= P.nsv, "fex_shell: ply map");
         TORCH_CHECK(P.nsv <= MAXSVL, "fex_shell: too many state variables");
     } else {
-        TORCH_CHECK(P.N <= 10, "fex_shell: N out of range");
+        TORCH_CHECK(P.N <= (P.kind == 3 ? 15 : 10), "fex_shell: N out of range");
         if (gen) {
             const fexv::MatExt& X = F.h.x;
             const int k0 = an || F.tens ? 6 : (X.therm ? 4 : 3);

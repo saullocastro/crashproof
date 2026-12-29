@@ -156,11 +156,13 @@ from .plane_stress import AdiabaticHeating, ElasticPlaneStress, J2JohnsonCookPla
 from .tabulated import TabulatedHardening, TabulatedJ2PlaneStress
 from .shell3 import Shell3
 from .shell4 import Shell4, ShellQEPH
+from .shell4fi import Shell4FI
 
-__all__ = ['FusedShell3', 'FusedShell4', 'FusedShellQEPH', 'fuse_model', 'supported', 'why_not']
+__all__ = ['FusedShell3', 'FusedShell4', 'FusedShell4FI', 'FusedShellQEPH', 'fuse_model', 'supported', 'why_not']
 
 MAXN = 32          # points through the thickness of the compiled block (csrc/fex_shell.h)
 MAXN_RULE = 10     # thickness_rule (non-layered materials; 11-15 points run in the torch block)
+MAXN_FI = 15       # the same of Shell4FI
 MAXPLY = 4         # ply materials of a layered section
 MAXSVL = 31        # state variables per point of a layered section
 NPLYPAR = 90       # settings per ply material (layout in csrc/fex_shell_bind.h)
@@ -186,7 +188,7 @@ _KNOWN = {J2JohnsonCookPlaneStress: _J2PS,
           SwiftVoceHardening: {'al', 'A', 'eps0', 'n', 'K0', 'Q', 'beta', 'cs', 'ps', 'c', 'fcut', 'vp', 'eps_max', 'a'},
           TableHardening: _fs._KNOWN[TabulatedHardening]}
 _J2 = (J2JohnsonCookPlaneStress, TabulatedJ2PlaneStress)
-_BLOCKS = (Shell4, ShellQEPH, Shell3)
+_BLOCKS = (Shell4, ShellQEPH, Shell3, Shell4FI)
 
 
 def _ext(device):
@@ -344,11 +346,14 @@ def why_not(block):
     str
         The reason.
     """
-    if type(block) not in _BLOCKS + (FusedShell4, FusedShellQEPH, FusedShell3):
-        return 'block %s is not a Shell4, ShellQEPH or Shell3' % type(block).__name__
+    if type(block) not in _BLOCKS + (FusedShell4, FusedShellQEPH, FusedShell3, FusedShell4FI):
+        return 'block %s is not a Shell4, ShellQEPH, Shell3 or Shell4FI' % type(block).__name__
     if isinstance(block, Shell3) and block.dt_damaged:
         return 'Shell3 with the time step on the damaged moduli (dt_damaged)'
     mat = block.material
+    fi = isinstance(block, Shell4FI)
+    if fi and type(_point_material(mat)) in (LayeredSection, AnisotropicPlaneStress):
+        return 'Shell4FI with material %s (the elastic and the J2 materials are compiled)' % type(_point_material(mat)).__name__
     if type(mat) is LayeredSection:
         if mat.N > MAXN:
             return 'layered section with %d points (at most %d compiled)' % (mat.N, MAXN)
@@ -376,8 +381,9 @@ def why_not(block):
         r = _aniso_reason(mat) if type(mat) is AnisotropicPlaneStress else _j2_reason(mat)
         if r:
             return r
-    if block.N > MAXN_RULE:
-        return '%d points through the thickness (at most %d compiled for a point material)' % (block.N, MAXN_RULE)
+    nmax = MAXN_FI if fi else MAXN_RULE
+    if block.N > nmax:
+        return '%d points through the thickness (at most %d compiled for a point material)' % (block.N, nmax)
     return ''
 
 
@@ -534,7 +540,7 @@ class _FusedShellMixin:
         p += _general_params(self.material, extra) if extra is not None else [0.] * NSMAT
         # time-step options (Shell4._setup_dt_options): deletion threshold, damaged moduli, floor,
         # per-element deletion ratio
-        p += [self._dt_del, 1 if (self.dt_damaged and lay) else 0, 0. if isinstance(self, Shell3) else self._dmg_floor(),
+        p += [self._dt_del, 1 if (self.dt_damaged and lay) else 0, 0. if isinstance(self, (Shell3, Shell4FI)) else self._dmg_floor(),
               self._dt_rel]
         return [float(x) for x in p]
 
@@ -788,6 +794,68 @@ class FusedShell3(_FusedShellMixin, Shell3):
                 self._req, 0., self.wave_speed, 0.]
 
 
+class FusedShell4FI(_FusedShellMixin, Shell4FI):
+    r""":class:`~crashproof.explicit.shell4fi.Shell4FI` with compiled ``forces`` (same parameters)
+
+    Attributes
+    ----------
+    isa : str
+        CPU: instruction set of the loops, ``'avx512'``, ``'avx2'`` or ``'base'``; the best one of the processor.
+        The results are the same, bit for bit.
+
+    Notes
+    -----
+    Kernel ``csrc/fex_shell_fi.h``, an extension module of its own. On the CPU it takes as many elements at a time as
+    the vector registers hold (see *Fully integrated shell* in :mod:`crashproof.explicit.fused_shell`).
+    ``_Mel`` is the tensor ``Mg``, and ``_Nel`` is ``Ng`` when ``dn = 0`` (equal values, stored once).
+    """
+    stable_dt_current = _FusedShellMixin._stable_dt_compiled
+
+    def _bind(self, solver):
+        dev, ne = solver.dev, self.ne
+        f64 = dict(dtype=torch.float64, device=dev)
+        none = torch.zeros(0, **f64)
+        conn = self.conn.reshape(-1)
+        order = np.argsort(conn, kind='stable')         # rows 4 e + a of each node, increasing
+        nodes, counts = np.unique(conn, return_counts=True)
+        nptr = np.concatenate(([0], np.cumsum(counts)))
+        i32 = lambda a: torch.as_tensor(np.ascontiguousarray(a), dtype=torch.int32, device=dev)
+        self.fe = torch.zeros(ne, 4, 6, **f64)
+        self.dte = torch.full((ne,), math.inf, **f64)
+        for name in ('thk', 'sig', 'sv', 'off', 'tau', 'Nres', 'Mres', 'Qres', 'eint', 'ehg', 'edis', 'Ng', 'Mg', 'Qg',
+                     '_Nel', 'edamp', 'taud'):
+            setattr(self, name, getattr(self, name).contiguous())
+        self._Mel = self.Mg
+        if self.dn == 0.:
+            self._Nel = self.Ng
+        tab, extra = none, None
+        if _general(self.material) or type(self.material) is FailureMaterial:
+            tab, extra = _fs._tab_buffer(self.material, dev)
+        z = torch.zeros(ne, **f64)
+        self._T = [i32(self.conn), i32(nodes), i32(nptr), i32(order), self.thk, self.sig, self.sv, self.off, self.active,
+                   self.tau, self.Nres, self.Mres, self.Qres, none, self.eint, self.ehg, self.edis,
+                   self._dte0.contiguous() if self._dt_rel > 0 else z, self.fe, self.dte] + [none] * 7 \
+            + [tab, none, z, none if self._dt_f is None else self._dt_f.to(**f64).contiguous()]
+        h = getattr(_point_material(self.material), 'h', None)
+        state = [self.Ng, self.Mg, self.Qg, self._Nel, self.edamp, self.taud]
+        nofilter = h is None or h.c == 0. or math.isinf(h.fcut)               # JohnsonCookHardening.alpha
+        self._blk = load_ext('shell4fi_' + ('cuda' if dev.type == 'cuda' else 'cpu')).ShellBlock(
+            self._T, self._params(extra) + [1. if nofilter else 0.], state)
+        self._T = self._T + state                       # all bound tensors: a restart copies into them
+        self._u_ref, self._u_ver = None, -1
+
+    @property
+    def isa(self):
+        return self._blk.isa
+
+    def _element_params(self):
+        r"""Settings 0 to 17: element, options, damping, wave speed (layout in ``csrc/fex_shell_fi.h``)"""
+        return [3, self.ne, self.N, int(getattr(self.material, 'nsv', 0)), ('membrane', 'both', 'full').index(self.inplane_shear),
+                0 if self.gauss_axes == 'element' else 1, 1 if self.rotation_correction == 'full' else 0, 0,
+                1 if self.ithick else 0, 0 if self.shear_sampling == 'centre' else 1, 0., 0., 0., self.kshear, self.dn, 0.,
+                self.wave_speed, 0.]
+
+
 def fuse_model(model, strict=False, solids=True, report=None, lines=True):
     r"""Switch the shell blocks of a model to their compiled versions, in place, and (with
     ``solids``) the solid blocks (:func:`crashproof.explicit.fused_solid.fuse_solids`) and (with
@@ -821,7 +889,8 @@ def fuse_model(model, strict=False, solids=True, report=None, lines=True):
     for i, b in enumerate(model.blocks):
         if type(b) in _BLOCKS:
             if supported(b):
-                b.__class__ = {Shell4: FusedShell4, ShellQEPH: FusedShellQEPH, Shell3: FusedShell3}[type(b)]
+                b.__class__ = {Shell4: FusedShell4, ShellQEPH: FusedShellQEPH, Shell3: FusedShell3,
+                               Shell4FI: FusedShell4FI}[type(b)]
                 n += 1
             elif strict:
                 raise NotImplementedError('block %d: %s' % (i, why_not(b)))
