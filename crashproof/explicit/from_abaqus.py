@@ -1511,7 +1511,7 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
         elif nm == 'COUPLING':
             _coupling(inp, kw, scope, rep, rigid)
         elif nm == 'TIE':
-            _tie(inp, kw, scope, rep, rigid, elem_seg_k)
+            _tie(inp, kw, scope, rep, rigid, elem_seg_k, X)
         elif nm == 'FASTENER':
             fb = _fastener(inp, kw, scope, rep)
             if fb is not None:
@@ -3086,7 +3086,7 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
                    'penalty interface; the general contact ignores the bonded pairs)' % (s1, s2))
 
 
-def _tie(inp, kw, scope, rep, rigid, elem_seg_k):
+def _tie(inp, kw, scope, rep, rigid, elem_seg_k, X):
     from crashproof.explicit.tied import TiedType2
     rep.params(kw, ('NAME', 'POSITION TOLERANCE', 'NO ROTATION', 'ADJUST', 'TYPE'),
                harmless=('NO THICKNESS', 'CONSTRAINT RATIO'))
@@ -3111,8 +3111,15 @@ def _tie(inp, kw, scope, rep, rigid, elem_seg_k):
             ts = max(elem_seg_k.get(int(e), (0., 0.))[0] for e in sels)
         tm = np.array([elem_seg_k.get(int(e), (0., 0.))[0] for e in mels])
         ds = float(kw.p('POSITION TOLERANCE', 0.) or 0.)
-        rigid.append(TiedType2(sec, msegs, free_rotation=kw.has('NO ROTATION'), dsearch=ds, t_main=tm, t_sec=ts, ignore=1,
+        whole = len(sec)
+        paired = ds > 0. and sd['type'] != 'NODE' and (kw.pname('TYPE') or 'SURFACE TO SURFACE') == 'SURFACE TO SURFACE'
+        if paired:
+            from crashproof.explicit.tie_groups import surface_pairs
+            sec, msegs = surface_pairs(X, ssegs, msegs, ds)
+            tm = 0.
+        rigid.append(TiedType2(sec, msegs, paired=paired, free_rotation=kw.has('NO ROTATION'), dsearch=ds, t_main=tm, t_sec=ts, ignore=1,
                                name='tie %s' % kw.p('NAME', '')))
+        rigid[-1]._whole = whole
         rigid[-1]._kw, rigid[-1]._k = kw, min(k for k in (elem_seg_k.get(int(e), (0., 0.))[1] for e in mels) if not isinstance(k, tuple)) \
             if any(not isinstance(elem_seg_k.get(int(e), (0., 0.))[1], tuple) for e in mels) else 0.
     if (kw.pname('ADJUST') or 'YES') == 'YES':
@@ -3132,7 +3139,7 @@ def _group_ties(rigid, blocks, info, rep, X):
     out, penalties, links = group_ties(ties, X, lambda t: 0.1 * t._k)
     info.ties = {name: dict(secondary=s, main=g) for name, s, g in links}
     for t, (name, s, _) in zip(ties, links):
-        n = len(t.secondary)
+        n = t._whole
         if len(s) < n:
             rep.approx(t._kw, '%d of %d nodes within the tolerance; the others are not tied' % (len(s), n))
     for p in penalties:

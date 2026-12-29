@@ -15,7 +15,7 @@ import torch
 from .determinism import index_add
 from .tied import TiedType2, project_nodes, project_pairs
 
-__all__ = ['group_ties', 'TiePenalty', 'TiedPairs']
+__all__ = ['group_ties', 'surface_pairs', 'TiePenalty', 'TiedPairs']
 
 
 def group_ties(ties, X, stiffness=None):
@@ -53,13 +53,18 @@ def group_ties(ties, X, stiffness=None):
     """
     found, links = [], []
     for t in ties:
-        sec = np.unique(t.secondary)
-        iseg, H, _, _ = project_nodes(X[sec], X, t.main, t.search_distance(X))
+        if t.paired:
+            sec, own = np.unique(t.secondary, return_index=True)
+            main = t.main[own]
+            iseg, H, _, _ = project_pairs(X[sec], X[main], main[:, 2] == main[:, 3])
+        else:
+            sec, main = np.unique(t.secondary), t.main
+            iseg, H, _, _ = project_nodes(X[sec], X, main, t.search_distance(X))
         ok = iseg >= 0
         if not ok.all() and t.ignore == 0:
             raise ValueError('%s: secondary nodes %s find no main segment within the search distance' % (t.name, sec[~ok][:10].tolist()))
-        found.append((sec[ok], t.main[iseg[ok]], np.abs(H[ok]) > 1e-9))
-        links.append((t.name, sec[ok], t.main[iseg[ok]]))
+        found.append((sec[ok], main[iseg[ok]], np.abs(H[ok]) > 1e-9))
+        links.append((t.name, sec[ok], main[iseg[ok]]))
     owner = np.full(len(X), -1)
     again = []
     for i, (sec, _, _) in enumerate(found):
@@ -103,6 +108,84 @@ def group_ties(ties, X, stiffness=None):
                 out.append(TiedType2(np.concatenate(S), np.concatenate(G), spotflag=kind[0], free_rotation=kind[1], iproj=kind[2],
                                      chain=True, paired=True, name='level %d of %s' % (lv, ', '.join(names))))
     return out, penalties, links
+
+
+def surface_pairs(X, secondary, main, tolerance):
+    r"""Nodes that a tie surface to surface of Abaqus/Explicit holds, and their main segments
+
+    Parameters
+    ----------
+    X : (nn, 3) array
+        Initial coordinates of all nodes.
+    secondary, main : (n, 4) int arrays
+        Segments of the two surfaces.
+    tolerance : float
+        ``POSITION TOLERANCE``, length.
+
+    Returns
+    -------
+    nodes : (ns,) int array
+        Tied nodes.
+    segments : (ns, 4) int array
+        The closest main segment of each.
+
+    Notes
+    -----
+    A node is tied if its distance from the plane of the closest main segment is within the tolerance and its own part of the
+    secondary surface reaches over the main surface: from the node, the closest point lies in the direction `a e_1 + b e_2` with `0 \le
+    a, b \le \tfrac12` for the edges `e_1, e_2` of one of its segments. So nodes up to half an edge outside the main surface are tied, with
+    extrapolated shape functions. The rule was found from the lists of tied nodes that Abaqus/Explicit 2021 prints for a fuselage section with
+    nine ties, 56,455 nodes: it gives seven of the lists exactly, and misses 25 nodes in two others, where the elements are skewed.
+    """
+    from scipy.spatial import cKDTree
+    secondary, main = np.asarray(secondary, np.int64), np.asarray(main, np.int64)
+    nodes = np.unique(secondary)
+    ends = X[secondary]
+    reach = tolerance + np.linalg.norm(ends - ends[:, [1, 2, 3, 0]], axis=2).max()       # half of two edges, and the distance
+    P = X[main]
+    cen = P.mean(1)
+    rad = np.linalg.norm(P - cen[:, None], axis=2).max()
+    near = cKDTree(cen).query_ball_point(X[nodes], rad + reach)
+    I, J = np.repeat(np.arange(len(nodes)), [len(q) for q in near]), np.concatenate([np.asarray(q, np.int64) for q in near] + [np.zeros(0, np.int64)])
+    _, H, _, dist = project_pairs(X[nodes[I]], P[J], main[J, 2] == main[J, 3])
+    order = np.lexsort((dist, I))
+    first = order[np.r_[True, I[order][1:] != I[order][:-1]]] if len(order) else order
+    i, j, dist = I[first], J[first], dist[first]
+    n = np.cross(P[j, 2] - P[j, 0], P[j, 3] - P[j, 1])
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-300)
+    x = X[nodes[i]]
+    foot = x - (H[first][:, :, None] * P[j]).sum(1)
+    h = (foot * n).sum(1)
+    ok = np.abs(h) <= tolerance * (1 + 1e-9)
+    side = ok & (dist > np.abs(h) * (1 + 1e-9) + 1e-6 * reach)
+    if side.any():                          # beyond the border: the vector to the closest point of the segment, in the plane
+        q = np.nonzero(side)[0]
+        best, r = np.full(len(q), np.inf), np.zeros((len(q), 3))
+        y = x[q] - h[q, None] * n[q]
+        for k in range(4):
+            a, d = P[j[q], k], P[j[q], (k + 1) % 4] - P[j[q], k]
+            u = np.clip(((y - a) * d).sum(1) / np.maximum((d * d).sum(1), 1e-300), 0., 1.)
+            v = a + u[:, None] * d - y
+            c = np.linalg.norm(v, axis=1)
+            r = np.where((c < best)[:, None], v, r)
+            best = np.minimum(best, c)
+        row = np.full(len(X), -1)
+        row[nodes[i[q]]] = np.arange(len(q))
+        reached = np.zeros(len(q), bool)
+        for k in range(4):
+            before = np.where((k == 0) & (secondary[:, 3] == secondary[:, 2]), secondary[:, 2], secondary[:, k - 1])
+            after = np.where((k == 2) & (secondary[:, 3] == secondary[:, 2]), secondary[:, 0], secondary[:, (k + 1) % 4])
+            w = row[secondary[:, k]]
+            f = np.nonzero(w >= 0)[0]
+            e1, e2, v = X[after[f]] - X[secondary[f, k]], X[before[f]] - X[secondary[f, k]], r[w[f]]
+            a11, a12, a22 = (e1 * e1).sum(1), (e1 * e2).sum(1), (e2 * e2).sum(1)
+            b1, b2, det = (e1 * v).sum(1), (e2 * v).sum(1), a11 * a22 - a12 ** 2
+            det = np.maximum(det, 1e-300)
+            a, b = (a22 * b1 - a12 * b2) / det, (a11 * b2 - a12 * b1) / det
+            hit = (np.minimum(a, b) >= -1e-6) & (np.maximum(a, b) <= 0.5 + 1e-6)
+            reached[w[f[hit]]] = True
+        ok[q] = reached
+    return nodes[i[ok]], main[j[ok]]
 
 
 class TiePenalty:

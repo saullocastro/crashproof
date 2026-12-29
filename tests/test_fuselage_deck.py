@@ -216,3 +216,15 @@ def test_contact_search_by_distance(tmp_path, fused):
     (a, na), (b, nb) = r
     assert na == 500 and 3 <= nb < 60
     assert float((a.u - b.u).abs().max()) < 1e-9 * float(a.u.abs().max())
+
+
+def test_surface_pairs_take_nodes_half_an_edge_outside():
+    """A sheet of 10 mm elements over the end of another: the row 4 mm outside is tied, the row 6 mm outside is not"""
+    from crashproof.explicit.tie_groups import surface_pairs
+    grid = lambda x, z: np.array([[a, 10. * b, z] for b in range(3) for a in x])
+    c = np.array([[0, 1, 4, 3], [1, 2, 5, 4], [3, 4, 7, 6], [4, 5, 8, 7]])
+    for x, want in (([14., 24., 34.], [9, 10, 12, 13, 15, 16]), ([16., 26., 36.], [9, 12, 15])):
+        X = np.vstack((grid([0., 10., 20.], 0.), grid(x, 1.)))
+        n, seg = surface_pairs(X, c + 9, c, 1.1)
+        assert n.tolist() == want and set(seg.ravel()) <= set(range(1, 9))
+        assert not len(surface_pairs(X, c + 9, c, 0.9)[0])

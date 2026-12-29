@@ -204,7 +204,8 @@ Supported keywords
         ``TIE``), ``*TIE``
       - :class:`~crashproof.explicit.rbe.RBE2`, :class:`~crashproof.explicit.rbe.RBE3`,
         :class:`~crashproof.explicit.tied.TiedType2`: node to surface also for ``TYPE=SURFACE TO SURFACE``; ``NO ROTATION`` ->
-        ``free_rotation``; nodes outside the ``POSITION TOLERANCE`` are not tied (their number is in the report); chains of ties, nodes tied twice and
+        ``free_rotation``; nodes outside the ``POSITION TOLERANCE`` are not tied (their number is in the report), nodes up to half an element beside the main surface
+        are (:func:`~crashproof.explicit.tie_groups.surface_pairs`); chains of ties, nodes tied twice and
         the pairs that the general contact leaves out: :mod:`~crashproof.explicit.tie_groups`, :doc:`constraints`
     * - ``*BEAM SECTION`` on ``B31``, ``PIPE31`` (``RECT``, ``CIRC``, ``PIPE``,
         ``BOX``, ``I``, ``L``, ``TRAPEZOID``, ``HEX``, ``ARBITRARY``), ``*TRANSVERSE SHEAR STIFFNESS``
