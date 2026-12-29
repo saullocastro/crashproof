@@ -1,0 +1,192 @@
+r"""Features of fuselage drop-test decks: grouped ties, their contact exclusions, gravity, energies of sets, contact force
+
+The decks and the stored curves of Abaqus/Explicit are those of ``verif/crash/fuselage_drop``.
+"""
+import os
+import sys
+import warnings
+
+import numpy as np
+import pytest
+import torch
+
+from crashproof.explicit.from_abaqus import AbaqusWarning, SetEnergies, _general_contact_thickness, model_from_abaqus
+from crashproof.explicit.model import CrashModel
+from crashproof.explicit.plane_stress import ElasticPlaneStress
+from crashproof.explicit.shell4 import ShellQEPH
+from crashproof.explicit.solver import CrashSolver
+from crashproof.explicit.tie_groups import TiedPairs, group_ties
+from crashproof.explicit.tied import TiedType2
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'verif', 'crash', 'fuselage_drop'))
+import compare  # noqa: E402
+import decks  # noqa: E402
+
+
+def _model(tmp_path, case, **kw):
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', AbaqusWarning)
+        return model_from_abaqus(decks.write(str(tmp_path), case), **kw)
+
+
+@pytest.mark.parametrize('case', ['tie_push_nodes', 'tie_chain_nodes', 'tie_spin'])
+def test_ties_against_abaqus(case):
+    """Curves of tied plates within the limits of ``compare.LIMITS``"""
+    q, _ = compare.run(case, compiled=True, s4='qeph')
+    for k, lim in compare.LIMITS[case].items():
+        _, a, b = q[k]
+        assert np.abs(a - b).max() <= lim * np.abs(a).max(), k
+
+
+def test_node_tied_twice_keeps_the_momentum():
+    """Plates that hang on a node tied twice all get the impulse over the whole mass, and the energy balance closes"""
+    q, s = compare.run('tie_double', compiled=True, s4='qeph')
+    v = compare.momentum('tie_double', 'low')
+    for c in (0, 2, 4):
+        assert abs(q['V1_%d' % c][2][-1] / v - 1.) < 5e-3
+    assert abs(s.E['ALLKE'] + s.E['ALLIE'] - s.E['ALLWK']) < 1e-5 * s.E['ALLWK']
+
+
+def test_gravity_against_abaqus():
+    """Free fall and a clamped plate under the weight of a set with an amplitude"""
+    q, _ = compare.run('gravity', compiled=True, s4='qeph')
+    for k in ('U3_0', 'V3_0', 'U3_1', 'ALLWK'):
+        _, a, b = q[k]
+        assert np.abs(a - b).max() <= 0.03 * np.abs(a).max(), k
+
+
+def test_gravity_of_a_set_and_of_tied_nodes(tmp_path):
+    """The weight of a set is that of its elements; secondary nodes of ties carry theirs"""
+    m = _model(tmp_path, 'gravity')
+    s = CrashSolver(m)
+    free, held = 2.78e-6 * 1600 * 1.5 * 9810., 2.78e-6 * 1600 * 1.5 * 98100.
+    f = [float(np.sum(ld.value)) for ld in m.loads]
+    assert np.allclose(sorted(f), sorted([-2 * free, -held]), rtol=1e-12)
+    deck = decks.tie_push()
+    deck[deck.index('*OUTPUT, HISTORY, TIME INTERVAL=4e-05'):1] = []
+    i = next(k for k, x in enumerate(deck) if x.startswith('*CLOAD'))
+    deck[i:i + 2] = ['*DLOAD', ', GRAV, 9810, 0, 0, -1']
+    p = tmp_path / 'g.inp'
+    p.write_text('\n'.join(deck) + '\n')
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', AbaqusWarning)
+        m = model_from_abaqus(str(p))
+    s = CrashSolver(m)
+    w = np.asarray(m.loads[0].value)
+    assert np.all(w[63:] < 0) and np.isclose(w.sum(), -9810. * float(s.mass.sum()), rtol=1e-12)
+
+
+@pytest.mark.parametrize('extra', [decks.NODES, ', TYPE=NODE TO SURFACE'])
+def test_compiled_chain_equals_torch(tmp_path, monkeypatch, extra):
+    """Three tied plates with a tilting push, free and coupled rotations: compiled against torch ties"""
+    from crashproof.explicit.fused_tied import FusedTiedType2, fuse_ties
+    monkeypatch.setitem(decks.CASES, 'c', lambda: decks.tie_chain('up', extra))
+    r = []
+    for fused in (False, True):
+        m = _model(tmp_path, 'c', s4='qeph')
+        if fused:
+            assert fuse_ties(m) == 2 and all(type(t) is FusedTiedType2 for t in m.rigid)
+        s = CrashSolver(m)
+        s.w[:63] += torch.tensor([50., 20., 0.], dtype=torch.float64)
+        for _ in range(60):
+            s.step()
+        r.append(s)
+    for k in ('u', 'v', 'w', 'a', 'wdot', 'Ir'):
+        x, y = getattr(r[0], k), getattr(r[1], k)
+        assert float((x - y).abs().max()) <= 1e-9 * float(x.abs().max()), k
+
+
+def _stack(n=3):
+    """n unit plates 0.1 apart, each a little smaller than the one below, of four elements"""
+    X, conn = [], []
+    for k in range(n):
+        g = np.linspace(0.1 * k, 2. - 0.1 * k, 3)
+        X.append([[x, y, 0.1 * k] for y in g for x in g])
+        conn += [[9 * k + a for a in (i + 3 * j, i + 1 + 3 * j, i + 4 + 3 * j, i + 3 + 3 * j)] for j in (0, 1) for i in (0, 1)]
+    return np.array(X, float).reshape(-1, 3), np.array(conn)
+
+
+def test_group_ties_levels_and_closed_chain():
+    """The level of the chain orders the interfaces; a closed chain is refused; ties that do not meet stay as they are"""
+    X, c = _stack()
+    a, b = TiedType2(np.arange(9, 18), c[:4], dsearch=.15, name='a'), TiedType2(np.arange(18, 27), c[4:8], dsearch=.15, name='b')
+    for ties in ([a, b], [b, a]):
+        out, pen, links = group_ties(ties, X)
+        assert [t.name for t in out] == ['level 2 of b', 'level 1 of a'] and not pen and len(links) == 2
+    with pytest.raises(ValueError, match='closed chain'):
+        group_ties([a, TiedType2([4], c[4:8], dsearch=.15, name='back')], X)
+    same, pen, _ = group_ties([a], X)
+    assert same[0] is a and not pen
+
+
+def test_tied_pairs_by_definition():
+    """Every pair of a node and a segment against the definition: tied to a segment around the partner"""
+    X, c = _stack()
+    out = group_ties([TiedType2(np.arange(9, 18), c[:4], dsearch=.15), TiedType2(np.arange(18, 27), c[4:8], dsearch=.15)], X)[2]
+    P = TiedPairs(out[:1], c)
+    seg = dict(zip(out[0][1].tolist(), out[0][2].tolist()))
+    near = lambda s: {n for e in c.tolist() if set(e) & set(seg[s]) for n in e}
+    for n in range(27):
+        for e in c.tolist():
+            want = (n in seg and bool(near(n) & set(e))) or any(q in seg and n in near(q) for q in e)
+            assert bool(P.exclude(torch.tensor([[n]]), torch.tensor([e]))[0]) == want
+
+
+def test_contact_leaves_tied_pairs_out():
+    """Tied plates closer than their thickness have no candidates in the contact, torch and compiled"""
+    from crashproof.explicit.contact import Surface, Type25
+    from crashproof.explicit.fused_contact import fuse_contacts
+    X, c = _stack(2)
+    X = np.vstack((X, X[:9] + [0, 0, .3]))
+    c = np.vstack((c, c[:4] + 18))
+    n = []
+    for fused in (False, True):
+        for tied in (False, True):
+            t = TiedType2(np.arange(9, 18), c[:4], dsearch=.15, free_rotation=True)
+            ct = Type25(Surface(c, thick=.15, kseg=1e4))
+            if tied:
+                ct.tied_pairs = TiedPairs(group_ties([t], X)[2], c)
+            b = ShellQEPH(c, .15, ElasticPlaneStress(70000., .3, 2.7e-9))
+            m = CrashModel(X0=X, rot=np.ones(27, bool), blocks=[b], rigid=[t], contacts=[ct], T=1e-4)
+            if fused:
+                assert fuse_contacts(m) == 1
+            s = CrashSolver(m)
+            for _ in range(3):
+                s.step()
+            p = ct.passes[0]
+            n.append(set(zip(p.sec[p.cand[0]].tolist(), p.cand[1].tolist())))
+            assert np.isfinite(float(s.v.abs().max()))
+    P = ct.tied_pairs
+    for all_, left in (n[:2], n[2:]):
+        out = {k for k in all_ if bool(P.exclude(torch.tensor([[k[0]]]), torch.tensor([c[k[1]].tolist()]))[0])}
+        assert out and left == all_ - out and all(k[0] < 18 and k[1] < 8 for k in out)
+
+
+def test_contact_thickness_of_a_rectangle():
+    """0.6 times the smallest height of the triangles: the factor 0.15818 that Abaqus reports for 40 x 38 and 104.5"""
+    X = np.array([[0., 0, 0], [40, 0, 0], [40, 38, 0], [0, 38, 0]])
+    th, f = _general_contact_thickness(np.array([[0, 1, 2, 3]]), np.array([104.5]), X)
+    assert abs(f - 0.15818) < 1e-5 and abs(th[0] - 0.15818 * 104.5) < 1e-3
+
+
+@pytest.mark.parametrize('s4', ['shell4fi', 'qeph', 'shell4'])
+def test_options_and_outputs(tmp_path, s4):
+    """The three blocks for S4, energies of sets that add up, and the probes of the output requests"""
+    from crashproof.explicit.from_abaqus import agent_output_from_abaqus
+    m = _model(tmp_path, 'thick', s4=s4)
+    assert {type(b).__name__ for b in m.blocks} == {{'shell4fi': 'Shell4FI', 'qeph': 'ShellQEPH', 'shell4': 'Shell4'}[s4]}
+    s = CrashSolver(m)
+    out = m.abaqus.output
+    assert [n for n, _ in out['contact_history']] == ['GROUND_BOTH'] and [n for n, _, _ in out['set_energies']] == ['BLOCK']
+    e = SetEnergies(s, out['set_energies'][0][1])
+    assert abs(e.ALLKE(s) / s.E['ALLKE'] - 1.) < 1e-9 and e.ALLIE(s) == 0.
+    agent_output_from_abaqus(s, str(tmp_path / 'run'))
+    s.step()
+
+
+def test_rotating_velocity_on_two_lines(tmp_path):
+    """The axis on the second data line, as the Keywords Guide has it: v = omega x r"""
+    s = CrashSolver(_model(tmp_path, 'tie_spin'))
+    r = s.X0 - torch.tensor([0., 30., 0.], dtype=torch.float64)
+    v = torch.linalg.cross(torch.tensor([300., 0., 0.], dtype=torch.float64).expand_as(r), r)
+    assert float((torch.as_tensor(s.model.v0) - v).abs().max()) < 1e-9

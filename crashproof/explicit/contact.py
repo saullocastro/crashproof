@@ -992,6 +992,10 @@ class _Interface:
                 ps = p.piece[p.sec[ip] if p.kind == 'ns' else p.sec[ip, 0]]
                 keep = keep | (ps != p.piece[p.main[jm, 0]])
             ip, jm = ip[keep], jm[keep]
+        tp = getattr(self, 'tied_pairs', None)
+        if tp is not None and len(ip):         # partners that a tie joins (tie_groups.TiedPairs)
+            keep = ~tp.exclude(p.sec[ip].reshape(len(ip), -1), p.main[jm])
+            ip, jm = ip[keep], jm[keep]
         return ip, jm
 
     def _dist0(self, p, ip, jm, X0):

@@ -458,6 +458,15 @@ class CompiledContact:
         if total:
             self._kz.broad(p._kidx, 1, X0, u, skeys, sidx, lidx, none, cptr, cj, lo_l, h, dims, self.margin + xcap,
                            SLACK)
+        tp = getattr(self, 'tied_pairs', None)
+        if tp is not None and total:           # partners that a tie joins (tie_groups.TiedPairs)
+            ip = torch.repeat_interleave(torch.arange(nsec, device=dev), cnt.long())
+            keep = ~tp.exclude(p.sec[ip].reshape(total, -1), p.main[cj[:total].long()])
+            j = cj[:total][keep]
+            cj[:len(j)] = j
+            cj = cj[:len(j)]
+            cnt = torch.zeros_like(cnt).index_add_(0, ip, keep.to(cnt.dtype))
+            cptr[1:] = torch.cumsum(cnt, 0)
         self._set_cand(p, cnt, cj, cptr)
 
     def _buf(self, p, name, n, dtype=torch.int32, exact=False):

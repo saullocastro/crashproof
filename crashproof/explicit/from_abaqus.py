@@ -32,6 +32,7 @@ import numpy as np
 import torch
 
 from crashproof.abaqus import AbaqusInput, _float, _trim, element_face, element_faces
+from crashproof.explicit.from_radioss import _Gravity
 from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed
 
 __all__ = ['model_from_abaqus', 'solver_from_abaqus', 'AbaqusInfo', 'AbaqusWarning',
@@ -932,6 +933,55 @@ def traction_separation(owner, elastic, rep, T0=1., Kvals=None):
 # ------------------------------------------------------------------------------------------
 # model
 # ------------------------------------------------------------------------------------------
+class ElementGravity(_Gravity):
+    r"""``*DLOAD, GRAV``: the weight of elements at their nodes
+
+    A load of ``model.loads`` and a block without elements of ``model.blocks``, as the gravity of the Radioss reader.
+
+    Parameters
+    ----------
+    blocks : list
+        Element blocks of the model.
+    nn : int
+        Number of nodes.
+    dof : int
+        Direction, 0-2.
+    g : float
+        Acceleration along it, length per time^2.
+    amplitude : Amplitude
+        Factor over time.
+    elements : list of (block, row), optional
+        Elements with weight. Default ``None``: all.
+    added : (nn,) array, optional
+        Point masses with weight.
+
+    Notes
+    -----
+    `f_i = g\,a(t) \sum_e m_e^i` with the share `m_e^i` of the node in the lumped mass of the element, without mass scaling. The
+    weight of the secondary node of a tie stays at that node, whose tie moves it on together with its moment.
+    """
+
+    def __init__(self, blocks, nn, dof, g, amplitude, elements=None, added=None):
+        super().__init__(np.arange(nn), dof, g, amplitude)
+        self._blocks, self._rows, self._added = [b for b in blocks if not isinstance(b, _Gravity)], None, added
+        if elements is not None:
+            self._rows = {}
+            for b, k in elements:
+                self._rows.setdefault(id(b), []).append(k)
+
+    @property
+    def value(self):
+        r"""Forces (nn,) with the amplitude 1"""
+        if self._value is None:
+            m = np.zeros(len(self.nodes)) if self._added is None else np.array(self._added, float)
+            for b in self._blocks:
+                f = torch.zeros(b.ne, dtype=self.dtype, device=self.dev)
+                f[slice(None) if self._rows is None else self._rows.get(id(b), [])] = 1.
+                m += b.masses(f)[0].cpu().numpy()
+            self._value = m * self.g
+        return self._value
+
+
 def _amplitude(inp, name, rep, where):
     r"""Amplitude of an ``AMPLITUDE=`` parameter (``None`` name: constant)"""
     if not name:
@@ -981,7 +1031,7 @@ def _thickness_points(n, rule):
 
 
 def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10='error',
-                      thickness_rule='simpson', hg_visc_energy='end'):
+                      thickness_rule='simpson', hg_visc_energy='end', s4='shell4fi'):
     r"""Build a :class:`~crashproof.explicit.model.CrashModel` from an Abaqus/Explicit deck
 
     Parameters
@@ -1016,6 +1066,11 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
         (:class:`~crashproof.explicit.shell4.Shell4`): with the viscous forces at the end of the
         increment (default) or with their mean over it, the work they do in the discrete energy
         balance. The motion is the same.
+    s4 : {'shell4fi', 'qeph', 'shell4'}
+        Block of the ``S4`` shells: ``'shell4fi'`` (default) :class:`~crashproof.explicit.shell4fi.Shell4FI`, fully integrated as
+        S4; ``'qeph'`` :class:`~crashproof.explicit.shell4.ShellQEPH`, one point with physical stabilisation, and ``'shell4'``
+        :class:`~crashproof.explicit.shell4.Shell4`, one point with viscous-elastic hourglass control as for S4R: cheaper, and reported as
+        approximated.
 
     Returns
     -------
@@ -1259,7 +1314,7 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
             label = '%s%s:%s' % (sec['prefix'], kw.pname('ELSET'), et)
             blk = _section_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, bulk,
                                  shell_ithick, c3d8, elem_seg_k, X, c3d10=c3d10,
-                                 thickness_rule=thickness_rule)
+                                 thickness_rule=thickness_rule, s4=s4)
             if blk is None:
                 if not any(a[0] == 'error' for a in kw.actions):
                     rep.error(kw, 'no block: material %s not mapped' % sec['material'])
@@ -1328,7 +1383,7 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
     surf_cache = {}
     interactions_used = set()
     out = dict(hist_dt=None, fields_dt=None, node_history=[], energy=False, field_nodes=[],
-               field_elements=[])
+               field_elements=[], set_energies=[], contact_history=[])
     info.output = out
     default_amp = (step['kw'].pname('AMPLITUDE') if step is not None else None) or 'STEP'
 
@@ -1393,17 +1448,27 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
                         rep.error(kw, 'dof %d (translations 1-3 only)' % d)
                 rep.mapped(kw, 'initial translational velocities')
             elif typ == 'ROTATING VELOCITY':
-                for row in kw.data:
-                    r = [_float(s) if i else s for i, s in enumerate(_trim(row))]
-                    if not r:
-                        continue
+                rows = [q for q in (_trim(row) for row in kw.data) if q]
+                while rows:
+                    r = rows.pop(0)
+                    q = [_float(x) if x else 0. for x in r[1:]]
+                    vt = np.zeros(3)
+                    if len(q) >= 7:             # all numbers on one line: omega, a, b
+                        w, a, b = q[0], np.array(q[1:4]), np.array(q[4:7])
+                    elif rows:                  # set, omega, translational velocity; a, b on the next line
+                        w = q[0]
+                        vt[:len(q) - 1] = q[1:4]
+                        p = [_float(x) if x else 0. for x in rows.pop(0)] + [0.] * 6
+                        a, b = np.array(p[:3]), np.array(p[3:6])
+                    else:
+                        rep.error(kw, 'no line with the axis')
+                        break
                     nodes = nodes_of(r[0], scope, kw)
-                    w, a, b = r[1], np.array(r[2:5]), np.array(r[5:8])
                     k = (b - a) / np.linalg.norm(b - a)
-                    v0[nodes] += np.cross(w * k, X[nodes] - a)
+                    v0[nodes] += vt + np.cross(w * k, X[nodes] - a)
                     w0[nodes] = w * k
                     have_w0 = True
-                rep.mapped(kw, 'rotating velocity (no translational part on the line)')
+                rep.mapped(kw, 'rotating velocity')
             elif typ == 'TEMPERATURE':
                 thermal = [b for b in blocks if getattr(getattr(b, 'material', None), 'temperature_index', None)
                            is not None or getattr(b, 'thermal', None) is not None]
@@ -1441,7 +1506,8 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
             if not in_step:
                 rep.error(kw, '*CLOAD outside the step')
         elif nm in ('DSLOAD', 'DLOAD'):
-            _pressure(inp, kw, scope, rep, loads, default_amp, T, elem_block)
+            _pressure(inp, kw, scope, rep, loads, default_amp, T, elem_block, blocks, rigid, added,
+                      dt_min_target)
         elif nm == 'COUPLING':
             _coupling(inp, kw, scope, rep, rigid)
         elif nm == 'TIE':
@@ -1503,6 +1569,8 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
                 if not o.actions:
                     rep.ignored(o, 'option of an unused *%s' % kw.name)
 
+    tie_links = _group_ties(rigid, blocks, info, rep, X)
+
     # ---------------------------------------------------------------- contact
     for kw, scope, in_step in model_kws:
         if kw.name == 'CONTACT PAIR':
@@ -1518,6 +1586,11 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
                 if not o.actions:
                     rep.ignored(o, 'option of an unused interaction')
 
+    if tie_links:
+        from crashproof.explicit.tie_groups import TiedPairs
+        for c in contacts_:
+            if type(c).__name__ == 'Type25':
+                c.tied_pairs = TiedPairs(tie_links, np.concatenate([q.segs_np for q in (c.surf1, c.surf2) if q is not None]))
     # cohesive contacts are blocks
     contacts = []
     for c in contacts_:
@@ -1642,7 +1715,7 @@ def _spring_blocks(inp, sec, kw, rep):
 
 
 def _section_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, bulk, shell_ithick, c3d8,
-                   elem_seg_k, X, c3d10='error', thickness_rule='simpson'):
+                   elem_seg_k, X, c3d10='error', thickness_rule='simpson', s4='shell4fi'):
     r"""Element block of one section and element type (``None`` if not supported)"""
     nm = kw.name
     mat_name = sec['material']
@@ -1668,7 +1741,7 @@ def _section_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, bulk, shell_ithi
     if nm == 'SHELL SECTION':
         if et in _SHELL_TYPES:
             return _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick,
-                                elem_seg_k, Q, X, thickness_rule=thickness_rule)
+                                elem_seg_k, Q, X, thickness_rule=thickness_rule, s4=s4)
         if et == 'SC8R':
             rep.params(kw, ('ELSET', 'MATERIAL', 'SECTION INTEGRATION', 'CONTROLS'),
                        harmless=('THICKNESS MODULUS', 'STACK DIRECTION'))
@@ -1810,7 +1883,7 @@ def _tetpenta_block(kw, et, conn, sel, ctl, mats, mat_name, rep, bulk, c3d10, el
 
 
 def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem_seg_k, Q, X,
-                 thickness_rule='simpson'):
+                 thickness_rule='simpson', s4='shell4fi'):
     from crashproof.explicit.composite import LayeredSection, Ply
     rep.params(kw, ('ELSET', 'MATERIAL', 'COMPOSITE', 'ORIENTATION', 'SECTION INTEGRATION',
                     'CONTROLS', 'OFFSET'),
@@ -1922,6 +1995,14 @@ def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem
         hg = (ctl.pname('HOURGLASS') if ctl is not None else None) or 'RELAX STIFFNESS'
         rep.approx(kw, '%s -> Shell4 (Belytschko-Tsay, drill penalty %g); hourglass %s by the '
                    'Shell4 coefficients' % (et, drill, hg))
+    elif et == 'S4' and s4 == 'qeph':
+        from crashproof.explicit.shell4 import ShellQEPH
+        blk = ShellQEPH(conn, t_total, material, N=N, ithick=shell_ithick, drilling=drill, thickness_rule=hrule, shear_factor=shear)
+        rep.approx(kw, "S4 -> ShellQEPH (one point in the plane, physical stabilisation; s4='qeph')")
+    elif et == 'S4' and s4 == 'shell4':
+        from crashproof.explicit.shell4 import Shell4
+        blk = Shell4(conn, t_total, material, N=N, ithick=shell_ithick, drilling=drill, thickness_rule=hrule, shear_factor=shear)
+        rep.approx(kw, "S4 -> Shell4 (Belytschko-Tsay, one point in the plane, viscous-elastic hourglass control; s4='shell4')")
     elif et == 'S4':
         from crashproof.explicit.shell4fi import Shell4FI
         blk = Shell4FI(conn, t_total, material, N=N, ithick=shell_ithick, thickness_rule=hrule, shear_factor=shear)
@@ -2182,7 +2263,34 @@ def _boundary(inp, kw, scope, in_step, rep, presc, rigid_slaves, rot, rigid_by_r
         rep.mapped(kw, 'boundary conditions')
 
 
-def _pressure(inp, kw, scope, rep, loads, default_amp, T, elem_block):
+def _gravity(inp, kw, r, els, amp, rep, blocks, elem_block, rigid, added, dt_min_target):
+    r"""``GRAV`` line of ``*DLOAD``: magnitude and direction; ``els`` ``None`` for the whole model"""
+    from crashproof.explicit.from_radioss import _Gravity
+    v = [_float(x) if x else 0. for x in r[2:6]] + [0.] * 4
+    g, d = v[0], np.array(v[1:4])
+    if not np.linalg.norm(d) > 0.:
+        rep.error(kw, 'GRAV without a direction')
+        return []
+    d = d / np.linalg.norm(d)
+    bodies = [b for b in rigid if hasattr(b, 'icog')]
+    if els is not None and any(int(e) not in elem_block for e in els):
+        rep.error(kw, 'GRAV on elements of rigid bodies or without mass in the set %s' % r[0])
+        return []
+    if dt_min_target:
+        rep.approx(kw, 'gravity acts on the masses without mass scaling')
+    out = []
+    for i in np.nonzero(d)[0]:
+        if els is None and bodies:
+            q = _Gravity(np.arange(inp.nn), int(i), g * d[i], amp, bodies)
+        else:
+            q = ElementGravity(blocks, inp.nn, int(i), g * d[i], amp,
+                               None if els is None else [elem_block[int(e)] for e in els], added if els is None else None)
+        blocks.append(q)
+        out.append(q)
+    return out
+
+
+def _pressure(inp, kw, scope, rep, loads, default_amp, T, elem_block, blocks, rigid, added, dt_min_target):
     from crashproof.explicit.pressure import Pressure
     rep.params(kw, ('AMPLITUDE', 'OP'))
     amp = _amplitude(inp, kw.pname('AMPLITUDE'), rep, kw) if kw.has('AMPLITUDE') \
@@ -2192,6 +2300,17 @@ def _pressure(inp, kw, scope, rep, loads, default_amp, T, elem_block):
         if not r:
             continue
         lt = r[1].upper()
+        if lt == 'GRAV' and kw.name == 'DLOAD':
+            try:
+                els = inp.elem_ref(r[0], scope) if r[0] else None
+            except KeyError as e:
+                rep.error(kw, str(e))
+                continue
+            q = _gravity(inp, kw, r, els, amp, rep, blocks, elem_block, rigid, added, dt_min_target)
+            loads.extend(q)
+            if q:
+                rep.mapped(kw, 'gravity on %s' % (r[0] or 'the whole model'))
+            continue
         val = _float(r[2]) if len(r) > 2 else 0.
         if kw.name == 'DSLOAD':
             if lt != 'P':
@@ -2229,7 +2348,8 @@ def _pressure(inp, kw, scope, rep, loads, default_amp, T, elem_block):
         elements = _segment_elements(els, elem_block)
         loads.append(Pressure(segs, value=-val, amplitude=amp, elements=elements,
                               name='*%s %s' % (kw.name, r[0])))
-    rep.mapped(kw, 'pressure (follower load)')
+    if any(isinstance(q, Pressure) and q.name.startswith('*%s ' % kw.name) for q in loads) or not kw.actions:
+        rep.mapped(kw, 'pressure (follower load)')
 
 
 def _connector_law(inp, ckw, rep, fkw):
@@ -2655,9 +2775,10 @@ def _general_contact_thickness(segs, th, X):
     20 % to 60 % depending on the element geometry (*Surface properties for general contact*);
     the element thickness is not changed. The verification deck ``impact_steel`` (1 mm square
     S4R facets, thickness 1) reports a scaling factor 0.42426 = 0.3 sqrt(2) in the status
-    file, i.e. 0.3 times the diagonal, and the first contact time then matches. The rule used
-    here caps the thickness of a quadrilateral facet at 0.3 times its shorter diagonal;
-    triangles are not capped (rule unknown). Returns the capped thicknesses and the smallest
+    file, i.e. 0.3 times the diagonal, and the first contact time then matches. For the facets of
+    40 x 38 with the thickness 104.5 of ``verif/crash/fuselage_drop`` it reports 0.15818, which is 0.6 times the smallest
+    height of the triangles that the diagonals cut from the facet; on a square this is 0.3 times the diagonal. The rule used
+    here is that one for quadrilateral facets; triangles are not capped (rule not checked). Returns the capped thicknesses and the smallest
     scale factor applied (1 if none).
     """
     th = th.copy()
@@ -2665,9 +2786,13 @@ def _general_contact_thickness(segs, th, X):
     if not q.any():
         return th, 1.
     xs = X[segs[q]]
-    dmin = np.minimum(np.linalg.norm(xs[:, 2] - xs[:, 0], axis=1),
-                      np.linalg.norm(xs[:, 3] - xs[:, 1], axis=1))
-    cap = 0.3 * dmin
+    hmin = np.full(len(xs), np.inf)
+    for k in range(4):                              # triangle of the corners k - 1, k, k + 1
+        a, b, c = xs[:, k - 1], xs[:, k], xs[:, (k + 1) % 4]
+        area2 = np.linalg.norm(np.cross(b - a, c - a), axis=1)
+        hmin = np.minimum(hmin, area2 / np.maximum(np.max([np.linalg.norm(b - a, axis=1), np.linalg.norm(c - b, axis=1),
+                                                           np.linalg.norm(a - c, axis=1)], axis=0), 1e-300))
+    cap = 0.6 * hmin
     tq = th[q]
     fac = np.where(tq > cap, cap / tq, 1.)
     th[q] = tq * fac
@@ -2933,7 +3058,7 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
                                        'all exterior' if nm == '*ALL' else nm, gc_scale=gcs))
             if gcs[0] < 1.:
                 rep.approx(kw, 'contact thickness of the shell facets of %s scaled back as Abaqus '
-                           'does, to 0.3 times the shorter facet diagonal (smallest factor %.5g)'
+                           'does, to 0.6 times the smallest height of the triangles of a facet (smallest factor %.5g)'
                            % (nm, gcs[0]))
         if surfs is None:
             continue
@@ -2986,14 +3111,42 @@ def _tie(inp, kw, scope, rep, rigid, elem_seg_k):
             ts = max(elem_seg_k.get(int(e), (0., 0.))[0] for e in sels)
         tm = np.array([elem_seg_k.get(int(e), (0., 0.))[0] for e in mels])
         ds = float(kw.p('POSITION TOLERANCE', 0.) or 0.)
-        rigid.append(TiedType2(sec, msegs, spotflag=4 if kw.has('NO ROTATION') else 0,
-                               dsearch=ds, t_main=tm, t_sec=ts, ignore=1,
+        rigid.append(TiedType2(sec, msegs, free_rotation=kw.has('NO ROTATION'), dsearch=ds, t_main=tm, t_sec=ts, ignore=1,
                                name='tie %s' % kw.p('NAME', '')))
+        rigid[-1]._kw, rigid[-1]._k = kw, min(k for k in (elem_seg_k.get(int(e), (0., 0.))[1] for e in mels) if not isinstance(k, tuple)) \
+            if any(not isinstance(elem_seg_k.get(int(e), (0., 0.))[1], tuple) for e in mels) else 0.
     if (kw.pname('ADJUST') or 'YES') == 'YES':
         rep.approx(kw, 'tie -> TiedType2 (node-to-surface); ADJUST=YES: secondary nodes not '
                    'moved onto the main surface; nodes outside the tolerance dropped')
     else:
         rep.approx(kw, 'tie -> TiedType2 (node-to-surface); nodes outside the tolerance dropped')
+
+
+def _group_ties(rigid, blocks, info, rep, X):
+    r"""Ties of the deck in ``rigid`` and ``blocks`` by :func:`~crashproof.explicit.tie_groups.group_ties`; the held nodes of each"""
+    from crashproof.explicit.tie_groups import group_ties
+    ties = [t for t in rigid if hasattr(t, '_kw')]
+    if not ties:
+        return []
+    known = {t.name: t._kw for t in ties}
+    out, penalties, links = group_ties(ties, X, lambda t: 0.1 * t._k)
+    info.ties = {name: dict(secondary=s, main=g) for name, s, g in links}
+    for t, (name, s, _) in zip(ties, links):
+        n = len(t.secondary)
+        if len(s) < n:
+            rep.approx(t._kw, '%d of %d nodes within the tolerance; the others are not tied' % (len(s), n))
+    for p in penalties:
+        q = [k for n, k in known.items() if p.name.startswith(n + ' (')]
+        rep.approx(q[0], '%d nodes are tied by an earlier *TIE already: held here by penalties' % p.ne)
+    if out is not ties:
+        at = next(i for i, t in enumerate(rigid) if t is ties[0])
+        rest = [t for t in rigid if not hasattr(t, '_kw')]
+        at = sum(1 for t in rigid[:at] if not hasattr(t, '_kw'))
+        rigid[:] = rest[:at] + out + rest[at:]
+        blocks.extend(penalties)
+        for t in ties:
+            rep.mapped(t._kw, 'part of a group of ties that meet')
+    return links
 
 
 _NODE_VARS = {'U1', 'U2', 'U3', 'U', 'V1', 'V2', 'V3', 'V', 'RF1', 'RF2', 'RF3', 'RF', 'UR1',
@@ -3027,6 +3180,18 @@ def _output(inp, kw, rep, out, T):
         rep.mapped(kw, '%s output every %s' % ('history' if hist else 'field', dt))
     for o in kw.options:
         if o.name == 'ENERGY OUTPUT':
+            rep.params(o, ('ELSET',), harmless=('VARIABLE',))
+            names = [v.upper() for v in o.fields()]
+            if hist and o.has('ELSET'):
+                good = [v for v in names if v in ('ALLIE', 'ALLKE', 'ALLPD')]
+                if len(good) < len(names):
+                    rep.ignored(o, 'energies %s of a set not written' % [v for v in names if v not in good])
+                try:
+                    out['set_energies'].append((o.pname('ELSET'), inp.elset(o.pname('ELSET')), good))
+                    rep.mapped(o, 'energies of the element set')
+                except KeyError as e:
+                    rep.error(o, str(e))
+                continue
             out['energy'] = True
             rep.mapped(o, 'energies of the run folder')
         elif o.name == 'NODE OUTPUT':
@@ -3059,6 +3224,15 @@ def _output(inp, kw, rep, out, T):
                 out['field_elements'].extend(v.upper() for v in o.fields())
                 rep.mapped(o, 'element fields (S, Mises, PEEQ, thickness, status of the run '
                            'folder)')
+        elif o.name == 'CONTACT OUTPUT' and hist and o.has('SURFACE') and [v.upper() for v in o.fields()] == ['CFT']:
+            rep.params(o, ('SURFACE',))
+            try:
+                segs, _ = inp.surface_segments(o.pname('SURFACE'))
+            except (KeyError, NotImplementedError) as e:
+                rep.error(o, str(e))
+                continue
+            out['contact_history'].append((o.pname('SURFACE'), np.unique(segs)))
+            rep.mapped(o, 'sum of the contact forces on the surface')
         else:
             rep.ignored(o, 'output not written')
 
@@ -3075,6 +3249,56 @@ def solver_from_abaqus(model, **kw):
     """
     from crashproof.explicit.solver import CrashSolver
     return CrashSolver(model, **kw)
+
+
+class SetEnergies:
+    r"""Energies of an element set of a deck
+
+    Parameters
+    ----------
+    solver : CrashSolver
+        Its model comes from :func:`model_from_abaqus`.
+    elements : int array
+        Elements, counted as in the reader.
+
+    Notes
+    -----
+    ``ALLIE`` and ``ALLPD`` are sums of the energies of the elements, ``ALLKE = 1/2 sum (m |v|^2 + I |w|^2)`` with their lumped
+    masses and inertias at the nodes and the velocities of the middle of the last increment.
+    """
+
+    def __init__(self, solver, elements):
+        want = np.zeros(int(max(elements)) + 1, bool)
+        want[elements] = True
+        self.rows, self.m = [], torch.zeros(solver.nn, dtype=solver.dtype, device=solver.dev)
+        self.i = torch.zeros_like(self.m)
+        for b in solver.model.abaqus.blocks.values():
+            e = np.asarray(getattr(b, 'abaqus_elements', []), np.int64)
+            q = (e < len(want)) & want[np.minimum(e, len(want) - 1)] if len(e) else np.zeros(0, bool)
+            if q.any():
+                f = torch.as_tensor(q.astype(float), dtype=solver.dtype, device=solver.dev)
+                self.rows.append((b, None if q.all() else f))
+                m, i = b.masses(f)
+                self.m += m
+                self.i += i
+
+    def ALLIE(self, solver):
+        r"""Internal energy; ``solver``: the solver (not used)"""
+        return sum(float((b.eint if f is None else b.eint * f).sum()) for b, f in self.rows)
+
+    def ALLKE(self, solver):
+        r"""Kinetic energy; ``solver``: the solver"""
+        return 0.5 * float((self.m[:, None] * solver.v ** 2 + self.i[:, None] * solver.w ** 2).sum())
+
+    def ALLPD(self, solver):
+        r"""Plastic dissipation; ``solver``: the solver (not used)"""
+        from crashproof.explicit.solver import dissipation_kind
+        out = 0.
+        for b, f in self.rows:
+            if hasattr(b, 'edis') and dissipation_kind(b.material) == 'plastic':
+                e = b.edis if getattr(b, 'edmd', None) is None else b.edis - b.edmd
+                out += float((e if f is None else e * f).sum())
+        return out
 
 
 def agent_output_from_abaqus(solver, run_dir, **kw):
@@ -3125,6 +3349,15 @@ def agent_output_from_abaqus(solver, run_dir, **kw):
             probes.append(Probe('%s_%s' % (v, nset), fn, {'u': 'length', 'v': 'velocity',
                                                           'a': 'acceleration'}[attr],
                                 '%s of the nodes of %s' % (v, nset), shape=(len(nodes),)))
+    for name, nodes in out['contact_history']:
+        idx = torch.as_tensor(nodes, device=solver.dev)
+        for c in range(3):
+            probes.append(Probe('CFT%d_%s' % (c + 1, name), lambda s, c=c, i=idx: float(s.fcont[i, c].sum()), 'force',
+                                'contact force on the surface %s' % name))
+    for name, els, vars_ in out['set_energies']:
+        q = SetEnergies(solver, els)
+        for v in vars_:
+            probes.append(Probe('%s_%s' % (v, name), lambda s, q=q, v=v: getattr(q, v)(s), 'energy', '%s of the element set %s' % (v, name)))
     args = dict(hist_dt=out.get('hist_dt'), fields_dt=out.get('fields_dt'), probes=probes)
     args.update(kw)
     return AgentOutput(solver, run_dir, **args)
