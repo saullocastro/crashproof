@@ -1838,6 +1838,35 @@ arrays saved by ``bitwise_build.py`` (7,648: contact, rigid bodies, ties, mixed 
 ``bitwise_solid.py`` and ``bitwise_shell.py`` differ from the version before in any
 bit (CPU).
 
+Fuselage drop tests: small decks
+--------------------------------
+
+The decks of ``verif/crash/fuselage_drop`` have one feature each of the drop-test decks of the public F-28 data set (doi 10.5281/zenodo.7724227).
+Abaqus/Explicit 2021 in double precision against ``compare.py``, largest difference over the run in parts of the largest value:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 22 48 30
+
+    * - Case
+      - Compared
+      - Difference
+    * - ``gravity``
+      - free fall, displacement and velocity; deflection of a clamped plate, work
+      - 4e-4; 1.4e-2
+    * - ``tie_spin``
+      - two plates 5 mm apart that turn as one body: velocity of the upper one; kinetic energies of the plates, constant in both
+      - 1.4e-3; 2.2e-2 (rotary inertia of the nodes)
+    * - ``tie_push_nodes``, ``tie_chain_nodes``
+      - one tie and a chain of two, node to surface: velocities; work
+      - 8e-4; 3e-6
+    * - ``tie_push``, ``tie_chain``, ``tie_double``
+      - the same surface to surface, and nodes tied twice: velocity against impulse over mass
+      - crashproof 3e-4, 4e-4, 4e-3; Abaqus 3.1e-2, 0.26, 0.71
+    * - ``thick``
+      - fall of a plate 104.5 thick with elements of 40 x 38: path of its corners, with the first contact and the rebound
+      - 3e-3
+
 A full-scale crash model
 ------------------------
 
