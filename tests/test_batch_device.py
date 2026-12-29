@@ -272,7 +272,7 @@ def test_no_synchronisation_per_increment(monkeypatch):
 
 
 @pytest.mark.parametrize('mode', MODES)
-@pytest.mark.parametrize('case', ['mixed/fused', 'tetnodal/fused', 'tet10/fused', 'pressfree/fused', 'ply/fused', 'bars/fused',
+@pytest.mark.parametrize('case', ['mixed/fused', 'shells/fused', 'tetnodal/fused', 'tet10/fused', 'pressfree/fused', 'ply/fused', 'bars/fused',
                                   'contact25/all', 'contact7/all', 'contact24/all'])
 def test_blocks(case, mode):
     r"""All compiled element blocks, ties and contacts of ``check_batch.py`` against the own runs: every array bit for bit"""
