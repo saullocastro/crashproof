@@ -38,7 +38,8 @@ namespace fext {
 struct TieArrays {
     int ns;                  // secondary nodes
     int nq;                  // main nodes (distinct nodes of the segments, increasing)
-    int rotc;                // 1: rotational coupling (standard formulation, main rotations)
+    int rotc;                // 1: rotational coupling (standard formulation, main rotations); 2: the
+                             // same offsets, but the secondary rotations stay free (free_rotation)
     const int32_t* sec;      // (ns) secondary nodes
     const int32_t* seg;      // (ns, 4) segment nodes
     const double* H;         // (ns, 4) shape functions (force, velocity)
@@ -66,6 +67,9 @@ struct TieArrays {
     double* Iadd;            // (nn) inertia increment at the main nodes from this tie (rotc)
     const double* Mprev;     // (nn, 3) moments from the ties before this one, null: none
     const double* Iprev;     // (nn) inertia increments from the ties before this one, null: none
+    const double* Fup;       // (nn, 3) forces, moments and (nn) inertias that ties hanging on the
+    const double* Mup;       // secondary nodes of this one (chains) moved to them, null: none
+    const double* Iup;
 };
 
 struct TieNodes {
@@ -167,7 +171,8 @@ FEX_HD inline void tie_velocity_node(const TieArrays& T, const TieNodes& N, int 
             for (int c = 0; c < 3; c++) v[c] = v[c] + (c1 * txd[c] + c2 * ttxd[c]) / dt;
         }
         double r = N.rot[s] ? 1. : 0.;
-        for (int c = 0; c < 3; c++) N.w[3 * s + c] = wbar[c] * r;
+        if (T.rotc == 1)
+            for (int c = 0; c < 3; c++) N.w[3 * s + c] = wbar[c] * r;
     }
     for (int c = 0; c < 3; c++) N.v[3 * s + c] = v[c];
 }
@@ -176,7 +181,8 @@ FEX_HD inline void tie_velocity_node(const TieArrays& T, const TieNodes& N, int 
 // offset, moment about the projection, inertia term, normal/tangential parts (n+1 geometry)
 // Notes:
 //   fs = fext + fcont - fint and ms likewise; the moment about the projection is ms + d x fs and
-//   the inertia term Is + |d|^2 m_s. The normal of the segment is the product of its diagonals.
+//   the inertia term Is + |d|^2 m_s. With free secondary rotations (rotc 2) the moment is d x fs
+//   and Is = 0. In a chain the forces that other ties moved to the node are part of fs and ms. The normal of the segment is the product of its diagonals.
 // References:
 //   Altair Engineering, Radioss Theory Manual, "Interfaces", "Tied Interface (TYPE2)".
 //   tied.py, TiedType2.update_acceleration (torch reference).
@@ -186,6 +192,10 @@ FEX_HD inline void tie_force_node(const TieArrays& T, const TieNodes& N, int i) 
     for (int c = 0; c < 3; c++) {
         fs[c] = (N.fext[3 * s + c] + N.fcont[3 * s + c]) - N.fint[3 * s + c];
         m[c] = (N.mext[3 * s + c] + N.mcont[3 * s + c]) - N.mint[3 * s + c];
+        if (T.Fup) {
+            fs[c] += T.Fup[3 * s + c];
+            m[c] += T.Mup[3 * s + c];
+        }
         T.fsec[3 * i + c] = fs[c];
         T.msec[3 * i + c] = m[c];
     }
@@ -195,9 +205,9 @@ FEX_HD inline void tie_force_node(const TieArrays& T, const TieNodes& N, int i) 
         tcross(d, fs, dxf);
         for (int c = 0; c < 3; c++) {
             T.dsec[3 * i + c] = d[c];
-            T.mom[3 * i + c] = m[c] + dxf[c];
+            T.mom[3 * i + c] = T.rotc == 1 ? m[c] + dxf[c] : dxf[c];
         }
-        T.Ins[i] = T.Is[i] + (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) * T.ms[i];
+        T.Ins[i] = (T.rotc == 1 && T.Iup ? T.Is[i] + T.Iup[s] : T.Is[i]) + (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) * T.ms[i];
     }
     // normal of the segment from its diagonals, current geometry
     const int32_t* g = T.seg + 4 * i;
@@ -277,7 +287,7 @@ FEX_HD inline void tie_accel_node(const TieArrays& T, const TieNodes& N, int i) 
         double r = N.rot[s] ? 1. : 0.;
         for (int c = 0; c < 3; c++) {
             N.a[3 * s + c] = a[c] + c3[c];
-            N.wd[3 * s + c] = wdb[c] * r;
+            if (T.rotc == 1) N.wd[3 * s + c] = wdb[c] * r;
         }
     } else {
         for (int c = 0; c < 3; c++) N.a[3 * s + c] = a[c];

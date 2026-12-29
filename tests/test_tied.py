@@ -445,18 +445,27 @@ SC, SBU
 """
 
 
-def test_chained_ties_refused_abaqus(tmp_path):
-    r"""Two chained ``*TIE`` of an Abaqus deck raise ``ValueError`` when the solver is created."""
+def test_chained_ties_abaqus(tmp_path):
+    r"""Two chained ``*TIE`` of an Abaqus deck: the reader orders them, and the three plates move as one body
+
+    A push on the outer plate gives all three the velocity of the impulse over the whole mass."""
     import warnings
     from crashproof.explicit.from_abaqus import AbaqusWarning, model_from_abaqus
     p = str(tmp_path / 'chain.inp')
     with open(p, 'w') as f:
-        f.write(ABQ_CHAIN.strip('\n') + '\n')
+        f.write(ABQ_CHAIN.strip('\n').replace('*End Step', '*Cload\nN, 1, 2.\n*End Step').replace(
+            '*Shell Section', '*Nset, nset=N\n21, 22, 23, 24\n*Shell Section') + '\n')
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', AbaqusWarning)
         m = model_from_abaqus(p)
-    with pytest.raises(ValueError, match=r'nodes \[21, 22, 23, 24\] of the tie tie T2 .*\[11, 12, 13, 14\].*tie T1'):
-        CrashSolver(m)
+    assert [t.name for t in m.rigid] == ['level 2 of tie T2', 'level 1 of tie T1']
+    s = CrashSolver(m)
+    s.run()
+    v = float((torch.where(s.mass > 0, s.mass, torch.zeros_like(s.mass))[:, None] * s.v).sum(0)[0] / s.mass.sum())
+    q = float(sum((ld.amplitude(s.t) if ld.amplitude else 1.) * ld.value * len(ld.nodes) for ld in m.loads))
+    a = q / float(s.mass.sum())
+    assert abs(float((s.mass[:, None] * s.a).sum(0)[0] / s.mass.sum()) / a - 1.) < 1e-9
+    assert v > 0. and float((s.v[:, 0] - v).abs().max()) < 0.2 * v
 
 
 # ---- ties on rigid bodies ----

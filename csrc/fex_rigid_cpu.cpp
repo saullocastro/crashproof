@@ -73,12 +73,14 @@ static void reactions(std::vector<torch::Tensor> body, std::vector<torch::Tensor
         for (int k = B.nptr[b]; k < B.nptr[b + 1]; k++) fexr::rigid_reaction_node(B, N, b, k);
 }
 
-// tie_velocity_node for all secondary nodes.
+// tie_velocity_node for all secondary nodes. The loops of a tie write only to the node of the loop index, so the
+// result does not depend on the number of threads; small interfaces run on one.
 static void tie_velocity(std::vector<torch::Tensor> tie, std::vector<torch::Tensor> node, int64_t rotc,
                          torch::Tensor dtv) {
     fext::TieArrays T = fext::make_tie(tie, rotc);
     fext::TieNodes N = fext::make_tie_nodes(node);
     double dt = dtv.data_ptr<double>()[0];
+#pragma omp parallel for schedule(static) if (T.ns > 2000)
     for (int i = 0; i < T.ns; i++) fext::tie_velocity_node(T, N, i, dt);
 }
 
@@ -86,8 +88,11 @@ static void tie_velocity(std::vector<torch::Tensor> tie, std::vector<torch::Tens
 static void tie_acceleration(std::vector<torch::Tensor> tie, std::vector<torch::Tensor> node, int64_t rotc) {
     fext::TieArrays T = fext::make_tie(tie, rotc);
     fext::TieNodes N = fext::make_tie_nodes(node);
+#pragma omp parallel for schedule(static) if (T.ns > 2000)
     for (int i = 0; i < T.ns; i++) fext::tie_force_node(T, N, i);
+#pragma omp parallel for schedule(static) if (T.ns > 2000)
     for (int q = 0; q < T.nq; q++) fext::tie_main_node(T, N, q);
+#pragma omp parallel for schedule(static) if (T.ns > 2000)
     for (int i = 0; i < T.ns; i++) fext::tie_accel_node(T, N, i);
     double s[9] = {0., 0., 0., 0., 0., 0., 0., 0., 0.};
     for (int i = 0; i < T.ns; i++) {
