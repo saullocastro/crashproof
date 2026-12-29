@@ -32,6 +32,7 @@ void launch_fi(const ShellParams& P, const ShellArrays& S, const FiArrays& F, do
     const int nb = (P.ne + be - 1) / be;
     if (mat == 0) fi_cuda::k_fi<0><<<nb, be, 0, st>>>(P, S, F, dt, alpha, dtv);
     else if (mat == 1) fi_cuda::k_fi<1><<<nb, be, 0, st>>>(P, S, F, dt, alpha, dtv);
+    else if (mat == 3) fi_cuda::k_fi<3><<<nb, be, 0, st>>>(P, S, F, dt, alpha, dtv);
     else fi_cuda::k_fi<2><<<nb, be, 0, st>>>(P, S, F, dt, alpha, dtv);
 }
 void launch_fi_dt(const ShellParams& P, const ShellArrays& S, int be, cudaStream_t st) {

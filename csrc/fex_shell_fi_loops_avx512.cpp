@@ -1,6 +1,7 @@
 // fex_shell_fi_loops_avx512.cpp: loops of Shell4FI with AVX-512 (8 lanes), see fex_shell_fi_loops.h
 // The headers with functions that other units have too come before the target pragma: the linker keeps one
 // copy of each, which must run on every processor. Nothing on processors other than x86-64.
+#include <omp.h>
 #include "fex_shell_fi_loops.h"
 #ifdef __x86_64__
 #include <immintrin.h>

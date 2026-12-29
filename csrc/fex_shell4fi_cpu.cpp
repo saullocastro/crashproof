@@ -5,7 +5,8 @@
 // loops fex_shell_fi_loops*.cpp, with -ffp-contract=off (the same bits for every instruction set). Python
 // class ShellBlock(elem, params, state) with the methods of fex_shell_cpu.cpp and
 //   state   [Ng, Mg, Qg, Nel, edamp, taud] (FiArrays); params the settings of make_params, then nofilter
-//   isa     'avx512', 'avx2' or 'base': instruction set of the loops, the best one of the processor at the start
+//   isa     'avx512', 'avx2' or 'base': instruction set of the loops, the best one of the processor at the start;
+//           'scalar': the instance for one element, which CUDA compiles (tests)
 // Each element writes only its own rows and each node sums in a fixed order: the result does not depend on
 // the thread count.
 // =======================================================================================
@@ -22,12 +23,13 @@ struct ShellBlock : fexs::FiBlockBase {
             return __builtin_cpu_supports("avx512f") && __builtin_cpu_supports("avx512dq") && __builtin_cpu_supports("avx512vl");
         if (s == "avx2") return __builtin_cpu_supports("avx2");
 #endif
-        return s == "base";
+        return s == "base" || s == "scalar";
     }
     void set_isa(const std::string& s) {
         TORCH_CHECK(has(s), "fex_shell4fi: instruction set not available: ", s);
         isa = s;
         loop = fexs::fi_base::loop; loop_dt = fexs::fi_base::loop_dt;
+        if (s == "scalar") { loop = fexs::fi_scalar::loop; loop_dt = fexs::fi_scalar::loop_dt; }
 #ifdef __x86_64__
         if (s == "avx512") { loop = fexs::fi_avx512::loop; loop_dt = fexs::fi_avx512::loop_dt; }
         if (s == "avx2") { loop = fexs::fi_avx2::loop; loop_dt = fexs::fi_avx2::loop_dt; }

@@ -801,7 +801,8 @@ class FusedShell4FI(_FusedShellMixin, Shell4FI):
     ----------
     isa : str
         CPU: instruction set of the loops, ``'avx512'``, ``'avx2'`` or ``'base'``; the best one of the processor.
-        The results are the same, bit for bit.
+        The results are the same, bit for bit. ``'scalar'``: one element at a time, the instance of the kernel that
+        CUDA compiles (for tests; equal to round-off). To be set after ``setup``. ``'cuda'`` on the GPU.
 
     Notes
     -----
@@ -847,6 +848,10 @@ class FusedShell4FI(_FusedShellMixin, Shell4FI):
     @property
     def isa(self):
         return self._blk.isa
+
+    @isa.setter
+    def isa(self, name):
+        self._blk.isa = name
 
     def _element_params(self):
         r"""Settings 0 to 17: element, options, damping, wave speed (layout in ``csrc/fex_shell_fi.h``)"""

@@ -17,11 +17,14 @@
 // (0 'centre', 1 'mean'), dn the numerical damping, drill the drilling factor.
 // Arrays: sig (ne, 4, N, 3), sv (ne, 4, N, nsv), tau (ne, 4, 2), fe (ne, 4, 6), those of FiArrays.
 // MAT: 0 ElasticPlaneStress, 1 J2JohnsonCookPlaneStress, 2 the point materials of LAY 4 (tabulated or
-// heated J2 material, FailureMaterial; fm_point, one point after the other).
+// heated J2 material, FailureMaterial; fm_point, one point after the other), 3 TabulatedJ2PlaneStress with the
+// converged return, without tension failure and heating.
 // =======================================================================================
 
 constexpr double FI_G = 0.57735026918962576;                    // 1 / sqrt(3)
-constexpr double FI_XI[4] = {-1., 1., 1., -1.}, FI_ETA[4] = {-1., -1., 1., 1.};
+// coordinates of the point g: the Gauss points 0 to 3, the centre 4 (no arrays: they are not visible in device code)
+FEX_HD inline double fi_xi(int g) { return g == 4 ? 0. : (g == 1 || g == 2 ? FI_G : -FI_G); }
+FEX_HD inline double fi_eta(int g) { return g == 4 ? 0. : (g >= 2 ? FI_G : -FI_G); }
 
 template <class T> FEX_HD inline T dot(const T* a, const T* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 template <class T> FEX_HD inline void cross(const T* a, const T* b, T* c) {
@@ -187,43 +190,106 @@ FEX_HD inline void fi_add_forces(const FiPoint<T>& p, const T S0[2][2], const T 
     }
 }
 
-// fi_flow: flow stress and hardening slope (jc_flow of fex_shell.h)
-template <class T> FEX_HD inline void fi_flow(const PSMat& M, T ep, T q, T& s, T& H) {
-    const T smax = M.icc == 1 ? M.sig_max * q : T{} + M.sig_max;
-    if (M.n == 1.) {
-        s = (M.a + M.b * ep) * q;
-        H = M.b * q;
-    } else {
-        const T e = vmax(ep, T{}), pn = vpow(e, M.n);
-        s = (M.a + M.b * pn) * q;
-        H = M.n * M.b * q * sel(e > 1e-12, pn / vmax(e, T{} + 1e-12), T{} + pow(1e-12, M.n - 1.));
-    }
-    const typename Lanes<T>::Mask cap = s >= smax;
-    s = sel(cap, smax, s);
-    H = sel(cap, T{}, H);
+// fi_slope: hardening slope of the Johnson-Cook law, n b q max(ep, 1e-12)^(n - 1), from pn = ep^n
+template <class T> FEX_HD inline T fi_slope(const PSMat& M, T ep, T pn, T q) {
+    typedef typename Lanes<T>::Mask Mask;
+    if (M.n == 1.) return M.b * q;
+    const Mask low = ep <= 1e-12;
+    T w = pn / vmax(ep, T{} + 1e-12);
+    if (any(low)) w = sel(low, T{} + pow(1e-12, M.n - 1.), w);
+    return M.n * M.b * q * w;
 }
 
-// fi_j2: stress update of the J2 material with Johnson-Cook hardening (equations and arguments of ps_update)
+// fi_curve: value y and slope d at x of the hardening curve k[l] of each lane (interp_curve of fex_solid.h)
+template <class T>
+FEX_HD inline void fi_curve(const fexv::SolidMat& C, const double* tab, const int* k, T x, T& y, T& d) {
+    T x0 = T{}, x1 = T{}, y0 = T{}, y1 = T{};
+    for (int l = 0; l < Lanes<T>::W; l++) {
+        const int m = (C.off[k[l] + 1] - C.off[k[l]]) / 2;
+        const double *xs = tab + C.off[k[l]], *ys = xs + m, xl = lane(x, l);
+        int i = 0;                                             // last point not above x, within the segments
+        while (i < m - 2 && xs[i + 1] <= xl) i++;
+        set_lane(x0, l, xs[i]); set_lane(x1, l, xs[i + 1]); set_lane(y0, l, ys[i]); set_lane(y1, l, ys[i + 1]);
+    }
+    d = (y1 - y0) / (x1 - x0);
+    y = y0 + d * (x - x0);
+}
+
+// Hardening of the points of a Gauss point: rate factor or, with curves (TAB), the pair of curves around the rate and
+// the position fr between them (tab_flow of fex_solid.h).
+template <class T> struct FiRate { T q, fr; int k[Lanes<T>::W], k1[Lanes<T>::W]; };
+template <class T, bool TAB>
+FEX_HD inline void fi_rate(const PSMat& M, const fexv::SolidMat* C, T rate, FiRate<T>& h) {
+    if (!TAB) {
+        h.q = T{} + 1.;
+        if (M.c != 0.) h.q = 1. + M.c * vlog(vmax(rate, T{} + M.eps_dot0) * (1. / M.eps_dot0));
+        return;
+    }
+    T r1 = T{}, r2 = T{};
+    for (int l = 0; l < Lanes<T>::W; l++) {
+        int j = 0;
+        while (j < C->nrate - 2 && C->rates[j + 1] <= lane(rate, l)) j++;
+        h.k[l] = j;
+        if (C->nrate > 1) { h.k1[l] = j + 1; set_lane(r1, l, C->rates[j]); set_lane(r2, l, C->rates[j + 1]); }
+    }
+    if (C->nrate == 1) return;
+    if (C->logi) {
+        const T lo = T{} + 1e-20, r = vmax(r1, lo);
+        h.fr = vlog(vmax(rate, lo) / r) / vlog(r2 / r);
+    } else {
+        h.fr = (rate - r1) / (r2 - r1);
+    }
+}
+
+// fi_flow: flow stress s and hardening slope H at the plastic strain ep (jc_flow, tab_flow)
+template <class T, bool TAB>
+FEX_HD inline void fi_flow(const PSMat& M, const fexv::SolidMat* C, const double* tab, T ep, const FiRate<T>& h, T& s, T& H) {
+    if (TAB) {
+        fi_curve(*C, tab, h.k, ep, s, H);
+        if (C->nrate > 1) {
+            T s2, H2;
+            fi_curve(*C, tab, h.k1, ep, s2, H2);
+            s = s + h.fr * (s2 - s);
+            H = H + h.fr * (H2 - H);
+        }
+        s = vmax(s, T{} + 1e-20);
+        return;
+    }
+    const T smax = M.icc == 1 ? M.sig_max * h.q : T{} + M.sig_max;
+    const T e = M.n == 1. ? ep : vmax(ep, T{}), pn = M.n == 1. ? ep : vpow(e, M.n);
+    s = (M.a + M.b * pn) * h.q;
+    const typename Lanes<T>::Mask cap = s >= smax;
+    s = sel(cap, smax, s);
+    H = sel(cap, T{}, fi_slope(M, e, pn, h.q));
+}
+
+// fi_j2: stress update of the J2 material (equations and arguments of ps_update; TAB: hardening curves, only the
+// converged return, as sm_update)
 // Notes: a point below the flow stress needs one power (none before the first yield) and no iteration; the
 //   return runs only when a lane yields, and a lane that has converged keeps its value.
-template <class T>
-FEX_HD inline void fi_j2(const PSMat& M, const T* d, const T* so, const T* sv, T idt, T q, T rate, T alpha, T* s, T* sv1,
-                         T& dener, T& ezz) {
+template <class T, bool TAB>
+FEX_HD inline void fi_j2(const PSMat& M, const fexv::SolidMat* C, const double* tab, const T* d, const T* so, const T* sv,
+                         T idt, const FiRate<T>& h, T rate, T alpha, T* s, T* sv1, T& dener, T& ezz) {
     typedef typename Lanes<T>::Mask Mask;
     const double E = M.E, nu = M.nu, G = M.G, A11 = M.A11;
     const T st0 = so[0] + A11 * (d[0] + nu * d[1]), st1 = so[1] + A11 * (d[1] + nu * d[0]), tt = so[2] + G * d[2];
     const T S1t = st0 + st1, S2t = st0 - st1;
     const T A = 0.25 * (S1t * S1t), B = 0.75 * (S2t * S2t) + 3. * (tt * tt), sbt = vsqrt(A + B);
     const T ep = sv[0];
-    const T smax = M.icc == 1 ? M.sig_max * q : T{} + M.sig_max;
-    const T pn0 = M.n == 1. ? ep : (any(ep > 0.) ? vpow(vmax(ep, T{}), M.n) : T{});
-    const T sy0 = vmin((M.a + M.b * pn0) * q, smax);
+    T smax = T{}, pn0 = T{}, sy0, H0 = T{};
+    if (TAB) {
+        fi_flow<T, TAB>(M, C, tab, ep, h, sy0, H0);
+    } else {
+        smax = M.icc == 1 ? M.sig_max * h.q : T{} + M.sig_max;
+        pn0 = M.n == 1. ? ep : (any(ep > 0.) ? vpow(vmax(ep, T{}), M.n) : T{});
+        sy0 = vmin((M.a + M.b * pn0) * h.q, smax);
+    }
     const Mask yld = (sbt > sy0) & (ep < M.eps_max);
     s[0] = st0; s[1] = st1; s[2] = tt;
     T dep = T{}, syn = sy0;
     ezz = T{};
     if (any(yld)) {
-        if (M.iplas == 0) {
+        if (!TAB && M.iplas == 0) {
             const T r = sel(yld, sy0 / vmax(sbt, T{} + 1e-300), T{} + 1.);
             s[0] = st0 * r; s[1] = st1 * r; s[2] = tt * r;
             dep = sel(yld, (sbt - sy0) / E, T{});
@@ -231,33 +297,33 @@ FEX_HD inline void fi_j2(const PSMat& M, const T* d, const T* so, const T* sv, T
         } else {
             T p, ss, x, Y;
             const double al = E / (2. * (1. - nu)), be = 3. * G;
-            if (M.rmap == 1) {         // two Newton updates with the slope of the start
-                T Hs = M.n != 1. ? M.n * M.b * q * vpow(ep + 1e-7, M.n - 1.) : M.b * q;
+            if (!TAB && M.rmap == 1) { // two Newton updates with the slope of the start
+                T Hs = M.n != 1. ? M.n * M.b * h.q * vpow(ep + 1e-7, M.n - 1.) : M.b * h.q;
                 Hs = sel(sy0 >= smax, T{}, Hs);
                 const double c1 = 1. / (1. - nu), c2 = 3. / (1. + nu);
                 dep = sel(yld, (sbt - sy0) / (3. * G + Hs), T{});
                 T hh;
                 for (int it = 0; it < 2; it++) {
-                    fi_flow(M, ep + dep, q, Y, hh);
+                    fi_flow<T, TAB>(M, C, tab, ep + dep, h, Y, hh);
                     const T r = 0.5 * E * dep / Y;
                     p = 1. / (1. + c1 * r); ss = 1. / (1. + c2 * r);
                     const T f = A * p * p + B * ss * ss - Y * Y;
                     const T df = -(A * c1 * (p * p * p) + B * c2 * (ss * ss * ss)) * (E - 2. * r * Hs) / Y - 2. * Hs * Y;
                     dep = sel(dep > 0., vmax(dep - f / df, T{}), T{});
                 }
-                fi_flow(M, ep + dep, q, Y, hh);
+                fi_flow<T, TAB>(M, C, tab, ep + dep, h, Y, hh);
                 x = dep / Y;
             } else {                   // Newton safeguarded by bisection on x = dep / sigma_bar
                 T sy, H;
-                fi_flow(M, ep, q, sy, H);
+                if (!TAB) H0 = sel(sy0 >= smax, T{}, fi_slope(M, vmax(ep, T{}), pn0, h.q));
                 T lo = T{}, hi = sel(yld, (sbt / sy0 - 1.) / al, T{});
-                x = sel(yld, vmin((sbt - sy0) / (be + H) / sy0, 0.5 * hi), T{});
+                x = sel(yld, vmin((sbt - sy0) / (be + H0) / sy0, 0.5 * hi), T{});
                 Mask act = yld;
                 for (int it = 0; it < M.maxit; it++) {
                     p = 1. / (1. + al * x); ss = 1. / (1. + be * x);
                     const T sb = vsqrt(A * p * p + B * ss * ss);
                     const T dsb = -(A * al * (p * p * p) + B * be * (ss * ss * ss)) / vmax(sb, T{} + 1e-300);
-                    fi_flow(M, ep + x * sb, q, sy, H);
+                    fi_flow<T, TAB>(M, C, tab, ep + x * sb, h, sy, H);
                     const T res = sb - sy;
                     act = act & (vabs(res) > M.tol * sy);
                     if (!any(act)) break;
@@ -270,7 +336,7 @@ FEX_HD inline void fi_j2(const PSMat& M, const T* d, const T* so, const T* sv, T
             p = 1. / (1. + al * x); ss = 1. / (1. + be * x);
             const T S1 = S1t * p, S2 = S2t * ss;
             s[0] = sel(yld, 0.5 * (S1 + S2), st0); s[1] = sel(yld, 0.5 * (S1 - S2), st1); s[2] = sel(yld, tt * ss, tt);
-            if (M.rmap != 1) { Y = vsqrt(A * p * p + B * ss * ss); dep = sel(yld, x * Y, T{}); }
+            if (TAB || M.rmap != 1) { Y = vsqrt(A * p * p + B * ss * ss); dep = sel(yld, x * Y, T{}); }
             ezz = sel(yld, 0.5 * x * S1, T{});
             syn = sel(yld, Y, sy0);
         }
@@ -301,7 +367,9 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
                             double alpha0) {
     typedef typename Lanes<T>::Mask Mask;
     constexpr int W = Lanes<T>::W;
+    constexpr bool TAB = MAT == 3;
     const PSMat& M = P.m;
+    const fexv::SolidMat* C = MAT >= 2 ? &P.sm->h : nullptr;    // hardening curves, tables of the criteria
     const int N = P.N, nsv = P.nsv;
     T xe[4][3], ve[4][3], we[4][3], R[3][3], x[4][3], vl[4][3], wl[4][3], dt = T{}, alpha = T{}, fa = T{}, off = T{};
     for (int l = 0; l < W; l++) {
@@ -358,7 +426,7 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
     T de[5][3], dk[5][3], dg[4][2], skew[4];
     for (int g = 0; g < 5; g++) {
         if (g == 4 && !(cm && P.proj == 0)) break;
-        const double xi = g < 4 ? FI_G * FI_XI[g] : 0., eta = g < 4 ? FI_G * FI_ETA[g] : 0.;
+        const double xi = fi_xi(g), eta = fi_eta(g);
         T H[3][2], L1[2][2];
         fi_point(P, X, D, xi, eta, p[g]);
         fi_rates(p[g], U, B, xi, eta, g < 4 || cb, H, L1);
@@ -397,7 +465,7 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
     const T lcf = MAT == 2 ? (P.sm->area ? vsqrt(vabs(A)) : fi_charlen(x)) : T{};
     const long s1 = 12L * N, s2 = 4L * N * nsv;
     for (int g = 0; g < 4; g++) {
-        T rate = T{}, q = T{} + 1., g33 = T{}, gden = T{};
+        T rate = T{}, g33 = T{}, gden = T{};
         for (int i = 0; i < 3; i++) {
             de[g][i] = de[g][i] * fa; dk[g][i] = dk[g][i] * fa;
             sN[g][i] = T{}; sM[g][i] = T{};
@@ -407,10 +475,11 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
         if (epsd_on)
             epsd = vsqrt((4. / 3.) * (a[0] * a[0] + a[1] * a[1] + a[0] * a[1] + 0.25 * (a[2] * a[2]))
                          + (k[0] * k[0] + k[1] * k[1] + k[0] * k[1] + 0.25 * (k[2] * k[2])) * (t * t) * (1. / 9.)) * idt;
-        const bool one = MAT == 1 && M.vp == 2 && F.nofilter;  // one rate and rate factor for all points of g
+        FiRate<T> hr;
+        const bool one = (MAT == 1 || TAB) && M.vp == 2 && F.nofilter;  // one rate and rate factor for all points of g
         if (one) {
             rate = epsd;
-            if (M.c != 0.) q = 1. + M.c * vlog(vmax(rate, T{} + M.eps_dot0) * (1. / M.eps_dot0));
+            fi_rate<T, TAB>(M, C, rate, hr);
         }
         double fwf[W][MAT == 2 ? fexv::MAXCRIT : 1], fcf[W][MAT == 2 ? fexv::MAXCRIT : 1];
         if (MAT == 2) for (int l = 0; l < W; l++) for (int c = 0; c < fexv::MAXCRIT; c++) { fwf[l][c] = 0.; fcf[l][c] = 0.; }
@@ -441,11 +510,11 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
                             }
                             rate = alpha * r + (1. - alpha) * sv0[1];
                         }
-                        if (M.c != 0.) q = 1. + M.c * vlog(vmax(rate, T{} + M.eps_dot0) * (1. / M.eps_dot0));
+                        fi_rate<T, TAB>(M, C, rate, hr);
                     }
-                    fi_j2(M, d, so, sv0, idt, q, rate, alpha, sn, sv1, dener, ezz);
+                    fi_j2<T, TAB>(M, C, S.fld, d, so, sv0, idt, hr, rate, alpha, sn, sv1, dener, ezz);
                     for (int i = 0; i < 3; i++) fi_put(sv + i, s2, nl, sv1[i]);
-                    const Mask fl = sv1[0] >= M.eps_max;
+                    const Mask fl = TAB ? sv1[0] > M.eps_max : sv1[0] >= M.eps_max;
                     if (any(fl)) for (int l = 0; l < nl; l++) failed[l] = failed[l] || lane(sel(fl, T{} + 1., T{}), l) > 0.;
                 }
                 for (int i = 0; i < 3; i++) fi_put(sg + i, s1, nl, sn[i]);
@@ -538,7 +607,7 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
     }
     for (int g = 0; g < 5; g++) {
         if (g == 4 && !(cm && P.proj == 0)) break;
-        const double xi = g < 4 ? FI_G * FI_XI[g] : 0., eta_ = g < 4 ? FI_G * FI_ETA[g] : 0.;
+        const double xi = fi_xi(g), eta_ = fi_eta(g);
         const T j = p[g].j;
         const bool mean = P.proj == 1;
         if (g < 4) {

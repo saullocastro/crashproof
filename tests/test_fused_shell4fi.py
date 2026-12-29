@@ -102,7 +102,7 @@ def test_same_bits_for_every_instruction_set_and_thread_count(ne):
                 s, conn = warped(ne)
                 b = block(s, conn)
                 try:
-                    b._blk.isa = isa
+                    b.isa = isa
                 except RuntimeError:
                     continue                                     # not on this processor
                 assert b.isa == isa
@@ -118,6 +118,31 @@ def test_same_bits_for_every_instruction_set_and_thread_count(ne):
     assert float(t.sv[..., 0].max()) > 1e-3
     for x, y in zip(ref, [getattr(t, k) for k in STATE] + [s.fint, s.mint, t.stable_dt_current(s)]):
         assert rel(x, y) < 1e-12
+
+
+@pytest.mark.parametrize('name', ['f_jc', 'f_jc_or', 'f_jc_ip0', 'f_tab3', 'f_duc_two', 'f_elastic', 'f_jc+mean', 'f_jc+drill'])
+def test_scalar_instance(name):
+    r"""The kernel for one element, which CUDA compiles, run on the CPU: one increment along a run of the patch against
+    the vector loops, to round-off"""
+    m = c4.build(name)
+    fsh.fuse_model(m, strict=True)
+    s = CrashSolver(m)
+    for k in range(240):
+        s.step()
+        if k % 40:
+            continue
+        out = []
+        for isa in ('base', 'scalar'):
+            q, ns = copy.copy(m.blocks[0]), copy.copy(s)
+            for nm, v in list(vars(q).items()):
+                if torch.is_tensor(v):
+                    setattr(q, nm, v.clone())
+            ns.fint, ns.mint = torch.zeros_like(s.fint), torch.zeros_like(s.mint)
+            q._bind(ns)
+            q.isa = isa
+            q.forces(ns, s.dt)
+            out.append([getattr(q, nm) for nm in STATE] + [ns.fint, ns.mint, q.stable_dt_current(ns).clamp(max=1e9)])
+        assert max(rel(a, b) for a, b in zip(*out)) < 1e-11
 
 
 def test_result_of_an_element_does_not_depend_on_its_neighbours():
