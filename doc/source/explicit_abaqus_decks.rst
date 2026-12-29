@@ -101,7 +101,8 @@ Supported keywords
         (2016, section 29.6.4); ``S4RS`` keeps 5/6 of the mean moduli (approximated)
     * - ``S4``, ``S3R``, ``S3``
       - :class:`~crashproof.explicit.shell4fi.Shell4FI`,
-        :class:`~crashproof.explicit.shell3.Shell3` (approximated)
+        :class:`~crashproof.explicit.shell3.Shell3` (approximated); ``s4='qeph'`` or ``'shell4'`` of the reader takes a shell with one point
+        in the plane for ``S4``, :class:`~crashproof.explicit.shell4.ShellQEPH` or :class:`~crashproof.explicit.shell4.Shell4`: cheaper
     * - ``*SHELL SECTION`` on ``SC8R``
       - :class:`~crashproof.explicit.tshell.TShell8`, homogeneous only
     * - ``*SOLID SECTION`` on ``C3D8R``
@@ -196,13 +197,15 @@ Supported keywords
         without amplitude is held (Abaqus/Explicit ignores the jump, with a
         warning; checked)
     * - ``*INITIAL CONDITIONS`` (``VELOCITY``, ``ROTATING VELOCITY``),
-        ``*CLOAD``, ``*DSLOAD``/``*DLOAD`` ``P``
+        ``*CLOAD``, ``*DSLOAD``/``*DLOAD`` ``P``, ``*DLOAD`` ``GRAV`` on element sets or the whole model
       - ``v0``, ``w0``, :class:`~crashproof.explicit.model.Load`,
-        :class:`~crashproof.explicit.pressure.Pressure`
+        :class:`~crashproof.explicit.pressure.Pressure`, :class:`~crashproof.explicit.from_abaqus.ElementGravity`
     * - ``*COUPLING`` + ``*KINEMATIC`` / ``*DISTRIBUTING``, ``*MPC`` (``BEAM``,
         ``TIE``), ``*TIE``
       - :class:`~crashproof.explicit.rbe.RBE2`, :class:`~crashproof.explicit.rbe.RBE3`,
-        :class:`~crashproof.explicit.tied.TiedType2`
+        :class:`~crashproof.explicit.tied.TiedType2`: node to surface also for ``TYPE=SURFACE TO SURFACE``; ``NO ROTATION`` ->
+        ``free_rotation``; nodes outside the ``POSITION TOLERANCE`` are not tied (their number is in the report); chains of ties, nodes tied twice and
+        the pairs that the general contact leaves out: :mod:`~crashproof.explicit.tie_groups`, :doc:`constraints`
     * - ``*BEAM SECTION`` on ``B31``, ``PIPE31`` (``RECT``, ``CIRC``, ``PIPE``,
         ``BOX``, ``I``, ``L``, ``TRAPEZOID``, ``HEX``, ``ARBITRARY``), ``*TRANSVERSE SHEAR STIFFNESS``
       - :class:`~crashproof.explicit.fibre_beam.FibreBeam` with the default
@@ -250,7 +253,8 @@ Supported keywords
     * - ``*OUTPUT`` with ``*NODE OUTPUT``, ``*ENERGY OUTPUT``, ``*ELEMENT
         OUTPUT`` (fields)
       - :func:`~crashproof.explicit.from_abaqus.agent_output_from_abaqus`:
-        history interval, node probes (``U``, ``V``, ``RF`` per node set),
+        history interval, node probes (``U``, ``V``, ``RF`` per node set), ``ALLIE``, ``ALLKE``, ``ALLPD`` of element sets, ``CFT`` of a surface
+        (sum of the contact forces on its nodes),
         field interval
 
 
@@ -301,8 +305,18 @@ of Johnson-Cook (previous increment's plastic strain rate), shell bulk
 viscosity (none in crashproof), the contact thickness of shells in general
 contact (Abaqus scales it back where it is large compared with the facet, to
 20-60 % of the facet edge or diagonal lengths depending on the element; the
-reader caps quadrilateral facets at 0.3 times the shorter diagonal, the factor
-Abaqus reported on square facets, and leaves triangles alone).
+reader caps quadrilateral facets at 0.6 times the smallest height of their triangles, the factor
+Abaqus reported on squares and on a rectangle, and leaves triangles alone).
+
+Ties surface to surface in Abaqus. The small decks of ``verif/crash/fuselage_drop`` push tied plates that then move as one
+body. With ties node to surface Abaqus/Explicit 2021 and crashproof give the velocity of the impulse over the mass (within 1e-3).
+With ``TYPE=SURFACE TO SURFACE``, the default of Abaqus, the plates of Abaqus are 3 % too slow for one tie 5 mm apart, 26 % for a chain of two ties and
+70 % if a node is tied twice, and the total energy ``ETOTAL`` drifts. The crashproof ties keep momentum and energy in
+all these cases, so a comparison with an Abaqus run that has such ties cannot be closer than that error.
+
+Large decks. ``verif/crash/fuselage_drop/run_drop.py`` runs a drop-test deck with the compiled kernels, restart files, a status line and the curves
+for a comparison. It searches the contact by distance (``rebuild_every=0`` of :class:`~crashproof.explicit.contact.Type25`), since a search in a model of
+150,000 shells takes as long as 20 increments.
 
 Verification: ``verif/crash/abaqus_reader`` (decks written there, run by both
 codes), :doc:`explicit_verification`. Single S4R and C3D8R elements agree with

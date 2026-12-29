@@ -8,6 +8,14 @@ take the section "Unreleased".
 
 ### Notes for users of earlier versions of `main`
 
+- **`*TIE, NO ROTATION` of Abaqus decks: the offset of the tied nodes now turns with the main surface**, as in Abaqus/Explicit. Before, it stayed fixed in space, so
+  tied sheets that turn were strained, and the moment of the offset was lost. Results of such decks change.
+- **Abaqus decks with chained ties or nodes tied twice now run**; the solver refused them before. Tied nodes and segments have no contact with each other any more.
+- **Contact thickness of thick shells in Abaqus general contact**: 0.6 times the smallest height of the triangles of a facet, not 0.3 times its shorter diagonal. The two are
+  equal for squares; other facets get a little less.
+- **`*INITIAL CONDITIONS, TYPE=ROTATING VELOCITY` with the axis on the second line**, the documented form, stopped the reader; it is read now.
+- **New for Abaqus decks**: `*DLOAD` `GRAV`, `*CONTACT OUTPUT` `CFT`, `*ENERGY OUTPUT` of element sets, `s4='qeph'` and `'shell4'`, and a script for
+  fuselage drop tests, `verif/crash/fuselage_drop/run_drop.py`. `Type25(rebuild_every=0)` searches by distance only.
 - **The increment after a deletion by `TimeStepErosion` was too short with CUDA graphs** when a deleted element had set it: the graphs still used the
   time step of the deleted element once. The runs were stable, but not those without graphs (0.4 % in one increment of the case found).
 - **Layered shells about as thick as long got a time step that was too long.** The step was that of the membrane waves, but in a sandwich the bending
