@@ -710,7 +710,7 @@ class CompiledContact:
         bool
             The candidates must be searched again.
         """
-        if self.inc - self.inc_build >= self.rebuild_every:
+        if self.inc_build < 0 or 0 < self.rebuild_every <= self.inc - self.inc_build:
             return True
         return bool(self._rb_flag) if flag is None else bool(flag)
 

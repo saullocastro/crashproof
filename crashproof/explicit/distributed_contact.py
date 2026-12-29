@@ -676,7 +676,7 @@ class DividedContacts:
             if not sh.acts(c):                                 # switched off by a sensor
                 flags.append(0.)
                 continue
-            due = c.inc + 1 - c.inc_build >= c.rebuild_every
+            due = c.inc_build < 0 or 0 < c.rebuild_every <= c.inc + 1 - c.inc_build
             if not due and len(c._near):
                 due = bool(2. * (sh.u[c._near] - c.u_build[c._near]).norm(dim=-1).max() > c.margin)
             flags.append(float(due))

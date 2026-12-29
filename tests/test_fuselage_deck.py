@@ -190,3 +190,29 @@ def test_rotating_velocity_on_two_lines(tmp_path):
     r = s.X0 - torch.tensor([0., 30., 0.], dtype=torch.float64)
     v = torch.linalg.cross(torch.tensor([300., 0., 0.], dtype=torch.float64).expand_as(r), r)
     assert float((torch.as_tensor(s.model.v0) - v).abs().max()) < 1e-9
+
+
+@pytest.mark.parametrize('fused', [False, True])
+def test_contact_search_by_distance(tmp_path, fused):
+    """``rebuild_every=0`` gives the motion of the search at every increment with a fraction of the searches"""
+    from crashproof.explicit.fused_contact import fuse_contacts
+    from crashproof.explicit.fused_shell import fuse_model
+    r = []
+    for every, margin in ((1, 4.), (0, 4.)):
+        m = _model(tmp_path, 'thick', s4='qeph')
+        m.v0 = m.v0 * 3.
+        c = m.contacts[0]
+        c.rebuild_every, c.margin_user = every, margin
+        fuse_model(m)
+        if fused:
+            assert fuse_contacts(m) == 1
+        s, n = CrashSolver(m), [0]
+        search = c._rebuild
+        c._rebuild = lambda *a, f=search, n=n: (n.__setitem__(0, n[0] + 1), f(*a))[1]
+        for _ in range(500):
+            s.step()
+        assert float(s.v[-9:, 2].mean()) > 0.                 # it has bounced
+        r.append((s, n[0]))
+    (a, na), (b, nb) = r
+    assert na == 500 and 3 <= nb < 60
+    assert float((a.u - b.u).abs().max()) < 1e-9 * float(a.u.abs().max())

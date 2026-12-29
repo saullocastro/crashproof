@@ -939,9 +939,15 @@ class _Interface:
         return max(float(p.gmax) for p in self.passes) if self.passes else 0.
 
     def _need_rebuild(self, solver):
-        if self.inc - self.inc_build >= self.rebuild_every:
+        d = solver.u[self.nodes] - self.u_build[self.nodes]
+        if self.rebuild_every > 0:
+            if self.inc - self.inc_build >= self.rebuild_every:
+                return True
+        elif self.inc_build < 0:               # no search since the set-up
             return True
-        du = (solver.u[self.nodes] - self.u_build[self.nodes]).norm(dim=-1).max()
+        elif len(d):                           # by the distance alone: a common translation does not count
+            d = d - 0.5 * (d.amin(0) + d.amax(0))
+        du = d.norm(dim=-1).max()
         return bool(2. * du > self.margin)
 
     def _rebuild(self, solver, dt):
@@ -1487,7 +1493,8 @@ class Type7(_Interface):
         Activation interval (``tstop`` 0 means none).
     rebuild_every : int
         Broad-phase rebuild interval in increments (also rebuilt when a node moved more than half
-        the search margin). Default 20.
+        the search margin). Default 20. 0: only when nodes have moved by half the margin, a translation common to all
+        nodes left out; for large models, where a search costs as much as tens of increments.
     margin : float, optional
         Search margin added to the gap (length). Default: from the largest nodal speed,
         ``2.5 v_max dt rebuild_every``, at least a quarter of the largest gap.
