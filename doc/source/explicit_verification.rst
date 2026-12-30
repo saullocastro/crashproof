@@ -348,7 +348,13 @@ Shell elements
       - nodal moments 4e-7 (17 % after a stretch of 30 %); strain energy at 1.8 ms +1.8 %; time step of the element unchanged
     * - deleted elements in the general contact of Abaqus decks (``node_erosion``, ``new_borders``)
       - six scenes against Abaqus (``tests/test_edge_contact.py``)
-      - velocities after the impact within 4 %, plates that pass do so in both; one rebound from an intact plate 11 % faster (20 % until the contact followed the increment)
+      - velocities after the impact within 4 %, plates that pass do so in both; one rebound from an intact plate 7 % faster (12 % with the contact point at the border node and the former S4)
+    * - contact points of border nodes inside the shell (``border='inside'``), torch and compiled
+      - about 40 borders against Abaqus/Explicit 2021 (``verif/crash/contact_border/probe.py``), seven pairs of overlapping plates (``overlap.py``; ``tests/test_border_points.py``)
+      - weights within 1e-3 (1e-2 at a slit of 350 degrees) where one node touches; compiled = torch < 1e-13; restart equal in every bit
+    * - transverse shear and rotary inertia of S4 (``shear_field='centre'``, ``rotary='scaled'``), torch and compiled
+      - nine deformations and 13 shapes of one element, an elastic and a plastic column (``tests/test_shell4fi_abaqus.py``, ``verif/crash/shell_s4``)
+      - energy within 0.4 %, inertia 2e-5, half periods 0.1 %; plastic work of the column 1.1 % too high (0.3 % before)
     * - contact stiffness from the increment (``istf=8``, ``increment_penalty``), torch and compiled
       - falling plates with twelve moduli against Abaqus/Explicit 2021 (``tests/test_increment_penalty.py``, ``verif/crash/contact_force``); light plate on a stiff ground
         with the increment of the solver (``tests/test_contact_first_touch.py``)
@@ -1971,6 +1977,40 @@ the edges: ours touch while the borders are still 0.5 mm apart, half the thickne
 moves the spheres of border nodes inwards (Interactions Guide, thickness reductions of the general contact). With the thickness of
 the border nodes set to zero our run ends at -0.52 / -0.68. This is a difference of the two contact laws and is not changed; zero thickness would be wrong for a plate that lies on another one.
 
+Rebound from an intact plate against Abaqus
+-------------------------------------------
+
+``verif/crash/contact_border/rebound.py`` takes the last scene of the next section apart: a plate of one element, 12 x 12 x 1 mm, falls with 5 m/s on a clamped plate of 20 x 20 mm. No contact damping and no bulk viscosity. Speeds after the contact in mm/s:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 46 18 18 18
+
+    * - Target
+      - Abaqus
+      - crashproof
+      - with the stiffness rule changed
+    * - all nodes held
+      - 4950
+      - 4954
+      - 4937
+    * - 2 x 2 elements
+      - 3461
+      - 4132
+      - 3394
+    * - 2 x 2 elements, stretched by 1 %
+      - 3481
+      - 4141
+      - 3404
+    * - 4 x 4 elements
+      - 1422
+      - 2935
+      - 2148; 1373 without load sharing
+
+The free vibrations of target and plate agree within 0.1 %, and nothing is lost on the held target, so the elements and the law of a single touch are not the cause. What remains is the stiffness of the pairs: how much a light face takes from a heavy node, and how several pairs share a node. In Abaqus the middle
+node of the target gets 45 % of the first impulse, here 37 %. The last column has all capacities times 1.4 and those of the faces times 3 more, the value without load sharing 1.4 and 1.8. These factors show the cause; they are no law, and the
+code does not have them. A second effect: when many nodes touch at once their stiffness is lowered one increment late, and a plate that falls flat on an equal one loses 7 % of its energy (mean over eight starting heights).
+
 Contact of deleted elements against Abaqus
 ------------------------------------------
 
@@ -1991,7 +2031,7 @@ the plate after 1.6 ms; -8.00 and -5000 mean that it met nothing. The last colum
       - rebound, +4131
     * - on the free node between four deleted faces
       - -2.45 / -1034
-      - -2.51 / -1072
+      - -2.51 / -1075
       - rebound, +3336
     * - the same with ``NODAL EROSION=YES``
       - -8.00 / -5000
@@ -2007,8 +2047,12 @@ the plate after 1.6 ms; -8.00 and -5000 mean that it met nothing. The last colum
       - not run
     * - with its edge on an intact border
       - 3.42 / 4546
-      - 3.63 / 4741
-      - the same
+      - 3.41 / 4537
+      - not run
+    * - on an intact plate
+      - 3.20 / 3012
+      - 3.49 / 3218
+      - not run
 
 Fuselage drop tests: small decks
 --------------------------------

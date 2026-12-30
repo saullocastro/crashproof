@@ -103,6 +103,7 @@ Compiled code
     crashproof.explicit.fused_contact
     crashproof.explicit.contact_audit
     crashproof.explicit.increment_penalty
+    crashproof.explicit.border_points
     crashproof.explicit.edge_contact
     crashproof.explicit.fused_edge
     crashproof.explicit.near_contact

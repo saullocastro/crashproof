@@ -8,6 +8,12 @@ take the section "Unreleased".
 
 ### Notes for users of earlier versions of `main`
 
+- **The S4 of Abaqus decks now has the transverse shear and the rotary inertia of Abaqus/Explicit** (`Shell4FI(shear_field='centre', rotary='scaled')`). Energies of single elements agree within 0.4 % and free vibrations within 0.1 % (6 to 11 % too fast before). **Results of
+  all Abaqus decks with S4 change**; a folding tube by less than 0.2 %, the plastic work of a folding column by +0.8 % (now 1.1 % above Abaqus). To get the old element set `block.shear_field, block.rotary = 'assumed', 'area'` before the solver is made. Radioss decks and models made by hand do not change.
+- **Border nodes of Abaqus decks touch with a point half a thickness inside the shell**, as in Abaqus/Explicit (`Type25(istf=8, border='inside')`, `crashproof.explicit.border_points`), and share the capacity of their nodes with the borders (`EdgeContact(partner=)`). **Results of all Abaqus decks with
+  general contact of shells change.** All other models keep the ball around the node.
+- **`*CONTACT DAMPING, DEFINITION=CRITICAL DAMPING FRACTION` is read** for the global property of the general contact. It was reported as not reproduced, and 0.03 was used even where the deck gives zero.
+- **Two edges that just meet at the end of an increment are found with torch and compiled alike.** Round-off decided whether they had passed each other.
 - **Ties without rotations of Abaqus decks are now pinned at the face of the main shell**, as Abaqus/Explicit does (`TiedType2(face=)`). They were pinned at the secondary node, and a thin
   clip that folds beside its tie took a third less plastic work than in Abaqus. **Results of all Abaqus decks with `*TIE, NO ROTATION` between shells change.** Default of the class: as before.
 - **The general contact of Abaqus decks now has the stiffness and damping of Abaqus/Explicit 2021**, which follow the increment and the nodal masses
