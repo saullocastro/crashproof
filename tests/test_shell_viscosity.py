@@ -304,3 +304,14 @@ def test_reader(controls, step, want, tmp_path):
     s = CrashSolver(m)
     s.step()
     assert all((b._qbv is not None) == (b.b_lin > 0.) for b in m.blocks if hasattr(b, 'b_lin'))
+
+
+def test_column_that_folds_against_abaqus():
+    r"""A plastic column crushed by 27 mm, through the reader: viscous energy, plastic work and internal energy of Abaqus, and no viscous energy with zero"""
+    import column
+    with open(os.path.join(os.path.dirname(column.__file__), 'column.json')) as f:
+        r = json.load(f)['plastic']
+    q = column.run('plastic')
+    for k, rel in (('ALLVD', 0.06), ('ALLPD', 0.005), ('ALLIE', 0.01)):
+        assert np.interp(r['time'][15:], q['time'], q[k]) == pytest.approx(np.array(r[k][15:]), rel=rel), k
+    assert column.run('plastic', 0.)['ALLVD'][-1] == 0.
