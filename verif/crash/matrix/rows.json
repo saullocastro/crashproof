@@ -547,5 +547,7 @@
 {"shell": "shell4", "mat": "laminate", "solid": "tet4-nodal", "smat": "foam", "line": "truss", "joint": "fasteners", "kin": "tie-twice", "contact": "type24", "load": "gravity", "hook": "kinetic", "dt": "nodal", "output": "sets"},
 {"shell": "shell4fi", "mat": "puck", "solid": "hex", "smat": "j2-tab", "line": "spring13-massless", "kin": "tie-chain", "contact": "type24", "load": "gravity", "wall": "plane", "hook": "dynamic", "delete": "eps_max", "dt": "nodal", "output": "agent"},
 {"shell": "shell4", "mat": "barlat89", "solid": "hex-physical", "smat": "arrudaboyce", "line": "spring13", "joint": "fasteners", "contact": "type7", "load": "gravity", "wall": "parallelogram", "hook": "rayleigh", "delete": "dt-delete", "sensor": "gate-load", "dt": "mass-scaling"},
-{"shell": "shell4", "mat": "hill", "solid": "tshell", "smat": "jcfail", "line": "spring13-massless", "joint": "cohesive-contact", "kin": "tied", "load": "gravity", "delete": "dt-delete", "output": "strength"}
+{"shell": "shell4", "mat": "hill", "solid": "tshell", "smat": "jcfail", "line": "spring13-massless", "joint": "cohesive-contact", "kin": "tied", "load": "gravity", "delete": "dt-delete", "output": "strength"},
+{"shell": "qeph", "mat": "j2-tab", "contact": "edges", "sensor": "gate-contact", "delete": "eps_max", "output": "strength"},
+{"shell": "qeph", "mat": "j2-tab", "contact": "edges", "load": "force", "delete": "eps_max", "end": 0.5}
 ]

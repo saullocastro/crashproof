@@ -38,7 +38,7 @@ struct Arrays {
     const double* S;
     double *Snew, *o, *g, *f, *stifn, *sk;
     int32_t* recv;
-    double fric, vis, stfac;
+    double fric, vis, stfac, mdt;
 };
 // columns of g: n (3), signed distance, distance, s, t, then flags
 enum { G_SIG = 3, G_D = 4, G_S = 5, G_T = 6, G_GEO = 7, G_END = 8, G_BALL = 9, G_PASS = 10 };
@@ -184,8 +184,10 @@ FEX_HD inline void e_force(const Arrays& A, int k, double dt) {
     const bool old = on && S[1] > 0;
     if (!(on || take || pen > 0)) return;
     double kk = A.stfac * A.ke[i] * A.ke[j] / dmax(A.ke[i] + A.ke[j], TINY);
-    if (old) kk = S[2];
     const double s = g[G_S], t = g[G_T];
+    const double w2 = (1. - s) * (1. - s) / dmax(A.mass[ea[0]], TINY) + s * s / dmax(A.mass[ea[1]], TINY) +
+                      (1. - t) * (1. - t) / dmax(A.mass[eb[0]], TINY) + t * t / dmax(A.mass[eb[1]], TINY);
+    kk = old ? S[2] : dmin(kk, A.mdt / (w2 * dt * dt));     // a pair takes about ten increments from touch to release
     double dl[3];
     slip(A, ea, eb, s, t, dt, dl);
     const double c1 = -dot3(dl, n);

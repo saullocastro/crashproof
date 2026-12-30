@@ -55,6 +55,8 @@ class EdgeContact(_Interface):
         Critical damping ratio along the normal. Default ``None``: 0.05.
     stfac : float
         Factor of the stiffness. Default 1.
+    stfac_mdt : float
+        Largest `\omega^2\Delta t^2` of a single pair: the stiffness of a new pair is limited to it. Default 0.1 (ten increments from touch to release).
     idel : int
         1 (default): edges of deleted elements leave the contact, and an edge with one remaining segment becomes a free border. 0: no.
     tstart, tstop, rebuild_every, margin, name
@@ -92,7 +94,8 @@ class EdgeContact(_Interface):
 
     The sum is over the pairs `d` that ended in this increment and gave their energy to this one. A new pair starts with its
     closing displacement at most. The stiffness is `k = k_1 k_2 / (k_1 + k_2)` with the segment stiffness `E t` of both edges, half of
-    `E t` for equal shells as in TYPE25. The damping force is `-c v_n`, `c = \zeta\sqrt{2 k m_h}`, and friction is
+    `E t` for equal shells as in TYPE25, but at most `0.1 / (\Delta t^2 \sum_a w_a^2 / m_a)`. Without this limit light edges bounce within two or three
+    increments, and the last force before a pair opens, which acts over the whole increment, gives out more than was stored. The damping force is `-c v_n`, `c = \zeta\sqrt{2 k m_h}`, and friction is
     incremental with the tangential stiffness `2 k`.
 
     **From one edge to the next.** Both partners change when a contact point slides along a border: the pair ends where the point leaves
@@ -123,8 +126,10 @@ class EdgeContact(_Interface):
     all_pairs = True
     #: every pair of edges has its own history (ContactAudit)
     pair_memory = True
+    #: why the device-time mode of the solver refuses it
+    device_time = 'contact edge to edge (EdgeContact): its deletions and its search need numbers on the host'
 
-    def __init__(self, surface=None, lines=None, angle=None, angle2=None, borders=True, evolving=False, fric=0., vis_s=None, stfac=1.,
+    def __init__(self, surface=None, lines=None, angle=None, angle2=None, borders=True, evolving=False, fric=0., vis_s=None, stfac=1., stfac_mdt=0.1,
                  idel=1, tstart=0., tstop=0., rebuild_every=20, margin=None, name='edges'):
         self._common(fric, 0, (), 0, 0., 0.05 if vis_s is None else vis_s, stfac, 4, 0., 0., rebuild_every, margin, tstart, tstop, name, idel)
         if surface is None and lines is None:
@@ -134,7 +139,7 @@ class EdgeContact(_Interface):
                 raise ValueError('%s: feature angle %g not in 0 to 180 degrees' % (name, a))
         if angle2 is not None and (angle is None or angle2 > angle):
             raise ValueError('%s: angle2 needs a larger angle' % name)
-        self.surface, self.lines = surface, lines
+        self.surface, self.lines, self.stfac_mdt = surface, lines, float(stfac_mdt)
         self.angle, self.angle2, self.borders, self.evolving = angle, angle2, bool(borders), bool(evolving)
         self.lost, self.npassed = 0., 0
 
@@ -467,6 +472,10 @@ class EdgeContact(_Interface):
         take = D != 0
         act = geo & (on | take | (pen > 0))
         k = self.stfac * p.ks[i] * p.km[j] / (p.ks[i] + p.km[j]).clamp_min(_TINY)
+        m, s, t = contact_masses(solver), g['s'], g['t']
+        w2 = (1. - s) ** 2 / m[p.sec[i, 0]].clamp_min(_TINY) + s ** 2 / m[p.sec[i, 1]].clamp_min(_TINY) + \
+            (1. - t) ** 2 / m[p.main[j, 0]].clamp_min(_TINY) + t ** 2 / m[p.main[j, 1]].clamp_min(_TINY)
+        k = torch.minimum(k, self.stfac_mdt / (w2 * dt * dt))
         k = torch.where(old, k0, k)
         c1 = -_dot(dl, n)
         rad = 0.25 * c1 * c1 + 2. * (torch.where(old, own, 0. * own) + D) / k.clamp_min(_TINY)
@@ -480,8 +489,6 @@ class EdgeContact(_Interface):
         track = act & (f | (pen > 0))
         e = torch.where(f, e, 0. * e)
         # normal force, damping, friction
-        m = contact_masses(solver)
-        s, t = g['s'], g['t']
         ms = (1. - s) * m[p.sec[i, 0]] + s * m[p.sec[i, 1]]
         mm = (1. - t) * m[p.main[j, 0]] + t * m[p.main[j, 1]]
         c = self.vis_s * (2. * k * (ms * mm / (ms + mm).clamp_min(_TINY))).sqrt()

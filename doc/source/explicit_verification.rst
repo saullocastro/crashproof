@@ -1885,34 +1885,35 @@ mean vertical displacement in mm at the end, lower body / upper body. The last c
       - no edges
     * - two plates on edge, crossed
       - -8.10 / -1.90
-      - -7.93 / -2.03
+      - -8.14 / -1.82
       - 0 / -9.96
     * - folds of 90 degrees, ridge on ridge, from 40 degrees
       - -7.95 / -2.05
-      - -7.77 / -2.19
+      - -7.76 / -2.20
       - 0 / -9.96
     * - free edge on a fold of 45 degrees, from 40 degrees
       - -5.26 / 0.51
-      - -5.18 / 0.39
+      - -5.16 / 0.36
       - -1.14 / -7.66
     * - two open channels on their free edges
       - -9.74 / -5.26
-      - -9.93 / -5.07
+      - -11.67 / -3.33
       - -0.64 / -14.37
     * - two square tubes on their corners, from 45 degrees
       - -12.48 / -2.52
-      - -12.48 / -2.52
+      - -12.87 / -2.13
       - -7.69 / -7.31
     * - crossed beams
       - -8.45 / -1.55
-      - -9.14 / -0.82
+      - -8.53 / -1.42
       - 0 / -9.95
     * - beam on the free edge of a plate
       - -3.60 / 1.47
-      - -3.59 / 1.48
+      - -3.63 / 1.62
       - 0 / -9.95
 
-Momentum is kept to 3e-16. Known answers without Abaqus are in ``tests/test_edge_contact.py``: a line pushed by a constant force slides over the ends of
+Open channels rebound more than in Abaqus (upper body at the end -1139 mm/s, Abaqus -2348); the reason is not known. The energy balance of the
+decks is within 2 % of the energy of the fall, the same as without edges. Momentum is kept to 3e-16. Known answers without Abaqus are in ``tests/test_edge_contact.py``: a line pushed by a constant force slides over the ends of
 five edges with the penetration `F/k` within 0.1 % and the friction work `\mu F s`; equal bodies exchange their velocities.
 
 Fuselage drop tests: small decks

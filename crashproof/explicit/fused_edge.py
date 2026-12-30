@@ -81,7 +81,7 @@ class FusedEdgeContact(EdgeContact):
         self._F = torch.empty(self.nn, 3, **f64)
         c = lambda t: t.contiguous()
         ext.step([c(t) for t in (solver.X0, solver.u, solver.v, contact_masses(solver), p.gs, p.ks, p.length, p.state)] +
-                 [new, o, geo, self._F, self.stifn, sk], ints, [self.fric, self.vis_s, self.stfac], float(dt))
+                 [new, o, geo, self._F, self.stifn, sk], ints, [self.fric, self.vis_s, self.stfac, self.stfac_mdt], float(dt))
         return new, o
 
     def _sums(self, solver, new, o):

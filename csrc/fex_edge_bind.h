@@ -5,9 +5,9 @@
 
 namespace fexe {
 // D: X0, u, v, mass, h, ke, len, S, Snew, o, g, f, stifn, sk (float64)
-// I: edge, round, level, seg, ci, cj, group, gptr, gpair, flip, gflip, open, nptr, ent, recv (int32); par: fric, vis, stfac
+// I: edge, round, level, seg, ci, cj, group, gptr, gpair, flip, gflip, open, nptr, ent, recv (int32); par: fric, vis, stfac, stfac_mdt
 inline Arrays arrays(const std::vector<torch::Tensor>& D, const std::vector<torch::Tensor>& I, const std::vector<double>& par) {
-    TORCH_CHECK(D.size() == 14 && I.size() == 15 && par.size() == 3, "fex_edge: number of arrays");
+    TORCH_CHECK(D.size() == 14 && I.size() == 15 && par.size() == 4, "fex_edge: number of arrays");
     for (const auto& t : D) TORCH_CHECK(t.scalar_type() == torch::kFloat64 && t.is_contiguous(), "fex_edge: float64 arrays expected");
     for (const auto& t : I) TORCH_CHECK(t.scalar_type() == torch::kInt32 && t.is_contiguous(), "fex_edge: int32 arrays expected");
     Arrays A;
@@ -21,7 +21,7 @@ inline Arrays arrays(const std::vector<torch::Tensor>& D, const std::vector<torc
     A.S = d(7); A.Snew = d(8); A.o = d(9); A.g = d(10); A.f = d(11); A.stifn = d(12); A.sk = d(13);
     A.edge = i(0); A.round = i(1); A.level = i(2); A.seg = i(3); A.ci = i(4); A.cj = i(5); A.group = i(6); A.gptr = i(7);
     A.gpair = i(8); A.flip = i(9); A.gflip = i(10); A.open = i(11); A.nptr = i(12); A.ent = i(13); A.recv = i(14);
-    A.fric = par[0]; A.vis = par[1]; A.stfac = par[2];
+    A.fric = par[0]; A.vis = par[1]; A.stfac = par[2]; A.mdt = par[3];
     return A;
 }
 }  // namespace fexe

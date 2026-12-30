@@ -152,9 +152,9 @@ TYPE25 (``iedge``) and from TYPE11 in three points:
 * *The side is kept.* The pair knows on which side of each other the edges were, and pushes them back after a passage. The gap of two free borders that
   meet head-on is zero, because the thickness acts along the normal of the shell only; there the pair begins with the passage.
 * *The energy is kept*: the elastic penetration follows from the energy balance of the increment, as with ``penetration_jump='shift'``, with the energy
-  taken from other pairs in the balance. What cannot be kept is the last increment of a pair that opens by more than its elastic penetration. In the coarsest
-  case measured (plates of one element, a contact of three to four increments) one opening created 1.3 % of the energy of all bodies of the deck; TYPE25 has the
-  same error.
+  taken from other pairs in the balance. What cannot be kept is the last increment of a pair: its force acts over the whole increment, also when the pair opens within it. The
+  stiffness of a pair is therefore limited so that a contact takes about ten increments (``stfac_mdt``). In a model where light plates hit with
+  0.2 of their thickness per increment this lowers the error of the energy balance from 23 % to 0.3 %.
 
 Free borders take part by default. Folds take part from the angle ``angle`` between the normals of their two segments (``angle2``: secondary
 edges, which touch primary ones only). After an erosion the edges are taken again, so that new borders take part. Edges with a common node, edges
@@ -163,7 +163,7 @@ of the surface contact. The class runs in torch and compiled; the device-time mo
 host), and in a decomposed run every process evaluates it whole.
 
 In small models against Abaqus/Explicit 2021 (``verif/crash/edge_contact``) two open channels that fall crosswise on their free edges pass
-through each other without edges (mean displacement of the upper one 14.4 of 15 mm); with them it is 5.07 mm, in Abaqus 5.26 mm.
+through each other without edges (mean displacement of the upper one 14.4 of 15 mm); with them it is 3.33 mm, in Abaqus 5.26 mm.
 
 Which interface: TYPE25 for self-contact of folding thin walls (it handles
 edges and nodes that pass a mid-surface); TYPE7 for an impactor or a
