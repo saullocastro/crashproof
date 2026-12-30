@@ -1,4 +1,4 @@
-r"""Runs the decks of decks.py in crashproof and compares the bodies with Abaqus: ``python compare.py FOLDER [abaqus.json] [CASE ...]``
+r"""Runs the decks of edge_decks.py in crashproof and compares the bodies with Abaqus: ``python edge_compare.py FOLDER [abaqus.json] [CASE ...]``
 
 Per body: mean velocity and displacement at the end, both solvers; per run: the momentum, the largest error of the energy balance and the
 penetration of the bodies through each other.
@@ -14,7 +14,7 @@ import torch
 
 torch.set_num_threads(1)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import decks  # noqa: E402
+import edge_decks as decks  # noqa: E402
 
 
 def run(text, compiled=False, law=None, **kw):

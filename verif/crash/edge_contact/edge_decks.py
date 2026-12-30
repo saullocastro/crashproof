@@ -7,10 +7,10 @@ Units mm, kg, s: forces in mN, stresses in kPa, energies in microjoule.
 
 Usage::
 
-    python decks.py FOLDER                       # writes the decks
+    python edge_decks.py FOLDER                       # writes the decks
     abaqus job=NAME double=both interactive      # in the folder
     abaqus python ../fuselage_drop/read_odb.py NAME.odb ... abaqus.json
-    python compare.py abaqus.json                # runs crashproof and prints the table
+    python edge_compare.py abaqus.json                # runs crashproof and prints the table
 """
 import math
 import os
@@ -215,7 +215,7 @@ def cases():
 
 if __name__ == '__main__':
     os.makedirs(sys.argv[1], exist_ok=True)
-    driven = {'folding': folding, 'folding45': lambda: folding([EDGE, ' , 45.'])}          # not in the table of compare.py: moved by a given velocity
+    driven = {'folding': folding, 'folding45': lambda: folding([EDGE, ' , 45.'])}          # not in the table of edge_compare.py: moved by a given velocity
     for k, f in {**cases(), **driven}.items():
         with open(os.path.join(sys.argv[1], k + '.inp'), 'w') as g:
             g.write(f())

@@ -1872,7 +1872,7 @@ bit (CPU).
 Contact edge to edge against Abaqus
 -----------------------------------
 
-The bodies of ``verif/crash/edge_contact`` can meet only with their edges. Abaqus/Explicit 2021 in double precision against ``compare.py``;
+The bodies of ``verif/crash/edge_contact`` can meet only with their edges. Abaqus/Explicit 2021 in double precision against ``edge_compare.py``;
 mean vertical displacement in mm at the end, lower body / upper body. The last column is the run without edges.
 
 .. list-table::
