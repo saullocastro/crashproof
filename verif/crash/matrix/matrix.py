@@ -4,6 +4,7 @@ r"""Which features run in which ways, and whether the results agree.
     python matrix.py cover    --out DIR                rows that cover all pairs            -> DIR/rows.json
     python matrix.py run      --out DIR [--rows FILE] [--sens] [--part i/n]                 -> DIR/results.jsonl
     python matrix.py pick     --out DIR                few fast rows with every level       -> DIR/rows_test.json (tests/test_matrix.py)
+    python matrix.py cover|pick --out DIR --rows FILE  keep the rows of FILE and add those that a new level needs, at the end
     python matrix.py shrink   --out DIR                smallest rows of every difference    -> DIR/shrunk.jsonl
     python matrix.py report   --out DIR                what differs, what is not covered
 
@@ -66,19 +67,20 @@ def key(r):
     return json.dumps({f: r[f] for f in M.FACTORS if r.get(f)})
 
 
-def pick(rows, wall, end=0.3):
+def pick(rows, wall, end=0.3, keep=()):
     r"""Few of ``rows`` that hold every level at least once, shortened to ``end`` of the time (the rows of tests/test_matrix.py)
 
-    Greedy: the most new levels per second of run time (``wall``: seconds of each row, :func:`key`); rows without a time are left out."""
+    Greedy: the most new levels per second of run time (``wall``: seconds of each row, :func:`key`); rows without a time are left out.
+    ``keep``: rows chosen before; only those for the levels that they do not hold are added, at the end."""
     rows = [r for r in rows if key(r) in wall]
-    todo, out = set(levels()), []
+    todo, out = set(levels()) - {q for r in keep for q in r.items()}, []
     while todo:
         best = max(rows, key=lambda r: len(todo & set(r.items())) / (20. + wall[key(r)]))
         if not todo & set(best.items()):
             break
         out.append(dict(best, end=end))
         todo -= set(best.items())
-    return out + [dict(r, end=end) for r in free_rows()[-3:]]
+    return list(keep) + out if keep else out + [dict(r, end=end) for r in free_rows()[-3:]]
 
 
 def free_rows():
@@ -89,6 +91,7 @@ def free_rows():
     out = [dict(BASE, free=1)]
     for f in ('shell', 'solid', 'line', 'joint', 'kin', 'contact', 'dt', 'delete'):
         out += [dict(single(f, v), free=1) for v in M.FACTORS[f] if v and v not in ('kjoint', 'rigid-moved', 'tied-rupture')]
+    out.append(dict(single('load', 'gravity'), free=1))
     j = ('fasteners', 'tie-rupture', 'cohesive-contact')
     c, s = ('type7', 'type11', 'type24', 'type25'), ('qeph', 'shell3', 'shell4', 'shell4-ithick')
     for i, l in enumerate(('truss', 'beam', 'fibre', 'spring4', 'spring13', 'beam-plastic')):
@@ -140,8 +143,9 @@ def support():
     return out
 
 
-def cover(sup, refused=(), seed=1):
-    r"""Rows that hold every feasible pair of levels in every way that supports both (``refused``: pairs known to be refused)"""
+def cover(sup, refused=(), seed=1, keep=()):
+    r"""Rows that hold every feasible pair of levels in every way that supports both (``refused``: pairs known to be refused);
+    ``keep``: rows that exist, first in the result, so that only the pairs that they do not hold need others"""
     rng = random.Random(seed)
     F = [f for f in M.FACTORS]
     bad = {frozenset(map(tuple, p[:2])) for p in refused}
@@ -154,6 +158,17 @@ def cover(sup, refused=(), seed=1):
         if w and not M.needs(r):
             todo[frozenset((a, b))] = set(w)
     rows = []
+
+    def add(r, ways):
+        rows.append(r)
+        for c in itertools.combinations([(f, v) for f, v in r.items() if f in M.FACTORS and v], 2):
+            c = frozenset(c)
+            if c in todo:
+                todo[c] -= ways
+                if not todo[c]:
+                    del todo[c]
+    for r in keep:
+        add(r, set.intersection(*[sup[f, v] for f, v in r.items() if f in M.FACTORS and v]))
     while todo:
         best = None
         for _ in range(12):
@@ -197,13 +212,7 @@ def cover(sup, refused=(), seed=1):
         if best is None or best[0] == 0:                       # no row holds the pair with a supported way
             todo.pop(p)
             continue
-        rows.append({f: best[1][f] for f in F if best[1].get(f)})
-        for c in itertools.combinations(list(best[1].items()), 2):
-            c = frozenset(c)
-            if c in todo:
-                todo[c] -= best[2]
-                if not todo[c]:
-                    del todo[c]
+        add({f: best[1][f] for f in F if best[1].get(f)}, best[2])
     return rows
 
 
@@ -326,7 +335,7 @@ def main():
         print('%d pairs refused' % len(x))
     elif a.do == 'cover':
         ref = json.load(open(f('refused_pairs.json'))) if os.path.exists(f('refused_pairs.json')) else ()
-        rows = cover(support(), ref)
+        rows = cover(support(), ref, keep=json.load(open(a.rows)) if a.rows else ())
         with open(f('rows.json'), 'w') as o:
             o.write('[\n' + ',\n'.join(json.dumps(r) for r in rows) + '\n]\n')
         print('%d rows' % len(rows))
@@ -335,7 +344,8 @@ def main():
         for q in read(f('results.jsonl')):
             if q['group'] in ('one', 'dist2') and q['row'].get('end') is None:
                 wall.setdefault(key(q['row']), {})[q['group']] = q['wall'] if q['wall'] < 400. else float('inf')
-        rows = pick(json.load(open(f('rows.json'))), {k: sum(v.values()) for k, v in wall.items() if len(v) == 2 and sum(v.values()) < 400.})
+        rows = pick(json.load(open(f('rows.json'))), {k: sum(v.values()) for k, v in wall.items() if len(v) == 2 and sum(v.values()) < 400.},
+                    keep=json.load(open(a.rows)) if a.rows else ())
         with open(f('rows_test.json'), 'w') as o:
             o.write('[\n' + ',\n'.join(json.dumps(r) for r in rows) + '\n]\n')
         print('%d rows' % len(rows))

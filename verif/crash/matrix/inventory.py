@@ -4,7 +4,7 @@ r"""Inventory of the features and of the ways to run them, made from the code.
     python inventory.py table        write the table of the documentation (doc/source/what_runs.rst)
 
 :func:`classes` finds the public classes of ``crashproof.explicit``; :func:`reached` walks through the models of all single levels
-(:data:`models.FACTORS`) and notes the classes in them. A class that is in no model must be in :data:`OTHER` with a reason, so a new
+(:data:`models.FACTORS`) and notes the classes in them, with those that an output attaches to the solver. A class that is in no model must be in :data:`OTHER` with a reason, so a new
 feature without a level makes ``tests/test_matrix.py`` fail. :func:`reasons` asks the code which ways to run refuse a model, and why.
 """
 import collections
@@ -14,8 +14,10 @@ import os
 import pkgutil
 import re
 import sys
+import tempfile
 import warnings
 from types import SimpleNamespace
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -75,6 +77,9 @@ def _walk(x, out, seen):
     if isinstance(x, (list, tuple, set)):
         for y in x:
             _walk(y, out, seen)
+    elif inspect.isfunction(x) and x.__module__.startswith('crashproof'):      # a probe holds what it reads in its function
+        for c in x.__closure__ or ():
+            _walk(c.cell_contents, out, seen)
     elif type(x).__module__.startswith('crashproof') and not inspect.isclass(x):
         out.update(c.__name__ for c in type(x).__mro__[:1])
         _walk(getattr(x, '__dict__', {}), out, seen)
@@ -84,8 +89,15 @@ def reached():
     r"""``{class name: first level whose model holds it}``"""
     out = {}
     for f, v in X.levels():
-        got = set()
-        _walk(M.build(X.single(f, v)), got, set())
+        got, m = set(), M.build(X.single(f, v))
+        if f == 'output':
+            import ways
+            with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, CP_MATRIX_DIR=tmp):
+                ways.attach(CrashSolver(m))
+                _walk(m, got, set())
+                ways.outputs(m, read=False)                    # closes the files
+        else:
+            _walk(m, got, set())
         for n in got:
             out.setdefault(n, '%s: %s' % (f, v))
     return out

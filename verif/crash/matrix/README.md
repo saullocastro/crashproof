@@ -26,10 +26,21 @@ nothing.
 `free` rows have no supports and constant forces. Central differences then satisfy closed forms to round-off, whatever is inside: the
 momentum at the half step is `P0 + F t`, the first moment of the masses moves by `P0 t + F t^2 / 2`, the external work is `F u`.
 They show an error that all ways have in common. With a tie or an RBE3 the masses are those that the constraint has moved to the
-main nodes.
+main nodes. The row with gravity compares the momentum with the weight of all masses that the solver holds, less those of the elements left
+out.
+
+What the reader of Abaqus decks attaches is made by hand as the reader does it: `gravity` (a load of elements), `tie-chain` and
+`tie-twice` (`group_ties`: a patch tied to a tied patch, and to a second surface as well), `tie-penalty` (the same springs alone), `general`
+(one contact of all shells that leaves the tied pairs out) and `sets` (energies of element sets).
 
 A hand-over (`handover.state_from_solver`) is not a way of the matrix: `tests/test_matrix.py` checks what it refuses. After a restart
 the outputs (sections, strength, histories) start again and are not compared.
 
     python matrix.py pairs --out DIR; python matrix.py cover --out DIR; python matrix.py run --out DIR --jobs 30
     python matrix.py pick --out DIR; python matrix.py shrink --out DIR
+
+For a new level, make `refused_pairs.json` again and keep the rows that exist: `--rows FILE` adds only the rows for the missing pairs, at the end
+of the file (here DIR holds the new `refused_pairs.json`, NEW the added rows):
+
+    python matrix.py pairs --out DIR; python matrix.py cover --out DIR --rows rows.json
+    python matrix.py run --out DIR --rows NEW; python matrix.py pick --out DIR --rows rows_test.json; python inventory.py table

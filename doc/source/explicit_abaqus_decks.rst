@@ -256,7 +256,7 @@ Supported keywords
       - :func:`~crashproof.explicit.from_abaqus.agent_output_from_abaqus`:
         history interval, node probes (``U``, ``V``, ``RF`` per node set), ``ALLIE``, ``ALLKE``, ``ALLPD`` of element sets, ``CFT`` of a surface
         (sum of the contact forces on its nodes),
-        field interval
+        field interval; also with several processes, there without ``CFT``
 
 
 Limits

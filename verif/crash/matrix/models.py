@@ -7,13 +7,16 @@ it every time (fixed seeds), of 100 to 300 elements. The parts share nodes, so t
 * block ``C`` (``solid``, ``smat``) on the free edge of ``A``, with common nodes;
 * plate ``B``, 6 mm above ``A``, joined to it by line elements (``line``) or fasteners;
 * patch ``D`` below ``A``, joined to it by ``joint``, and patch ``F``, tied to ``A`` (``kin``);
-* a projectile ``P``, thrown at ``B``, only with a ``contact``.
+* patch ``G`` below ``F``, tied to it (``tie-chain``) and to ``A`` as well (``tie-twice``), only with these levels of ``kin``;
+* a projectile ``P``, thrown at ``B``, only with a ``contact``; with ``general`` a patch ``Q`` rides on it, tied closer than the
+  thickness, and one contact holds all these shells and leaves the tied pairs out.
 
 The key ``end`` shortens the run (a factor of :data:`T`). The key ``free`` (not a factor) takes the clamp away and adds constant forces, for the closed forms of :func:`ways.closed_form`.
 ``None`` leaves a factor out. :data:`FACTORS` lists the levels of each factor. Units: mm, t, s, MPa.
 """
 import os
 import sys
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -40,10 +43,11 @@ from crashproof.explicit.contact import Surface, Type7, Type25  # noqa: E402
 from crashproof.explicit.contact_extra import Lines, Type11, Type24  # noqa: E402
 from crashproof.explicit.fastener import FastenerLaw, Fasteners  # noqa: E402
 from crashproof.explicit.fibre_beam import FibreBeam  # noqa: E402
+from crashproof.explicit.from_abaqus import ElementGravity  # noqa: E402
 from crashproof.explicit.from_radioss import NodalContactMassScaling  # noqa: E402
 from crashproof.explicit.hex8r import ElasticSolid, Hex8R  # noqa: E402
 from crashproof.explicit.joints import KJoint2  # noqa: E402
-from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed  # noqa: E402
+from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed, quad_segments  # noqa: E402
 from crashproof.explicit.ply_damage import HashinCriterion, PlyDamage, PuckCriterion  # noqa: E402
 from crashproof.explicit.pressure import Pressure  # noqa: E402
 from crashproof.explicit.quadratic_beam import QuadraticBeam  # noqa: E402
@@ -57,6 +61,7 @@ from crashproof.explicit.shell4fi import Shell4FI  # noqa: E402
 from crashproof.explicit.solid_materials import J2JohnsonCookSolid  # noqa: E402
 from crashproof.explicit.spring import Spring4, Spring13, SpringLaw  # noqa: E402
 from crashproof.explicit.tetpenta import Penta6, Tet4, Tet10M, box_mesh  # noqa: E402
+from crashproof.explicit.tie_groups import TiedPairs, TiePenalty, group_ties, surface_pairs  # noqa: E402
 from crashproof.explicit.tied import TiedType2, TieRupture  # noqa: E402
 from crashproof.explicit.tied_rupture import TiedType2Rupture  # noqa: E402
 from crashproof.explicit.truss import Truss  # noqa: E402
@@ -68,6 +73,8 @@ NX, NY, H = 8, 4, 5.
 T = 1e-4
 #: mass of the card of the rigid bodies
 CARD = 2e-6
+#: acceleration of the level gravity: a force of some 600 N on the plate A
+GRAVITY = -1e8
 #: resultant of the constant forces of a free row, in N
 FREE = (300., 500., 0.)
 CURVE = (np.linspace(0., 1., 21), 250. + 400. * np.linspace(0., 1., 21) ** 0.4)
@@ -180,6 +187,7 @@ class Site:
         self.blocks, self.rigid, self.contacts, self.walls = [], [], [], []
         self.loads, self.prescribed, self.monitors, self.mass = [], [], [], {}
         self.kw, self.after = {}, []
+        self.links, self.tied = [], []                         # nodes and segments that ties join, and the blocks of the tied patches
 
     def nodes(self, X, rot, v=(0., 0., 0.)):
         n = len(self.X)
@@ -214,7 +222,8 @@ def _base(s, r):
     s.v[s.b, 2] = 1.5e4 * np.cos(XB[:, 0] / 8.)
     s.B = s.shell(grid(NX, NY) + s.b[0], 1.2, _j2(), Shell4)
     s.v[s.a, 2] = -4e4 * ((XA[:, 0] + 20.) / 40.) ** 2
-    if r.get('free'):
+    s.free = bool(r.get('free'))
+    if s.free:
         s.loads += [Load(s.a[10:20], 1, FREE[1] / 10.), Load(s.b[5:10], 0, FREE[0] / 5.)]
     else:
         s.prescribed.append(Prescribed(s.a[::NX + 1], (0, 1, 2, 3, 4, 5)))
@@ -283,6 +292,10 @@ def _line(s, k):
     s.blocks += b if isinstance(b, list) else [b]
 
 
+def _segments(b):
+    return quad_segments(b.conn)
+
+
 def _joint(s, k):
     if k == 'fasteners':
         pts = np.array([[x, y, 3.] for x in (-12., 0., 12.) for y in (-4., 4.)])
@@ -294,6 +307,11 @@ def _joint(s, k):
     if k == 'tie-rupture':
         s.blocks.append(TiedType2Rupture(d, s.A.conn, ([0., 1.], [400., 400.]), ([0., 1.], [300., 300.]), 2e4, area=16., dn_max=0.4,
                                          dt_max=0.4, dsearch=3.))
+    elif k == 'tie-penalty':
+        n, g = surface_pairs(s.X, _segments(D), _segments(s.A), 1.5)
+        s.blocks.append(TiePenalty(n, g, 2e4))
+        s.links.append(('D', n, g))
+        s.tied.append(D)
     else:
         s.blocks.append(CohesiveContact(D.conn, s.A.conn, BilinearTractionSeparation(1e4, 50., 60., 0.4, 0.6), t_main=1., t_sec=1.,
                                         dsearch=3., ignore=True))
@@ -302,9 +320,27 @@ def _joint(s, k):
 def _kin(s, k):
     if k in ('tied', 'tied-rupture'):
         f = s.nodes(plate(3, 2, 4., (9., 0., -1.1), 0.1), True, (0., 0., -2e4))
-        s.shell(grid(3, 2) + f[0], 1., _j2(), Shell4)
-        s.rigid.append(TiedType2(f, s.A.conn, spotflag=5, dsearch=3., ignore=1,
-                                 rupture=TieRupture(20., 20.) if k == 'tied-rupture' else None))
+        F = s.shell(grid(3, 2) + f[0], 1., _j2(), Shell4)
+        t = TiedType2(f, s.A.conn, spotflag=5, dsearch=3., ignore=1, rupture=TieRupture(20., 20.) if k == 'tied-rupture' else None)
+        s.rigid.append(t)
+        if k == 'tied':                                        # the pairs of a tie that breaks stay in the contact
+            s.links += group_ties([t], s.X)[2]
+            s.tied.append(F)
+        return
+    if k in ('tie-chain', 'tie-twice'):                        # as the reader of Abaqus decks makes them
+        f = s.nodes(plate(3, 2, 4., (9., 0., -1.1), 0.1), True, (0., 0., -2e4))
+        g = s.nodes(plate(2, 2, 3., (9., 0., -2.2), 0.2), True, (0., 5e3, -2e4))
+        F, G = (s.shell(grid(*n) + q[0], 1., _j2(), Shell4) for n, q in (((3, 2), f), ((2, 2), g)))
+        kw = dict(spotflag=5, ignore=1)
+        ties = [TiedType2(f, s.A.conn, dsearch=2., name='F', free_rotation=k == 'tie-twice', **kw),
+                TiedType2(g, F.conn, dsearch=2., name='G', free_rotation=k == 'tie-chain', **kw)]
+        if k == 'tie-twice':
+            ties.append(TiedType2(g, s.A.conn, dsearch=3., name='G on A', **kw))
+        ties, penalties, links = group_ties(ties, s.X, lambda t: 2e4)
+        s.rigid += ties
+        s.blocks += penalties
+        s.links += links
+        s.tied += [F, G]
         return
     edge = s.b[NX::NX + 1]                                     # an edge of B
     m = s.nodes(s.X[edge].mean(0)[None] + [4., 0., 1.], True, (0., 0., 1e4))
@@ -336,6 +372,20 @@ def _contact(s, k):
         cat = lambda q: np.concatenate([getattr(x, q) for x in (sB, sP)])
         c = [Type25(Surface(cat('segs_np'), cat('thick_np'), cat('kseg_np'), 'all',
                             sB.elements + [(b, e, i + sB.ns) for b, e, i in sP.elements]), iedge=1, fric=0.2, idel=1)]
+    elif k == 'general':                                       # one contact of all shells, without the tied pairs
+        q = s.nodes(plate(2, 2, 4., (1., 0., 8.1), 0.5), True, (1.5e4, 0., -1e5))
+        Q = s.shell(grid(2, 2) + q[0], 1., _j2(), Shell4)
+        t = TiedType2(q, s.P.conn, spotflag=5, dsearch=2., name='Q', free_rotation=True)
+        s.rigid.append(t)
+        s.links += group_ties([t], s.X)[2]
+        seg, al, n = [], [], 0
+        for b in [s.A, s.B, s.P, Q] + s.tied:
+            seg.append(_segments(b))
+            al.append((b, np.arange(b.ne), np.arange(n, n + b.ne)))
+            n += b.ne
+        seg = np.concatenate(seg)
+        c = [Type25(Surface(seg, 1., E, 'all shells', al), iedge=1, fric=0.2, idel=1)]
+        c[0].tied_pairs = TiedPairs(s.links, seg)
     s.contacts += c
 
 
@@ -353,6 +403,13 @@ def _load(s, k):
         s.prescribed.append(Prescribed(row, (1, 5), 'velocity', np.array([4e3, 200.]), ramp))
     elif k == 'displacement':
         s.prescribed.append(Prescribed(row, (1, 3), 'displacement', np.array([0.3, 0.02]), Amplitude('smooth', T=8e-5)))
+    elif k == 'gravity':                                       # of a part of the elements, with the point masses
+        al = [(s.B, np.arange(s.B.ne // 2))] + [(b, np.arange(b.ne)) for b in (s.A, s.C) if b is not None]
+
+        def add(m):                                            # at the end: a moving wall brings a node of its own
+            m.loads.append(ElementGravity(m.blocks, m.nn, 2, GRAVITY, Amplitude() if s.free else ramp, elements=al, added=m.added_mass))
+            m.blocks.append(m.loads[-1])
+        s.after.append(add)
 
 
 def _wall(s, k):
@@ -439,7 +496,23 @@ def _output(s, k):
         x = Section(ia[:, 4], [(s.A, el)])
         s.after.append(lambda m: attach_sections(m, [x]))
     else:                                                      # attached by ways.py after the set-up of the solver
+        if k == 'sets':                                        # the request of a deck: a set with parts of two plates, and the block
+            s.after.append(lambda m: _deck(s, m))
         s.after.append(lambda m: setattr(m, 'output', k))
+
+
+def _deck(s, m):
+    r"""What the reader of Abaqus decks notes for the energies of element sets"""
+    n = 0
+    for b in [s.A, s.B] + [s.C] * (s.C is not None):
+        b.abaqus_elements = np.arange(n, n + b.ne)
+        n += b.ne
+    na = s.A.ne
+    sets = [('PLATES', np.arange(na // 2, na + s.B.ne // 2))]
+    if s.C is not None:
+        sets.append(('BLOCK', s.C.abaqus_elements))
+    m.abaqus = SimpleNamespace(output=dict(node_history=[('TIP', np.array([8, 17, 26]), ['U3'])], contact_history=[], set_energies=[
+        (name, e, ['ALLIE', 'ALLKE', 'ALLPD']) for name, e in sets]))
 
 
 #: functions of the factors, in the order in which they act
@@ -450,16 +523,16 @@ FACTORS = {
     'shell': tuple(SHELLS), 'mat': tuple(SHELL_MATERIALS), 'solid': (None,) + tuple(SOLIDS), 'smat': (None,) + tuple(SOLID_MATERIALS),
     'line': (None, 'truss', 'beam', 'beam-plastic', 'beam-released', 'fibre', 'quadratic', 'spring4', 'spring4-massless', 'spring13',
              'spring13-massless', 'kjoint'),
-    'joint': (None, 'fasteners', 'tie-rupture', 'cohesive-contact'),
-    'kin': (None, 'tied', 'tied-rupture', 'rigid', 'rigid-moved', 'rbe2', 'rbe3'),
-    'contact': (None, 'type7', 'type11', 'type24', 'type25'),
-    'load': (None, 'force', 'force-smooth', 'pressure', 'velocity', 'displacement'),
+    'joint': (None, 'fasteners', 'tie-rupture', 'cohesive-contact', 'tie-penalty'),
+    'kin': (None, 'tied', 'tied-rupture', 'rigid', 'rigid-moved', 'rbe2', 'rbe3', 'tie-chain', 'tie-twice'),
+    'contact': (None, 'type7', 'type11', 'type24', 'type25', 'general'),
+    'load': (None, 'force', 'force-smooth', 'pressure', 'velocity', 'displacement', 'gravity'),
     'wall': (None, 'plane', 'plane-moving', 'sphere', 'cylinder', 'parallelogram', 'mass-scaling-contact'),
     'hook': (None, 'rayleigh', 'dynamic', 'kinetic', 'pretension-solid', 'pretension-line'),
     'delete': (None, 'eps_max', 'dt-delete', 'dt-damaged', 'dt-erosion'),
     'sensor': (None, 'gate-contact', 'gate-load', 'stop'),
     'dt': (None, 'nodal', 'mass-scaling', 'ams'),
-    'output': (None, 'section', 'strength', 'agent'),
+    'output': (None, 'section', 'strength', 'agent', 'sets'),
 }
 
 

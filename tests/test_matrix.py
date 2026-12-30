@@ -90,6 +90,13 @@ FOUND = [
     (dict(shell='shell4fi', mat='yld2000'), 'dist2-torch'),
     # restart of a decomposed run with joints
     (dict(joint='fasteners'), 'dist2-restart'),
+    # gravity, whose block has no elements, with selective mass scaling of all blocks
+    (dict(load='gravity', dt='ams'), 'torch'),
+    # gravity with the nodes that a pretension adds
+    (dict(solid='hex', smat='j2', load='gravity', hook='pretension-solid'), 'device'),
+    (dict(line='beam', load='gravity', hook='pretension-line'), 'restart-compiled'),
+    # output of a deck, with the energies of element sets, in a decomposed run
+    (dict(solid='hex', smat='j2', output='sets'), 'dist2-compiled'),
 ]
 
 
@@ -195,6 +202,31 @@ def test_ams_with_a_tie():
     r"""Selective mass scaling refuses a tied interface with a reason (it was an ``AttributeError``)"""
     with pytest.raises(NotImplementedError, match='tied interface'):
         CrashSolver(models.build(dict(matrix.BASE, kin='tied', dt='ams')))
+
+
+@pytest.mark.parametrize('extra', [{}, dict(solid='hex', smat='j2', hook='pretension-solid'), dict(line='beam', hook='pretension-line'),
+                                   dict(kin='tie-chain'), dict(dt='ams')])
+def test_weight_of_the_elements(extra):
+    r"""The weight is `g` times the mass of the elements with gravity, also with the nodes that a pretension adds and with selective mass
+    scaling, whose default leaves out the block of the load"""
+    m = models.build({**matrix.BASE, 'load': 'gravity', **extra})
+    g = m.loads[-1]
+    s = CrashSolver(m)
+    want = sum(float((b.material.rho * (b.V0 if hasattr(b, 'V0') else b.A0 * b.thk))[k].sum()) for b, k in (
+        (m.blocks[0], slice(None)), (m.blocks[1], slice(m.blocks[1].ne // 2)), *(((m.blocks[2], slice(None)),) if extra.get('solid') else ())))
+    assert len(g.nodes) == len(g.value) == s.nn and abs(g.value.sum() / (models.GRAVITY * want) - 1.) < 1e-12
+    if m.ams is not None:
+        m.ams.block_ids = None
+        assert m.ams.scaled_ids(m.blocks) == [0, 1] and m.blocks[2] is g
+
+
+def test_contact_forces_of_a_deck_in_several_processes():
+    r"""The probes ``CFT`` of a deck are refused in a decomposed run, which does not gather the contact forces"""
+    from types import SimpleNamespace
+    from crashproof.explicit.from_abaqus import agent_output_from_abaqus
+    deck = SimpleNamespace(output=dict(contact_history=[('GROUND', [1, 2])]))
+    with pytest.raises(NotImplementedError, match='CFT of GROUND'):
+        agent_output_from_abaqus(SimpleNamespace(dec=None, global_model=SimpleNamespace(abaqus=deck)), 'unused')
 
 
 @pytest.mark.parametrize('level, why', [('spring4', 'Spring4'), ('fasteners', 'Fasteners'), ('eps_max', 'deleted'), ('tet4', 'Tet4'),
