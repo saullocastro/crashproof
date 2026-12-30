@@ -210,6 +210,8 @@ regular mesh and by 2 for a ten-node tetrahedron. With ``dt_bound = 'element'`` 
     set_step_bound(model)                # before the blocks are compiled and the solver is made
     solver = CrashSolver(model)
 
+The longer increment has its price in each increment; :ref:`performance-cpu-abaqus` has the times. It pays for ``Tet10M`` and laminates and hardly for ``Hex8R``.
+
 Why the frequency of one element is enough, also with damping, and what the bound leaves to the safety factor of the solver, is shown at
 :func:`~crashproof.explicit.step_bound.step`; the bounds themselves at :func:`~crashproof.explicit.step_bound.one_point`,
 :func:`~crashproof.explicit.step_bound.point_solid`, :func:`~crashproof.explicit.step_bound.hexahedron` and :func:`~crashproof.explicit.step_bound.laminate_factor`.
