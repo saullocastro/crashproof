@@ -121,6 +121,8 @@ class EdgeContact(_Interface):
     """
 
     all_pairs = True
+    #: every pair of edges has its own history (ContactAudit)
+    pair_memory = True
 
     def __init__(self, surface=None, lines=None, angle=None, angle2=None, borders=True, evolving=False, fric=0., vis_s=None, stfac=1.,
                  idel=1, tstart=0., tstop=0., rebuild_every=20, margin=None, name='edges'):

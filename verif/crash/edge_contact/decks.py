@@ -49,7 +49,7 @@ class Deck:
 
     def __init__(self, title):
         self.title, self.nn, self.ne = title, 0, 0
-        self.lines, self.sections, self.bodies, self.velocity, self.extra = [], [], [], [], []
+        self.lines, self.sections, self.bodies, self.velocity = [], {}, [], []
 
     def body(self, name, X, conn, t=1., kind='S4', shift=(0., 0., 0.), turn=False, v=None, spin=None):
         r"""Add a body: ``kind`` S4, B31 or T3D2 (``t`` the thickness, or the radius); ``turn`` puts its axis along y"""
@@ -61,12 +61,7 @@ class Deck:
         self.lines += ['*NODE, NSET=%s' % name] + ['%d, %.10g, %.10g, %.10g' % (i, *x) for i, x in zip(lab, X)]
         self.lines += ['*ELEMENT, TYPE=%s, ELSET=%s' % (kind, name)]
         self.lines += ['%d, %s' % (self.ne + 1 + k, ', '.join(str(lab[i]) for i in q)) for k, q in enumerate(conn)]
-        if kind[0] == 'S':
-            self.sections += ['*SHELL SECTION, ELSET=%s, MATERIAL=steel' % name, '%g, 5' % t]
-        elif kind[0] == 'B':
-            self.sections += ['*BEAM SECTION, ELSET=%s, MATERIAL=steel, SECTION=CIRC' % name, '%g' % t, '0.123, 0.456, 0.789']
-        else:
-            self.sections += ['*SOLID SECTION, ELSET=%s, MATERIAL=steel' % name, '%.10g' % (math.pi * t * t)]
+        self.sections.setdefault((kind, t), []).append(name)
         self.nn, self.ne = self.nn + len(X), self.ne + len(conn)
         self.bodies.append(name)
         if v is not None:
@@ -74,7 +69,17 @@ class Deck:
         return lab
 
     def text(self, T, contact=(), friction=0., n=100, step=None, model=()):
-        L = ['*HEADING', self.title] + self.lines + self.sections + STEEL + list(model)
+        L = ['*HEADING', self.title] + self.lines
+        for i, ((kind, t), names) in enumerate(self.sections.items()):          # one section, one block, for all bodies of a kind
+            e = 'SEC%d' % (i + 1)
+            L += ['*ELSET, ELSET=' + e] + names
+            if kind[0] == 'S':
+                L += ['*SHELL SECTION, ELSET=%s, MATERIAL=steel' % e, '%g, 5' % t]
+            elif kind[0] == 'B':
+                L += ['*BEAM SECTION, ELSET=%s, MATERIAL=steel, SECTION=CIRC' % e, '%g' % t, '0.123, 0.456, 0.789']
+            else:
+                L += ['*SOLID SECTION, ELSET=%s, MATERIAL=steel' % e, '%.10g' % (math.pi * t * t)]
+        L += STEEL + list(model)
         L += ['*SURFACE INTERACTION, NAME=INT', '*FRICTION', '%g,' % friction, '*INITIAL CONDITIONS, TYPE=VELOCITY'] + self.velocity
         L += ['*CONTACT', '*CONTACT INCLUSIONS, ALL EXTERIOR', '*CONTACT PROPERTY ASSIGNMENT', ' , , INT'] + list(contact)
         L += ['*STEP, NLGEOM=YES', '*DYNAMIC, EXPLICIT', ', %g%s' % (T, ', , %g' % step if step else ''), '*BULK VISCOSITY', '0.06, 1.2']

@@ -19,7 +19,7 @@ class ContactAudit:
 
     Parameters
     ----------
-    contact : Type25
+    contact : Type25 or EdgeContact
         The interface, torch or compiled; the audit registers itself as ``contact.audit``.
     part : (nn,) integer array, optional
         Number of the part of each node, for the split by pairs of parts.
@@ -94,6 +94,30 @@ class ContactAudit:
         return q
 
     @staticmethod
+    def _edge_pairs(p):
+        r"""State of the pairs of an :class:`~crashproof.explicit.edge_contact.EdgeContact`, by the key of the pair"""
+        i, j = p.cand
+        on = torch.nonzero(p.state[:, 0] > 0).reshape(-1) if hasattr(p, 'out') and len(p.out) == len(i) else i[:0]
+        S, o = p.state[on], p.out[on] if len(on) else p.state.new_zeros(0, 16)
+        w = torch.stack([1. - S[:, 7], S[:, 7], 1. - S[:, 8], S[:, 8]], 1)
+        return dict(key=i[on] * len(p.sec) + j[on], j=j[on], F=o[:, :3].clone(), ws=w[:, :2], wm=w[:, 2:], k=S[:, 2].clone(), e=S[:, 1].clone(),
+                    cvv=o[:, 5].clone(), diss=o[:, 6].clone())
+
+    @staticmethod
+    def _align(p, a, b):
+        r"""The pairs of two increments in one list: the pass of the list and both states, ``j = -1`` where a pair is absent"""
+        key = torch.unique(torch.cat([a['key'], b['key']]))
+        n, out = len(p.sec), []
+        for s in (a, b):
+            q = {k: v.new_zeros((len(key),) + v.shape[1:]) for k, v in s.items()}
+            q['j'].fill_(-1)
+            r = torch.searchsorted(key, s['key'])
+            for k, v in s.items():
+                q[k][r] = v
+            out.append(q)
+        return type('P', (), dict(sec=p.sec[key // n], main=p.main, gs=p.gs[key // n], gm=p.gm, kind=p.kind)), out[0], out[1]
+
+    @staticmethod
     def _slip(p, q, x):
         r"""Relative vector of the pairs ``q`` for nodal vectors ``x``: secondary point minus main point"""
         sec = p.sec.reshape(len(p.sec), -1)
@@ -101,16 +125,20 @@ class ContactAudit:
 
     def update(self, contact, solver, dt):
         r"""Account for the increment that the contact has just computed (called at the end of its ``forces``)"""
-        new = [self._pairs(p) for p in contact.passes]
+        edges = getattr(contact, 'pair_memory', False)
+        new = [(self._edge_pairs if edges else self._pairs)(p) for p in contact.passes]
         old, uo = self.old if self.old is not None else (None, None)
         self.old = (new, solver.u.clone())
         if old is None:
             return
         du = solver.u - uo
-        for ip, (p, a, b) in enumerate(zip(contact.passes, old, new)):
+        for p, a, b in zip(contact.passes, old, new):
+            if edges:
+                p, a, b = self._align(p, a, b)
             i = torch.nonzero((a['j'] >= 0) | (b['j'] >= 0)).reshape(-1)
             if not len(i):
                 continue
+            # a pair of edges that is tracked without force takes part with zeros
             q = type('P', (), dict(sec=p.sec[i], main=p.main))
             a, b = ({k: v[i] for k, v in s.items()} for s in (a, b))
             sa, sb = self._slip(q, a, du), self._slip(q, b, du)

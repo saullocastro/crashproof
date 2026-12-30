@@ -1045,7 +1045,7 @@ def _thickness_points(n, rule):
 
 
 def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10='error',
-                      thickness_rule='simpson', hg_visc_energy='end', s4='shell4fi'):
+                      thickness_rule='simpson', hg_visc_energy='end', s4='shell4fi', contact_edges=True):
     r"""Build a :class:`~crashproof.explicit.model.CrashModel` from an Abaqus/Explicit deck
 
     Parameters
@@ -1085,6 +1085,8 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
         S4; ``'qeph'`` :class:`~crashproof.explicit.shell4.ShellQEPH`, one point with physical stabilisation, and ``'shell4'``
         :class:`~crashproof.explicit.shell4.Shell4`, one point with viscous-elastic hourglass control as for S4R: cheaper, and reported as
         approximated.
+    contact_edges : bool
+        Contact edge to edge in the general contact, as Abaqus/Explicit has it (default); ``False``: nodes against faces only.
 
     Returns
     -------
@@ -1186,7 +1188,9 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
     -> one self-contact :class:`~crashproof.explicit.contact.Type25` over all shell, rigid and
     exterior brick faces, with ``penetration_jump='shift'`` and ``crossing='passage'``, which keep the energy in folding shells
     (set both attributes of the contact before the solver is made for the laws of TYPE25: ``jump_shift = False``,
-    ``crossing = 'normal'``); ``*CONTACT PROPERTY ASSIGNMENT`` (global) -> friction.
+    ``crossing = 'normal'``), and an :class:`~crashproof.explicit.edge_contact.EdgeContact` for the edges: the free borders of the shells,
+    the beams and trusses, and the folds that ``*SURFACE PROPERTY ASSIGNMENT, PROPERTY=FEATURE EDGE CRITERIA`` asks for (only
+    borders without it, as Abaqus 2021 does); ``*CONTACT PROPERTY ASSIGNMENT`` (global) -> friction.
     ``*CONTACT PAIR`` -> :class:`~crashproof.explicit.contact.Type7` (nodes of the first
     surface on the segments of the second), or with ``*COHESIVE BEHAVIOR`` ->
     :class:`~crashproof.explicit.cohesive_contact.CohesiveContact`. ``*FRICTION`` (Coulomb
@@ -1594,7 +1598,7 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
                           interactions_used, X)
         elif kw.name == 'CONTACT':
             _general_contact(inp, kw, rep, contacts_, blocks, elem_seg_k, elem_block,
-                             interactions_used, X, rigid_elems)
+                             interactions_used, X, rigid_elems, contact_edges)
     for name, ikw in inp.interactions.items():
         if id(ikw) not in interactions_used:
             rep.ignored(ikw, 'surface interaction not used')
@@ -1607,6 +1611,8 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
         for c in contacts_:
             if type(c).__name__ == 'Type25':
                 c.tied_pairs = TiedPairs(tie_links, np.concatenate([q.segs_np for q in (c.surf1, c.surf2) if q is not None]))
+            elif type(c).__name__ == 'EdgeContact' and c.surface is not None:
+                c.tied_pairs = TiedPairs(tie_links, c.surface.segs_np)
     # cohesive contacts are blocks
     contacts = []
     for c in contacts_:
@@ -1753,7 +1759,11 @@ def _section_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, bulk, shell_ithi
             rep.mapped(ctl, 'hourglass %s' % hg)
     if nm in ('BEAM SECTION', 'BEAM GENERAL SECTION') or (nm == 'SOLID SECTION' and et == 'T3D2'):
         from crashproof.explicit.abaqus_beams import line_block
-        return line_block(inp, sec, kw, et, conn, sel, mats, rep, X)
+        blk = line_block(inp, sec, kw, et, conn, sel, mats, rep, X)
+        if blk is not None:
+            m = mats.get(sec['material'], 'beam', None, kw) if sec['material'] else None
+            blk.abaqus_contact = _line_contact(kw, m[0] if m else None)
+        return blk
     if nm == 'SHELL SECTION':
         if et in _SHELL_TYPES:
             return _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick,
@@ -2994,8 +3004,93 @@ def _exterior(inp, elem_block, rigid_elems):
     return np.array(segs, np.int64).reshape(-1, 4), np.array(els, np.int64)
 
 
+def _edge_criteria(o, rep):
+    r"""Options of ``EdgeContact`` from ``*SURFACE PROPERTY ASSIGNMENT, PROPERTY=FEATURE EDGE CRITERIA``
+
+    Each data line: surface, primary criterion, secondary criterion, (blank), ``ORIGINAL`` or ``CURRENT``; a criterion is a word or an
+    angle in degrees."""
+    out = {}
+    for row in o.data:
+        r = [str(q).strip().upper() for q in _trim(row)] + [''] * 5
+        name, first, second, when = r[0], r[1] or 'PERIMETER EDGES', r[2], r[4]
+        if name:
+            if first != 'PERIMETER EDGES' or second:
+                rep.approx(o, 'feature edges of the surface %s alone (%s) not reproduced: the criterion of the whole domain is used' % (name, first))
+            continue
+        q = dict(angle=None, angle2=None, borders=True, evolving=when == 'CURRENT')
+        if first == 'NO FEATURE EDGES':
+            q['borders'] = False
+        elif first == 'ALL EDGES':
+            q['angle'] = 0.
+        elif first != 'PERIMETER EDGES':
+            try:
+                q['angle'] = float(first)
+            except ValueError:
+                rep.error(o, 'feature edge criterion %s' % first)
+                continue
+        if second:
+            try:
+                b = 0. if second == 'ALL REMAINING EDGES' else float(second)
+            except ValueError:
+                rep.error(o, 'secondary feature edge criterion %s' % second)
+                continue
+            if q['angle'] is None:
+                rep.approx(o, 'secondary feature edges (%s) without a primary angle not reproduced' % second)
+            else:
+                q['angle2'] = min(b, q['angle'])
+        out = q
+    if not any(a[0] == 'error' for a in o.actions):
+        rep.mapped(o, 'feature edges of the general contact: %s' % (out or 'default'))
+    return out
+
+
+def _line_contact(kw, E):
+    r"""Contact radius of a beam or truss, the circle around its section, and stiffness `E \\sqrt{A}`
+
+    A truss is a circle of its area. For sections other than ``CIRC``, ``PIPE``, ``RECT`` and ``BOX`` the area of the first two numbers of the
+    data line is used."""
+    v = [_float(q) for q in _trim(kw.data[0]) if q != ''] if kw.data else [1.]
+    sec = kw.pname('SECTION')
+    if kw.name == 'SOLID SECTION' or sec in (None, 'GENERAL'):
+        r = math.sqrt((v[0] if v else 1.) / math.pi)
+    elif sec in ('CIRC', 'PIPE'):
+        r = v[0]
+    else:
+        r = 0.5 * math.hypot(*v[:2])
+    return r, (E or 0.) * math.sqrt(math.pi) * r
+
+
+def _has_border(s):
+    r"""Whether a surface has a shell edge with one segment only"""
+    q = s.segs_np
+    a = np.sort(np.stack([q, np.roll(q, -1, 1)], -1).reshape(-1, 2), 1)
+    keep = a[:, 0] != a[:, 1]
+    _, inv, cnt = np.unique(a[keep], axis=0, return_inverse=True, return_counts=True)
+    return bool(((cnt[inv.reshape(-1)] == 1) & (np.repeat(s.thick_np, 4)[keep] > 0)).any())
+
+
+def _contact_lines(inp, elem_block):
+    r"""Beams and trusses of the general contact as :class:`~crashproof.explicit.contact_extra.Lines`, or ``None``"""
+    from crashproof.explicit.contact_extra import Lines
+    el = [e for e in elem_block if inp.etype[e] in _LINE_TYPES]
+    if not el:
+        return None
+    edges, size, k, own = [], [], [], []
+    for e in el:
+        b, r = elem_block[e]
+        rad, ks = b.abaqus_contact
+        q = np.asarray(b.conn)[r]
+        for a in range(len(q) - 1):                         # B32: two straight edges
+            edges.append(q[a:a + 2])
+            size.append(2. * rad)
+            k.append(ks)
+            own.append(e)
+    return Lines(np.array(edges), np.array(size), np.array(k), name='beams and trusses', elements=_segment_elements(own, elem_block))
+
+
 def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, used, X,
-                     rigid_elems):
+                     rigid_elems, contact_edges=True):
+    from crashproof.explicit.edge_contact import EdgeContact
     from crashproof.explicit.contact import Type25
     from crashproof.explicit.cohesive_contact import CohesiveContact
     rep.params(kw, (), harmless=('OP',))
@@ -3003,6 +3098,7 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
     fric = 0.
     cohesive = []
     other_fric = []
+    criteria = {}
     for o in kw.options:
         if o.name == 'CONTACT INCLUSIONS':
             rep.params(o, ('ALL EXTERIOR',))
@@ -3033,6 +3129,9 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
                     other_fric.append((r[0], r[1], f))
             if not any(a[0] == 'error' for a in o.actions):
                 rep.mapped(o, 'contact properties')
+        elif o.name == 'SURFACE PROPERTY ASSIGNMENT' and o.pname('PROPERTY') == 'FEATURE EDGE CRITERIA':
+            rep.params(o, ('PROPERTY',))
+            criteria = _edge_criteria(o, rep)
         elif o.name == 'CONTACT EXCLUSIONS':
             rep.error(o, 'contact exclusions')
         elif o.name == 'CONTACT FORMULATION' and (o.pname('TYPE') or '') == 'PURE MASTER-SLAVE':
@@ -3046,8 +3145,12 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
     if not pairs:
         rep.error(kw, 'general contact without *CONTACT INCLUSIONS')
         return
-    if any(inp.etype[e] in _LINE_TYPES for e in elem_block):
-        rep.approx(kw, 'beams and trusses take no part in the general contact (Abaqus includes their edges)')
+    lines = _contact_lines(inp, elem_block)
+    if lines is not None:
+        if contact_edges:
+            rep.approx(kw, 'beams and trusses take part with their edges (round, also those with another section); their nodes do not touch faces')
+        else:
+            rep.approx(kw, 'beams and trusses take no part in the general contact (Abaqus includes their edges)')
     made = []
     for s1, s2 in pairs:
         surfs = []
@@ -3084,8 +3187,20 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
         contacts.append(ct)
         made.append(ct)
         rep.approx(kw, 'general contact %s/%s -> Type25 (penalty stiffness of crashproof, gap '
-                   'from the shell thicknesses; energy-keeping laws penetration_jump = shift, crossing = passage; no contact edge to '
-                   'edge)' % (s1, s2 or '(self)'))
+                   'from the shell thicknesses; energy-keeping laws penetration_jump = shift, crossing = passage; %s)' % (s1, s2 or '(self)', 'edges: next message' if contact_edges else 'no contact edge to edge'))
+        if not contact_edges:
+            continue
+        if surfs[1] is not None:
+            rep.approx(kw, 'no contact edge to edge between the two surfaces %s and %s (only for a domain in contact with itself)' % (s1, s2))
+            continue
+        ln = lines if s1 == '*ALL' else None
+        opt = dict(dict(angle=None, borders=True), **criteria)
+        if ln is None and opt['angle'] is None and not (opt['borders'] and _has_border(surfs[0])):
+            continue
+        ce = EdgeContact(surfs[0], ln, fric=fric, name='edges of ' + ct.name, **opt)
+        contacts.append(ce)
+        rep.approx(kw, 'edges of the general contact -> EdgeContact: %s%s' % (
+            'free borders of shells' if opt['borders'] else 'no borders', '' if opt['angle'] is None else ', folds from %g degrees' % opt['angle']))
     for s1, s2, law in cohesive:
         try:
             a, ae = inp.surface_segments(s1)
