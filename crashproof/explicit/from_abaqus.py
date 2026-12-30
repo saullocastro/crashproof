@@ -2048,7 +2048,7 @@ def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem
     elif et == 'S4':
         from crashproof.explicit.shell4fi import Shell4FI
         blk = Shell4FI(conn, t_total, material, N=N, ithick=shell_ithick, thickness_rule=hrule, shear_factor=shear,
-                       drilling=drill, drill_model='nodal', dn=0.)           # dn: numerical damping of Radioss, not in Abaqus
+                       drilling=drill, drill_model='nodal', dn=0., shear_field='centre', rotary='scaled')      # dn: numerical damping of Radioss, not in Abaqus
         rep.approx(kw, 'S4 -> Shell4FI (QBAT, fully integrated, drill penalty %g)' % drill)
     else:
         from crashproof.explicit.shell3 import Shell3

@@ -49,8 +49,8 @@ def deck(case):
     return L + decks.step(T, (), ['*BOUNDARY', 'base, 1, 6', '*BOUNDARY, TYPE=VELOCITY, AMPLITUDE=R', 'top, 1, 2', 'top, 3, 3, %g' % -SPEED[case], 'top, 4, 6'], n=30)
 
 
-def run(case, b1=None):
-    r"""The case in crashproof, as an entry of ``column.json``; b1: another coefficient than that of the deck"""
+def run(case, b1=None, **options):
+    r"""The case in crashproof, as an entry of ``column.json``; b1: another coefficient than that of the deck; options: attributes of the shells to change"""
     from crashproof.explicit.from_abaqus import model_from_abaqus
     from crashproof.explicit.fused_shell import fuse_model
     from crashproof.explicit.solver import CrashSolver
@@ -59,6 +59,8 @@ def run(case, b1=None):
         with open(os.path.join(d, 'column.inp'), 'w') as f:
             f.write('\n'.join(small_crush.coefficient(deck(case), b1)) + '\n')
         m = model_from_abaqus(f.name)
+    for k, v in options.items():
+        setattr(m.blocks[0], k, v)
     fuse_model(m)
     s, q, times = CrashSolver(m), {k: [] for k in ('time',) + NAMES}, list(np.linspace(0., T, 31))
     while True:
