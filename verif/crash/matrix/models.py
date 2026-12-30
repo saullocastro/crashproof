@@ -451,7 +451,8 @@ def _dt(s, k):
         s.kw['dt_min_target'] = 8e-7
     elif k == 'ams':
         ok = [i for i, b in enumerate(s.blocks) if isinstance(b, (Shell4, Shell3, Hex8R))]
-        s.kw['ams'] = AMS(1.2e-6, tol=1e-8, blocks=None if len(ok) == len(s.blocks) else ok, contact_dt=True)
+        # free: the residual of the solve is a resultant, sqrt(tol) of the largest impulse (Notes of AMS); round-off for the closed forms
+        s.kw['ams'] = AMS(1.2e-6, tol=1e-26 if s.free else 1e-8, blocks=None if len(ok) == len(s.blocks) else ok, contact_dt=True)
 
 
 def _sensor(s, k):
