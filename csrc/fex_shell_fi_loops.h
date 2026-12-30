@@ -11,7 +11,7 @@ namespace fexs {
 // State of the four Gauss points.
 //   Ng, Mg (ne, 4, 3), Qg (ne, 4, 2)   resultants; Nel (ne, 4, 3) those without the numerical damping (the
 //            array of Ng itself when dn = 0)
-//   edamp (ne,)   work of the damping; taud (ne, 4)   drilling stress
+//   edamp (ne,)   work of the damping; taud (ne, 4)   drilling stress of the points, or drilling moments of the nodes (S.kdr)
 //   nofilter      the strain rate is not filtered (alpha = 1 at every increment)
 struct FiArrays {
     double *Ng, *Mg, *Qg, *Nel, *edamp, *taud;

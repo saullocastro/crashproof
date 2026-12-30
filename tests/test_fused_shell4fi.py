@@ -29,7 +29,7 @@ cuda = pytest.mark.skipif(not torch.cuda.is_available(), reason='needs a GPU')
 TOL = 1e-10
 DELETE = ('f_jc', 'f_fjc', 'f_fld_imm', 'f_duc_two', 'f_tab_tens', 'f_fmulti_th')   # elements fail in these runs
 STATE = ('sig', 'sv', 'tau', 'thk', 'off', 'Ng', 'Mg', 'Qg', '_Nel', '_Mel', 'Nres', 'Mres', 'Qres', 'eint', 'edis',
-         'edamp', 'taud')
+         'edamp', 'taud', 'edrill')
 
 
 def _check(name, n, device='cpu', tol=TOL):
@@ -120,7 +120,7 @@ def test_same_bits_for_every_instruction_set_and_thread_count(ne):
         assert rel(x, y) < 1e-12
 
 
-@pytest.mark.parametrize('name', ['f_jc', 'f_jc_or', 'f_jc_ip0', 'f_tab3', 'f_duc_two', 'f_elastic', 'f_jc+mean', 'f_jc+drill'])
+@pytest.mark.parametrize('name', ['f_jc', 'f_jc_or', 'f_jc_ip0', 'f_tab3', 'f_duc_two', 'f_elastic', 'f_jc+mean', 'f_jc+drill', 'f_jc+drilln'])
 def test_scalar_instance(name):
     r"""The kernel for one element, which CUDA compiles, run on the CPU: one increment along a run of the patch against
     the vector loops, to round-off"""
@@ -143,6 +143,30 @@ def test_scalar_instance(name):
             q.forces(ns, s.dt)
             out.append([getattr(q, nm) for nm in STATE] + [ns.fint, ns.mint, q.stable_dt_current(ns).clamp(max=1e9)])
         assert max(rel(a, b) for a, b in zip(*out)) < 1e-11
+
+
+def test_nodal_drill_penalty_compiled():
+    r"""``drill_model='nodal'`` on warped elements, one deleted and one that fades: torch, every instruction set and the scalar
+    instance; the penalty takes a part of the energy"""
+    out = []
+    for isa in (None, 'base', 'avx2', 'avx512', 'scalar'):
+        s, conn = warped(13)
+        b = block(s, conn, fused=isa is not None, drilling=1., drill_model='nodal')
+        if isa:
+            try:
+                b.isa = isa
+            except RuntimeError:
+                continue                                         # not on this processor
+        b.active[3], b.off[3] = False, 0.
+        b.off[5] = 0.8                                           # fades, still there after 6 increments
+        advance(s, b, 6)
+        out.append([getattr(b, k).clone() for k in STATE] + [s.fint, s.mint])
+        assert float(b.edrill.max()) > 1e-3 * float(b.eint.max()) and float(b.edrill[3]) == 0.
+        assert float(b.taud[5].abs().max()) > 0. and float(b.taud[3].abs().max()) == 0.
+    for o in out[1:]:
+        assert max(rel(x, y) for x, y in zip(o, out[0])) < 1e-12
+    for o in out[2:-1]:
+        assert all(torch.equal(x, y) for x, y in zip(o, out[1]))
 
 
 def test_result_of_an_element_does_not_depend_on_its_neighbours():

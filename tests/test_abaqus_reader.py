@@ -699,3 +699,36 @@ def test_general_contact_thickness_scaled_back():
     th, f = _general_contact_thickness(segs, np.array([1., 0.1, 1., 0.]), X)
     assert f == pytest.approx(0.3 * np.sqrt(2.), rel=1e-12)
     assert np.allclose(th, [0.3 * np.sqrt(2.), 0.1, 1., 0.], rtol=1e-12)
+
+
+# ---------------------------------------------------------------------------------------------
+DRILL_DECK = """
+*Node
+1, 0, 0, 0
+2, 10, 0, 0
+3, 10, 10, 0
+4, 0, 10, 0
+*Element, type=%s, elset=E
+1, 1, 2, 3, 4
+*Shell Section, elset=E, material=STEEL, controls=C
+1., 5
+*Section Controls, name=C%s
+""" + STEEL + """
+*Step
+*Dynamic, Explicit
+, 1e-5
+*End Step
+"""
+
+
+@pytest.mark.parametrize('kind', ['S4', 'S4R', 'S4RS'])
+def test_drill_stiffness_of_the_shells(tmp_path, kind):
+    r"""S4 has the drill constraint of S4R (Abaqus 2021, theory of S4): the nodal penalty with factor 1, or the eighth entry of
+    ``*SECTION CONTROLS``; only the small-strain shells can switch it off"""
+    for extra, k in (('', 1.), ('\n, , , , , , , 0.3', 0.3), (', DRILL STIFFNESS=ON', 1.), (', DRILL STIFFNESS=OFF', 0. if kind == 'S4RS' else 1.)):
+        m = build(tmp_path, DRILL_DECK % (kind, extra))
+        b, = m.blocks
+        assert b.drilling == k and getattr(b, 'drill_model', 'nodal') == 'nodal'
+        text = ' '.join(r['message'] for r in m.abaqus.report if r['keyword'].lstrip('*').upper() == 'SECTION CONTROLS')
+        assert 'hourglass scale factors' not in text
+        assert ('no such choice' in text) == (extra.endswith('OFF') and kind != 'S4RS')

@@ -88,7 +88,12 @@ class Shell4FI:
         `\Delta t\,\mathrm{sym}(\boldsymbol L)`. See Notes.
     drilling : float
         Factor `\alpha_d` of the drilling stiffness `\alpha_d G` (Hughes and Brezzi, 1989),
-        default 0 (none, as OpenRadioss with ``Idrill = 0``). See Notes.
+        default 0 (none, as OpenRadioss with ``Idrill = 0``). With ``drill_model='nodal'`` the scale factor of the drill
+        constraint of Abaqus/Explicit, 1 its default. See Notes.
+    drill_model : str
+        ``'point'`` (default): the stiffness of Hughes and Brezzi at the Gauss points. ``'nodal'``: the penalty between the rotation of
+        each node about the normal and the mean in-plane rotation of the element, as :class:`~crashproof.explicit.shell4.Shell4`
+        and as the S4 and S4R of Abaqus/Explicit. The reader of Abaqus decks takes ``'nodal'`` with factor 1.
     dn : float
         Numerical damping coefficient ``dn`` of ``/PROP/SHELL`` (default 0.001, the QBAT
         default of the Radioss Reference Guide): viscous membrane stresses and the time step
@@ -117,6 +122,10 @@ class Shell4FI:
         Hourglass energy: zero (no hourglass control), kept for the block interface.
     edamp : (ne,) tensor
         Work of the numerical damping (included in ``eint``).
+    taud : (ne, 4) tensor
+        Drilling stresses of the Gauss points; with ``drill_model='nodal'`` the drilling moments of the nodes.
+    edrill : (ne,) tensor
+        Energy of the nodal drill penalty (included in ``eint``; Abaqus counts it in ALLAE).
     sig : (ne, 4, N, 3) tensor
         Stresses ``[11, 22, 12]`` at the points, Gauss point axes.
     sv : (ne, 4, N, nsv) tensor
@@ -223,6 +232,15 @@ class Shell4FI:
     L_{0,12})` (Gauss axes), `\tau_d \mathrel{+}= \alpha_d G \Delta t\,\dot\theta_d`, power
     `t\, j_g \tau_d \dot\theta_d`; it makes all 18 deformation modes stiff.
 
+    With ``drill_model = 'nodal'`` the element has the drill constraint of Abaqus/Explicit instead: moments `m_I = k (\theta_I -
+    \omega)` about the normal of the element, `\theta_I` the rotation of the node and `\omega` the mean in-plane rotation of the
+    element, with the stiffness `k = \alpha_d \kappa G t_0^3 A_0/(2 (A_0 + 10 t_0^2))` on the initial geometry, and the in-plane
+    forces that belong to `\omega` (equations in the Notes of :class:`~crashproof.explicit.shell4.Shell4`, drilling). The Abaqus
+    manuals (2021: Theory Guide, "Finite-strain shell element formulation"; Elements Guide, "Section controls") state that S4 has
+    the drill constraint of S4R and that it cannot be switched off. Its energy is not small where a shell folds: at a corner the
+    rotation of a node about the edge of one wall is a drill rotation of the other wall. The moments are elastic without a limit,
+    so the share grows with the rotation; it belongs to that element, not to the metal. Numbers in :doc:`shells`.
+
     **Masses** (:meth:`masses`): `m_I = \rho t A_0/4` and the isotropic rotary inertia `I_I =
     m_I (A_0/f + t^2/12)` with `f = 12` for QBAT (Radioss Theory Manual, Mechanical
     Properties, Inertia Stability).
@@ -289,7 +307,7 @@ class Shell4FI:
     def __init__(self, conn, t, material, N=5, shear_factor=5. / 6., ithick=False,
                  inplane_shear='membrane', rotation_correction='full', drilling=0., dn=0.001,
                  inertia_factor=12., wave_speed=None, shear_sampling='centre', gauss_axes='element',
-                 thickness_rule='trapezoid'):
+                 thickness_rule='trapezoid', drill_model='point'):
         self.conn = np.asarray(conn, dtype=np.int64)
         self.ne = len(self.conn)
         if self.ne and bool((self.conn[:, 2] == self.conn[:, 3]).any()):
@@ -314,6 +332,11 @@ class Shell4FI:
             raise ValueError(rotation_correction)
         self.rotation_correction = rotation_correction
         self.drilling = float(drilling)
+        if self.drilling < 0.:
+            raise ValueError('drilling must be >= 0')
+        if drill_model not in ('point', 'nodal'):
+            raise ValueError("drill_model must be 'point' or 'nodal'")
+        self.drill_model = drill_model
         self.dn = float(dn)
         self.inertia_factor = float(inertia_factor)
         self.frame = 'bisector'
@@ -358,6 +381,7 @@ class Shell4FI:
         self.off = torch.ones(ne, dtype=dt, device=dev)
         self.tau = torch.zeros(ne, 4, 2, dtype=dt, device=dev)
         self.taud = torch.zeros(ne, 4, dtype=dt, device=dev)
+        self.edrill = torch.zeros(ne, dtype=dt, device=dev)
         self.Ng = torch.zeros(ne, 4, 3, dtype=dt, device=dev)
         self.Mg = torch.zeros(ne, 4, 3, dtype=dt, device=dev)
         self.Qg = torch.zeros(ne, 4, 2, dtype=dt, device=dev)
@@ -377,6 +401,7 @@ class Shell4FI:
         # ply axes fixed in the corotational axes of the Gauss points (initial geometry)
         Rg = torch.einsum('epij,ejk->epik', g['Q'][:, :4], g['R'])
         bind_section(self, Rg.reshape(ne * 4, 3, 3))
+        self._kdr = self.drilling_stiffness() if self.drilling > 0. and self.drill_model == 'nodal' else None
         self._set_dt_factor()
         self._setup_dt_options()
 
@@ -652,7 +677,9 @@ class Shell4FI:
         gt = torch.cat((g['gt1'][:, 0:2], g['gt2'][:, 2:4]), 1)
         fb = fb + torch.einsum('et,ti,etj->eij', PT, Nt, gt)
         mI = torch.cross(nI, fb, dim=2)
-        if self.drilling > 0.:
+        if self.drilling > 0. and self.drill_model == 'nodal':
+            mI = mI + self._nodal_drilling(g['loc'], vl, wl, dt, fv)
+        elif self.drilling > 0.:
             mI = mI + self._drilling(g, vl, wl, L0, jw, dt, fv)
         fg = torch.einsum('eji,eaj->eai', R, fv)
         mg = torch.einsum('eji,eaj->eai', R, mI)
@@ -676,6 +703,46 @@ class Shell4FI:
         else:
             out[:, :4] = r.sum(1, keepdim=True) * j / A[:, None]
         return out
+
+    def drilling_stiffness(self):
+        r"""Stiffness `k` of the nodal drill penalty (moment per radian at each node) on the initial geometry; see the Notes
+
+        Returns
+        -------
+        (ne,) tensor
+            Moment per radian, in the units of the model.
+        """
+        t = torch.as_tensor(self.t0, dtype=self.dtype, device=self.dev)
+        Gts = getattr(self.material, 'Gts', None)
+        if Gts is not None:      # layered section: mean of the direct transverse shear moduli of the four points
+            Gm = 0.5 * (Gts[:, 0, 0] + Gts[:, 1, 1]).reshape(self.ne, 4).mean(1)
+        else:
+            Gm = self.material.E / (2. * (1. + self.material.nu))
+        A = self.A0.abs()
+        return self.drilling * self.kshear * Gm * t * t * t * A / (2. * (A + 10. * t * t))
+
+    def _nodal_drilling(self, loc, vl, wl, dt, fv):
+        r"""Nodal drill penalty: moments (returned) and in-plane forces (added to ``fv`` in place), element axes; updates
+        ``taud``, ``edrill`` and ``eint``. See the Notes"""
+        x, y = loc[..., 0], loc[..., 1]
+        A2 = (x[:, 2] - x[:, 0]) * (y[:, 3] - y[:, 1]) - (x[:, 3] - x[:, 1]) * (y[:, 2] - y[:, 0])      # twice the area
+        bx = torch.stack((y[:, 1] - y[:, 3], y[:, 2] - y[:, 0], y[:, 3] - y[:, 1], y[:, 0] - y[:, 2]), 1) / A2[:, None]
+        by = torch.stack((x[:, 3] - x[:, 1], x[:, 0] - x[:, 2], x[:, 1] - x[:, 3], x[:, 2] - x[:, 0]), 1) / A2[:, None]
+        act = self.active.to(self.dtype)[:, None]
+        spin = 0.5 * ((bx * vl[..., 1]).sum(1) - (by * vl[..., 0]).sum(1))
+        dd = (wl[..., 2] - spin[:, None]) * dt * act
+        old = self.taud
+        self.taud = (old + self._kdr[:, None] * dd) * act
+        de = (0.5 * (old + self.taud) * dd).sum(1) * self.off
+        self.edrill = self.edrill + de
+        self.eint = self.eint + de
+        m = self.taud * self.off[:, None]
+        S = 0.5 * m.sum(1, keepdim=True)
+        fv[..., 0] += S * by
+        fv[..., 1] -= S * bx
+        mI = torch.zeros_like(fv)
+        mI[..., 2] = m
+        return mI
 
     def _drilling(self, g, vl, wl, L0, jw, dt, fv):
         r"""Drilling stress update, energy, and its nodal moments (returned) and forces (added to
