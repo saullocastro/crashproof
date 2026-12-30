@@ -49,7 +49,7 @@ class ContactAudit:
 
     zero for an exact spring and damper; the sum of `C` is what the interface adds to the model without a source. Causes of
     the pairs of an increment (friction: `D` is the dissipation in slip; the elastic energy of sticking pairs counts as created until it is given
-    back): *lost*, no pair any more; *touch*, a new pair not deeper than its closing displacement allows (1 % of the gap);
+    back; damping: `D` is the power at the end of the increment times the increment, an error of first order in the increment): *lost*, no pair any more; *touch*, a new pair not deeper than its closing displacement allows (1 % of the gap);
     *deep start*, a new pair at a larger depth; *other segment*, the secondary entity changed its main entity; *jump*, the same
     main entity, but the penetration grew faster than the closing displacement by more than 1 % of the gap; *stiffer* and
     *softer*, the stiffness of the pair changed; *steady*, the rest. The first increment only records the state.

@@ -176,3 +176,33 @@ def test_initial_penetration_gives_no_energy(law, fused):
     for _ in range(200):
         s.step()
         assert -ct.energy < ke
+
+
+@pytest.mark.parametrize('crossing', ['normal', 'passage'])
+@pytest.mark.parametrize('fused', [False, True], ids=['torch', 'compiled'])
+def test_changing_pairs_create_no_energy(fused, crossing):
+    r"""The ``'shift'`` law keeps the energy when the pairs change their segments, edges and normals
+
+    Two crumpled sheets in contact with themselves and each other, nodes and edges, without friction and damping. For all pairs with history
+    the change of the stored energy is the work of the forces to round-off
+    (:class:`~crashproof.explicit.contact_audit.ContactAudit`); the default law creates more than 1 % of the stored energy there. The sum
+    of the audit is the contact energy."""
+    from crashproof.explicit.contact_audit import ContactAudit
+    from test_fused_contact import case_sheets
+    res = {}
+    for law in ('shift', True):
+        model, ct, n = case_sheets(fric=0., vis_s=0., penetration_jump=law, seed=8)
+        ct.crossing = crossing
+        if fused:
+            assert fuse_contacts(model) == 1
+        s, audit = CrashSolver(model), ContactAudit(ct)
+        s.step()
+        e0, top = ct.energy, 0.
+        for _ in range(n):
+            s.step()
+            top = max(top, ct.eelastic)
+        a = audit.summary()
+        assert abs(sum(sum(q.values()) for q in a['given'].values()) + ct.energy - e0) < 1e-9 * top
+        assert all(a['count'][k]['other segment'] > 0 and a['count'][k]['steady'] > 1000 for k in ('ns', 'ee')), a['count']
+        res[law] = max(abs(a['created'][k][q]) for k in ('ns', 'ee') for q in ('steady', 'other segment', 'jump', 'stiffer', 'softer')) / top
+    assert res['shift'] < 1e-9 and res[True] > 1e-2, res

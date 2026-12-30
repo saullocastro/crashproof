@@ -251,7 +251,7 @@ class CompiledContact:
         for p in self.passes:
             ns = p.kind == 'ns'
             nsec = len(p.sec)
-            for name in ('p0', 'pold', 'kold', 'ft', 'side', 'hseg', 'off', 'dsec', 'moff', 'dmain', 'pshift', 'kimp'):
+            for name in ('p0', 'pold', 'kold', 'ft', 'side', 'hseg', 'off', 'dsec', 'moff', 'dmain', 'pshift', 'kimp', 'last'):
                 setattr(p, name, getattr(p, name).contiguous().clone())
             p.sel = torch.full((nsec,), -1, dtype=torch.int32, device=dev)
             p.out = torch.zeros(nsec, NOUT, **f64)
@@ -266,7 +266,7 @@ class CompiledContact:
                  i32(p.piece) if p.piece is not None else ei,
                  i32(p.sec_key) if dedupe else ei, i32(p.main_key) if dedupe else ei,
                  p.sec_in_main.contiguous() if dedupe else eb, p.main_in_sec.contiguous() if dedupe else eb,
-                 p.p0, p.pold, p.kold, p.ft, p.side, p.hseg, p.sel, p.out, p.pshift, p.kimp]
+                 p.p0, p.pold, p.kold, p.ft, p.side, p.hseg, p.sel, p.out, p.pshift, p.kimp, p.last]
             T += self._extra_tensors(p)
             p._ftensors = T
             p._kflags = [0 if ns else 1, 1 if p.excl_dist is not None else 0, 1 if p.piece is not None else 0, 1 if dedupe else 0]
@@ -924,7 +924,7 @@ class FusedType7(CompiledContact, Type7):
 
 
 _FUSED = {Type7: FusedType7, Type24: FusedType24, Type25: FusedType25}
-_NPASS = 32         # tensors of a pass that all types have (NPASS_T of csrc/fex_contact_bind.h)
+_NPASS = 33         # tensors of a pass that all types have (NPASS_T of csrc/fex_contact_bind.h)
 
 
 def fuse_contacts(model, strict=False, report=None):

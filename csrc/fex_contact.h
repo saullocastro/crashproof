@@ -114,6 +114,7 @@ struct PassArrays : fexb::DesignRows {
     const int32_t *skey, *mkey;
     const bool *s_in_m, *m_in_s;
     double *p0, *pold, *kold, *ft, *side, *pshift, *kimp;
+    double* last;                      // pen_jump 2: n, ws (2), wm (4) of the previous pair (nsec, 9), or null
     double xcap;                       // largest gap extension of pen_jump 2
     const double* xcapd = nullptr;     // the same per design of a batch (row des), or null: xcap
     int64_t* hseg;
@@ -948,8 +949,9 @@ FEX_HD inline void ee_pair(const T25Params& P, const PassArrays& A, const NodeAr
 //   if p grew by more than the closing motion dp = max(-vn dt, 0), k = (k_old p_old + k dp) / p,
 //   so a jump of p adds no force.
 //   pen_jump 2: a jump goes into the shift s of the penetration reference, and the force acts
-//   on e = p - s, which changes only by normal motion; k is kept as well. Without e > 0 the
-//   pair has no force.
+//   on e = p - s; k is kept as well. e follows from the energy balance of the increment,
+//   e = c1 / 2 + sqrt(c1^2 / 4 + e_old (e_old + c0)), with the closing displacements c0 along the
+//   previous pair and c1 along this one. Without e > 0 the pair has no force.
 //   Friction: ft = ft_old - alpha K vrel dt, projected on the tangent plane and reduced to
 //   mu |Fn| when larger; the dissipation is (ft - Ft) . Ft / K.
 //   Contact time step 2 sqrt(mh / k); stiffness sent to the nodes k + c / dt.
@@ -983,7 +985,7 @@ FEX_HD inline void pair_forces(const T25Params& P, const PassArrays& A, const No
     double k = 0.5 * K;
     double vn = dot3(vrel, n);
     if (P.pen_jump == 2) {
-        // Type25._jump_shift: the elastic penetration e = q - s moves only by normal motion
+        // Type25._jump_shift: the elastic penetration e = q - s changes by the work of the force
         double s = A.pshift[i];
         double qr = pen - shift_ext(A, i);
         double pold = A.pold[i], kold = A.kold[i];
@@ -993,26 +995,38 @@ FEX_HD inline void pair_forces(const T25Params& P, const PassArrays& A, const No
         double dk = -vn * dt;                   // a fresh pair has pold = 0: at most the closing motion
         double hi = pold + dmax(dk, 0.), lo = pold + dmin(dk, 0.);
         e = (e > hi + tol) ? hi : ((e < lo - tol) ? lo : e);
-        if (!fresh) k = kold;
-        double sn = qr - e;
+        if (!fresh) {
+            const double* a = A.last + 9 * i;
+            const int64_t j0 = A.hseg[i];
+            double c0 = dk;                     // no record of the previous pair (older restart file, hand-over)
+            if (j0 >= 0 && dot3(a, a) > 0.5) {
+                const int32_t* m0 = A.main + A.nms * j0;
+                double d0[3];
+                for (int c = 0; c < 3; c++) {
+                    double us = a[3] * N.v[3 * sn[0] + c], um = a[5] * N.v[3 * m0[0] + c];
+                    for (int q = 1; q < A.nss; q++) us = us + a[3 + q] * N.v[3 * sn[q] + c];
+                    for (int q = 1; q < A.nms; q++) um = um + a[5 + q] * N.v[3 * m0[q] + c];
+                    d0[c] = us - um;
+                }
+                c0 = -dot3(a, d0) * dt;
+            }
+            const double rad = 0.25 * dk * dk + pold * (pold + c0);
+            e = rad > 0 ? 0.5 * dk + sqrt(rad) : 0.;
+            k = kold;
+        }
+        double snew = qr - e;
         const double xcap = xcap_of(A, i);
-        bool cap = sn < -xcap;
+        bool cap = snew < -xcap;
         if (cap) {
             e = qr + xcap;
-            sn = -xcap;
-        }
-        if (A.kind == 0) {
-            A.side[i] = g.side;
-            A.hseg[i] = j;
+            snew = -xcap;
         }
         if (!(e > tol)) {
             // selected pair without elastic penetration: no force, reference at q
             A.pshift[i] = dmax(qr, 0.);
             A.sel[i] = -1;
-            if (A.kind == 0) {          // no side memory without force
-                A.side[i] = 0.;
-                A.hseg[i] = -1;
-            }
+            A.side[i] = 0.;             // no side memory without force
+            A.hseg[i] = -1;
             A.pold[i] = 0.;
             A.kold[i] = 0.;
             for (int q = 0; q < 3; q++) A.ft[3 * i + q] = 0.;
@@ -1020,8 +1034,12 @@ FEX_HD inline void pair_forces(const T25Params& P, const PassArrays& A, const No
             o[O_DTC] = INFINITY;
             return;
         }
-        A.pshift[i] = sn;
+        A.pshift[i] = snew;
         pen = e;
+        A.hseg[i] = j;
+        double* a = A.last + 9 * i;
+        for (int c = 0; c < 3; c++) a[c] = n[c];
+        for (int q = 0; q < 6; q++) a[3 + q] = g.w[q];
     } else if (P.pen_jump) {
         double dpen = dmax(-vn * dt, 0.);
         double pold = A.pold[i], kold = A.kold[i];

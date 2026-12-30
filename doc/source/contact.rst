@@ -80,11 +80,21 @@ cancel (contact residual ALLCT minus stored, damping and friction energy
 about -1.7e4 mJ at 1 ms). ``penetration_jump='shift'`` (off by default,
 torch and compiled) moves the part of a jump or drop that is not normal
 motion into a shift ``s`` of the penetration reference: the force acts on
-``e = p - s``, which changes only with the normal motion, and the stiffness
-keeps its value, so a jump neither stores nor loses energy (to an error of
-order `F v_n \Delta t` at the increment of the switch). After a drop the
+``e = p - s``, and the stiffness keeps its value. ``e`` follows from the energy
+balance of the increment: the change of the stored energy equals the work
+of the nodal forces, with the closing displacement `c_0` along the pair of the
+previous increment and `c_1` along the present one,
+
+.. math::
+    \tfrac12 k\,(e_1^2 - e_0^2) = \tfrac12 k\,(e_0 c_0 + e_1 c_1)
+    \quad\Rightarrow\quad
+    e_1 = \tfrac12 c_1 + \sqrt{\tfrac14 c_1^2 + e_0\,(e_0 + c_0)} .
+
+For a constant normal this is `e_0 + c_1`; when the normal turns or jumps (a node
+between the walls of a fold, near an edge or near a mid-surface) it still
+neither creates nor loses energy. Losses remain where a pair ends with `e > 0`. After a drop the
 gap of the node is extended by the drop (at most by the largest gap of the
-interface, which the candidate search adds to its reach) so that the pair
+interface and by twice the typical one, since the candidate search adds this to its reach for all nodes) so that the pair
 is kept until ``e`` returns to zero by normal motion; a pair without force
 keeps no side memory
 (``penetration_jump='shift'`` of

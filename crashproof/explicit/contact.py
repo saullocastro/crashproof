@@ -793,6 +793,8 @@ class _Pass:
         # Type25: largest stiffness of the pairs of a hand-over (inf: no limit)
         self.kimp = torch.full((nsec,), float('inf'), dtype=dt, device=dev)
         self.xcap = 0.
+        # Type25 'shift': normal and weights (n, ws, wm) of the pair of the previous increment
+        self.last = torch.zeros(0, 9, dtype=dt, device=dev)
         self.cand = (torch.zeros(0, dtype=torch.long, device=dev),) * 2
 
 
@@ -2050,12 +2052,11 @@ class Type25(_Interface):
     **Energy-conserving jumps** (``penetration_jump='shift'``, :meth:`_jump_shift`). Every
     secondary entity in contact keeps a shift ``s`` of its penetration reference and the force
     is ``F_n = k e - c v_n`` with the elastic penetration ``e = p - s``. While the pair stays in
-    force contact, ``e`` follows the normal motion only,
-    ``e_old + min(0, -v_n dt) <= e <= e_old + max(0, -v_n dt)``: what ``p`` gains beyond the
-    closing displacement (a jump) or loses beyond the opening one (a drop) goes into ``s``,
-    and ``k`` keeps its value. The stored energy `\tfrac12 k e^2` then changes only by the
-    work of the normal force, to the time-integration error. A drop makes ``s`` negative and
-    extends the gap of the entity by ``-s`` (at most ``xcap``, the largest gap of the pass,
+    force contact, ``e`` follows from the energy balance of the increment, so that the stored energy
+    `\tfrac12 k e^2` changes by the work of the force `k e` on the nodes, to round-off. For a constant normal this is the
+    normal motion, ``e = e_old - v_n dt``: what ``p`` gains beyond the closing displacement (a jump) or loses
+    beyond the opening one (a drop) goes into ``s``, and ``k`` keeps its value. A drop makes ``s`` negative and
+    extends the gap of the entity by ``-s`` (at most ``xcap``, the largest gap of the pass but not more than twice the typical one,
     added to the reach of the candidate search) so that the pair is kept until ``e`` falls to
     zero by normal motion. Remaining losses: a drop by more than ``xcap`` or onto a segment
     whose own gap the node has left, a pair whose segment is deleted or that leaves the
@@ -2243,7 +2244,9 @@ class Type25(_Interface):
                 self.passes.append(p)
         for p in self.passes:
             # largest gap extension of the 'shift' jump law (Type25._jump_shift)
-            p.xcap = float(p.gmax) if self.jump_shift else 0.
+            p.xcap = self._extension_cap(p) if self.jump_shift else 0.
+            if self.jump_shift:
+                p.last = torch.zeros(len(p.sec), 9, dtype=dt, device=solver.dev)
         self._setup_common(solver)
         self.K7 = None
         # initial penetrations
@@ -2269,6 +2272,16 @@ class Type25(_Interface):
         if self.jump_shift:
             return p.gs[ip] + p.gm[jm] + self._shift_ext(p, ip)
         return p.gs[ip] + p.gm[jm]
+
+    @staticmethod
+    def _extension_cap(p):
+        r"""Largest gap extension of ``penetration_jump='shift'``: the largest gap of the pass, at most twice the typical one (the
+        sum of the medians of the gaps of both sides that are not zero)
+
+        Every entity searches its pairs this much farther. One thick part in a model of thin shells (a ground of 50 mm among skins
+        of 2 mm) would otherwise give all nodes its gap: 130 times the candidate pairs in a fuselage drop test."""
+        typical = sum(float(g[g > 0].median()) if bool((g > 0).any()) else 0. for g in (p.gs, p.gm))
+        return min(float(p.gmax), 2. * typical)
 
     @staticmethod
     def _shift_ext(p, ip):
@@ -2398,7 +2411,20 @@ class Type25(_Interface):
         d['jump'] += float(de[jump].sum())
         d['other'] += float(de[(~fresh) & (~jump)].sum())
 
-    def _jump_shift(self, p, isec, q, k, vn, dt, gap):
+    @staticmethod
+    def _closing_before(p, isec, vn, v, dt):
+        r"""Closing displacement of the increment along the normal and at the points of the pairs of the previous increment
+
+        `c_0 = -\boldsymbol n_0\cdot\boldsymbol\delta_0` (length), with the weights and the main entities of the previous pairs
+        (``_Pass.last``, ``hseg``). Entities without a record (a restart file of an older version, a hand-over) take that of their
+        present pair, ``-vn dt``."""
+        a, j = p.last[isec], p.hseg[isec].clamp_min(0)
+        sec, main = p.sec[isec].reshape(len(isec), -1), p.main[j]
+        slip = (a[:, 3:3 + sec.shape[1], None] * v[sec]).sum(1) - (a[:, 5:5 + main.shape[1], None] * v[main]).sum(1)
+        known = ((a[:, :3] ** 2).sum(-1) > 0.5) & (p.hseg[isec] >= 0)
+        return torch.where(known, -(a[:, :3] * slip).sum(-1) * dt, -vn * dt)
+
+    def _jump_shift(self, p, isec, q, k, vn, dt, gap, c0):
         r"""Energy-conserving penetration jumps (``penetration_jump='shift'``)
 
         Parameters
@@ -2418,6 +2444,8 @@ class Type25(_Interface):
             Increment.
         gap : (m,) tensor
             Gaps of the pairs (scale of the tolerance).
+        c0 : (m,) tensor
+            Closing displacement along the pairs of the previous increment (:meth:`_closing_before`).
 
         Returns
         -------
@@ -2434,25 +2462,27 @@ class Type25(_Interface):
         Each secondary entity in contact keeps a shift ``s`` of its penetration reference
         (``pshift``); with the penetration `q = g - d - p_0` the elastic penetration is
         ``e = q - s``. For a pair that was in force contact at the previous increment
-        (``e_old = pold > 0``), with the normal closing displacement of the increment
-        `\delta = -v_n \Delta t`,
+        (``e_0 = pold > 0``) the energy balance of the increment gives the new `e_1`. The nodal forces do
+        the work of the trapezoid rule, `-\tfrac12 k\,(e_0 c_0 + e_1 c_1)`, with the closing displacements of the increment
+        `c_0` along the normal and at the points of the previous pair and `c_1 = -v_n \Delta t` along those of the
+        present one. It equals the change of the stored energy `\tfrac12 k\,(e_1^2 - e_0^2)` if
 
         .. math::
-            e_{old} + \min(0, \delta) \le e \le e_{old} + \max(0, \delta)
+            e_1 = \tfrac12 c_1 + \sqrt{\tfrac14 c_1^2 + e_0\,(e_0 + c_0)}
 
-        (tolerance ``1e-10 g``): a growth of ``q`` beyond the closing displacement (the node
-        found deeper after a change of segment, a thicker segment) or a fall below the opening
-        one (a drop) is moved into ``s``, so ``e`` and the stored energy `\tfrac12 k e^2`
-        change only through normal motion, and the stiffness keeps its value of the previous
-        increment. After a drop ``s < 0`` and the gap of the entity is extended by
-        ``x = min(xcap, -s)`` (``xcap`` the largest gap of the pass, which the candidate search
+        (zero for a negative root), which is `e_0 + c_1` for `c_0 = c_1`. This holds whatever happens to the pair, also when the normal turns or
+        jumps, as for a node between two walls of a fold or near an edge or a mid-surface. The rest of the change of ``q`` goes into ``s``, and the stiffness keeps its
+        value of the previous increment. (Until 2026-12 ``e`` followed ``q`` within the bounds
+        `e_0 + \min(0, c_1)` and `e_0 + \max(0, c_1)`, which is exact for a constant normal only.)
+        After a drop ``s < 0`` and the gap of the entity is extended by
+        ``x = min(xcap, -s)`` (``xcap`` of :meth:`_extension_cap`, which the candidate search
         adds to its reach; ``q`` above includes ``x``, which :meth:`_jump_shift` subtracts), so
         the pair stays in contact until ``e`` falls to zero by normal motion. A drop by more
         than ``xcap``, or onto a segment whose own gap the node has already left (that pair is
         not a candidate), loses the stored energy as the default law. (Extending the gap of
         every entity in force contact by ``xcap`` to catch the second case was tried: on the
         composite tube it left a larger contact residual.) A fresh pair
-        (``pold = 0``) obeys the same bounds: it carries at most its closing displacement, and
+        (``pold = 0``) follows ``q - s`` between 0 and its closing displacement, and
         the depth at which it is found (shells that start inside each other's thickness, a node
         that gets another segment) goes into the shift. A selected pair with
         ``e <= 0`` carries no force and takes ``s = max(q, 0)``, so contact resumes from zero
@@ -2473,6 +2503,9 @@ class Type25(_Interface):
         lo = pold + dk.clamp_max(0.)
         tol = 1e-10 * gap.clamp_min(_TINY)
         e = torch.where(e > hi + tol, hi, torch.where(e < lo - tol, lo, e))
+        # a pair with history: the energy balance of the increment
+        rad = 0.25 * dk * dk + pold * (pold + c0)
+        e = torch.where(fresh, e, torch.where(rad > 0, 0.5 * dk + torch.sqrt(rad.clamp_min(0.)), torch.zeros_like(e)))
         k = torch.where(fresh, k, kold)
         sn = qr - e
         cap = sn < -p.xcap
@@ -2529,7 +2562,7 @@ class Type25(_Interface):
             self._diag_energy(p, isec, pen, k, vn, dt)
         on = None
         if self.jump_shift:
-            pen, k, on = self._jump_shift(p, isec, pen, k, vn, dt, g['gap'])
+            pen, k, on = self._jump_shift(p, isec, pen, k, vn, dt, g['gap'], self._closing_before(p, isec, vn, solver.v, dt))
         elif self.penetration_jump:
             dpen = (-vn * dt).clamp_min(0.)
             pold = p.pold[isec]
@@ -2549,10 +2582,12 @@ class Type25(_Interface):
         if p.kind == 'ns':
             side = torch.zeros_like(p.side)
             side[isec] = g['side']
+            p.side = side
+        if p.kind == 'ns' or on is not None:
             hseg = torch.full_like(p.hseg, -1)
             hseg[isec] = jm
-            p.side, p.hseg = side, hseg
-        if on is not None and p.kind == 'ns':
+            p.hseg = hseg
+        if on is not None:
             # 'shift': no side memory without force (a node could pass the mid-surface
             # unopposed and then be taken as crossed, with a deep penetration)
             p.side[isec[~on]] = 0.
@@ -2570,6 +2605,9 @@ class Type25(_Interface):
                 return None
         p.pold[isec] = pen
         p.kold[isec] = k
+        if on is not None:
+            pad = lambda w, c: torch.nn.functional.pad(w, (0, c - w.shape[1]))
+            p.last[isec] = torch.cat([n, pad(g['ws'], 2), pad(g['wm'], 4)], 1)
         mh = ms * mm / (ms + mm).clamp_min(_TINY)
         c = self.vis_s * torch.sqrt(2. * k * mh)
         Fn = k * pen - c * vn
