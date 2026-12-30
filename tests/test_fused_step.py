@@ -95,6 +95,11 @@ def test_lazy_energies_read_as_a_dict():
         s.step()
         t.step()
     assert E is s.E and E['ALLIE'] == t.E['ALLIE'] != 0.
+    r = CrashSolver(model())
+    for _ in range(30):
+        r.step()
+    s.E._stale.update(LAZY)
+    assert r.E == s.E and not r.E._stale and not s.E._stale
     s.step(), t.step()
     want = {k: pytest.approx(v, rel=1e-12, abs=1e-15) for k, v in t.E.items()}
     for read in (dict, lambda q: {**q}, lambda q: q.copy(), lambda q: json.loads(json.dumps(q)), lambda q: {k: q.get(k) for k in q}):

@@ -31,6 +31,13 @@ test_rigid = importlib.import_module('test_rigid')
 RIGID_TESTS = sorted(n for n in dir(test_rigid) if n.startswith('test_'))
 
 
+@pytest.fixture(autouse=True)
+def torch_step(monkeypatch):
+    r"""The device-time mode repeats the torch loops of the default mode bit for bit; the compiled ones (fused_step.py, the default on the CPU)
+    add ALLKE and ALLWK in another order: test_fused_step.py"""
+    monkeypatch.setattr(CrashSolver, 'compiled_step', False)
+
+
 @pytest.mark.parametrize('name', RIGID_TESTS)
 def test_rigid_tests_with_fused_bodies(name, monkeypatch):
     r"""Every test of ``tests/test_rigid.py`` passes with ``FusedRigidBody`` in place of

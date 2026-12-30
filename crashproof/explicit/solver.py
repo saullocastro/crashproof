@@ -262,6 +262,8 @@ class CrashSolver:
     (:mod:`crashproof.explicit.fused_step`): the same motion bit for bit, and energies that are evaluated when they are read. ``False`` keeps torch.
     """
 
+    #: nodal loops compiled (fused_step.py): True or False, None: decided at the first increment. On the class: for all solvers
+    compiled_step = None
     t = hostprop('_t', 'Time (float; a device scalar in the device-time mode)')
     dt = hostprop('_dt', 'Time increment of the next (current) increment, before the end-time truncation. A value assigned with '
                   'conventional mass scaling is also the new constant increment, :attr:`dt_const`')
@@ -318,7 +320,6 @@ class CrashSolver:
         self.fadd = z()
         self.t, self.inc = 0., 0
         self.stop = False                       # set by monitors (sensors.py) to end run()
-        self.compiled_step = None               # nodal loops compiled; None: decided at the first increment
         self.ke_mask = torch.ones(nn, dtype=torch.bool, device=self.dev)
         # blocks, masses
         m = torch.zeros(nn, dtype=dtype, device=self.dev)

@@ -100,7 +100,9 @@ def _look_first(name):
     f = getattr(dict, name)
 
     def g(self, *a):
-        self._look()
+        for x in (self, *a):                    # == compares two of them
+            if isinstance(x, LazyEnergies):
+                x._look()
         return f(self, *a)
     g.__name__ = name
     return g
