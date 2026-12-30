@@ -20,12 +20,15 @@ sys.path[:0] = [HERE, os.path.join(HERE, '..', '..', '..')]
 
 E0, RHO, SPEED, STEPS, PITCH = 210e6, 7.8e-6, 1000., 25, 100.
 #: a scene: patch of n x n nodes at (x, y) from the middle of the face, elements a x b; target of elements A x B in ``mesh`` with ``face`` hit
-SCENE = dict(n=1, a=5., b=5., t=1., E=1., nu=.3, rho=1., x=.3, y=.4, A=20., B=20., T=1., EM=1., nuM=.3, rhoM=1., mesh=(1, 1), face=(0, 0), held=0, typ='S4', typM='S4', at=None, plate=0, skew=0., turn=0, fold=0.)
+SCENE = dict(n=1, a=5., b=5., t=1., E=1., nu=.3, rho=1., x=.3, y=.4, A=20., B=20., T=1., EM=1., nuM=.3, rhoM=1., mesh=(1, 1), face=(0, 0), held=0, typ='S4', typM='S4', at=None, plate=0, skew=0., turn=0, fold=0., blades=None)
 
 
 def patch(s):
     r"""Nodes and elements of the falling part, its flat nodes: a patch, cones with one node each at the positions ``at``, or a ``plate`` of n x n elements without a ring"""
     n = s['n']
+    if s['blades']:                                   # upright plates of one element, a long and b high, that cross the upper border of the upright target at these places
+        X = np.array([(x, y, z) for y in s['blades'] for x, z in ((-.5 * s['a'], 0.), (.5 * s['a'], 0.), (.5 * s['a'], s['b']), (-.5 * s['a'], s['b']))])
+        return X, [tuple(4 * i + j for j in range(4)) for i in range(len(s['blades']))], [4 * i + j for i in range(len(s['blades'])) for j in (0, 1)]
     if s['at']:
         X, Q, flat = [], [], []
         for x, y in s['at']:
@@ -50,6 +53,8 @@ def target(s):
     nx, ny = s['mesh']
     xs, ys = s['A'] * (np.arange(nx + 1) - .5 - s['face'][0]), s['B'] * (np.arange(ny + 1) - .5 - s['face'][1])
     c = [(j * (nx + 1) + i, j * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i) for j in range(ny) for i in range(nx)]
+    if s['blades']:
+        return np.array([(0., x, -y) for y in s['B'] * np.arange(ny + 1.) for x in xs]), c
     return np.array([(x, y, s['fold'] * abs(x)) for y in ys for x in xs]), [q[s['turn']:] + q[:s['turn']] for q in c]
 
 
@@ -81,7 +86,7 @@ def deck(scenes, clock=None, dt=8e-7, scale=''):
         g = part('g%d' % i, X + at, Q, s['typM'], s['T'], s['EM'], s['nuM'], s['rhoM'])
         X, Q, flat = patch(s)
         X[:, 0] += s['skew'] * X[:, 1]
-        p = part('p%d' % i, X + at + (s['x'], s['y'], .5 * (s['t'] + s['T']) + .4 * SPEED * dt), Q, s['typ'], s['t'], s['E'], s['nu'], s['rho'])
+        p = part('p%d' % i, X + at + (s['x'], s['y'], .5 * (s['t'] + s['T']) * (not s['blades']) + .4 * SPEED * dt), Q, s['typ'], s['t'], s['E'], s['nu'], s['rho'])
         parts.append((g[0], g[1], g[2], p[0], p[1], p[2], flat))
         V.append('p%d, 3, %g' % (i, -SPEED))
         if s['held']:

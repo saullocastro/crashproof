@@ -633,8 +633,8 @@ class CompiledContact:
         return [self.u_prev, self.f_prev, self.stifn, solver.X0] + \
             [getattr(p, k) for p in self.passes for k in ('p0', 'pold', 'kold', 'ft', 'side', 'hseg', 'pshift', 'kimp', 'gs', 'gm')]
 
-    def _follow_increment(self, solver):
-        super()._follow_increment(solver)
+    def _follow_increment(self, solver, dt):
+        super()._follow_increment(solver, dt)
         q = self.__dict__.get('_motion')
         if getattr(self, 'istf', None) == 8 and q is not None:
             # the shared stiffnesses are written only for entities in contact, which do not sleep: no reason to wake the others
@@ -745,7 +745,7 @@ class CompiledContact:
             self._update_deleted()
         if self._need_rebuild(solver):
             self._rebuild(solver, dt)
-        self._follow_increment(solver)
+        self._follow_increment(solver, dt)
         loops = cpu_loops(self, solver)
         if loops == 'near':
             self._increment_near(solver, dt)

@@ -128,7 +128,7 @@ class FusedEdgeContact(EdgeContact):
         if self._need_rebuild(solver):
             self._rebuild(solver, dt)
         if self.increment_penalty:
-            self._penalty.update(solver, self.passes)
+            self._follow_increment(solver, dt)
         q, p = self._motion, self.passes[0]
         r = [0.] * (2 + R_W2)
         if len(p.cand[0]) or self._pushed:

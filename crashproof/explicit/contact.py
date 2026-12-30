@@ -1375,13 +1375,13 @@ class _Interface:
     #: sum of a nodal quantity over the processes of a decomposed run
     _load_total = None
 
-    def _follow_increment(self, solver):
+    def _follow_increment(self, solver, dt):
         r"""Stiffnesses of ``istf=8`` for this increment (:mod:`~crashproof.explicit.increment_penalty`); nothing for the others"""
         if getattr(self, 'istf', None) != 8:
             return
         self._penalty.update(solver, self.passes)
         edges = [c for c in solver.model.contacts if getattr(c, 'partner', None) and c.partner == getattr(self, 'name', None)]
-        self._penalty.share(self.passes, self._load_total, edges)
+        self._penalty.share(self.passes, solver, dt, self._load_total, edges)
 
     def _pair_stiffness(self, p, ip, jm):
         r"""Stiffness `K` of the pairs ``ip``, ``jm`` at a small penetration"""
@@ -1449,7 +1449,7 @@ class _Interface:
             self._update_deleted()
         if self._need_rebuild(solver):
             self._rebuild(solver, dt)
-        self._follow_increment(solver)
+        self._follow_increment(solver, dt)
         x = solver.X0 + solver.u
         contribs = []
         for p in self.passes:

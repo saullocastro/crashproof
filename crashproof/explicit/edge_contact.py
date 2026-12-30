@@ -159,7 +159,7 @@ class EdgeContact(_Interface):
             raise ValueError('%s: stfac_mdt %s, positive numbers expected' % (name, self.stfac_mdt))
         self.angle, self.angle2, self.borders, self.evolving = angle, angle2, bool(borders), bool(evolving)
         self.new_borders = bool(new_borders)
-        self.increment_penalty, self._penalty = bool(increment_penalty), IncrementPenalty()
+        self.increment_penalty, self._penalty, self._shared = bool(increment_penalty), IncrementPenalty(), False
         if partner and not increment_penalty:
             raise ValueError('partner needs increment_penalty=True')
         self.partner = partner
@@ -562,6 +562,13 @@ class EdgeContact(_Interface):
         new[~track] = 0.
         return new, o
 
+    def _follow_increment(self, solver, dt):
+        r"""Stiffnesses for this increment (:mod:`~crashproof.explicit.increment_penalty`). The loads are those of these pairs alone, unless the contact ``partner`` has already shared them"""
+        self._penalty.update(solver, self.passes)
+        if not self._shared:
+            self._penalty.share([], solver, dt, edges=[self])
+        self._shared = False
+
     @staticmethod
     def pairs_at(p, i, j, s, t):
         r"""Number of pairs that touch at the place ``s``, ``t`` of the edges ``i``, ``j``: more than one where it is a node"""
@@ -612,7 +619,7 @@ class EdgeContact(_Interface):
             if self._need_rebuild(solver):
                 self._rebuild(solver, dt)
             if self.increment_penalty:
-                self._penalty.update(solver, self.passes)
+                self._follow_increment(solver, dt)
             if len(p.cand[0]):
                 new, o = self._pair_forces(solver, dt)
                 p.old, p.out, p.state = p.state, o, new
