@@ -836,6 +836,23 @@ class Spring13(_Massless):
         x = s.X0 + s.u
         return self._dt((x[self.c[:, 1]] - x[self.c[:, 0]]).norm(dim=1))
 
+    def dt_of_deleted(self, solver):
+        r"""Time steps of deleted springs: with a mass of their own those of the current length, as before the deletion; else infinite
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+
+        Returns
+        -------
+        (ne,) tensor
+            Before the safety factor, in the time unit of the model.
+        """
+        if self.massless:
+            return torch.full((self.ne,), math.inf, dtype=self.dtype, device=self.dev)
+        return Spring13.stable_dt_current(self, solver)
+
     def forces(self, s, dt):
         r"""Forces and moments at the end of the increment, added to ``s.fint`` and ``s.mint``
 

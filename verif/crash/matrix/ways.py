@@ -126,9 +126,15 @@ def state(s, H=()):
     out.update({'n:' + q: getattr(s, q).cpu().numpy().copy() for q in NODAL})
     out['E@'] = np.array([s.E[k] for k in sorted(s.E)])
     out['H'] = np.array(H, float).reshape(-1, 2)
-    out['N'], out['dt'] = np.array([s.inc, s.t]), np.array(s.dt_prev)
+    out['N'], out['dt'], out['work'] = np.array([s.inc, s.t]), np.array(s.dt_prev), added_work(s)
     out.update(outputs(s.model))
     return out
+
+
+def added_work(s):
+    r"""Part of ``ALLWK`` that the growth of the added mass of selective mass scaling has done, not the loads"""
+    a = s.model.ams
+    return np.array(0. if a is None else float(a.work))
 
 
 def go(s, H, n=None):
@@ -246,7 +252,7 @@ class Spread:
 
 
 def _judge(pairs):
-    pairs = [tuple({k: v for k, v in q.items() if k != 'dt'} for q in p) for p in pairs]
+    pairs = [tuple({k: v for k, v in q.items() if k not in ('dt', 'work')} for q in p) for p in pairs]
     n = nb = 0
     rel = {}
     for a, b in pairs:
@@ -377,7 +383,7 @@ def dist_job(rank, row, ways, out):
             E = s.energies()
             x.update(outputs(s.global_model, read=rank == 0))        # process 0 writes the files: another one could read half of them
             x['E@'], x['H'], x['N'] = np.array([E[k] for k in sorted(E)]), np.array(H, float).reshape(-1, 2), np.array([s.inc, s.t])
-            x['dt'] = np.array(s.dt_prev)
+            x['dt'], x['work'] = np.array(s.dt_prev), added_work(s)
             if rank == 0:
                 np.savez(path + '.npz', **x)
         except Exception as e:  # noqa: BLE001
@@ -391,7 +397,11 @@ def closed_form(row, x, scale=1.):
     Internal, contact and constraint forces have no resultant, so with the constant force `F` the half-step momentum is
     `P_0 + F t_{n-1/2}`, the first moment of the masses moves by `P_0 t + F t^2 / 2`, and the external work is `F \cdot u` of the loaded
     nodes, each to round-off. Relative to the sum of the magnitudes of the terms. ``K``: the same for the kinetic energy from
-    the masses and the half-step velocities is not exact and not used."""
+    the masses and the half-step velocities is not exact and not used. An RBE2 has all its mass at the independent node (Notes of
+    :class:`~crashproof.explicit.rbe.RBE2`): this momentum is conserved, not that of the masses at the dependent nodes, which differs by
+    `\sum_s m_s \omega \times r_s` when the independent node is not the centre of mass (1e-3 here). With selective mass scaling the residual
+    of the solve is a resultant, so the free row solves to round-off (``models._dt``), and the work that the growth of the
+    added mass does is taken from ``ALLWK``."""
     m = M.build(row, scale=scale)
     body, m.monitors, m.walls, m.contacts = m.rigid, [], [], []
     if row.get('kin') != 'rbe3':                               # this and the ties conserve the momentum of the masses that they moved to the main nodes
@@ -412,15 +422,17 @@ def closed_form(row, x, scale=1.):
     P0, P, S = (q * m.v0).sum(0), (q * x['n:v']).sum(0), (q * x['n:u']).sum(0)
     size = np.abs(q * m.v0).sum() + np.abs(F).sum() * t
     for r in body:
-        if isinstance(r, M.RigidBody):                         # the mass of the card, at the main node
-            n = np.append(r.slaves, r.master)
-            total = M.CARD + mass[n].sum()                     # of the body, whose main node is its centre of mass
-            P0 = P0 + M.CARD * m.v0[r.master]
-            P, S = (a + total * b[r.master] - (q[n] * b[n]).sum(0) for a, b in ((P, x['n:v']), (S, x['n:u'])))
+        if isinstance(r, (M.RigidBody, M.RBE2)):
+            card, main, n = (M.CARD, r.master, r.slaves) if isinstance(r, M.RigidBody) else (0., r.ind, r.dep)
+            n = np.append(n, main)
+            total = card + mass[n].sum()                       # of the body, whose main node is its centre of mass, or of the RBE2
+            P0 = P0 + card * m.v0[main]                        # the mass of the card, at the main node
+            P, S = (a + total * b[main] - (q[n] * b[n]).sum(0) for a, b in ((P, x['n:v']), (S, x['n:u'])))
     W = sum(float((np.asarray(ld.value) * x['n:u'][ld.nodes, ld.dof]).sum()) for ld in m.loads)
     E = dict(zip(sorted(M_E), x['E@']))
+    work = E['ALLWK'] - float(x['work'])
     return {'P': float(np.abs(P - P0 - F * (t - 0.5 * dt)).max() / size), 'X': float(np.abs(S - P0 * t - F * t * t / 2).max() / (size * t)),
-            'W': float(abs(E['ALLWK'] - W) / max(abs(W), E['ALLIE']))}
+            'W': float(abs(work - W) / max(abs(W), E['ALLIE']))}
 
 
 def group_sens(row):

@@ -95,6 +95,8 @@ FOUND = [
     # gravity with the nodes that a pretension adds
     (dict(solid='hex', smat='j2', load='gravity', hook='pretension-solid'), 'device'),
     (dict(line='beam', load='gravity', hook='pretension-line'), 'restart-compiled'),
+    # the first time step, which deleted triangles keep, in the increment after a time-step erosion
+    (dict(shell='shell3', delete='dt-erosion'), 'compiled'),
     # output of a deck, with the energies of element sets, in a decomposed run
     (dict(solid='hex', smat='j2', output='sets'), 'dist2-compiled'),
 ]
@@ -165,6 +167,69 @@ def test_work_of_the_damping_with_a_wall(level):
     s.run()
     print('balance', level, (ways.balance(s.E) - e0) / abs(s.E['ALLWK']))
     assert abs(ways.balance(s.E) - e0) < 0.02 * abs(s.E['ALLWK'])
+
+
+def _delete_every_third(s):
+    r"""Delete elements 0, 3, ... of every block with the calls of ``TimeStepErosion``, whatever their time step; returns the numbers of
+    the blocks that it finds"""
+    s.current_dt()
+    found = [i for i, b in enumerate(s.model.blocks) if hasattr(b, 'active') and hasattr(b, 'stable_dt_current')]
+    for i in found:
+        b = s.model.blocks[i]
+        kill = b.active & (torch.arange(len(b.active)) % 3 == 0)
+        b.active.copy_(b.active & ~kill)
+        if hasattr(b, 'off'):
+            b.off.copy_(torch.where(kill, torch.zeros_like(b.off), b.off))
+        s.drop_dt(i, kill)
+    return found
+
+
+@pytest.mark.parametrize('dt', [None, 'nodal'])
+@pytest.mark.parametrize('level', [(f, v) for f in ('shell', 'solid', 'line', 'joint') for v in models.FACTORS[f] if v], ids=lambda q: q[1])
+def test_increment_after_a_deletion(level, dt):
+    r"""After a deletion by ``TimeStepErosion`` the torch and compiled blocks have the same elements left, the same time steps and
+    the same next increment, for every element, line and joint
+
+    With compiled blocks, deleted triangles and springs with six directions had an infinite step for one increment, and springs with an
+    axial force and a mass were deleted, which torch blocks leave alone."""
+    row = {**matrix.BASE, **matrix.single(*level), 'dt': dt}
+    s = [CrashSolver(ways.new(row, k)) for k in ('torch', 'compiled')]
+    for _ in range(3):
+        d = s[0].next_dt()
+        for q in s:
+            q.step(d)
+    assert _delete_every_third(s[0]) == _delete_every_third(s[1])
+    for k in range(3):                                         # right after the deletion, then after the forces
+        d = [q.next_dt() for q in s]
+        assert d[1] == pytest.approx(d[0], rel=1e-9), k
+        for i, (a, b) in enumerate(zip(*[q.model.blocks for q in s])):
+            if hasattr(a, 'active'):
+                assert torch.equal(a.active, b.active), (k, type(a).__name__)
+            x, y = [torch.as_tensor(q._dt_last[i]) for q in s]
+            assert torch.allclose(x, y, rtol=1e-9, atol=0.), (k, type(a).__name__)
+        for q in s:
+            q.step(d[0])
+
+
+@pytest.mark.parametrize('kind', ['torch', 'compiled'])
+@pytest.mark.parametrize('level', [('shell', 'shell3'), ('shell', 'shell4'), ('line', 'spring13'), ('line', 'spring4')], ids=lambda q: q[1])
+def test_increment_after_a_deletion_in_a_batch(level, kind):
+    r"""As :func:`test_increment_after_a_deletion`, for a design in a batch against the design alone, with common and with own blocks"""
+    from crashproof.explicit.batch_models import BatchSolver
+    row = {**matrix.BASE, **matrix.single(*level)}
+    for others in ([row], [{**row, 'shell': 'qeph', 'line': None}]):
+        b = BatchSolver([ways.new(q, kind) for q in [row] + others])
+        s = CrashSolver(ways.new(row, kind))
+        v = b.views[0]
+        for _ in range(3):
+            b.step()
+            s.step(b.dt_prev)
+        assert _delete_every_third(v) == _delete_every_third(s)
+        for _ in range(3):
+            b.next_dt()
+            assert v.dt_own == pytest.approx(s.next_dt(), rel=1e-12)
+            b.step()
+            s.step(b.dt_prev)
 
 
 def test_triangles_as_segments():

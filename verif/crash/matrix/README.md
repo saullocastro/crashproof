@@ -26,7 +26,8 @@ nothing.
 `free` rows have no supports and constant forces. Central differences then satisfy closed forms to round-off, whatever is inside: the
 momentum at the half step is `P0 + F t`, the first moment of the masses moves by `P0 t + F t^2 / 2`, the external work is `F u`.
 They show an error that all ways have in common. With a tie or an RBE3 the masses are those that the constraint has moved to the
-main nodes. The row with gravity compares the momentum with the weight of all masses that the solver holds, less those of the elements left
+main nodes, with an RBE2 all of them at its independent node. With selective mass scaling the row solves to round-off, because the residual
+of the solve is a resultant, and the work of the growing added mass is taken from `ALLWK`. The row with gravity compares the momentum with the weight of all masses that the solver holds, less those of the elements left
 out.
 
 What the reader of Abaqus decks attaches is made by hand as the reader does it: `gravity` (a load of elements), `tie-chain` and

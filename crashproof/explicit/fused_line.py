@@ -275,7 +275,7 @@ class _FusedLineMixin:
                                                            else _fs._hardening_alpha(h, dt)]))
         self._stamp(s.u)
 
-    def stable_dt_current(self, s):
+    def _stable_dt_compiled(self, s):
         r"""Element time steps on the current length (removed elements: infinite)
 
         Parameters
@@ -288,6 +288,11 @@ class _FusedLineMixin:
         (ne,) tensor
             Before the safety factor, in the time unit of the model. The values of the last
             :meth:`forces` call if ``s.u`` is unchanged since.
+
+        Notes
+        -----
+        The method ``stable_dt_current`` of the classes whose torch block has one. ``Spring4`` with a mass has none, because its step is constant:
+        with it, :class:`~crashproof.explicit.failure.TimeStepErosion` would delete compiled springs and leave those in torch.
         """
         u = s.u
         ref = self._u_ref() if self._u_ref is not None else None
@@ -304,6 +309,7 @@ class FusedTruss(_FusedLineMixin, Truss):
     -----
     Parameters, state and results are those of the torch block; see the module notes.
     """
+    stable_dt_current = _FusedLineMixin._stable_dt_compiled
     _moments = False
 
     def _tensors(self, csr, none):
@@ -326,6 +332,7 @@ class FusedBeam(_FusedLineMixin, Beam):
     Parameters, state and results are those of the torch block; see the module notes. Released ends of a
     linear beam are solved in closed form, as in the torch block.
     """
+    stable_dt_current = _FusedLineMixin._stable_dt_compiled
 
     def _tensors(self, csr, none):
         r"""Tensors, class name and settings of the compiled block (``BeamBase``, ``csrc/fex_line_bind.h``)"""
@@ -354,6 +361,7 @@ class FusedFibreBeam(_FusedLineMixin, FibreBeam):
     Parameters, state and results are those of the torch block; see the module notes. The kernel passes
     once over the points of an element.
     """
+    stable_dt_current = _FusedLineMixin._stable_dt_compiled
 
     def _tensors(self, csr, none):
         r"""Tensors, class name and settings of the compiled block (``FibreBase``, ``csrc/fex_line_bind.h``)"""
@@ -509,6 +517,7 @@ class FusedSpring13(_FusedSpring, Spring13):
     -----
     Parameters, state and results are those of the torch block; see the module notes.
     """
+    stable_dt_current = _FusedLineMixin._stable_dt_compiled
 
     def _tensors(self, csr, none):
         r"""See :meth:`_spring_tensors`; time step as ``Spring13._dt``"""

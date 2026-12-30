@@ -40,7 +40,7 @@ OTHER = {
     'attached after the set-up of the solver (levels of output, and tests of the output)': (
         'AgentOutput Probe DistributedOutput VTKWriter RestartWriter StrengthAssessment Rule MaxStress MaxStrain TsaiWu VonMises QuasiStatic '
         'Interlaminar CoreShear TransverseShear '
-        'Controls TimeStepErosion'),
+        'Controls TimeStepErosion ContactAudit'),
     'changes the initial state or the geometry before the run (tests of its module)': 'PreloadState StateHook InitialState',
     'analysis of its own, not a part of a run': 'StateSnapshot TangentProduct Modes',
     'state inside a material': 'PointState',

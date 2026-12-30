@@ -607,6 +607,22 @@ class Shell3:
         """
         return self._stable_dt_fallen((solver.X0 + solver.u)[self.c])
 
+    def dt_of_deleted(self, solver):
+        r"""Time steps of deleted elements: the first ones, or infinite with a time-step option
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver (not used).
+
+        Returns
+        -------
+        (ne,) tensor
+            The value of the time steps on the current geometry for an element that is not active, in the time unit of the model.
+        """
+        x = self._start.x[:, 0]
+        return torch.full_like(x, math.inf) if self.dt_delete > 0 or self.dt_delete_ratio > 0 or self.dt_damaged else x
+
     def _stable_dt_fallen(self, xe):
         r"""Time steps of :meth:`stable_dt_current` for the nodal positions ``xe`` (ne, 3, 3)"""
         dt0, m, ir = self._start.x[:, 0], self._start.x[:, 1:4], self._start.x[:, 4:]

@@ -344,6 +344,29 @@ def test_time_step():
             b.u += du
 
 
+@pytest.mark.parametrize('kind', ['truss', 'beam', 'spring4', 'spring13'])
+def test_time_step_erosion_finds_the_same_blocks(kind):
+    r"""``TimeStepErosion`` deletes the elements of blocks with ``stable_dt_current``: compiled blocks have it where the torch blocks have.
+    ``Spring4`` with a mass has a constant step and no such method; its compiled version had one and lost all its springs here."""
+    from crashproof.explicit.failure import TimeStepErosion
+    X = np.array([[0., 0., 0.], [10., 0., 0.], [20., 0., 0.]])
+    c = np.array([[0, 1], [1, 2]])
+    law = SpringLaw(K=2.)
+    mk = dict(truss=lambda: Truss(c, 25., E, NU, RHO), beam=lambda: Beam(c, *SEC, E, NU, RHO), spring4=lambda: Spring4(c, 1e-3, law),
+              spring13=lambda: Spring13(c, 1e-3, 1e-2, [law] * 6))[kind]
+    out = []
+    for fused in (False, True):
+        m = CrashModel(X0=X, rot=np.ones(3, bool), blocks=[mk()], v0=np.zeros((3, 3)), T=1.)
+        if fused:
+            assert fl.fuse_lines(m, strict=True)[0] == 1
+        s = CrashSolver(m)
+        s.step()
+        TimeStepErosion(1e3)(s)                                # above every step
+        out.append((s.model.blocks[0].active.tolist(), s.next_dt()))
+    assert out[0][0] == out[1][0] == [kind == 'spring4'] * 2
+    assert out[1][1] == pytest.approx(out[0][1], rel=1e-12)
+
+
 @pytest.mark.parametrize('device', ['cpu', pytest.param('cuda', marks=cuda)])
 def test_abaqus_deck(tmp_path, device):
     r"""An Abaqus deck of ``B31`` in combined motion, read and compiled: the reactions of the torch blocks, 1e-8 of the largest
