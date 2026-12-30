@@ -14,7 +14,7 @@ Usage::
     python small_crush.py ring [OUT.json] [--set NAME=VALUE ...]            # one free clip that vibrates, some seconds
     python small_crush.py abaqus RUN.json OUT.json --set viscosity=0        # a file of read_odb.py of one of the two decks, for store
 
-``--set`` changes an attribute of all shells (``dn``, ``drilling``) or, with ``contact.`` before the name, of the contact.
+``--set`` changes an attribute of all shells (``dn``, 0 by the reader, ``drilling``) or, with ``contact.`` before the name, of the contact.
 ``viscosity=0`` changes the coefficient of the bulk viscosity of all shells (:mod:`crashproof.explicit.shell_viscosity`; 0.06 by the reader), ``membrane=0.06`` and
 ``bending=0.06`` replace it by only one of its two parts (:class:`BulkViscosity`), ``s4=qeph`` or ``s4=shell4`` takes another element, ``step=5e-7`` another largest increment.
 
@@ -355,7 +355,7 @@ def ring(options=(), until=RING):
     from crashproof.explicit.shell_viscosity import set_shell_viscosity
     from crashproof.explicit.solver import CrashSolver
     X, c, start = clip()
-    b = Shell4FI(c, THICKNESS['clips'], ElasticPlaneStress(73e6, 0.33, 2.78e-6), N=5, thickness_rule='simpson', drilling=1., drill_model='nodal')
+    b = Shell4FI(c, THICKNESS['clips'], ElasticPlaneStress(73e6, 0.33, 2.78e-6), N=5, thickness_rule='simpson', drilling=1., drill_model='nodal', dn=0.)
     given = dict(o.split('=') for o in options)
     parts_of_it = BulkViscosity(b, float(given.pop('membrane', 0.)), float(given.pop('bending', 0.)))
     split = parts_of_it.bm > 0. or parts_of_it.bb > 0.

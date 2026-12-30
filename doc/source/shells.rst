@@ -141,7 +141,9 @@ With the factor 0.001 Abaqus itself has 678 J at 1.8 ms. The penalty is a proper
 Linear bulk viscosity
 ---------------------
 
-Radioss shells damp their membrane with ``dn``. Abaqus/Explicit has a linear bulk viscosity in its shells, in the membrane and in bending, on by
+Radioss shells damp their membrane with ``dn``. That is a numerical damping of Radioss, which Abaqus does not have: the Analysis Guide names the bulk viscosity as the
+damping that is on by default, everything else must be asked for. The reader of Abaqus decks therefore sets ``dn = 0`` (and ``dm = 0`` for ``s4='qeph'``), so nothing is damped twice;
+:ref:`what this changes <abaqus-dn>`. Abaqus/Explicit has a linear bulk viscosity in its shells, in the membrane and in bending, on by
 default. The four shells here can have it too (:mod:`crashproof.explicit.shell_viscosity`):
 
 .. math::
@@ -185,6 +187,36 @@ one in the cases measured; here it stays elastic. In S4 that are no rectangles t
 The term is off unless asked for: :func:`~crashproof.explicit.shell_viscosity.set_shell_viscosity` before the solver is made, or an Abaqus deck
 (:doc:`explicit_abaqus_decks`). Radioss decks do not get it. The increment becomes 6 % shorter with `b_1 = 0.06`. The energy is in ``block.evd`` and, as in the solid blocks, is part of
 ``block.eint`` and ``ALLIE``; subtract it to compare with ``ALLIE`` of Abaqus.
+
+.. _abaqus-dn:
+
+**The membrane damping dn beside it.** Before, the shells of Abaqus decks had the 0.001 of Radioss as well. A free clip that vibrates shows the difference, as energy left after 48 ms over that of the start
+(``verif/crash/fuselage_drop/small_crush.py ring``):
+
+.. list-table::
+    :header-rows: 1
+    :widths: 46 18 18 18
+
+    * - Free clip
+      - ``dn = 0.001``
+      - ``dn = 0``
+      - Abaqus S4
+    * - with the bulk viscosity: energy left
+      - 0.143
+      - 0.143
+      - 0.146
+    * - with the bulk viscosity: viscous energy
+      - 0.829
+      - 0.857
+      - 0.839
+    * - without it: energy left
+      - 0.411
+      - 1.02
+      - 1.09
+
+Without viscosity Abaqus loses nothing, and only ``dn = 0`` agrees with that. (The energy left counts the kinetic energy at the half increments, so it can pass 1.) Where shells fold plastically ``dn`` did next to nothing: the small crush model
+changes by less than its own scatter over three starts (internal energy 4336 to 4349 J before, 4337 to 4343 J after, at 36 ms), the folding tube above by 0.1 J of 2612 J. No run became unstable, also not at the
+full increment of the elements.
 
 Cost of the compiled shells: 2 to 8 ms per increment for 150,000 shells on one thread (2 to 7 % of the element loop), the same for elements that have not moved yet
 (``verif/crash/fused/time_shell4fi.py --viscosity 0,0.06``; Xeon node that others used too). The shorter increment costs another 6 %. The CUDA kernels have the term too; they were not run yet.

@@ -103,6 +103,7 @@ Supported keywords
       - :class:`~crashproof.explicit.shell4fi.Shell4FI`,
         :class:`~crashproof.explicit.shell3.Shell3` (approximated); ``s4='qeph'`` or ``'shell4'`` of the reader takes a shell with one point
         in the plane for ``S4``, :class:`~crashproof.explicit.shell4.ShellQEPH` or :class:`~crashproof.explicit.shell4.Shell4`: cheaper.
+        No shell of an Abaqus deck has the membrane damping ``dn`` of Radioss (:ref:`abaqus-dn`).
         ``S4`` has the drill penalty of Abaqus (:ref:`numbers <shell4fi-drill>`); ``Shell3`` has none, while S3R shows one in Abaqus
     * - ``*SECTION CONTROLS``, eighth entry; ``DRILL STIFFNESS``
       - factor of the drill penalty of ``S4`` and ``S4R``; ``OFF`` only for ``S3RS`` and ``S4RS``, as in Abaqus

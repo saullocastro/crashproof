@@ -2032,7 +2032,10 @@ Linear bulk viscosity of the shells (:ref:`shell-bulk-viscosity`; ``tests/test_s
       - 3e-4
     * - free clip that vibrates 48 ms
       - ``small_crush.py ring`` and ``ringdeck``: energy left, viscous energy, over that of the start
-      - 0.143 against 0.146; 0.829 against 0.839
+      - 0.143 against 0.146; 0.857 against 0.839
+    * - the same clip without viscosity in both codes
+      - the Abaqus reader sets the membrane damping ``dn`` of the shells to 0 (:ref:`abaqus-dn`)
+      - 1.02 against 1.09 (0.41 with ``dn = 0.001``)
     * - column folded by 27 mm, no contact
       - ``column.py``: viscous energy, plastic work
       - 1.70 against 1.63 J; 1333 against 1329 J

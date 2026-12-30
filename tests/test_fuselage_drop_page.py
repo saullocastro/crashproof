@@ -112,9 +112,9 @@ def test_bulk_viscosity_of_the_small_model():
 
 
 def test_small_model_runs_and_keeps_its_energy():
-    r"""The first 0.3 ms with all options: all ties hold their nodes, the balance is kept"""
+    r"""The first 0.3 ms with all options: all ties hold their nodes, the balance is kept; the only damping of the shells is the bulk viscosity"""
     q = small_crush.run(until=3e-4, options=('viscosity=0.06', 'drilling=1'))
     e = {k: np.array(v) for k, v in q['energies'].items()}
     balance = e['ALLKE'] + e['ALLIE'] + e['ALLCT'] - e['ALLWK']
-    assert np.abs(balance / balance[0] - 1.).max() < 1e-3 and e['damping'][-1] > 0.
+    assert np.abs(balance / balance[0] - 1.).max() < 1e-3 and e['ALLVD'][-1] > 0. and e['damping'][-1] == 0.
     assert {round(sum(k[0].values()), 9) > 0. for k in q['kinetic'].values()} == {True}
