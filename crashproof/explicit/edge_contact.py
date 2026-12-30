@@ -157,7 +157,7 @@ class EdgeContact(_Interface):
             raise ValueError('%s: stfac_mdt %s, positive numbers expected' % (name, self.stfac_mdt))
         self.angle, self.angle2, self.borders, self.evolving = angle, angle2, bool(borders), bool(evolving)
         self.new_borders = bool(new_borders)
-        self.increment_penalty, self._penalty = bool(increment_penalty), None
+        self.increment_penalty, self._penalty = bool(increment_penalty), IncrementPenalty()
         self.lost, self.npassed = 0., 0
 
     # --- set-up ---
@@ -595,8 +595,6 @@ class EdgeContact(_Interface):
             if self._need_rebuild(solver):
                 self._rebuild(solver, dt)
             if self.increment_penalty:
-                if self._penalty is None:
-                    self._penalty = IncrementPenalty(solver, self.passes)
                 self._penalty.update(solver, self.passes)
             if len(p.cand[0]):
                 new, o = self._pair_forces(solver, dt)

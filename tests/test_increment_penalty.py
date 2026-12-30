@@ -36,8 +36,8 @@ def test_sharing_keeps_the_stored_energy():
     p.pold, p.kold, p.hseg = torch.tensor([.1, .2], **f), torch.ones(2, **f), torch.tensor([0, 0])
     p.last = torch.zeros(2, 9, **f)
     p.last[:, 5:] = 0.25
-    q = object.__new__(IncrementPenalty)
-    q.cap, q.factor = torch.ones(3, **f), 1.
+    q = IncrementPenalty()
+    q.cap = torch.ones(3, **f)
     e = 0.5 * p.kold * p.pold ** 2
     q.share([p])
     np.testing.assert_allclose(p.kold, 0.5)

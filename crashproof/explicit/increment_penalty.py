@@ -101,7 +101,8 @@ def node_frequency(solver):
             q = torch.nan_to_num(4. / torch.as_tensor(dt, device=solver.dev, dtype=solver.dtype) ** 2, nan=0., posinf=0.).reshape(-1)
             if len(q) != len(c):
                 q = q.max().expand(len(c))
-        w2.scatter_reduce_(0, c.reshape(-1), q.repeat_interleave(c.shape[1]), 'amax')
+        c, q = c.reshape(-1), q.repeat_interleave(c.shape[1])
+        w2.scatter_reduce_(0, c[c >= 0], q[c >= 0], 'amax')                  # -1: no node
     return w2
 
 
@@ -136,27 +137,27 @@ def capacity(m, w2, dt):
 class IncrementPenalty:
     r"""Stiffnesses ``ks``, ``km`` of the passes of a contact, kept up to date with the increment
 
+    ``ks`` of the nodes or edges and ``km`` of the faces or edges are replaced by the capacities times ``factor``, in place: compiled kernels keep their addresses. The
+    nominal increment ``solver.dt`` counts, not one that is cut to meet an output time.
+
     Parameters
     ----------
-    solver : CrashSolver
-        Its nominal increment ``solver.dt`` counts, not one that is cut to meet an output time.
-    passes : list
-        Passes of the contact. ``ks`` of the nodes or edges and ``km`` of the faces or edges are replaced by the capacities
-        times ``factor``, in place: compiled kernels keep their addresses.
     factor : float
         2 for a contact whose pairs take half of the combined stiffness.
     """
 
-    def __init__(self, solver, passes, factor=1.):
-        self.w2, self.factor, self.dt, self.cap = node_frequency(solver), factor, 0., None
-        self.mass = None
+    def __init__(self, factor=1.):
+        self.factor, self.dt = factor, 0.
+        self.w2 = self.cap = self.mass = torch.zeros(0, dtype=torch.float64)          # tensors from the beginning: a restart fills them
 
     def update(self, solver, passes):
         r"""Take the capacities again if the increment or the masses have changed; returns whether they have"""
         dt, m = float(solver.dt), contact_masses(solver)
-        if self.cap is not None and abs(dt - self.dt) <= TOL * self.dt and m is self.mass:
+        if not len(self.w2):
+            self.w2 = node_frequency(solver)
+        if abs(dt - self.dt) <= TOL * self.dt and torch.equal(m, self.mass):
             return False
-        self.dt, self.mass, self.cap = dt, m, capacity(m, self.w2, dt)
+        self.dt, self.mass, self.cap = dt, m.clone(), capacity(m, self.w2, dt)
         for p in passes:
             for k, nodes in ((p.ks, p.sec), (p.km, p.main)):
                 q = self.cap[nodes]

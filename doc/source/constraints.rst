@@ -93,6 +93,11 @@ that turn together are strained. In built-up structures the ties also meet: a fr
 without it), holds a node that is tied twice by :class:`~crashproof.explicit.tie_groups.TiePenalty` at its second main surface, and
 :class:`~crashproof.explicit.tie_groups.TiedPairs` leaves the joined nodes and segments out of a general contact. The Abaqus reader uses all three.
 
+**Where a tie without rotations is pinned.** Two shells whose rotations are free are joined by a pin. Its place on the offset between them divides the moment of the force: at the
+secondary node all of it goes to the main shell, at the face of the main shell the secondary shell gets the rest. Abaqus takes the face by default, and so does the reader
+(``face`` of :class:`~crashproof.explicit.tied.TiedType2`, half the thickness of the main shell). It decides how a thin clip folds beside its rivet line: with the pin at the node a clip
+0.5 thick took 91 J in 1 ms, at the face 137 J, in Abaqus 139 J.
+
 **TYPE2 with rupture** (``Spotflag`` 20-22, glue and spot welds with
 failure): :class:`~crashproof.explicit.tied_rupture.TiedType2Rupture`, a block
 of penalty ties between each secondary node and its projection, with the law

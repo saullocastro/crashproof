@@ -165,6 +165,13 @@ host), and in a decomposed run every process evaluates it whole.
 In small models against Abaqus/Explicit 2021 (``verif/crash/edge_contact``) two open channels that fall crosswise on their free edges pass
 through each other without edges (mean displacement of the upper one 14.4 of 15 mm); with them it is 4.95 mm, in Abaqus 5.26 mm.
 
+**A stiffness that follows the increment.** The stiffness `E t` of a shell face has no relation to the increment. A light plate with large elements that hits a stiff ground gets
+in its first increment more force than it can carry and flies off with energy that nobody gave. ``Type25(istf=8)`` and ``EdgeContact(increment_penalty=True)`` take the stiffness
+from the nodal masses, the increment and the frequency of the elements at the contact (:mod:`~crashproof.explicit.increment_penalty`): `0.38\,m/\Delta t^2` for soft elements, less for elements close to
+their own limit, and never less than a tenth of `E t`. The lighter side decides, and the damping is 3 % of critical with the mass of that side. The three numbers were measured in
+Abaqus/Explicit 2021, whose manuals give the idea and the damping but not the numbers. The reader of Abaqus decks sets it; everything else keeps `E t`. It needs the increment on the
+host, so the device-time mode refuses it.
+
 Which interface: TYPE25 for self-contact of folding thin walls (it handles
 edges and nodes that pass a mid-surface); TYPE7 for an impactor or a
 secondary node set against a surface, and to reproduce decks written with

@@ -1347,8 +1347,6 @@ class _Interface:
         r"""Stiffnesses of ``istf=8`` for this increment (:mod:`~crashproof.explicit.increment_penalty`); nothing for the others"""
         if getattr(self, 'istf', None) != 8:
             return
-        if self.__dict__.get('_penalty') is None:
-            self._penalty = IncrementPenalty(solver, self.passes, 2.)
         self._penalty.update(solver, self.passes)
         self._penalty.share(self.passes)
 
@@ -2146,6 +2144,7 @@ class Type25(_Interface):
         if crossing not in ('normal', 'passage'):
             raise ValueError("crossing = %r ('normal' or 'passage')" % (crossing,))
         self.crossing = crossing
+        self._penalty = IncrementPenalty(2.)
         if self.istf == 8 and (self.iedge or not self.jump_shift):
             raise NotImplementedError("istf = 8 needs penetration_jump = 'shift' and no iedge")
         if self.istf == 8:
