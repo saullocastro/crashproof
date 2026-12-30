@@ -67,7 +67,7 @@ class FusedEdgeContact(EdgeContact):
         nptr = torch.zeros(self.nn + 1, dtype=torch.int32, device=self.dev)
         nptr[1:] = torch.cumsum(torch.bincount(nd, minlength=self.nn), 0)
         m, f64 = len(i), dict(dtype=torch.float64, device=self.dev)
-        self._lists = ([i32(t) for t in (p.sec, p.round, p.level, p.seg, i, j, p.group, p.gptr, p.gpair, p.flip, p.gflip)] +
+        self._lists = ([i32(t) for t in (p.sec, p.round, p.level, p.seg, i, j, p.group, p.gptr, p.gpair, p.flip, p.gflip, p.open)] +
                        [nptr, i32(order), torch.zeros(m, dtype=torch.int32, device=self.dev)],
                        torch.zeros(m, 11, **f64), torch.zeros(self.nn, **f64), load_ext('edge_' + ('cuda' if self.dev.type == 'cuda' else 'cpu')))
 

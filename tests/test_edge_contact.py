@@ -90,7 +90,7 @@ def test_slides_over_the_ends_of_edges(cls, fric):
         assert c.npairs == int(on.sum()) >= 1
         seen |= set(p.cand[0][on].tolist())
     assert seen >= {0, 1, 2, 3, 4} and c.lost == 0.
-    assert np.abs(np.array(low) - p0).max() < 0.02 * p0
+    assert np.abs(np.array(low) - p0).max() < 1e-3 * p0
     if fric:
         assert abs(ft[-1]) == pytest.approx(fric * F, rel=1e-2)
         assert c.efric == pytest.approx(fric * F * 4.5, rel=2e-2)
@@ -295,7 +295,7 @@ def test_exclusion_by_the_gap_of_the_pair():
     n = {}
     for cls in (Type25, FusedType25):
         for how in ('surface', 'pair'):
-            c = cls(Surface(Q[:12].tolist() + Q[16:].tolist(), thick=np.r_[thick[:12], thick[16:]], kseg=1.), exclusion=how, margin=5.)
+            c = cls(Surface(Q, thick=thick, kseg=1.), exclusion=how, margin=5.)
             s = Points(X, c)
             s.step()
             i, j = c.passes[0].cand

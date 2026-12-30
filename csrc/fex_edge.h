@@ -16,6 +16,7 @@
 // Arrays (row-major): X0, u, v, f (nn, 3), mass, stifn, sk (nn,)
 //   edge (ne, 2) nodes, h, ke, len (ne,), round, level (ne,), seg (ne, 4) segment of the shell normal
 //   ci, cj (m,) edges of the pairs; S, Snew (m, 12) state; o (m, 19) results; g (m, 11) geometry; recv (m,)
+//   open (ne, 2): nodes at the free end of a line
 //   group (m, 4), gptr, gpair, flip (m, 4), gflip: pairs with the same node of both edges
 //   nptr (nn + 1,), ent (4 m,): 4 pair + slot of the entries of a node
 // =======================================================================================
@@ -33,7 +34,7 @@ constexpr double LATERAL = 0.01, PARALLEL = 1e-6;
 struct Arrays {
     int nn, m;
     const double *X0, *u, *v, *mass, *h, *ke, *len;
-    const int32_t *edge, *round, *level, *seg, *ci, *cj, *group, *gptr, *gpair, *flip, *gflip, *nptr, *ent;
+    const int32_t *edge, *round, *level, *seg, *ci, *cj, *group, *gptr, *gpair, *flip, *gflip, *open, *nptr, *ent;
     const double* S;
     double *Snew, *o, *g, *f, *stifn, *sk;
     int32_t* recv;
@@ -81,7 +82,8 @@ FEX_HD inline void e_geometry(const Arrays& A, int k, double dt) {
     const double AA = dmax(dot3(d1, d1), TINY), E = dmax(dot3(d2, d2), TINY), B = dot3(d1, d2), cc = dot3(d1, r0), ff = dot3(d2, r0);
     const double den = AA * E - B * B, s0 = -cc / AA, s1 = (B - cc) / AA;
     const bool par = den <= PARALLEL * AA * E;
-    double s = par ? clampd(0.5 * (dmax(dmin(s0, s1), 0.) + dmin(dmax(s0, s1), 1.)), 0., 1.) : clampd((B * ff - cc * E) / den, 0., 1.);
+    const double lo = dmax(dmin(s0, s1), 0.), hi = dmin(dmax(s0, s1), 1.);
+    double s = par ? clampd(0.5 * (lo + hi), 0., 1.) : clampd((B * ff - cc * E) / den, 0., 1.);
     double t = (B * s + ff) / E;
     if (t < 0) s = clampd(s0, 0., 1.);
     else if (t > 1) s = clampd(s1, 0., 1.);
@@ -93,7 +95,10 @@ FEX_HD inline void e_geometry(const Arrays& A, int k, double dt) {
     double nx[3], dl[3];
     slip(A, ea, eb, s, t, dt, dl);
     if (par) {
-        for (int q = 0; q < 3; q++) nx[q] = on ? S[4 + q] : r[q] / dmax(d, TINY);
+        const double z = dot3(r, d1) / AA;
+        for (int q = 0; q < 3; q++) nx[q] = r[q] - z * d1[q];
+        const double l = dmax(sqrt(dot3(nx, nx)), TINY);
+        for (int q = 0; q < 3; q++) nx[q] = on ? S[4 + q] : nx[q] / l;
     } else {
         cross3(d1, d2, nx);
         const double l = dmax(sqrt(dot3(nx, nx)), TINY);
@@ -104,8 +109,9 @@ FEX_HD inline void e_geometry(const Arrays& A, int k, double dt) {
     const bool passed = !on && !par && (up != (q - dot3(dl, nx) >= 0)) && (d * d <= dot3(dl, dl));
     const double sg = on ? (dot3(S + 4, nx) >= 0 ? 1. : -1.) : (up != passed ? 1. : -1.);
     double sig = q * sg;
-    const bool end = s <= 0 || s >= 1 || t <= 0 || t >= 1;
-    const bool ball = A.round[i] && A.round[j] && (end || par) && (!on || sig > 0) && d > 0;
+    const int32_t *oi = A.open + 2 * i, *oj = A.open + 2 * j;
+    const bool end = (s <= 0 && oi[0]) || (s >= 1 && oi[1]) || (t <= 0 && oj[0]) || (t >= 1 && oj[1]);
+    const bool ball = A.round[i] && A.round[j] && (end || (par && hi > lo)) && (!on || sig > 0) && d > 0;
     for (int w = 0; w < 3; w++) g[w] = ball ? r[w] / dmax(d, TINY) : nx[w] * sg;
     if (ball) sig = d;
     const double lat = sqrt(dmax(d * d - q * q, 0.));

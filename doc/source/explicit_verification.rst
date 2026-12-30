@@ -1913,7 +1913,7 @@ mean vertical displacement in mm at the end, lower body / upper body. The last c
       - 0 / -9.95
 
 Momentum is kept to 3e-16. Known answers without Abaqus are in ``tests/test_edge_contact.py``: a line pushed by a constant force slides over the ends of
-five edges with the penetration `F/k` within 2 % and the friction work `\mu F s`; equal bodies exchange their velocities.
+five edges with the penetration `F/k` within 0.1 % and the friction work `\mu F s`; equal bodies exchange their velocities.
 
 Fuselage drop tests: small decks
 --------------------------------

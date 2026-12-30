@@ -75,7 +75,7 @@ class EdgeContact(_Interface):
     **Extent of an edge.** Half the shell thickness `h` acts along the normal of the shell only and does not reach beyond a free border,
     as in Abaqus/Explicit: along the contact normal `\boldsymbol n` a border with the shell normal `\boldsymbol a` reaches
     `h\,|\boldsymbol n\cdot\boldsymbol a|`. Folds and lines are round, with half the thickness or the radius; edges of solids have no
-    extent. The gap `g` of a pair is the sum of both.
+    extent. The free end of a line is a ball. The gap `g` of a pair is the sum of both.
 
     **Side.** Two crossing edges have the common normal `\boldsymbol t_1\times\boldsymbol t_2` and the signed distance `\sigma` along
     it. A pair takes the sign of `\sigma` when it comes into the gap and keeps it: the penetration is `p = g - \sigma`, also when the edges have
@@ -229,6 +229,9 @@ class EdgeContact(_Interface):
                     if act is not None:
                         ok[torch.as_tensor(np.asarray(l), device=dev)] = act[torch.as_tensor(np.asarray(e), device=act.device)].to(dev).long()
             p.level[n:] = ok
+        e = p.sec[p.level > 0].reshape(-1)
+        cnt = torch.zeros(len(x), dtype=torch.long, device=dev).index_add_(0, e, torch.ones_like(e))
+        p.open = cnt[p.sec] == 1                            # nodes at the free end of a line
 
     def _count_alive(self):
         r"""Number of elements alive behind the edges (device scalar)"""
@@ -351,13 +354,14 @@ class EdgeContact(_Interface):
         par = den <= PARALLEL * A * E
         s = ((B * f - cc * E) / torch.where(par, torch.ones_like(den), den)).clamp(0., 1.)
         s0, s1 = -cc / A, (B - cc) / A                       # the ends of the second edge on the first one
-        mid = 0.5 * (torch.minimum(s0, s1).clamp_min(0.) + torch.maximum(s0, s1).clamp_max(1.))
+        lo, hi = torch.minimum(s0, s1).clamp_min(0.), torch.maximum(s0, s1).clamp_max(1.)
+        mid = 0.5 * (lo + hi)
         s = torch.where(par, mid.clamp(0., 1.), s)
         t = (B * s + f) / E
         s = torch.where(t < 0, s0.clamp(0., 1.), torch.where(t > 1, s1.clamp(0., 1.), s))
         t = t.clamp(0., 1.)
         r = (a + s[:, None] * d1) - (c + t[:, None] * d2)
-        return dict(s=s, t=t, r=r, par=par, d1=d1, d2=d2)
+        return dict(s=s, t=t, r=r, par=par, over=hi > lo, d1=d1, d2=d2)
 
     @staticmethod
     def _slip(v, sec, main, s, t, dt):
@@ -385,15 +389,19 @@ class EdgeContact(_Interface):
         n0 = S[:, S_N:S_N + 3]
         nx = torch.linalg.cross(g['d1'], g['d2'])
         nx = nx / _dot(nx, nx).sqrt().clamp_min(_TINY)[:, None]
-        nx = torch.where(par[:, None], torch.where(on[:, None], n0, rd), nx)
+        rp = r - (_dot(r, g['d1']) / _dot(g['d1'], g['d1']).clamp_min(_TINY))[:, None] * g['d1']
+        rp = rp / _dot(rp, rp).sqrt().clamp_min(_TINY)[:, None]
+        nx = torch.where(par[:, None], torch.where(on[:, None], n0, rp), nx)
         q = _dot(r, nx)
         up = q >= 0
         passed = ~on & ~par & (up != (q - _dot(dl, nx) >= 0)) & (d * d <= _dot(dl, dl))
         sg = torch.where(on, torch.where(_dot(n0, nx) >= 0, 1., -1.), torch.where(up != passed, 1., -1.)).to(d.dtype)
         n, sig = nx * sg[:, None], q * sg
         round_ = (p.round[i] == ROUND) & (p.round[j] == ROUND)
-        end = (s <= 0) | (s >= 1) | (t <= 0) | (t >= 1)
-        ball = round_ & (end | par) & (~on | (sig > 0)) & (d > 0)
+        # around the free end of a line the contact is a ball; at the node of two edges the pair hands over
+        oi, oj = p.open[i], p.open[j]
+        end = ((s <= 0) & oi[:, 0]) | ((s >= 1) & oi[:, 1]) | ((t <= 0) & oj[:, 0]) | ((t >= 1) & oj[:, 1])
+        ball = round_ & (end | (par & g['over'])) & (~on | (sig > 0)) & (d > 0)
         n = torch.where(ball[:, None], rd, n)
         sig = torch.where(ball, d, sig)
         lat = (d * d - q * q).clamp_min(0.).sqrt()
