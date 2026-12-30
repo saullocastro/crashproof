@@ -155,6 +155,7 @@ from .fibre_beam import FibreBeam
 from .fused_rigid import FusedRigidBody
 from .fused_tied import FusedTiedType2
 from .handover import StateHook
+from .increment_penalty import node_frequency
 from .initial_state import _CONTACT_ACCUMULATORS
 from .joint_sum import joint_groups, needs_sum, start_joints
 from .joints import KJoint2
@@ -1790,6 +1791,8 @@ class DistributedSolver(CrashSolver):
         self._prepare_blocks(dev, dtype, exact_setup)
         self._nodal_pressure(ids)
         super().__init__(self.loc.model, device=dev, dtype=dtype, device_time=device_time, cuda_graph=cuda_graph)
+        if self.shared is not None:
+            self._part_frequency()
         if self.shared is not None and '_rigid_group' in self.shared.__dict__:
             self._rigid_group = self.shared._rigid_group       # its convergence flags are read by the solver
         if gm.dt_nodal and not gm.dt_min_target and gm.ams is None:
@@ -1801,6 +1804,16 @@ class DistributedSolver(CrashSolver):
             self._start_again()
         if gm.monitors:
             self.model.monitors.append(Monitors(self, gm.monitors, {id(b): i for bs in (gm._blocks0, gm.blocks) for i, b in enumerate(bs)}))
+
+    def _part_frequency(self):
+        r"""Highest element frequency at each node over the blocks of all processes, for contacts whose stiffness follows the increment: their
+        process knows its own elements only (:func:`~crashproof.explicit.increment_penalty.node_frequency`)"""
+        sh = self.shared
+        if not any(hasattr(c, '_penalty') and c.follows_dt for c in sh.model.contacts):
+            return
+        w2 = torch.zeros(sh.nn, dtype=sh.dtype, device=sh.dev)
+        w2.scatter_reduce_(0, sh._lall, node_frequency(self), 'amax')
+        sh.part_frequency = sh.reduce(w2, dist.ReduceOp.MAX)
 
     def _start_again(self):
         r"""Accelerations of ``t = 0`` from the internal and contact forces, through the hooks

@@ -38,6 +38,10 @@ kernel works on the common lists and leaves out the nodes of the other processes
 bonded nodes of the copy of the interface that every process has; the penetration offsets of released nodes belong to the process
 of the node, and ``n_release_offset`` and ``max_release_offset`` count its own nodes.
 
+**Stiffness from the increment** (``istf=8``, :mod:`~crashproof.explicit.increment_penalty`). It needs two nodal quantities of the whole model: the highest frequency
+of the elements (their maximum over the processes, once) and the load of the pairs (their sum, one reduction over all nodes per increment). The order of that sum
+is not that of one process, so results equal those of one process to round-off, not bit for bit.
+
 **Device-time mode.** :meth:`DividedContacts.pre_dev`, :meth:`~DividedContacts.rebuild_dev` and
 :meth:`~DividedContacts.post_dev` are the phases of :class:`~crashproof.explicit.fused_contact.CompiledContact` for all interfaces.
 The host waits only for the flags of the displacement test, as in one process. The index lists of the messages keep their
@@ -159,6 +163,10 @@ class _Divided:
 
     def _add_stiffness(self, g, kn):
         self._kn = kn
+
+    def _load_total(self, load):
+        r"""Loads of the pairs of all processes at the nodes (``istf=8``)"""
+        return self._div.sh.reduce(load)
 
     def _pair_contribs(self, g, F):
         idx, val = super()._pair_contribs(g, F)

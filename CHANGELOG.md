@@ -212,6 +212,14 @@ take the section "Unreleased".
 
 ### Fixed
 
+- **Decomposed runs with the contact stiffness that follows the increment (`istf=8`, `increment_penalty`: every Abaqus deck with general contact) were wrong.** A process knew only
+  its own elements and pairs: the frequency of the elements counted as zero, which made the contact up to three times too stiff, and pairs of other processes at a node were not counted in
+  its load. Both now come from all processes, and the result is that of one process. Runs in one process and other contacts do not change.
+- **Contact stiffness that follows the increment (`Type25(istf=7)`, `istf=8`, `EdgeContact(increment_penalty=True)`) with increments given by the caller.** `solver.step(dt)` did not evaluate the
+  increment of the model, so these contacts kept the stiffness of the first one. **Wrong before**: runs that call `step(dt)` with their own increments, with a time step that changes (nodal time step, shells on
+  the current geometry); up to 16 % in the displacements of a small model. `run()`, `step()` and `step(solver.next_dt())` were right. In a batch with a common increment, `istf=7` took the
+  increment of the batch in place of that of the design (0.5 % there), and `istf=8` that of a design without its `RayleighDamping` (increment 7 % too long); `view.dt_own` now has the damping in it.
+  The stiffness of the other contacts does not depend on the increment; their results do not change.
 - With the reproducible sums switched on (`FEX_DETERMINISTIC=1`, off by default) a `Section` through blocks in torch stopped a run on a GPU with an
   error.
 - With conventional mass scaling (`dt_min_target`) and `RayleighDamping` the time increment shrank in every increment, without end. The damping now

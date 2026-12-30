@@ -29,7 +29,8 @@ both sides, the form and the fraction of the damping with "the nodal mass". Obse
 damping (within 1e-4), the same law for two borders. Our own approximations: the harmonic mean (observed for equal masses only), the rule for the loads (within
 30 % of the observed total for two offset plates, 50 % too stiff for four nodes on one light face), and no floor for a stiff light node on a much lighter face, where Abaqus is stiffer.
 
-In a batch of designs with the nodal time step (``dt_nodal``) a design can get another stiffness than in a run of its own (open; seen in 3 of 26 rows of the matrix).
+**Given increments.** ``solver.step(dt)`` evaluates the nominal increment as well, so a design in a batch and the same design alone with the increments of the
+batch have equal stiffnesses.
 
 With a fixed increment of the user Abaqus has other numbers (0.55 in place of 0.38); they are not used.
 """
@@ -42,6 +43,22 @@ KAPPA, A, FLOOR = 0.37879, 1.4235, 0.09885
 VIS_S = 0.03 * 2. ** 0.5
 #: relative change of the increment after which the capacities are taken again
 TOL = 0.02
+
+
+def nominal_increment(solver):
+    r"""Increment that the model would take by itself: not one that is cut to meet an output time, nor that of another design of a batch
+
+    Parameters
+    ----------
+    solver : CrashSolver or design of a batch
+        After :meth:`~crashproof.explicit.solver.CrashSolver.next_dt` of this increment.
+
+    Returns
+    -------
+    float
+        ``solver.dt_own`` of a design in a batch (``solver.dt`` before the first increment), else ``solver.dt``; time unit of the model.
+    """
+    return float(getattr(solver, 'dt_own', 0.) or solver.dt)
 
 
 def _membrane(b, X):
@@ -89,9 +106,10 @@ def node_frequency(solver):
     -------
     (nn,) tensor
         `\omega^2`, 1/s^2; 0 for a node without an element. `4/\Delta t_e^2` with the time step of the element, except for isotropic shells: their exact
-        one-point membrane frequency.
+        one-point membrane frequency. In a decomposed run the largest over all processes.
     """
-    w2 = torch.zeros(solver.nn, dtype=solver.dtype, device=solver.dev)
+    w2 = getattr(solver, 'part_frequency', None)                                   # of the elements that the processes of a decomposed run have divided
+    w2 = torch.zeros(solver.nn, dtype=solver.dtype, device=solver.dev) if w2 is None else w2.clone()
     for b in solver.model.blocks:
         c = getattr(b, 'conn', None)
         if c is None or not hasattr(b, 'stable_dt'):
@@ -139,7 +157,7 @@ class IncrementPenalty:
     r"""Stiffnesses ``ks``, ``km`` of the passes of a contact, kept up to date with the increment
 
     ``ks`` of the nodes or edges and ``km`` of the faces or edges are replaced by the capacities times ``factor``, in place: compiled kernels keep their addresses. The
-    nominal increment ``solver.dt`` counts, not one that is cut to meet an output time or that of another design of a batch.
+    nominal increment counts (:func:`nominal_increment`), not one that is cut to meet an output time or that of another design of a batch.
 
     Parameters
     ----------
@@ -153,13 +171,12 @@ class IncrementPenalty:
 
     def update(self, solver, passes):
         r"""Take the capacities again if the increment or the masses have changed; returns whether they have"""
-        own, m = float(getattr(solver, 'dt_own', solver.dt)), contact_masses(solver)        # dt_own: of a design in a batch, which steps with the smallest of all
-        dt = own or float(solver.dt)                                                        # not known before the first increment: taken again after it
+        dt, m = nominal_increment(solver), contact_masses(solver)
         if not len(self.w2):
             self.w2 = node_frequency(solver)
         if self.dt and abs(dt - self.dt) <= TOL * self.dt and torch.equal(m, self.mass):
             return False
-        self.dt, self.mass, self.cap = own, m.clone(), capacity(m, self.w2, dt)
+        self.dt, self.mass, self.cap = dt, m.clone(), capacity(m, self.w2, dt)
         for p in passes:
             for k, nodes in ((p.ks, p.sec), (p.km, p.main)):
                 q = self.cap[nodes]
@@ -168,8 +185,10 @@ class IncrementPenalty:
                 k.copy_(self.factor * q)
         return True
 
-    def share(self, passes):
-        r"""Lower the stiffness of the pairs of overloaded nodes; the stored energy of each pair stays"""
+    def share(self, passes, total=None):
+        r"""Lower the stiffness of the pairs of overloaded nodes; the stored energy of each pair stays
+
+        ``total``: function that adds the nodal loads of all processes, for a contact whose pairs are divided among them; every process calls it."""
         act, load = [], torch.zeros_like(self.cap)
         for p in passes:
             i = torch.nonzero((p.pold > 0) & (p.hseg >= 0)).reshape(-1)
@@ -179,6 +198,8 @@ class IncrementPenalty:
                 load.index_add_(0, sec, k)
                 load.index_add_(0, main.reshape(-1), (w * k[:, None]).reshape(-1))
                 act.append((p, i, k, w, sec, main))
+        if total is not None:
+            load = total(load)
         if not act:
             return
         load = load / self.cap.clamp_min(1e-300)

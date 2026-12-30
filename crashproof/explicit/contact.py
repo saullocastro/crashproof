@@ -27,7 +27,7 @@ import numpy as np
 import torch
 
 from .determinism import index_add
-from .increment_penalty import IncrementPenalty
+from .increment_penalty import IncrementPenalty, nominal_increment
 from .model import quad_segments
 from .rigid import contact_masses
 
@@ -1343,12 +1343,20 @@ class _Interface:
     #: whether all pairs within the gap act, not only the closest main entity of each secondary one
     all_pairs = False
 
+    @property
+    def follows_dt(self):
+        r"""Whether the stiffness depends on the nominal increment (``istf`` 7 and 8), which the solver then evaluates in every increment"""
+        return getattr(self, 'istf', None) in (7, 8)
+
+    #: sum of a nodal quantity over the processes of a decomposed run
+    _load_total = None
+
     def _follow_increment(self, solver):
         r"""Stiffnesses of ``istf=8`` for this increment (:mod:`~crashproof.explicit.increment_penalty`); nothing for the others"""
         if getattr(self, 'istf', None) != 8:
             return
         self._penalty.update(solver, self.passes)
-        self._penalty.share(self.passes)
+        self._penalty.share(self.passes, self._load_total)
 
     def _pair_stiffness(self, p, ip, jm):
         r"""Stiffness `K` of the pairs ``ip``, ``jm`` at a small penetration"""
@@ -1944,8 +1952,8 @@ class Type25(_Interface):
         ``surf1`` are secondary to its own segments (not the segments of the node).
     istf : int
         0 or 1000 ``K = Stfac Km``; 2-5 as :class:`Type7` with ``Ks = Stfac E t``; 7
-        ``K = stfac_mdt m_s m_m / (m_s + m_m) / dt^2`` (stability based, the time step of the
-        first increment); 8 the smaller of the capacities of the secondary node and the main face, which follow the increment and the elements
+        ``K = stfac_mdt m_s m_m / (m_s + m_m) / dt^2`` (stability based, with the nominal increment
+        of the model; in a batch that of the design); 8 the smaller of the capacities of the secondary node and the main face, which follow the increment and the elements
         (:mod:`~crashproof.explicit.increment_penalty`, the general contact of Abaqus decks; with ``penetration_jump='shift'`` and without ``iedge``). Default 1000.
     stfac, stmin, stmax : float
         As :class:`Type7`.
@@ -2586,7 +2594,7 @@ class Type25(_Interface):
         n = g['n']
         ms, mm = self._masses(solver, g)
         if self.istf == 7:
-            K = self.stfac_mdt * ms * mm / (ms + mm).clamp_min(_TINY) / solver.dt ** 2
+            K = self.stfac_mdt * ms * mm / (ms + mm).clamp_min(_TINY) / nominal_increment(solver) ** 2
         else:
             K = self._combine(p.km[jm], p.ks[isec], scale_ks=True)
         k = 0.5 * K

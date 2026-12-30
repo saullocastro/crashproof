@@ -586,7 +586,9 @@ class CrashSolver:
         Parameters
         ----------
         dt : float, optional
-            Increment, in s. Default ``None``: :attr:`dt`, shortened to end at ``model.T``.
+            Increment, in s. Default ``None``: that of :meth:`next_dt`, shortened to end at ``model.T``. With contacts whose stiffness follows
+            the increment (``follows_dt``) :meth:`next_dt` is evaluated for a given one too, unless the caller has done it: the stiffness
+            belongs to the increment that the model would take, not to one that was cut.
 
         Notes
         -----
@@ -615,6 +617,8 @@ class CrashSolver:
             dt = self.next_dt()
             if dt < self._short.limit:
                 self._short.report(self, dt)
+        elif self._dt_at != self.inc and any(getattr(c, 'follows_dt', False) for c in self._dt_contacts()[0]):
+            self.next_dt()                         # their stiffness depends on the increment of the model, not on the given one
         if self.t + dt > self.model.T * (1 - 1e-12):
             dt = self.model.T - self.t
         if not dt > 0.:
@@ -782,7 +786,11 @@ class CrashSolver:
             if hasattr(w, 'limit_dt'):
                 dt = w.limit_dt(self, dt)
         self._store_dt(dt)
+        self._dt_at = self.inc
         return dt
+
+    #: increment for which :meth:`next_dt` was evaluated last
+    _dt_at = -1
 
     def current_dt(self):
         r"""Evaluate the element time steps on the current geometry (before the safety factor), into ``_dt_last``

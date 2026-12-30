@@ -170,7 +170,8 @@ in its first increment more force than it can carry and flies off with energy th
 from the nodal masses, the increment and the frequency of the elements at the contact (:mod:`~crashproof.explicit.increment_penalty`): `0.38\,m/\Delta t^2` for soft elements, less for elements close to
 their own limit, and never less than a tenth of `E t`. The lighter side decides, and the damping is 3 % of critical with the mass of that side. The three numbers were measured in
 Abaqus/Explicit 2021, whose manuals give the idea and the damping but not the numbers. The reader of Abaqus decks sets it; everything else keeps `E t`. It needs the increment on the
-host, so the device-time mode refuses it.
+host, so the device-time mode refuses it. The increment that counts is the one that the model would take by itself. An increment that is cut, given in ``solver.step(dt)``, or shared with other designs of
+a batch does not change the stiffness (:func:`~crashproof.explicit.increment_penalty.nominal_increment`); ``istf=7`` follows the same rule.
 
 Which interface: TYPE25 for self-contact of folding thin walls (it handles
 edges and nodes that pass a mid-surface); TYPE7 for an impactor or a

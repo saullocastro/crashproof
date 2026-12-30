@@ -99,6 +99,8 @@ FOUND = [
     (dict(shell='shell3', delete='dt-erosion'), 'compiled'),
     # output of a deck, with the energies of element sets, in a decomposed run
     (dict(solid='hex', smat='j2', output='sets'), 'dist2-compiled'),
+    # contact stiffness from the increment in a decomposed run: frequencies of the elements and loads of the pairs of all processes
+    (dict(contact='increment'), 'dist2-compiled'),
 ]
 
 
