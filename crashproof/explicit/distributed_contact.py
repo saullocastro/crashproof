@@ -262,6 +262,11 @@ class _DividedCompiled(_Divided):
         finally:
             self.nodes = nodes
 
+    def _reduce(self, dt):
+        if self.dev.type != 'cpu' or not hasattr(self._kz, 'sums'):        # TYPE7 adds up in torch
+            return super()._reduce(dt)
+        self._book_all(self._kz.sums(), dt)                    # the order of one process
+
     def _assemble_fused(self, solver, f):
         if self._on:
             self._rows.gather(f, self.stifn)

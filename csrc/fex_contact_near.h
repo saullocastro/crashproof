@@ -59,6 +59,8 @@ void loop_copy(const double* a, double* b, int64_t n);
 // work of the contact forces, sum 1/2 (f_prev + f) . (u - u_prev)
 double loop_near(const T25Params& P, const PassArrays* ps, const GatherArrays& G, const NodeArrays& N, const AssemblyArrays& B,
                  NearState& Z, double dt, double alpha, double dtK, bool keep, double* S);
+// the sums S of loop_near for rows `out` that the loops over all pairs have written, or that other processes have sent
+void loop_sums(const PassArrays* ps, int npass, double* S);
 // the assembly alone, for forces f of all nodes: fcont += f, f_prev = f, u_prev = u; returns the work
 double loop_assemble(int nn, const double* u, const double* f, const AssemblyArrays& B);
 }  // namespace fexc

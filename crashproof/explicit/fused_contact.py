@@ -48,7 +48,8 @@ cheap: on the crash tube it holds the pairs within ``g + m`` of each other inste
 
 **On the CPU** TYPE25 and TYPE24 evaluate only the pairs that can touch, by a bound of the motion of the nodes, and add up only where there is a force
 (``csrc/fex_contact_near.h``, :mod:`crashproof.explicit.near_contact`, theory in :doc:`compiled_blocks`). TYPE7 looks at all its pairs; its search test and assembly are
-compiled loops too. Forces and history are the same bit for bit.
+compiled loops too. The search sorts the secondary entities into the grid and starts from the main ones (``csrc/fex_contact_search.h``), with the same candidates.
+Forces and history are the same bit for bit.
 
 **Difference from torch.** The operations of a pair are the same, but torch takes the closest points and the sums of the energies
 with vectorised products, which round in another order. The difference is of the order of 1e-16 per operation. Two segments at
@@ -617,11 +618,15 @@ class CompiledContact:
         r"""Pair forces, nodal sums, energies and assembly in one call for the pairs that can touch (CPU, ``csrc/fex_contact_near.h``)"""
         S = self._kz.increment(solver.X0.contiguous(), solver.u.contiguous(), solver.v.contiguous(), kept_masses(solver), self.stifn, self.u_prev, self.f_prev,
                                solver.fcont, float(dt), float(self._alpha(dt)), float(solver.dt), self._motion.step)
+        self._book_all(S[1:], dt)
+        self.__dict__['_dv_energy'] = self.__dict__['_dv_energy'] - S[0]
+
+    def _book_all(self, S, dt):
+        r"""Add the sums that the compiled loops made for every pass (22 sums, then the smallest contact time step)"""
         for i, p in enumerate(self.passes):
             if len(p.sec):
-                q = S[1 + i * (NOUT + 1):1 + (i + 1) * (NOUT + 1)]
+                q = S[i * (NOUT + 1):(i + 1) * (NOUT + 1)]
                 self._book(p, torch.tensor(q[:NOUT], dtype=self.dtype), torch.tensor(q[NOUT], dtype=self.dtype), dt)
-        self.__dict__['_dv_energy'] = self.__dict__['_dv_energy'] - S[0]
 
     def _zero_increment(self):
         D = self.__dict__
@@ -677,6 +682,10 @@ class CompiledContact:
         self.f_prev.copy_(f)
         self.u_prev.copy_(solver.u)
 
+    def _assemble_loops(self, solver, f):
+        r"""As :meth:`_assemble_fused`, compiled; the work adds up blocks of nodes"""
+        self.__dict__['_dv_energy'] = self._dv('energy') - _ext(self.dev).assemble(solver.u.contiguous(), f, self.u_prev, self.f_prev, solver.fcont)
+
     def forces(self, solver, dt):
         r"""Add the contact forces at the current configuration to ``solver.fcont`` (compiled;
         see :meth:`Type25.forces <crashproof.explicit.contact.Type25.forces>`; the torch path for a TYPE24 or TYPE25 with a coupled cohesive interface)
@@ -717,7 +726,7 @@ class CompiledContact:
             f = self._kernels(solver, dt)
             self._reduce(dt)
             if loops:
-                self.__dict__['_dv_energy'] = self._dv('energy') - _ext(self.dev).assemble(solver.u.contiguous(), f, self.u_prev, self.f_prev, solver.fcont)
+                self._assemble_loops(solver, f)
             else:
                 self._assemble_fused(solver, f)
         self.impulse_n = self.impulse_n + dt * self.fn_sum
@@ -836,8 +845,16 @@ class CompiledContact:
         dtv = torch.stack([dt, self._alpha_t(dt), solver._dt_dev()])
         self._kz.forces_dev(solver.X0.contiguous(), solver.u.contiguous(), solver.v.contiguous(),
                             contact_masses(solver).contiguous(), f, self.stifn, dtv)
-        self._reduce(dt)
-        self._assemble_fused(solver, f)
+        # on the CPU the sums of the default mode, in the same order; torch operations where they are recorded
+        loops = self._LOOPS if self.dev.type == 'cpu' and solver.compiled_step is not False and solver.__dict__.get('_graph') is None else ''
+        if loops == 'near':
+            self._book_all(self._kz.sums(), dt)
+        else:
+            self._reduce(dt)
+        if loops:
+            self._assemble_loops(solver, f)
+        else:
+            self._assemble_fused(solver, f)
         self.impulse_n = self.impulse_n + dt * self.fn_sum
         self.impulse_t = self.impulse_t + dt * self.ft_sum
 

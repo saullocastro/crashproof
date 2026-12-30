@@ -22,6 +22,7 @@
 //                                              then the gather into f (nn, 3), stifn (nn,)
 //   forces_dev(X0, u, v, mass, f, stifn, dtv)  the same with dtv = [dt, alpha, dtK] in a tensor
 //   increment(...), near_reset()               the same as forces, with the assembly, for the pairs that can touch (fex_contact_near.h)
+//   sums()                                     the sums of increment for the rows of forces or forces_dev
 //   keep                                       TYPE24: a node keeps its solid face at any depth
 // and Type7Kernels(params) with the same functions (without set_xcap) and
 //   set_type7(gap, lms, lmm, pimp, own)        gap rule and arrays of the one pass
@@ -148,6 +149,12 @@ struct Type25Kernels : fexc::T25Base {
         S[0] = fexc::loop_near(P, S_passes(), G, N, B, Z, dt, alpha, dtK, keep, S.data() + 1);
         return S;
     }
+    // the sums of `increment` after the work, for the rows that forces or forces_dev have written
+    std::vector<double> sums() const {
+        std::vector<double> s(npass * (fexc::NOUT + 1), 0.);
+        fexc::loop_sums(S.p, npass, s.data());
+        return s;
+    }
     const fexc::PassArrays* S_passes() const { return S.p; }
     // secondary entities with candidates, those looked at in the last increment, those with a force; pairs, pairs within reach (for
     // tests and measurements)
@@ -232,6 +239,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("search", &Type25Kernels::search)
         .def("found", &Type25Kernels::found)
         .def("forces", &Type25Kernels::forces)
+        .def("sums", &Type25Kernels::sums)
         .def("near_reset", &Type25Kernels::near_reset)
         .def("near_counts", &Type25Kernels::near_counts)
         .def("increment", &Type25Kernels::increment)

@@ -197,6 +197,17 @@ double loop_near(const T25Params& P, const PassArrays* ps, const GatherArrays& G
     return w;
 }
 
+// The same blocks as in loop_near: only the entities with a force, in increasing order
+void loop_sums(const PassArrays* ps, int npass, double* S) {
+    std::vector<int32_t> active;
+    for (int p = 0; p < npass; p++) {
+        active.clear();
+        for (int i = 0; i < ps[p].nsec; i++)
+            if (ps[p].out[(int64_t)NOUT * i + O_SEL] != 0.) active.push_back(i);
+        row_sums(ps[p], active, S + p * (NOUT + 1));
+    }
+}
+
 // Assembly of given nodal forces, see fex_contact_near.h
 double loop_assemble(int nn, const double* u, const double* f, const AssemblyArrays& B) {
     const int nb = (nn + NBLOCK - 1) / NBLOCK;
