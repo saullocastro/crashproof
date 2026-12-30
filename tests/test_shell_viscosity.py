@@ -62,8 +62,8 @@ def model(kind, material=None, b1=0.06, T=1e3, speed=0.5, compiled=False, **k):
     return m
 
 
-def run(m, n):
-    s = CrashSolver(m)
+def run(m, n, device='cpu'):
+    s = CrashSolver(m, device=device)
     for _ in range(n):
         s.step()
     return s
@@ -108,22 +108,23 @@ SPEED = dict(elastic=.5, layers=.5, j2=40., breaks=40.)                  # 40: y
 STATE = ('sig', 'thk', 'off', 'eint', 'evd', '_qbv', 'Nres', 'Mres', 'Qres')
 
 
+@pytest.mark.parametrize('device', ['cpu', pytest.param('cuda', marks=pytest.mark.skipif(not torch.cuda.is_available(), reason='no GPU'))])
 @pytest.mark.parametrize('mat', sorted(MATERIALS))
 @pytest.mark.parametrize('kind', sorted(SHELLS))
-def test_compiled_equals_torch(kind, mat):
+def test_compiled_equals_torch(kind, mat, device):
     r"""State, velocities and time steps after 150 increments, with a thickness that changes and elements that fail"""
     if (kind, mat) == ('shell4fi', 'layers'):
         pytest.skip('no compiled version of this section')
-    s = [run(model(kind, MATERIALS[mat](), speed=SPEED[mat], compiled=c, ithick=True), 150) for c in (False, True)]
+    s = [run(model(kind, MATERIALS[mat](), speed=SPEED[mat], compiled=c, ithick=True), 150, device if c else 'cpu') for c in (False, True)]
     a, b = (x.model.blocks[0] for x in s)
     assert type(b).__name__.startswith('Fused') and float(a.evd.sum()) > 0.
     if mat == 'breaks':
         assert 0 < int((~a.active).sum()) < a.ne
     for k in STATE:
-        x, y = getattr(a, k), getattr(b, k)
+        x, y = getattr(a, k), getattr(b, k).cpu()
         assert float((x - y).abs().max()) <= 1e-9 * float(x.abs().max()), k
     for x, y in ((s[0].v, s[1].v), (s[0].w, s[1].w), (a.stable_dt_current(s[0]), b.stable_dt_current(s[1]))):
-        fin = torch.isfinite(x)
+        y, fin = y.cpu(), torch.isfinite(x)
         assert torch.equal(fin, torch.isfinite(y)) and float((x - y)[fin].abs().max()) <= 1e-9 * float(x[fin].abs().max())
 
 

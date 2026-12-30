@@ -2,7 +2,7 @@ r"""Time per increment of the shell blocks: Shell4FI in torch and compiled, comp
 
 A curved sheet of ``--ne`` elements, 5 points through the thickness, Johnson-Cook plasticity with a rate factor (or
 ``--table``: a hardening curve), prescribed nodal velocities; only ``block.forces`` is timed (element loop and node
-gather). The points yield first in 14 increments; then all, the first tenth, or none of the elements go on flowing; ``rest``: nothing moves any more.
+gather). The points yield first in 14 increments; then all, the first tenth, or none of the elements go on flowing; ``rest``: nothing has moved yet.
 
     python verif/crash/fused/time_shell4fi.py [--which fi,qeph,bt,torch] [--threads 1,2,4,8] [--ne 150000] [--viscosity 0,0.06]
 """
@@ -61,6 +61,9 @@ def measure(kind, state, threads, ne, table=False, isa=None, dt=1e-3, b1=0.):
     if isa:
         b.isa = isa
 
+    if state == 'rest':
+        s.v.zero_(), s.w.zero_()
+
     def step():
         s.u += dt * s.v
         s.fint.zero_(), s.mint.zero_()
@@ -71,9 +74,8 @@ def measure(kind, state, threads, ne, table=False, isa=None, dt=1e-3, b1=0.):
     for _ in range(14):
         step()
     still = torch.arange(s.nn) >= STATES[state] * s.nn
-    back = 0. if state == 'rest' else -0.02
-    s.v[still] *= back
-    s.w[still] *= back
+    s.v[still] *= -0.02
+    s.w[still] *= -0.02
     for _ in range(3):
         step()
     out = {}

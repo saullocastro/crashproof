@@ -149,6 +149,9 @@ The term is off unless asked for: :func:`~crashproof.explicit.shell_viscosity.se
 (:doc:`explicit_abaqus_decks`). Radioss decks do not get it. The increment becomes 6 % shorter with `b_1 = 0.06`. The energy is in ``block.evd`` and, as in the solid blocks, is part of
 ``block.eint`` and ``ALLIE``; subtract it to compare with ``ALLIE`` of Abaqus.
 
+Cost of the compiled shells: 2 to 8 ms per increment for 150,000 shells on one thread (2 to 7 % of the element loop), the same for elements that have not moved yet
+(``verif/crash/fused/time_shell4fi.py --viscosity 0,0.06``; Xeon node that others used too). The shorter increment costs another 6 %. The CUDA kernels have the term too; they were not run yet.
+
 A strip that vibrates along its length in its fourth mode shows the formula at work. After ten periods the energy should be `\exp(-b_1 L_e k \omega T)` of that at the start:
 
 .. code-block:: python
