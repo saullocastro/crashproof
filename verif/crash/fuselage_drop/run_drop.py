@@ -1,0 +1,267 @@
+r"""A drop-test deck of Abaqus/Explicit in crashproof, with the curves of the run in a small ``.json``
+
+    python run_drop.py DECK OUT [--shell shell4fi|qeph|shell4] [--threads N] [--until T] [--device cpu|cuda] [--profile N]
+
+``OUT`` is a folder: ``curves.json``, written anew at every field output, ``status.txt``, ``report.json`` of the reader and two restart
+files in turn. A run that finds restart files in ``OUT`` continues from the newer one (``--fresh`` starts again); the options that
+make the model must then be the same, the end time may be another one.
+
+``curves.json`` has the form of the post-processor of the Abaqus runs, so that one script compares both: ``energies`` {name: {time,
+value}} of the model every ``--history`` seconds, ``set_energies`` {set: the same}, ``time`` of the field outputs every ``--fields``
+seconds, ``motion`` {set: {all, left, right: {nodes, A, V, U}}}, means over the nodes along z (left: y < 0), ``peeq`` {set: [largest over all
+points]}, ``force`` {contact, reaction} of the ground, positive upwards on the falling part. Units are those of the deck.
+
+Names of the energies are those of Abaqus: ``ALLIE`` with the artificial energy ``ALLAE`` (here the hourglass energy) in it, ``ALLPW`` the
+negative of the energy of the contact springs and dampers, ``ETOTAL = ALLKE + ALLIE - ALLWK - ALLPW``. One value has no counterpart in Abaqus:
+``drift`` of the status line, the change of ``ETOTAL`` since the start in percent of ``ALLIE``.
+
+The sets of ``--motion`` and ``--peeq`` are the shell sections of the deck by default, ``--ground`` is the part that is held.
+"""
+import argparse
+import glob
+import json
+import os
+import sys
+import time
+import warnings
+
+import numpy as np
+
+
+def arguments(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('deck')
+    p.add_argument('out')
+    p.add_argument('--shell', default='qeph', choices=['shell4fi', 'qeph', 'shell4'])
+    p.add_argument('--threads', type=int, default=int(os.environ.get('NP', 0)) or None)
+    p.add_argument('--until', type=float, help='end time; the step time of the deck by default')
+    p.add_argument('--device', default='cpu')
+    p.add_argument('--torch', action='store_true', help='no compiled kernels')
+    p.add_argument('--fresh', action='store_true', help='do not continue from restart files')
+    p.add_argument('--restart-every', type=float, default=1800., help='seconds of clock time between two restart files')
+    p.add_argument('--history', type=float, default=5e-4)
+    p.add_argument('--fields', type=float, default=1e-3)
+    p.add_argument('--status', type=int, default=100, help='increments between two status lines')
+    p.add_argument('--margin', type=float, default=4., help='margin of the contact search, length: a new search when two nodes may have come closer by it')
+    p.add_argument('--ground', default='GROUND')
+    p.add_argument('--profile', type=int, help='only this many increments, and a table of the times of the parts')
+    return p.parse_args(argv)
+
+
+class Curves:
+    """The content of ``curves.json``, sampled from a solver"""
+
+    def __init__(self, solver, ground, deck):
+        import torch
+        from crashproof.explicit.from_abaqus import SetEnergies
+        self.s, self.ground = solver, ground
+        info = solver.model.abaqus
+        self.sets = {k.split(':')[0]: b for k, b in info.blocks.items()}
+        self.energy_sets = {n: SetEnergies(solver, b.abaqus_elements) for n, b in self.sets.items()}
+        X, self.nodes = solver.X0, {}
+        for n, b in self.sets.items():
+            i = torch.as_tensor(np.unique(b.conn), device=solver.dev)
+            y = X[i, 1]
+            self.nodes[n] = {'all': i, 'left': i[y < -1e-6 * float(y.abs().max())], 'right': i[y > 1e-6 * float(y.abs().max())]}
+        self.d = dict(odb=os.path.basename(deck), up='z', left='y-', centre=0., energies={}, set_energies={n: {} for n in self.sets}, time=[],
+                      peeq={n: [] for n in self.sets}, force={k: {'time': [], 'value': []} for k in ('contact', 'reaction')}, missing=[],
+                      motion={n: {g: dict(A=[], V=[], U=[], nodes=int(len(i))) for g, i in q.items()} for n, q in self.nodes.items()})
+        if ground not in self.sets:
+            self.d['missing'] = ['force of ' + ground]
+            self.d['force'] = {}
+
+    @staticmethod
+    def _add(q, t, v):
+        q.setdefault('time', []).append(float('%.8g' % t))
+        q.setdefault('value', []).append(float('%.8g' % v))
+
+    def energies(self):
+        E = self.s.E
+        q = {'ALLKE': E['ALLKE'], 'ALLIE': E['ALLIE'], 'ALLPD': E['ALLPD'], 'ALLAE': E['ALLHG'], 'ALLWK': E['ALLWK'], 'ALLPW': -E['ALLCT']}
+        q['ALLSE'] = q['ALLIE'] - q['ALLPD'] - q['ALLAE']
+        q['ETOTAL'] = q['ALLKE'] + q['ALLIE'] - q['ALLWK'] - q['ALLPW']
+        return q
+
+    def history(self):
+        s, d = self.s, self.d
+        for k, v in self.energies().items():
+            self._add(d['energies'].setdefault(k, {}), s.t, v)
+        if d['force']:
+            self._add(d['force']['contact'], s.t, -float(s.fcont[self.nodes[self.ground]['all'], 2].sum()))
+
+    def fields(self):
+        from crashproof.explicit.vtk_out import _plastic_index
+        s, d = self.s, self.d
+        d['time'].append(float('%.8g' % s.t))
+        for n, q in self.nodes.items():
+            for g, i in q.items():
+                for k, x in (('A', s.a), ('V', s.v), ('U', s.u)):
+                    d['motion'][n][g][k].append(float('%.8g' % x[i, 2].mean()) if len(i) else None)
+        for n, e in self.energy_sets.items():
+            for k in ('ALLIE', 'ALLKE', 'ALLPD'):
+                self._add(d['set_energies'][n].setdefault(k, {}), s.t, getattr(e, k)(s))
+        for n, b in self.sets.items():
+            k = _plastic_index(b.material)
+            d['peeq'][n].append(0. if k is None else float('%.6g' % b.sv[..., k].max()))
+        if d['force']:
+            self._add(d['force']['reaction'], s.t, float(s.rf[self.nodes[self.ground]['all'], 2].sum()))
+
+    def write(self, path):
+        with open(path + '.new', 'w') as f:
+            json.dump(self.d, f, sort_keys=True)
+        os.replace(path + '.new', path)
+
+
+class Clock:
+    """Times of the parts of the increment: wraps the methods that the solver calls"""
+
+    def __init__(self, solver):
+        self.t, self.n = {}, {}
+        m = solver.model
+        for b in m.blocks:
+            self.wrap(b, 'forces', 'shells' if hasattr(b, 'conn') and hasattr(b, 'abaqus_label') else 'penalty ties, gravity')
+            for k in ('stable_dt', 'stable_dt_current'):
+                if hasattr(b, k):
+                    self.wrap(b, k, 'time step')
+        for r in m.rigid:
+            for k in ('update_velocity', 'update_acceleration', 'reactions'):
+                self.wrap(r, k, 'ties')
+        for c in m.contacts:
+            self.wrap(c, 'forces', 'contact, with search')
+            self.wrap(c, '_rebuild', '   search of candidates')
+            for k in ('_need_rebuild', '_kernels', '_reduce', '_assemble_fused'):
+                if hasattr(c, k):
+                    self.wrap(c, k, '   ' + k)
+
+    def wrap(self, o, name, key):
+        f = getattr(o, name)
+
+        def g(*a, **k):
+            t = time.perf_counter()
+            try:
+                return f(*a, **k)
+            finally:
+                self.t[key] = self.t.get(key, 0.) + time.perf_counter() - t
+                self.n[key] = self.n.get(key, 0) + 1
+        setattr(o, name, g)
+
+    def table(self, total, n):
+        rest = total - sum(v for k, v in self.t.items() if not k.startswith(' '))
+        L = ['%-28s %8.2f ms per increment, %6d calls' % (k, 1e3 * v / n, self.n[k]) for k, v in self.t.items()]
+        return '\n'.join(L + ['%-28s %8.2f ms per increment' % ('rest', 1e3 * rest / n), '%-28s %8.2f ms per increment' % ('all', 1e3 * total / n)])
+
+
+def build(a):
+    """Model and solver of the deck"""
+    from crashproof.explicit.from_abaqus import AbaqusWarning, model_from_abaqus
+    from crashproof.explicit.fused_contact import fuse_contacts
+    from crashproof.explicit.fused_shell import fuse_model
+    from crashproof.explicit.fused_tied import fuse_ties
+    from crashproof.explicit.solver import CrashSolver
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', AbaqusWarning)
+        m = model_from_abaqus(a.deck, s4=a.shell)
+    m.abaqus.to_json(os.path.join(a.out, 'report.json'))
+    if not a.torch:
+        kept = []
+        fuse_model(m, report=kept)
+        fuse_ties(m)
+        fuse_contacts(m)
+        for q in kept:
+            print('stays in torch:', *q[1:])
+    for c in m.contacts:                       # a search costs 20 increments: only when the nodes have moved
+        c.rebuild_every, c.margin_user = 0, a.margin
+    if a.until:
+        m.T = a.until
+    return CrashSolver(m, device=a.device)
+
+
+def main(argv=None):
+    a = arguments(argv)
+    os.makedirs(a.out, exist_ok=True)
+    import torch
+    if a.threads:
+        torch.set_num_threads(a.threads)
+    from crashproof.explicit.restart import load_restart, save_restart
+    t0 = time.time()
+    s = build(a)
+    c = Curves(s, a.ground, a.deck)
+    status = open(os.path.join(a.out, 'status.txt'), 'a')
+
+    def say(line):
+        print(line, flush=True)
+        status.write(line + '\n')
+        status.flush()
+    say('set-up %.0f s, %d nodes, %d threads, mass %.6g, first increment %.5g' % (time.time() - t0, s.nn, torch.get_num_threads(), float(s.mass.sum()), s.dt))
+    for n, b in c.sets.items():
+        say('    %-14s %7d %-14s mass %.6g' % (n, b.ne, type(b).__name__, float(c.energy_sets[n].m.sum())))
+    if a.profile:
+        clock = Clock(s)
+        t1 = time.perf_counter()
+        for _ in range(a.profile):
+            s.step()
+        say(clock.table(time.perf_counter() - t1, a.profile))
+        return 0
+    path = os.path.join(a.out, 'curves.json')
+    names = [os.path.join(a.out, 'restart_%d.pt' % i) for i in (0, 1)]
+    old = sorted((f for f in glob.glob(os.path.join(a.out, 'restart_?.pt')) if f in names), key=os.path.getmtime)
+    if old and not a.fresh:
+        T = s.model.T
+        load_restart(s, old[-1])
+        s.model.T = T
+        with open(old[-1] + '.json') as f:
+            q = json.load(f)
+        c.d = q['curves']
+        E0, turn = q['E0'], 1 - names.index(old[-1])
+        say('continues from %s: increment %d, time %.6g' % (os.path.basename(old[-1]), s.inc, s.t))
+    else:
+        E0, turn = c.energies()['ETOTAL'], 0
+        c.history()
+        c.fields()
+    next_h = (int(s.t / a.history + 1e-9) + 1) * a.history
+    next_f = (int(s.t / a.fields + 1e-9) + 1) * a.fields
+
+    def restart():
+        nonlocal turn
+        save_restart(s, names[turn] + '.new')
+        with open(names[turn] + '.json.new', 'w') as f:
+            json.dump(dict(curves=c.d, E0=E0), f)
+        for end in ('.json', ''):
+            os.replace(names[turn] + end + '.new', names[turn] + end)
+        turn = 1 - turn
+    say('  increment         time    step     ALLKE       ALLIE       ALLPD       ALLAE       ALLPW      ETOTAL   drift %  ms/inc   to go h')
+    t_restart = t_line = time.time()
+    inc_line = s.inc
+    ok = True
+    while s.t < s.model.T * (1 - 1e-12):
+        s.step()
+        if s.t >= next_h * (1 - 1e-9):
+            c.history()
+            next_h += a.history
+        if s.t >= next_f * (1 - 1e-9):
+            c.fields()
+            c.write(path)
+            next_f += a.fields
+        if s.inc % a.status == 0:
+            q, now = c.energies(), time.time()
+            ms = 1e3 * (now - t_line) / (s.inc - inc_line)
+            say('%11d %12.6g %7.3g %11.5g %11.5g %11.5g %11.5g %11.5g %11.5g %8.3f %7.1f %9.2f' % (
+                s.inc, s.t, s.dt_prev, *(q[k] for k in ('ALLKE', 'ALLIE', 'ALLPD', 'ALLAE', 'ALLPW', 'ETOTAL')),
+                100 * (q['ETOTAL'] - E0) / max(q['ALLIE'], 1e-300), ms, (s.model.T - s.t) / s.dt_prev * ms / 3.6e6))
+            t_line, inc_line = now, s.inc
+            if not np.isfinite(q['ETOTAL']):
+                say('energies are not finite: stopped')
+                ok = False
+                break
+            if now - t_restart > a.restart_every:
+                restart()
+                t_restart = time.time()
+    if ok:
+        restart()
+        c.write(path)
+        say('end: increment %d, time %.6g, %.0f s' % (s.inc, s.t, time.time() - t0))
+    return int(not ok)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

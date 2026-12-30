@@ -160,7 +160,7 @@ class FusedTiedType2(TiedType2):
         self._Hc, self._H2c = self.H.to(**f64).contiguous(), self.H2.to(**f64).contiguous()
         ns = len(self._sec32)
         e = torch.zeros(0, **f64)
-        self._rotc = 1 if self.rotc else 0
+        self._rotc = (2 if self.free_rotation else 1) if self.rotc else 0
         self._rmaskc = self.rmask.to(**f64).contiguous() if self.rotc else e
         self._msc, self._Isc = self.ms.to(**f64).contiguous(), self.Is.to(**f64).contiguous()
         self.fsec = torch.zeros(ns, 3, **f64)
@@ -189,7 +189,17 @@ class FusedTiedType2(TiedType2):
         return [self._sec32, self._seg32, self._Hc, self._H2c, self._rmaskc, self._msc, self._Isc, self._mn32,
                 self._qptr, self._qent, Irb, self.fsec, self.msec, self._dsec, self._mom, self._Ins,
                 self._fnft, self._Fm, self._Mm, self._sums, self._imp, s.mass, s.Ir, s.presc.contiguous(),
-                self._Iadd if self.rotc else e, *(self._shares(s, e) if shares else (e, e))]
+                self._Iadd if self.rotc else e, *(self._shares(s, e) if shares else (e, e)),
+                *(self._received(e) if shares else (e, e, e))]
+
+    def _received(self, e):
+        r"""Forces, moments (nn, 3) and inertias (nn,) that the ties hanging on this one moved to the nodes"""
+        F = M = I = None
+        for t in self._up:
+            F, M = (t._Fm, t._Mm) if F is None else (F + t._Fm, M + t._Mm)
+            if t.rotc:
+                I = t._Iadd if I is None else I + t._Iadd
+        return tuple(e if q is None else q.contiguous() for q in (F, M, I))
 
     def _shares(self, s, e):
         r"""Moments (nn, 3) and inertias (nn,) that the ties before this one move to the nodes (empty
@@ -230,6 +240,8 @@ class FusedTiedType2(TiedType2):
             if not t.is_contiguous():
                 raise ValueError('fused tied interface: solver velocities must be contiguous')
         _ext(solver.dev).tie_velocity(self._tie(solver), self._node(solver), self._rotc, self._dtv)
+        for t in reversed(self._up):
+            t.update_velocity(solver, dtavg, dt)
 
     def update_acceleration(self, solver, a, wd):
         r"""As :meth:`TiedType2.update_acceleration`, compiled, in place in ``a``, ``wd``
@@ -246,6 +258,8 @@ class FusedTiedType2(TiedType2):
             raise ValueError('fused tied interface: accelerations must be contiguous')
         _ext(solver.dev).tie_acceleration(self._tie(solver, True), self._node(solver, a, wd), self._rotc)
         for t in self._before(solver):
+            t.follow_acceleration(solver, a, wd)
+        for t in reversed(self._up):
             t.follow_acceleration(solver, a, wd)
 
     def reactions(self, solver):

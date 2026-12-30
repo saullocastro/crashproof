@@ -267,6 +267,40 @@ def project_nodes(Xs, Xn, segs, dsearch):
     return best, Hb, stb, db
 
 
+def project_pairs(Xs, P, tri):
+    r"""Projection of each point on its own segment, as :func:`project_nodes` without the search
+
+    Parameters
+    ----------
+    Xs : (ns, 3) array
+        Points.
+    P : (ns, 4, 3) array
+        Corners of the segment of each point.
+    tri : (ns,) bool array
+        Triangles (the third corner repeated).
+
+    Returns
+    -------
+    iseg, H, st, dist : arrays
+        As :func:`project_nodes`; ``iseg`` counts the points.
+    """
+    ns = len(Xs)
+    dist, st, H = np.full(ns, np.inf), np.zeros((ns, 2)), np.zeros((ns, 4))
+    C = P.mean(1)
+    for k in range(4):
+        k1 = (k + 1) % 4
+        lb, lc, d = _tri_bary_dist(Xs, C, P[:, k], P[:, k1])
+        use = ~tri & (d < dist)
+        dist = np.where(use, d, dist)
+        st[use] = (lb[:, None] * _CORNERS[k] + lc[:, None] * _CORNERS[k1])[use]
+    H[~tri] = shape4(st[~tri, 0], st[~tri, 1])
+    if tri.any():
+        lb, lc, d = _tri_bary_dist(Xs[tri], P[tri, 0], P[tri, 1], P[tri, 2])
+        dist[tri], H[tri] = d, np.stack([1 - lb - lc, lb, lc, np.zeros_like(lb)], 1)
+        st[tri] = np.stack([1 - lb - lc, lb], 1)
+    return np.arange(ns), H, st, dist
+
+
 class TiedType2:
     r"""Kinematic tied interface (OpenRadioss ``/INTER/TYPE2``, ``Spotflag`` 0, 2, 4, 5)
 
@@ -298,6 +332,16 @@ class TiedType2:
         Label used in messages.
     rupture : TieRupture, optional
         Force-based rupture of the ties (default ``None``: no rupture).
+    free_rotation : bool, optional
+        ``True``: the offsets turn with the main segments and their moments act on them, as in the
+        standard formulation, but the rotations of the secondary nodes stay free with their own
+        inertia (Abaqus ``*TIE, NO ROTATION``). Default ``False``.
+    chain : bool, optional
+        ``True``: secondary nodes of this interface may be main nodes of ties that stand before it in
+        ``model.rigid``. Default ``False``: such chains raise ``ValueError``.
+    paired : bool, optional
+        ``True``: ``main`` has one segment for each secondary node, already chosen (see
+        :mod:`crashproof.explicit.tie_groups`); no search. Default ``False``.
 
     Attributes
     ----------
@@ -361,6 +405,18 @@ class TiedType2:
     is transferred exactly. With ``spotflag`` 4 or without rotations at the main nodes the
     `\omega` terms vanish; with ``spotflag`` 4 the secondary rotations keep their own inertia.
 
+    **Free rotations** (``free_rotation``). ``spotflag`` 4 keeps the offset `d` fixed in space: two
+    tied sheets that turn together as one body are then strained, and the moment `d \times f_s` is
+    lost. With ``free_rotation`` the terms with `d` are those of the standard formulation, `m_s` is not
+    transferred, `I_s` stays at the secondary node and `\omega_s` follows from its own moment. The power
+    balance is `f_s \cdot v_s = \sum_j H_j f_s \cdot v_j + (d \times f_s) \cdot \bar\omega`. This is what
+    Abaqus/Explicit does under ``NO ROTATION`` (``verif/crash/fuselage_drop``, case ``tie_spin``).
+
+    **Chains** (``chain``). Let the nodes `s` of a tie U hang on nodes `j` that are secondary nodes
+    of a tie T. With U before T in ``model.rigid``, U moves its masses and forces to `j` first, and T
+    takes them from there with those of `j` itself; for the velocities T is evaluated first and U
+    again after it. Every force then arrives at nodes that carry their own motion.
+
     The tie is set in :meth:`setup`, after the element masses, by moving the secondary masses to
     the main nodes in ``solver.mass`` and ``solver.Ir``; the kinetic energy of the secondary nodes
     is therefore carried by the main nodes (``solver.ke_mask`` is False at the secondary nodes).
@@ -389,7 +445,7 @@ class TiedType2:
     """
 
     def __init__(self, secondary, main, spotflag=0, dsearch=0., t_main=0., t_sec=0., ignore=0,
-                 iproj=1, name='TYPE2', rupture=None):
+                 iproj=1, name='TYPE2', rupture=None, free_rotation=False, chain=False, paired=False):
         if spotflag not in (0, 2, 4, 5):
             raise NotImplementedError('TYPE2 Spotflag %d not implemented (0, 2, 4, 5 only)'
                                       % spotflag)
@@ -401,6 +457,13 @@ class TiedType2:
         self.dsearch, self.t_main, self.t_sec = float(dsearch), t_main, float(t_sec)
         self.name = name
         self.rupture = rupture
+        self.free_rotation, self.chain, self.paired = bool(free_rotation), bool(chain), bool(paired)
+        if self.free_rotation and (self.spotflag == 4 or rupture is not None):
+            raise ValueError('free_rotation: not with spotflag 4 or rupture')
+        if self.chain and rupture is not None:
+            raise ValueError('chain: not with rupture')
+        if self.paired and (len(self.main) != len(self.secondary) or len(np.unique(self.secondary)) < len(self.secondary)):
+            raise ValueError('paired: one main segment for each secondary node, no node twice')
 
     # -----------------------------------------------------------------------------------------
     def search_distance(self, X0):
@@ -442,7 +505,12 @@ class TiedType2:
         dev, dt_ = solver.dev, solver.dtype
         X0 = solver.X0.cpu().numpy()
         sec = np.unique(self.secondary)
-        iseg, H, st, dist = project_nodes(X0[sec], X0, self.main, self.search_distance(X0))
+        if self.paired:
+            order = np.argsort(self.secondary)
+            iseg, H, st, dist = project_pairs(X0[sec], X0[self.main[order]], self.main[order, 2] == self.main[order, 3])
+            iseg = order[iseg]
+        else:
+            iseg, H, st, dist = project_nodes(X0[sec], X0, self.main, self.search_distance(X0))
         miss = iseg < 0
         if miss.any():
             if self.ignore == 0:
@@ -477,8 +545,12 @@ class TiedType2:
         self.rotc = self.spotflag != 4 and bool(solver.rot[self.seg].any())
         self.rmask = (solver.rot[self.seg] & (self.H != 0)).to(dt_) if self.rotc else None
         # mass transfer (constant) and inertia transfer (updated with the offset each increment)
+        self._up = self._upstream(solver)      # ties whose main nodes are secondary nodes of this one
         self.ms = solver.mass[self.sec].clone()
-        self.Is = solver.Ir[self.sec].clone()
+        self.Is = torch.zeros_like(self.ms) if self.free_rotation else solver.Ir[self.sec].clone()
+        if not self.free_rotation:
+            for t in self._up:                 # their shares change with the offsets: added in each increment
+                self.Is = self.Is - t._Iadd[self.sec] if t.rotc else self.Is
         index_add(solver.mass, self.seg.reshape(-1), (self.H2 * self.ms[:, None]).reshape(-1))
         solver.mass[self.sec] = 0.
         self._shared = self._sharing_ties(solver)
@@ -486,10 +558,12 @@ class TiedType2:
             self.Ir_base = solver.Ir.clone()
             for t in self._before(solver):         # without the shares of the ties before this one
                 self.Ir_base[t.mn] = t.Ir_base[t.mn]
-            self.Ir_base[self.sec] = 0.
-            solver.Ir[self.sec] = 0.
+            if not self.free_rotation:
+                self.Ir_base[self.sec] = 0.
+                solver.Ir[self.sec] = 0.
             self._update_inertia(solver)
-        solver.ke_mask[self.sec] = False
+        if not self.free_rotation:             # else the energy of their own rotations counts; their mass is zero
+            solver.ke_mask[self.sec] = False
         z = lambda: torch.zeros(len(sec), 3, dtype=dt_, device=dev)
         self.fsec, self.msec = z(), z()
         self._Fm = torch.zeros(solver.nn, 3, dtype=dt_, device=dev)
@@ -533,6 +607,8 @@ class TiedType2:
         i, j = np.nonzero(used)
         links = np.stack((sec[i], seg[i, j]), 1)                # (secondary, main) node pairs
         for name, old in ties:
+            if self.chain and not np.isin(links[:, 1], old[:, 0]).any():
+                continue                       # earlier ties may hang on this one, see the Notes
             # this tie on nodes tied by an earlier one, or an earlier one on nodes tied by this one
             for (na, a), (nb, b) in (((self.name, links), (name, old)), ((name, old), (self.name, links))):
                 hit = np.isin(a[:, 1], b[:, 0])
@@ -548,6 +624,16 @@ class TiedType2:
                         'the main surface of %s, or exchange the main and secondary side of one tie'
                         % (more(s_), na, more(m_), nb, nb))
         ties.append((self.name, links))
+
+    def _upstream(self, solver):
+        r"""Ties before this one in ``model.rigid`` whose main nodes are secondary nodes of this one"""
+        out = []
+        for t in solver.model.rigid if self.chain else ():
+            if t is self:
+                break
+            if isinstance(t, TiedType2) and bool(torch.isin(t.mn, self.sec).any()):
+                out.append(t)
+        return out
 
     def _sharing_ties(self, solver):
         r"""Positions in ``model.rigid`` of the ties set up before this one that move moments to main
@@ -574,7 +660,11 @@ class TiedType2:
         r"""Main-node rotary inertia: own inertia plus ``H2 (I_s + |d|^2 m_s)`` of the ties before this
         one on the same main nodes and of this one"""
         d = self._offset(solver)
-        Ins = self.Is + (d * d).sum(1) * self.ms
+        Is = self.Is
+        if not self.free_rotation:
+            for t in self._up:
+                Is = Is + t._Iadd[self.sec] if t.rotc else Is
+        Ins = Is + (d * d).sum(1) * self.ms
         Ir = self.Ir_base[self.mn].clone()
         add = torch.zeros(solver.nn, dtype=solver.dtype, device=solver.dev)
         Ins = Ins * self.tied if hasattr(self, 'tied') else Ins
@@ -617,9 +707,12 @@ class TiedType2:
                                  (1. - torch.cos(phi)) / torch.where(small, torch.ones_like(phi2), phi2))
                 txd = torch.linalg.cross(th, d)
                 v = v + (c1 * txd + c2 * torch.linalg.cross(th, txd)) / self._dt
-            w_new = wbar * solver.rot[self.sec, None]
-            solver.w[self.sec] = torch.where(self.tied[:, None], w_new, solver.w[self.sec])
+            if not self.free_rotation:
+                w_new = wbar * solver.rot[self.sec, None]
+                solver.w[self.sec] = torch.where(self.tied[:, None], w_new, solver.w[self.sec])
         solver.v[self.sec] = torch.where(self.tied[:, None], v, solver.v[self.sec])
+        for t in reversed(self._up):
+            t.update_velocity(solver, dtavg, dt)
 
     def update_acceleration(self, solver, a, wd):
         r"""Transfer the secondary forces, moments (and inertia) to the main nodes
@@ -640,6 +733,9 @@ class TiedType2:
         tm = self.tied[:, None]
         fs = (solver.fext + solver.fcont - solver.fint)[s] * tm
         ms_ = (solver.mext + solver.mcont - solver.mint)[s] * tm
+        for t in self._up:                         # forces that these ties moved to nodes of this one
+            fs = fs + t._Fm[s]
+            ms_ = ms_ + t._Mm[s]
         self.fsec, self.msec = fs, ms_
         Fm = torch.zeros_like(self._Fm)
         index_add(Fm, self.seg.reshape(-1), (self.H[:, :, None] * fs[:, None, :]).reshape(-1, 3))
@@ -649,7 +745,9 @@ class TiedType2:
         Mm = torch.zeros_like(self._Mm)
         if self.rotc:
             d = self._offset(solver)
-            mom = ms_ + torch.linalg.cross(d, fs)
+            mom = torch.linalg.cross(d, fs)
+            if not self.free_rotation:
+                mom = ms_ + mom
             index_add(Mm, self.seg.reshape(-1),
                           ((self.H * self.rmask)[:, :, None] * mom[:, None, :]).reshape(-1, 3))
             self._update_inertia(solver)
@@ -662,11 +760,14 @@ class TiedType2:
             wd[mn] = (mnet + Mm[mn]) / Isafe[:, None] * solver.rot[mn, None]
             wdbar = self._interp(wd)
             a[s] = torch.where(tm, self._interp(a) + torch.linalg.cross(wdbar, d), a[s])
-            wd[s] = torch.where(tm, wdbar * solver.rot[s, None], wd[s])
+            if not self.free_rotation:
+                wd[s] = torch.where(tm, wdbar * solver.rot[s, None], wd[s])
             for t in before:
                 t.follow_acceleration(solver, a, wd)
         else:
             a[s] = torch.where(tm, self._interp(a), a[s])
+        for t in reversed(self._up):
+            t.follow_acceleration(solver, a, wd)
         if self.rupture is not None:
             self._moved = self.tied                # ties that carried force in this increment
         self._Fm, self._Mm = Fm, Mm
@@ -724,7 +825,9 @@ class TiedType2:
         F, M = torch.zeros_like(solver.fext), torch.zeros_like(solver.fext)
         index_add(F, self.seg.reshape(-1), (self.H[:, :, None] * fs[:, None, :]).reshape(-1, 3))
         if self.rotc:
-            mom = (solver.mext + solver.mcont - solver.mint)[s] * tm + torch.linalg.cross(self._offset(solver), fs)
+            mom = torch.linalg.cross(self._offset(solver), fs)
+            if not self.free_rotation:
+                mom = (solver.mext + solver.mcont - solver.mint)[s] * tm + mom
             index_add(M, self.seg.reshape(-1), ((self.H * self.rmask)[:, :, None] * mom[:, None, :]).reshape(-1, 3))
         return F, M
 
@@ -747,7 +850,8 @@ class TiedType2:
         if self.rotc:
             wdbar = self._interp(wd)
             acc = acc + torch.linalg.cross(wdbar, self._offset(solver))
-            wd[s] = torch.where(tm, wdbar * solver.rot[s, None], wd[s])
+            if not self.free_rotation:
+                wd[s] = torch.where(tm, wdbar * solver.rot[s, None], wd[s])
         a[s] = torch.where(tm, acc, a[s])
 
     def _check_rupture(self, solver, fs, nrm):
