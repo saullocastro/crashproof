@@ -8,8 +8,8 @@ namespace fexc {
 namespace {
 // The filter of t25_secondary for the secondary entity i at the path `path`.
 // Notes: a pair further apart than its reach sleeps until the path has grown by the difference, less a part of 1e-6 and 1e-9 of the
-//   reach for round-off. With pen_jump 2 the reach has the largest gap extension, which the entity may get while the pair sleeps. TYPE24:
-//   the face that the node remembers holds it at any depth and never sleeps.
+//   reach for round-off. ext: gap extension of the entity (pen_jump 2). TYPE24: the face that the node remembers holds it at any depth
+//   and never sleeps.
 template <bool KEEP>
 struct Filter {
     const T25Params& P;
@@ -17,7 +17,7 @@ struct Filter {
     const NodeArrays& N;
     double* wake;
     int i;
-    double path, first = INFINITY;      // first: when the first of the sleeping pairs wakes
+    double path, ext, first = INFINITY;      // first: when the first of the sleeping pairs wakes
     bool near = false;                  // a pair within reach
     bool operator()(int k) {
         double& w = wake[k];
@@ -29,7 +29,7 @@ struct Filter {
         if (w < 0. && w > -NEAR_AGAIN) {
             w -= 1.;
         } else if (!(KEEP && A.kind == 0 && A.hseg[i] == j)) {
-            const double r = pair_reach(A, i, j) + (P.pen_jump == 2 ? xcap_of(A, i) : 0.);
+            const double r = pair_reach(A, i, j) + ext;
             const double s = (pair_dist(A, N, i, j, false) - r) * (1. - 1e-6) - 1e-9 * (r + path);
             if (s > 0.) {
                 w = path + s;
@@ -44,11 +44,18 @@ struct Filter {
 };
 
 template <bool KEEP>
-void row(const T25Params& P, const PassArrays& A, const NodeArrays& N, NearPass& Z, int i, double* rwake, double path, double dt,
-         double alpha, double dtK) {
-    Filter<KEEP> f{P, A, N, Z.wake.data(), i, path};
+void row(const T25Params& P, const PassArrays& A, const NodeArrays& N, NearPass& Z, int r, double path, double dt, double alpha,
+         double dtK) {
+    const int i = Z.rows[r];
+    const double ext = P.pen_jump == 2 ? shift_ext(A, i) : 0., more = ext - Z.rext[r];
+    if (more != 0.) {
+        for (int k = A.cptr[i]; k < A.cptr[i + 1]; k++)
+            if (Z.wake[k] > 0.) Z.wake[k] = dmax(Z.wake[k] - more, 0.);
+        Z.rext[r] = ext;
+    }
+    Filter<KEEP> f{P, A, N, Z.wake.data(), i, path, ext};
     t25_secondary<KEEP>(P, A, N, i, dt, alpha, dtK, f);
-    if (rwake) *rwake = f.near ? 0. : f.first;
+    Z.rwake[r] = f.near ? 0. : f.first;
 }
 
 template <bool KEEP>
@@ -59,6 +66,7 @@ void secondary(const T25Params& P, const PassArrays& A, const NodeArrays& N, Nea
         for (int i = 0; i < A.nsec; i++)
             if (A.cptr[i + 1] > A.cptr[i]) Z.rows.push_back(i);
         Z.rwake.assign(Z.rows.size(), 0.);
+        Z.rext.assign(Z.rows.size(), 0.);
         Z.wake.assign(A.nsec ? A.cptr[A.nsec] : 0, 0.);
 #pragma omp parallel for schedule(static) if (A.nsec > NODES_PAR)
         for (int i = 0; i < A.nsec; i++)
@@ -71,10 +79,7 @@ void secondary(const T25Params& P, const PassArrays& A, const NodeArrays& N, Nea
         if (!(Z.rwake[r] > path)) Z.awake.push_back(r);        // also when the path is not a number
     const int m = (int)Z.awake.size();
 #pragma omp parallel for schedule(dynamic, 16) if (m > 64)
-    for (int q = 0; q < m; q++) {
-        const int r = Z.awake[q];
-        row<KEEP>(P, A, N, Z, Z.rows[r], &Z.rwake[r], path, dt, alpha, dtK);
-    }
+    for (int q = 0; q < m; q++) row<KEEP>(P, A, N, Z, Z.awake[q], path, dt, alpha, dtK);
     Z.active.clear();
     for (int q = 0; q < m; q++) {
         const int i = Z.rows[Z.awake[q]];
@@ -128,6 +133,11 @@ double loop_far(const double* u, const double* w, const int32_t* list, int64_t n
         m = s > m ? s : m;
     }
     return sqrt(m);
+}
+
+void loop_copy(const double* a, double* b, int64_t n) {
+#pragma omp parallel for schedule(static) if (n > 3 * NODES_PAR)
+    for (int64_t i = 0; i < n; i++) b[i] = a[i];
 }
 
 double loop_near(const T25Params& P, const PassArrays* ps, const GatherArrays& G, const NodeArrays& N, const AssemblyArrays& B,

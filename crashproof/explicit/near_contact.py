@@ -11,7 +11,7 @@ import torch
 from ..ext_build import load_ext
 from .rigid import contact_masses
 
-__all__ = ['Motion', 'kept_masses']
+__all__ = ['Motion', 'kept_masses', 'cpu_loops']
 
 
 class Motion:
@@ -48,7 +48,6 @@ class Motion:
         self.n = len(nodes)
         self.list = torch.zeros(0, dtype=torch.int32) if self.n == nn else nodes.to(torch.int32).contiguous()
         self.step, self.far, self._bounds, self._seen = 0., None, (0., 0.), None
-        self.loops = None           # what the contact runs on the CPU, decided in the first increment
 
     def unchanged(self, tensors):
         r"""Whether the arrays are those of the last call and nobody but the kernels has written to them since
@@ -103,6 +102,32 @@ class Motion:
         return 2. * self.far > contact.margin
 
 
+def cpu_loops(contact, solver):
+    r"""What a compiled contact runs in an increment on the CPU
+
+    Parameters
+    ----------
+    contact : object
+        The contact; its attribute ``_LOOPS``: ``'near'`` only the pairs that can touch, ``'sums'`` all pairs and the compiled
+        assembly, ``''`` all pairs and the sums in torch.
+    solver : CrashSolver
+        The solver.
+
+    Returns
+    -------
+    str
+        ``contact._LOOPS``; ``''`` on CUDA and with ``solver.compiled_step = False`` set by the user, which selects the
+        loops that the device-time mode has too.
+    """
+    if contact.dev.type != 'cpu':
+        return ''
+    if getattr(solver, 'compiled_step', None) is False:
+        from .fused_step import why_not
+        if why_not(solver) is None:         # else the solver itself found a reason against its own loops, none against these
+            return ''
+    return contact._LOOPS
+
+
 def kept_masses(solver):
     r""":func:`~crashproof.explicit.rigid.contact_masses`, computed again only when the masses or the ties have changed
 
@@ -117,14 +142,15 @@ def kept_masses(solver):
         The masses; not to be written to.
     """
     ties = getattr(solver, '_contact_mass_tied', None)
-    if ties is not None:
+    if ties:
         now = [solver.mass] + [x for t in ties for x in (t.sec, t.seg, t.H)]
         kept = solver.__dict__.get('_contact_mass_kept')
         if kept is not None and kept.motion.unchanged(now):
             return kept.m
     m = contact_masses(solver).contiguous()
-    if solver._contact_mass_tied:
-        solver._contact_mass_kept = _Kept(m, [solver.mass] + [x for t in solver._contact_mass_tied for x in (t.sec, t.seg, t.H)])
+    ties = getattr(solver, '_contact_mass_tied', None)
+    if ties:
+        solver._contact_mass_kept = _Kept(m, [solver.mass] + [x for t in ties for x in (t.sec, t.seg, t.H)])
     return m
 
 

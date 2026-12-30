@@ -11,7 +11,8 @@
 // a pair changes by at most the relative motion of its nodes, because the closest points are convex combinations of them. A pair that
 // is farther apart than its reach r by s = d - r > 0 can therefore not be valid before the path has grown by s, and the evaluation of
 // a pair that is not valid changes nothing. A secondary entity all of whose pairs sleep has no contact and its history is reset, so it
-// sleeps with them until the first one wakes.
+// sleeps with them until the first one wakes. With pen_jump 2 the reach has the present gap extension of the entity; when that changes,
+// the paths at which its pairs wake change by the same amount.
 //
 // Sparse sums. Only the nodes of the pairs with a force get one; they are marked, and the nodes marked in the increment before are
 // set back to zero.
@@ -31,6 +32,7 @@ struct NearPass {
     bool all = true;
     std::vector<int32_t> rows;      // secondary entities with candidates, increasing
     std::vector<double> rwake;      // path at which a row wakes
+    std::vector<double> rext;       // gap extension of pen_jump 2 with which the pairs of a row went to sleep
     std::vector<double> wake;       // path at which a candidate wakes; negative: within reach, looks left before the next test
     std::vector<int32_t> awake;     // rows of the increment
     std::vector<int32_t> active;    // secondary entities with a force
@@ -51,6 +53,8 @@ struct AssemblyArrays {
 void loop_box(const double* u, const double* w, const int32_t* list, int64_t n, double* lo, double* hi);
 // largest |u - w - c| of the same nodes
 double loop_far(const double* u, const double* w, const int32_t* list, int64_t n, const double* c);
+// b = a, n numbers
+void loop_copy(const double* a, double* b, int64_t n);
 // pair forces, history and nodal sums of an increment; per pass 22 sums of `out` and the smallest contact time step in S; returns the
 // work of the contact forces, sum 1/2 (f_prev + f) . (u - u_prev)
 double loop_near(const T25Params& P, const PassArrays* ps, const GatherArrays& G, const NodeArrays& N, const AssemblyArrays& B,

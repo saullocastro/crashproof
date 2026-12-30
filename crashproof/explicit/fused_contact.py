@@ -71,7 +71,7 @@ from .contact import Type7, Type25, _Pass
 from .contact_extra import Type24
 from .edge_contact import EdgeContact
 from .fused_edge import FusedEdgeContact
-from .near_contact import Motion, kept_masses
+from .near_contact import Motion, cpu_loops, kept_masses
 from .rigid import contact_masses
 from .sensors import GatedContact
 
@@ -370,13 +370,13 @@ class CompiledContact:
 
     def _same_elements(self):
         r"""Whether no element was deleted since the switches were written (CPU: the comparison costs less than the switches)"""
-        act = {id(b): getattr(b, 'active', None) for _, lst, _ in self._alive_idx.values() for b, _, _ in lst}
+        act = [getattr(b, 'active', None) for b in {id(b): b for _, lst, _ in self._alive_idx.values() for b, _, _ in lst}.values()]
+        act = [a for a in act if a is not None]
         sw = [(t, t._version) for p in self.passes for t in (p.dsec, p.dmain)]
         old = self.__dict__.get('_elements')
-        if old is not None and old.act.keys() == act.keys() and all(a is b and v == w for (a, v), (b, w) in zip(old.sw, sw)) and \
-                all(a is old.act[k] is None or (a is not None and old.act[k] is not None and torch.equal(a, old.act[k])) for k, a in act.items()):
+        if old is not None and all(a is b and v == w for (a, v), (b, w) in zip(old.sw, sw)) and _ext(self.dev).same_bytes(act, old.act):
             return True
-        self._elements = _Elements({k: None if a is None else a.clone() for k, a in act.items()}, sw)
+        self._elements = _Elements([a.contiguous().clone() for a in act], sw)
         return False
 
     def _update_deleted(self):
@@ -592,17 +592,6 @@ class CompiledContact:
         q.advance(u, self.u_prev)
         return q.due(self, u)
 
-    def _cpu_loops(self, solver):
-        r""":attr:`_LOOPS` of the class, ``''`` on CUDA and for a solver whose nodal loops were switched back to torch (``solver.compiled_step = False``)"""
-        if self.dev.type != 'cpu' or not self._LOOPS:
-            return ''
-        q = self._motion
-        if q.loops is None:
-            from .fused_step import why_not as stays
-            off = getattr(solver, 'compiled_step', None) is False and stays(solver) is None
-            q.loops = '' if off else self._LOOPS
-        return q.loops
-
     def _history(self, solver):
         r"""Arrays that the sleeping pairs rely on: a change by anybody but the kernels wakes all pairs"""
         return [self.u_prev, self.f_prev, self.stifn, solver.X0] + \
@@ -705,7 +694,7 @@ class CompiledContact:
             self._update_deleted()
         if self._need_rebuild(solver):
             self._rebuild(solver, dt)
-        loops = self._cpu_loops(solver)
+        loops = cpu_loops(self, solver)
         if loops == 'near':
             self._increment_near(solver, dt)
         else:

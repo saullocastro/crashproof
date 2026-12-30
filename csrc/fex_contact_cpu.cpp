@@ -33,6 +33,7 @@
 #include "fex_contact_bind.h"
 #include "fex_contact_loops.h"
 #include "fex_contact_near.h"
+#include <cstring>
 
 // motion: diagonal of the box of the displacement increments u - w of the nodes `list` (int32, empty: all) and the largest distance
 // from its corner to the origin, two bounds of the relative and of the absolute motion of these nodes
@@ -61,6 +62,19 @@ static double moved(torch::Tensor u, torch::Tensor w, torch::Tensor list, bool c
         for (int q = 0; q < 3; q++) c[q] = 0.5 * (lo[q] + hi[q]);
     }
     return fexc::loop_far(a, b, l, n, c);
+}
+// same_bytes: whether the tensors a and b hold the same bytes (the active elements now and at the last look)
+static bool same_bytes(const std::vector<torch::Tensor>& a, const std::vector<torch::Tensor>& b) {
+    if (a.size() != b.size()) return false;
+    for (size_t k = 0; k < a.size(); k++)
+        if (!a[k].is_contiguous() || !b[k].is_contiguous() || a[k].nbytes() != b[k].nbytes() ||
+            (a[k].nbytes() && std::memcmp(a[k].data_ptr(), b[k].data_ptr(), a[k].nbytes()) != 0)) return false;
+    return true;
+}
+// keep: b = a for the displacements of all nodes, in the memory of b
+static void keep_copy(torch::Tensor a, torch::Tensor b) {
+    TORCH_CHECK(a.is_contiguous() && b.is_contiguous() && a.numel() == b.numel(), "fex_contact: displacements");
+    fexc::loop_copy(a.data_ptr<double>(), b.data_ptr<double>(), a.numel());
 }
 // assemble: fcont += f, f_prev = f, u_prev = u; returns the work of the contact forces
 static double assemble(torch::Tensor u, torch::Tensor f, torch::Tensor u_prev, torch::Tensor f_prev, torch::Tensor fcont) {
@@ -109,11 +123,16 @@ struct Type25Kernels : fexc::T25Base {
         return S;
     }
     const fexc::PassArrays* S_passes() const { return S.p; }
-    // number of pairs and entities looked at in the last increment and in contact (for tests and measurements)
+    // secondary entities with candidates, those looked at in the last increment, those with a force; pairs, pairs within reach (for
+    // tests and measurements)
     std::vector<int64_t> near_counts() const {
-        int64_t a = 0, b = 0, c = 0;
-        for (int p = 0; p < npass; p++) { a += Z.p[p].rows.size(); b += Z.p[p].awake.size(); c += Z.p[p].active.size(); }
-        return {a, b, c};
+        std::vector<int64_t> n(5, 0);
+        for (int p = 0; p < npass; p++) {
+            const auto& z = Z.p[p];
+            n[0] += z.rows.size(); n[1] += z.awake.size(); n[2] += z.active.size(); n[3] += z.wake.size();
+            for (double w : z.wake) n[4] += w < 0.;
+        }
+        return n;
     }
     // only the sum over the gather lists, of rows `out` that the caller has filled (decomposed runs)
     void gather(torch::Tensor f, torch::Tensor stifn) {
@@ -166,6 +185,8 @@ struct Type7Kernels : fexc::T7Base {
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("motion", &motion);
     m.def("moved", &moved);
+    m.def("same_bytes", &same_bytes);
+    m.def("keep_copy", &keep_copy);
     m.def("assemble", &assemble);
     pybind11::class_<Type25Kernels>(m, "Type25Kernels", pybind11::module_local())
         .def(pybind11::init<std::vector<double>>())

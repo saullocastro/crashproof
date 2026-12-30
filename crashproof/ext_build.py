@@ -86,7 +86,7 @@ MODULES = {
     'shell4fi_cuda': (['fex_shell4fi_cuda.cpp', 'fex_shell_fi_k.cu'], [], False),
     'contact_cpu': (['fex_contact_cpu.cpp', 'fex_contact_loops.cpp', 'fex_contact7_loops.cpp', 'fex_contact_near.cpp'], [], True),
     'contact_cuda': (['fex_contact_cuda.cpp', 'fex_contact_k.cu', 'fex_contact7_k.cu'], [], False),
-    'edge_cpu': (['fex_edge_cpu.cpp', 'fex_edge_loops.cpp'], [], True),
+    'edge_cpu': (['fex_edge_cpu.cpp', 'fex_edge_loops.cpp', 'fex_edge_near.cpp'], [], True),
     'edge_cuda': (['fex_edge_cuda.cpp', 'fex_edge_k.cu'], [], False),
     'rigid_cpu': (['fex_rigid_cpu.cpp'], [], True),
     'step_cpu': (['fex_step_cpu.cpp'], ['-ffp-contract=off'], True),
