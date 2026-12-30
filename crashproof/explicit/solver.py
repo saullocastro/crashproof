@@ -130,6 +130,32 @@ def dt_copies(solver, block):
     return [x] if y is x or not isinstance(y, torch.Tensor) or y.shape != x.shape else [x, y]
 
 
+def write_deleted(solver, block, kill, copies):
+    r"""Write the time steps of deleted elements into tensors of a block
+
+    Parameters
+    ----------
+    solver : CrashSolver
+        The solver that evaluates the block (of a design in a batch: the batch).
+    block : int
+        Number of the block in ``solver.model.blocks``.
+    kill : (ne,) bool tensor
+        The deleted elements.
+    copies : list of (ne,) tensors
+        The tensors, changed in place (:func:`dt_copies`).
+
+    Notes
+    -----
+    The value is what the block gives for a deleted element at its next evaluation: ``dt_of_deleted(solver)`` of the block, infinite for a
+    block without this method. A compiled block does not evaluate its steps again before the next increment but gives the tensor
+    written here, a torch block evaluates them; with another value the two would take different increments after a deletion.
+    """
+    b = solver.model.blocks[block]
+    y = b.dt_of_deleted(solver) if hasattr(b, 'dt_of_deleted') else None
+    for x in copies:
+        x.masked_fill_(kill, math.inf) if y is None else x.copy_(torch.where(kill, y.to(x.dtype), x))
+
+
 class CrashSolver:
     r"""Central-difference integration of a :class:`~crashproof.explicit.model.CrashModel`
 
@@ -732,7 +758,7 @@ class CrashSolver:
                 self._dt_last[i] = y.copy_(x)
 
     def drop_dt(self, block, kill):
-        r"""Infinite time steps for deleted elements
+        r"""Time steps of deleted elements: infinite, or what the block gives for them (:func:`write_deleted`)
 
         Parameters
         ----------
@@ -741,8 +767,7 @@ class CrashSolver:
         kill : (ne,) bool tensor
             The deleted elements.
         """
-        for x in dt_copies(self, block):
-            x.masked_fill_(kill, math.inf)
+        write_deleted(self, block, kill, dt_copies(self, block))
 
     def _dt_order(self):
         r"""Numbers and blocks in the order in which their time steps are evaluated: blocks with ``dt_of_others`` last"""

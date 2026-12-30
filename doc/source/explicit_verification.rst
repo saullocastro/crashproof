@@ -1336,6 +1336,10 @@ Constraints, walls, loads and contact
         (``tests/test_restart_compiled.py``)
       - same elements deleted, no force or energy in them afterwards, time step of the elements left;
         displacements 1e-10 (CPU), 1e-9 (CUDA)
+    * - increment after a deletion by :class:`~crashproof.explicit.failure.TimeStepErosion`
+      - every shell, solid, line and joint, a third of the elements deleted, compiled against torch and a batch against the single
+        run (``tests/test_matrix.py``)
+      - same elements left, time steps and increments 1e-9 (compiled), 1e-12 (batch); CPU only
     * - viscous hourglass work of the shells (``hg_visc_energy``)
       - Shell4 and ShellQEPH, torch and compiled: one element with a constant hourglass velocity and
         a free one (``tests/test_hg_visc_energy.py``); bolted lap

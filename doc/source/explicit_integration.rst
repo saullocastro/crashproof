@@ -182,7 +182,9 @@ its height, then the step falls as the square root of the height. A run with cru
 increments, and the warning below names the element if it goes too far. Versions before 27 December 2026 kept the first step for the
 whole run: a strip pressed to a tenth of its height became unstable without a message, and the QA tube ``crashtriangles`` had 16 %
 less internal energy than with a small increment (16771 instead of 20000; now 20047, OpenRadioss 20025). The deletion by time step of the
-reader and of ``set_dt_delete`` compares, as before, the step of an element of the current size (``stable_dt_of``).
+reader and of ``set_dt_delete`` compares, as before, the step of an element of the current size (``stable_dt_of``). A deleted triangle keeps
+its first step and so still limits the increment, unless one of the time-step options is set, which make its step infinite; the same holds for a deleted
+:class:`~crashproof.explicit.spring.Spring13` with a mass, with the step of its current length. All other deleted elements have an infinite step.
 
 **When the increment falls towards zero.** A run whose increment becomes very short does not end. The solver warns once when the
 increment is below 1 % of the first one, and names the element, joint, contact or node that sets it, its part and what

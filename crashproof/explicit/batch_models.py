@@ -42,7 +42,7 @@ from .rbe import link_ties
 from .sections import Section
 from .sensors import Controls
 from .short_increment import ShortIncrement
-from .solver import _EKEYS, DT_GROWTH, CrashSolver, _dissipated, dt_copies
+from .solver import _EKEYS, DT_GROWTH, CrashSolver, _dissipated, dt_copies, write_deleted
 
 __all__ = ['BatchModel', 'BatchSolver', 'DesignView', 'batch_models', 'why_not']
 
@@ -51,7 +51,7 @@ _NODAL = ('X0', 'rot', 'u', 'v', 'a', 'w', 'wdot', 'th', 'fint', 'mint', 'fcont'
           'fadd', 'mass', 'Ir', 'ke_mask', 'presc')
 #: methods of the hooks, blocks and loads whose first argument is the solver
 _WITH_SOLVER = ('setup', 'forces', 'update_velocity', 'update_acceleration', 'after_kinematics', 'initial_acceleration',
-                'reactions', 'limit_dt', 'add_fext', 'stable_dt_current', 'forces_dev', 'start_dev', 'add_fext_dev',
+                'reactions', 'limit_dt', 'add_fext', 'stable_dt_current', 'dt_of_deleted', 'forces_dev', 'start_dev', 'add_fext_dev',
                 'update_velocity_dev', 'update_acceleration_dev', 'pre_dev', 'rebuild_dev', 'post_dev')
 #: of these, the ones that take the accelerations of the model
 _WITH_ACCELERATIONS = ('update_acceleration', 'after_kinematics', 'initial_acceleration', 'update_acceleration_dev')
@@ -610,10 +610,12 @@ class DesignView(CrashSolver):
         self.batch.current_dt()
 
     def drop_dt(self, block, kill):
-        r"""Infinite time steps for deleted elements, in the rows of the design (see :meth:`CrashSolver.drop_dt`)"""
+        r"""Time steps of deleted elements, in the rows of the design (see :meth:`CrashSolver.drop_dt`)"""
         i, rows = self._where[block]
-        for x in dt_copies(self.batch, i):
-            x[rows] = x[rows].masked_fill(kill, math.inf)
+        x = dt_copies(self.batch, i)
+        dead = torch.zeros(len(x[0]), dtype=torch.bool, device=kill.device)
+        dead[rows] = kill
+        write_deleted(self.batch, i, dead, x)
 
     @property
     def _presc(self):
