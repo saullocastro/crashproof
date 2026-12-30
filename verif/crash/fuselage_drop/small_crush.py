@@ -9,7 +9,7 @@ Usage::
 
     python small_crush.py deck DECK.inp [--seed K] [--set viscosity=0]      # writes the deck
     python small_crush.py ringdeck DECK.inp [--set viscosity=0]             # the free clip as a deck
-    python small_crush.py run OUT.json [--seed K] [--set NAME=VALUE ...]    # one run in crashproof, three minutes on one thread
+    python small_crush.py run OUT.json [--seed K] [--set NAME=VALUE ...]    # one run in crashproof, 12 minutes on one thread; the flight: --until 0.12
     python small_crush.py store RUN.json [...]                              # small_crush.json for the page
     python small_crush.py ring [OUT.json] [--set NAME=VALUE ...]            # one free clip that vibrates, some seconds
     python small_crush.py abaqus RUN.json OUT.json --set viscosity=0        # a file of read_odb.py of one of the two decks, for store
@@ -40,7 +40,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.dirname(os.path.dirname(os.path.dirname(HERE)))]
 import decks  # noqa: E402
 
-T = 0.036
+T = 0.08                       # the plate stops at 40 to 50 ms, its rebound is fastest at 65 ms
 RING = 0.048                   # time of the free clip, s
 STEP = 1e-6                    # largest increment, s: that of the elements here is up to 1.9e-6, above the limit of the contact of skin and ground at the first touch
 MOVING = ('skin', 'sheet', 'columns', 'clips', 'dummies')
@@ -440,11 +440,9 @@ def store(paths):
                     kinds, kind = ('shake',), 'all vibration'
                 x = part('clips', kinds) + part('columns', kinds)
                 out['flight'][name + ', ' + kind] = [[float(a), float('%.4g' % x[(t >= a - 5.01) & (t <= a + 5.01)].mean())] for a in np.arange(35., t[-1], 20.)]
-            if q['options'][0:1] != ['Abaqus']:                           # there the crush takes longer than T: its numbers are those of this run
-                continue
         n = {'plastic_' + p: q['plastic'][p][-1] for p in ('columns', 'clips')}
         n.update(seed=q['seed'], plastic=q['energies']['ALLPD'][-1], contact=q['energies']['ALLCT'][-1], rebound=max(q['velocity']),
-                 stop=float(t[next(i for i, v in enumerate(q['velocity']) if v > 0.)]), clips=float(part('clips', ('drill', 'shake', 'tilt'))[t >= 26.].mean()))
+                 stop=float(t[next(i for i, v in enumerate(q['velocity']) if v > 0.)]))
         out['crush'].setdefault(name, []).append({k: float('%.4g' % v) for k, v in n.items()})
     with open(os.path.join(HERE, 'small_crush.json'), 'w') as f:
         json.dump(out, f, separators=(',', ':'), sort_keys=True)
