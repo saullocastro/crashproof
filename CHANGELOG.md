@@ -23,6 +23,10 @@ take the section "Unreleased".
 - **`Type25(penetration_jump='shift')` gave out the elastic energy of initial penetrations in the first increments** and created a little energy
   when the normal of a pair turned. The first is repaired; the penetration now follows from the energy balance of the increment, so pairs in contact keep the energy to
   round-off. Results with `'shift'` change.
+- **The general contact of Abaqus decks now has contact edge to edge** (new class `EdgeContact`, torch and compiled): free borders of the shells, beams and trusses, and folds
+  if `*SURFACE PROPERTY ASSIGNMENT, PROPERTY=FEATURE EDGE CRITERIA` asks for them. Sheets that cross with their edges no longer pass through each other.
+  **Results of Abaqus decks with general contact change where edges meet**, `model.contacts` has one contact more, and such decks do not run in the device-time mode of the
+  solver on a GPU (they run in its default mode). `model_from_abaqus(..., contact_edges=False)` gives the old model. Radioss decks and `Type25` do not change.
 - **New: `ContactAudit`** splits the energy that a TYPE25 contact creates by cause and by pairs of parts and lists the largest events.
 - **`*TIE, NO ROTATION` of Abaqus decks: the offset of the tied nodes now turns with the main surface**, as in Abaqus/Explicit. Before, it stayed fixed in space, so
   tied sheets that turn were strained, and the moment of the offset was lost. Results of such decks change.

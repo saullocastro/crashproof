@@ -31,6 +31,9 @@ Coulomb friction and a contact time step that enters the increment.
   general penalty contact with the gap, stiffness and penetration rules of
   that interface.
 
+* :class:`~crashproof.explicit.edge_contact.EdgeContact`: edges of shells, solids, beams and trusses with a memory per pair of edges, for use
+  beside a node-to-surface contact; the edges of the general contact of Abaqus decks.
+
 Segments of eroded elements are switched off (``Idel``). The search is a
 sort-based spatial hash rebuilt with a margin; the closest segment of each
 node is a scatter minimum and the nodal forces are summed by sorting the
@@ -136,6 +139,27 @@ the energy created and given out by cause (false crossings appear as *jump* or
 *other segment*, the ratchet as *stiffer*), by pairs of parts, and the largest single
 events with node, segment, penetrations and stiffness.
 
+**Contact edge to edge.** Two sheets can cross with their edges while no node comes near a face: nodes against segments then see nothing, and the
+sheets pass through each other. :class:`~crashproof.explicit.edge_contact.EdgeContact` holds them. It differs from the edge pass of
+TYPE25 (``iedge``) and from TYPE11 in three points:
+
+* *The memory belongs to the pair*, not to one of its edges, because both partners change when a contact point slides along a border. A pair that
+  ends at the end of an edge gives its stored energy, friction force and side to the nearest pair that has a node of each of its edges.
+* *The side is kept.* The pair knows on which side of each other the edges were, and pushes them back after a passage. The gap of two free borders that
+  meet head-on is zero, because the thickness acts along the normal of the shell only; there the pair begins with the passage.
+* *The energy is kept*: the elastic penetration follows from the energy balance of the increment, as with ``penetration_jump='shift'``, with the energy
+  taken from other pairs in the balance. What cannot be kept is the last increment of a stiff pair: a contact as short as three or four increments
+  gives out up to a tenth of its energy too much or too little when it opens, as every penalty contact with central differences.
+
+Free borders take part by default. Folds take part from the angle ``angle`` between the normals of their two segments (``angle2``: secondary
+edges, which touch primary ones only). After an erosion the edges are taken again, so that new borders take part. Edges with a common node, edges
+of one mesh closer than twice their gap in the initial configuration and edges that a tie joins are left out. Two parallel borders are left to the nodes
+of the surface contact. The class runs in torch and compiled; the device-time mode refuses it (deletions and the search need numbers on the
+host), and in a decomposed run every process evaluates it whole.
+
+In small models against Abaqus/Explicit 2021 (``verif/crash/edge_contact``) two open channels that fall crosswise on their free edges pass
+through each other without edges (mean displacement of the upper one 14.4 of 15 mm); with them it is 5.07 mm, in Abaqus 5.26 mm.
+
 Which interface: TYPE25 for self-contact of folding thin walls (it handles
 edges and nodes that pass a mid-surface); TYPE7 for an impactor or a
 secondary node set against a surface, and to reproduce decks written with
@@ -183,6 +207,9 @@ References
   algorithm for the post-buckling analysis of shell structures. Computer
   Methods in Applied Mechanics and Engineering, 78(2), 141-163.
   https://doi.org/10.1016/0045-7825(90)90098-7
+- Lumelsky, V. J. (1985). On fast computation of distance between line segments.
+  Information Processing Letters, 21, 55-61.
+  https://doi.org/10.1016/0020-0190(85)90032-8
 - Belytschko, T. and Neal, M. O. (1991). Contact-impact by the pinball
   algorithm with penalty and Lagrangian methods. International Journal for
   Numerical Methods in Engineering, 31(3), 547-572.

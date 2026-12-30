@@ -286,8 +286,8 @@ initiation, tabular softening), BEAM-MPC fasteners, ``C3D10`` (unless
 ``ROTARY INERTIA=ISOTROPIC`` of beam sections is approximated by the inertia of the section; the default ``EXACT`` has one
 inertia for each axis in Abaqus and one for all axes here (:doc:`beams_springs`, with the effect on vibrations).
 
-Beams and trusses take no part in the general contact (Abaqus includes their
-edges): reported as an approximation.
+Beams and trusses take part in the general contact with their edges, as round bars with the circle around the section (reported as an
+approximation); their nodes do not touch faces, which Abaqus checks too.
 
 Contact on tetrahedra and wedges: general contact (``ALL EXTERIOR``) takes
 their exterior faces, and element-based surfaces their listed faces, with the
@@ -296,8 +296,14 @@ triangles of a ten-node face has `K S^2/(V/8)`, the volume of its
 sub-tetrahedron (:func:`~crashproof.explicit.tetpenta.face_stiffness`).
 
 General contact uses :class:`~crashproof.explicit.contact.Type25` with ``penetration_jump='shift'`` and
-``crossing='passage'``, which keep the energy when shells fold (:doc:`contact`), and nodes against surfaces only: the edge-to-edge
-contact of Abaqus has no counterpart in the reader.
+``crossing='passage'``, which keep the energy when shells fold (:doc:`contact`), and an :class:`~crashproof.explicit.edge_contact.EdgeContact` for the edges.
+Without further options the free borders of the shells take part, not the folds. This is what Abaqus/Explicit 2021 does: 16 pairs of folded and flat
+plates that can touch only with their edges move exactly as with ``PERIMETER EDGES`` (``verif/crash/edge_contact``). The documentation of release 2025
+gives another default, folds from 40 degrees and secondary edges from 30 degrees, followed during the run; for a deck of such a release write the option
+into the deck. ``*SURFACE PROPERTY ASSIGNMENT, PROPERTY=FEATURE EDGE CRITERIA`` is mapped for the whole domain: ``PERIMETER EDGES``, ``NO FEATURE EDGES``,
+``ALL EDGES``, an angle, a secondary angle or ``ALL REMAINING EDGES``, ``ORIGINAL`` and ``CURRENT``. A criterion of a single surface is
+reported and not used, ``PICKED EDGES`` is refused. ``CONTACT INCLUSIONS`` of two different surfaces has no contact edge to edge (reported).
+``model_from_abaqus(..., contact_edges=False)`` reads a deck without it.
 
 Approximations to keep in mind when comparing with Abaqus: the hourglass
 controls of S4R and C3D8R other than ``ENHANCED`` (crashproof's own

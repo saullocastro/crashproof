@@ -1,6 +1,6 @@
 r"""A drop-test deck of Abaqus/Explicit in crashproof, with the curves of the run in a small ``.json``
 
-    python run_drop.py DECK OUT [--shell shell4fi|qeph|shell4] [--threads N] [--until T] [--device cpu|cuda] [--jumps blend|shift] [--crossing normal|passage] [--audit] [--profile N]
+    python run_drop.py DECK OUT [--shell shell4fi|qeph|shell4] [--threads N] [--until T] [--device cpu|cuda] [--jumps blend|shift] [--crossing normal|passage] [--edges borders|none|ANGLE] [--audit] [--profile N]
 
 ``OUT`` is a folder: ``curves.json``, written anew at every field output, ``status.txt``, ``report.json`` of the reader and two restart
 files in turn. A run that finds restart files in ``OUT`` continues from the newer one (``--fresh`` starts again); the options that
@@ -45,6 +45,7 @@ def arguments(argv=None):
     p.add_argument('--margin', type=float, default=4., help='margin of the contact search, length: a new search when two nodes may have come closer by it')
     p.add_argument('--jumps', default='shift', choices=['blend', 'shift'], help='penetration jumps of the contact: the law that keeps the energy, as the reader, or the default law of Type25')
     p.add_argument('--crossing', default='passage', choices=['normal', 'passage'], help='rule for nodes behind a mid-surface (Type25, crossing)')
+    p.add_argument('--edges', default='borders', help='contact edge to edge: borders (free edges of shells, the default of Abaqus 2021), none, or an angle in degrees from which folds take part too')
     p.add_argument('--audit', action='store_true', help='split the energy of the contact by cause and by parts (ContactAudit): audit.json, about 8 % slower')
     p.add_argument('--ground', default='GROUND')
     p.add_argument('--profile', type=int, help='only this many increments, and a table of the times of the parts')
@@ -163,7 +164,11 @@ def build(a):
     from crashproof.explicit.solver import CrashSolver
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', AbaqusWarning)
-        m = model_from_abaqus(a.deck, s4=a.shell)
+        m = model_from_abaqus(a.deck, s4=a.shell, contact_edges=a.edges != 'none')
+    if a.edges not in ('borders', 'none'):
+        for c in m.contacts:
+            if hasattr(c, 'angle'):
+                c.angle = float(a.edges)
     m.abaqus.to_json(os.path.join(a.out, 'report.json'))
     if not a.torch:
         kept = []
@@ -279,6 +284,10 @@ def main(argv=None):
             say('%11d %12.6g %7.3g %11.5g %11.5g %11.5g %11.5g %11.5g %11.5g %8.3f %7.1f %9.2f' % (
                 s.inc, s.t, s.dt_prev, *(q[k] for k in ('ALLKE', 'ALLIE', 'ALLPD', 'ALLAE', 'ALLPW', 'ETOTAL')),
                 100 * (q['ETOTAL'] - E0) / max(q['ALLIE'], 1e-300), ms, (s.model.T - s.t) / s.dt_prev * ms / 3.6e6))
+            for e in s.model.contacts:
+                if hasattr(e, 'npassed'):
+                    say('            edges: %d pairs with force of %d, passages %d, energy %.4g, stored %.4g, damping %.4g, lost %.4g' % (
+                        e.npairs, len(e.passes[0].cand[0]), e.npassed, e.energy, e.eelastic, e.edamp, e.lost))
             t_line, inc_line = now, s.inc
             if not np.isfinite(q['ETOTAL']):
                 say('energies are not finite: stopped')

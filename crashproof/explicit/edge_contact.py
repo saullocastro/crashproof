@@ -253,6 +253,9 @@ class EdgeContact(_Interface):
             self._nalive = n
 
     # --- search ---
+    def _need_rebuild(self, solver):
+        return len(self.nodes) > 0 and super()._need_rebuild(solver)
+
     def _rebuild(self, solver, dt):
         x = solver.X0 + solver.u
         if self.margin_user is not None:
