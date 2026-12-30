@@ -250,7 +250,7 @@ def test_law_of_the_increment_in_the_solver_with_a_restart(dt, tmp_path):
     from crashproof.explicit.restart import load_restart, save_restart
 
     def new(loops):
-        m = ways.new({**matrix.BASE, 'contact': 'increment', 'dt': dt}, 'compiled', end=models.T)
+        m = ways.new({**matrix.BASE, 'contact': 'increment', 'load': 'pressure', 'dt': dt}, 'compiled', end=2. * models.T)
         assert [type(c) for c in m.contacts] == [FusedType25, FusedEdgeContact]
         for c in m.contacts:
             c._LOOPS = loops
@@ -261,26 +261,24 @@ def test_law_of_the_increment_in_the_solver_with_a_restart(dt, tmp_path):
             same(a, c, b, d, k)
             for x, y in [(c._penalty.cap, d._penalty.cap)] + [(getattr(p, q), getattr(o, q)) for p, o in zip(c.passes, d.passes) for q in ('ks', 'km')]:
                 assert torch.equal(x, y), k
-    s, t, r, on = new('near'), new(''), None, 0
-    for k in range(400):
+    s, t, r, on, after = new('near'), new(''), None, 0, 0
+    for k in range(270):
         s.step()
         t.step()
-        on += s.model.contacts[0].npairs
-        if r is None and on > 200:              # in the middle of the contact
+        n = [c.npairs for c in s.model.contacts]
+        on += n[0]
+        if r is None and on > 60 and min(n) > 0:            # in the middle of the contact of faces and borders
             save_restart(s, str(tmp_path / 'r.pt'))
             r = new('near')
             load_restart(r, str(tmp_path / 'r.pt'))
-            left = 60
         elif r is not None:
             r.step()
             assert torch.equal(r.u, s.u) and torch.equal(r.fcont, s.fcont), k
             equal(r, t, k)
-            left -= 1
-            if not left:
-                break
+            after += min(n)
         if k % 10 == 9:
             equal(s, t, k)
-    assert r is not None and not left
+    assert after > 50, after
 
 
 @pytest.mark.parametrize('contact', ['type25', 'edges'])

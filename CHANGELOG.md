@@ -220,6 +220,7 @@ take the section "Unreleased".
 
 ### Fixed
 
+- **`set_step_bound` failed with an `AttributeError` for a solid whose material has a failure model** (`FailureMaterial`). The wrapped material now decides, as the documentation says.
 - **Decomposed runs with the contact stiffness that follows the increment (`istf=8`, `increment_penalty`: every Abaqus deck with general contact) were wrong.** A process knew only
   its own elements and pairs: the frequency of the elements counted as zero, which made the contact up to three times too stiff, and pairs of other processes at a node were not counted in
   its load. Both now come from all processes, and the result is that of one process. Runs in one process and other contacts do not change.

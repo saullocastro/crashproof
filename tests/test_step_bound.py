@@ -306,3 +306,17 @@ def test_settings():
     with pytest.raises(ValueError, match='bound must be'):
         set_step_bound(h, 'exact')
     assert set_step_bound(h, 'standard') == 3 and h.blocks[0].dt_bound == 'standard'
+
+
+def test_material_with_a_failure_model():
+    r"""The wrapped material counts: the same step as without the failure model (the wrapper was asked for an attribute that it does not have)"""
+    from crashproof.explicit.failure import FailureMaterial, JohnsonCookFailure
+    mat = lambda: J2JohnsonCookSolid(70., .3, RHO, JohnsonCookHardening(.2, .3, .4))
+    X = np.array([[0., 0, 0], [5, 0, 0], [0, 4, 0], [0, 0, 6]])
+    dt = []
+    for m in (mat(), FailureMaterial(mat(), [JohnsonCookFailure(0.02, ifail_so=1)])):
+        b = Tet4(np.arange(4)[None], m)
+        assert set_step_bound(types.SimpleNamespace(blocks=[b])) == 1
+        b.setup(solver(X))
+        dt.append(float(b.stable_dt()[0]))
+    assert dt[0] == dt[1] > 0.

@@ -48,7 +48,7 @@ def why_no_bound(block):
         return 'section: ShellQEPH, whose hourglass stiffness is not in the bound' if isinstance(block, ShellQEPH) else None
     if not isinstance(block, (Hex8R, _PointSolid)):
         return 'no closer bound for this kind of block'
-    m = m.base if isinstance(m, FailureMaterial) else m
+    m = m.material if isinstance(m, FailureMaterial) else m
     return None if type(m) in (ElasticSolid, J2JohnsonCookSolid) else 'material %s' % type(m).__name__
 
 
