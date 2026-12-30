@@ -820,6 +820,13 @@ Damping and pretension
       - no (22)
       - yes
       - yes
+    * - ``shell-viscosity``
+      - yes
+      - yes
+      - yes
+      - yes
+      - yes
+      - yes
 
 Deletion
 --------
