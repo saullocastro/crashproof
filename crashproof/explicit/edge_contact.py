@@ -432,8 +432,10 @@ class EdgeContact(_Interface):
         rp = rp / _dot(rp, rp).sqrt().clamp_min(_TINY)[:, None]
         nx = torch.where(par[:, None], torch.where(on[:, None], n0, rp), nx)
         q = _dot(r, nx)
-        up = q >= 0
-        passed = ~on & ~par & (up != (q - _dot(dl, nx) >= 0)) & (d * d <= _dot(dl, dl))
+        d2 = _dot(dl, dl)
+        side = -1e-10 * d2.sqrt()                                  # edges in one plane, or that just meet: the side is not one of round-off
+        up = q >= side
+        passed = ~on & ~par & (up != (q - _dot(dl, nx) >= side)) & (d * d <= d2)
         sg = torch.where(on, torch.where(_dot(n0, nx) >= 0, 1., -1.), torch.where(up != passed, 1., -1.)).to(d.dtype)
         n, sig = nx * sg[:, None], q * sg
         round_ = (p.round[i] == ROUND) & (p.round[j] == ROUND)
@@ -448,7 +450,7 @@ class EdgeContact(_Interface):
         near = torch.where(on, torch.maximum(tol, 0.5 * q.abs()), tol)
         there = (p.level[i] > 0) & (p.level[j] > 0) & ((p.level[i] == 1) | (p.level[j] == 1))
         geo = there & (ball | ((lat <= near) & (on | ~par)))
-        g.update(d=d, n=n, nx=nx, q=q, sig=sig, on=on, geo=geo, there=there, ball=ball, passed=passed, dl=dl)
+        g.update(d=d, n=n, nx=nx, q=q, sig=sig, on=on, geo=geo, there=there, ball=ball, passed=passed, dl=dl, touch=side * passed)
         return g
 
     # --- forces ---
@@ -504,7 +506,7 @@ class EdgeContact(_Interface):
         pen = self._extent(p, i, x, n) + self._extent(p, j, x, n) - g['sig']
         old = on & (e0 > 0) & geo
         take = D != 0
-        act = geo & (on | take | (pen > 0))
+        act = geo & (on | take | (pen > g['touch']))
         inc = self.increment_penalty
         k = self.stfac * (torch.minimum(p.ks[i], p.ks[j]) if inc else p.ks[i] * p.km[j] / (p.ks[i] + p.km[j]).clamp_min(_TINY))
         m, s, t = contact_masses(solver), g['s'], g['t']
@@ -525,7 +527,7 @@ class EdgeContact(_Interface):
         e = torch.where(pen - e < -cap, pen + cap, e)       # a force does not reach farther than another gap
         tol = 1e-10 * torch.maximum(cap, 1e-3 * torch.minimum(p.length[i], p.length[j]))
         f = act & (e > tol)
-        track = act & (f | (pen > 0))
+        track = act & (f | (pen > g['touch']))
         e = torch.where(f, e, 0. * e)
         # normal force, damping, friction
         ms = (1. - s) * m[p.sec[i, 0]] + s * m[p.sec[i, 1]]
