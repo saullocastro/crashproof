@@ -7,16 +7,19 @@ import pytest
 import torch
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'verif', 'crash', 'contact_force'))
+import pairs  # noqa: E402
 import scenes  # noqa: E402
 
-from crashproof.explicit.increment_penalty import IncrementPenalty, capacity  # noqa: E402
+from crashproof.explicit.increment_penalty import IncrementPenalty, capacity, eigenvalue  # noqa: E402
 
 
 def test_capacity_is_the_observed_curve():
-    r"""Twelve moduli over three decades; `\omega^2 = 4E/(\rho a^2)` of a square with `\nu = 0`"""
-    w2 = 4. * torch.tensor(scenes.MODULI, dtype=torch.float64) * scenes.E0 / (scenes.RHO * 100.)
-    k = capacity(torch.ones(12, dtype=torch.float64), w2, 8.393e-7) * 8.393e-7 ** 2
-    np.testing.assert_allclose(k, scenes.OBSERVED, rtol=2e-3)
+    r"""Twelve moduli over three decades on a plate of the modulus 1; `\omega^2 = 4E/((1 - \nu)\rho a^2)` of a square. With `\nu = 0` the curve is the same, with another frequency"""
+    E = torch.tensor(scenes.MODULI, dtype=torch.float64)
+    for nu, dt, k, rtol in ((0.3, scenes.DT, 1e12 * np.array(scenes.OBSERVED), 3e-5), (0., 8.393e-7, np.array(scenes.OBSERVED_NU0) / 8.393e-7 ** 2, 2e-3)):
+        w2 = 4. * E * scenes.E0 / (scenes.RHO * 100. * (1. - nu)) * (1. if nu else 1.0756)
+        ground = w2[scenes.MODULI.index(1.)] / 4.
+        np.testing.assert_allclose(capacity(torch.ones_like(w2), w2, dt, eigenvalue(w2.clamp_min(ground), dt)), k, rtol=rtol)
 
 
 def test_plates_from_a_deck(tmp_path):
@@ -26,22 +29,48 @@ def test_plates_from_a_deck(tmp_path):
     np.testing.assert_allclose(b, a, rtol=1e-12)
 
 
-def test_sharing_keeps_the_stored_energy():
-    r"""Two pairs at one main node: half of the stiffness each, the same energy"""
+@pytest.mark.parametrize('compiled', [False, True])
+def test_pairs_against_the_nodal_forces_of_abaqus(compiled):
+    r"""Contact force over penetration at every node of 86 scenes: shapes, places, one to sixteen nodes at a face, nodes on faces both ways, borders. The sum over the falling part; its nodes
+    where each has one pair. (The force on the nodes of the target is spread over the face by other weights than in Abaqus: within 6 %.)"""
+    names = np.array([n for n, v in pairs.battery().items() for _ in v])
+    r = pairs.compare(compiled)
+    for n, tol, total in (('shape', 4e-3, 4e-3), ('place', 2e-6, 2e-6), ('load', 2e-6, 2e-6), ('both', 6e-2, 3e-5), ('plate', 2e-2, 3e-6), ('border', 3e-2, 3e-2)):
+        assert r[names == n, 0].max() < tol and r[names == n, 2].max() < total and r[names == n, 1].max() < 6e-2, n
+
+
+def test_change_of_the_stiffness_keeps_the_balance():
+    r"""Two pairs at one main node, whose capacity limits: half of the stiffness each. `k e (e + c_0)` stays, and a new pair gets back what it lost more than a pair with the shared stiffness"""
     class P:
         pass
-    p, f = P(), dict(dtype=torch.float64)
-    p.sec, p.main = torch.tensor([0, 1]), torch.tensor([[2, 2, 2, 2]])
-    p.ks, p.km = torch.full((2,), 1., **f), torch.full((1,), 1., **f)
-    p.pold, p.kold, p.hseg = torch.tensor([.1, .2], **f), torch.ones(2, **f), torch.tensor([0, 0])
+    p, s, f, dt = P(), P(), dict(dtype=torch.float64), 0.5
+    p.sec, p.main, p.host = torch.tensor([0, 1]), torch.tensor([[2, 2, 2, 2]]), None
     p.last = torch.zeros(2, 9, **f)
-    p.last[:, 5:] = 0.25
+    p.last[:, 2], p.last[:, 3], p.last[:, 5:] = 1., 1., 0.25
+    p.hseg = torch.tensor([0, 0])
+    s.nn, s.dtype, s.dev, s.v = 3, torch.float64, torch.device('cpu'), torch.tensor([[0., 0, -.1], [0, 0, .02], [0, 0, 0]], **f)
     q = IncrementPenalty()
-    q.cap = torch.ones(3, **f)
-    e = 0.5 * p.kold * p.pold ** 2
-    q.share([p])
-    np.testing.assert_allclose(p.kold, 0.5)
-    np.testing.assert_allclose(0.5 * p.kold * p.pold ** 2, e)
+    q.dt, q.w2, q.mass, q.cap = dt, torch.zeros(3, **f), torch.tensor([9., 9., 1.], **f), torch.ones(3, **f)
+    k0 = float(capacity(torch.ones(1, **f), torch.zeros(1, **f), dt))
+    e, c0, c = torch.tensor([.1, .2], **f), torch.tensor([.05, -.01], **f), torch.tensor([.3, .3], **f)
+    for new in (False, True):
+        p.pold, p.kold = e.clone(), torch.full((2,), k0, **f)
+        q.seen = torch.zeros(2, **f) if new else torch.ones(2, **f)
+        q.slip = torch.zeros(3, 3, **f)
+        q.slip[:2, 2] = -c
+        q.share([p], s, dt)
+        np.testing.assert_allclose(p.kold, 0.5 * k0)
+        np.testing.assert_allclose(p.kold * p.pold * (p.pold + c0), k0 * e * (e + c0) + new * 0.5 * k0 * e * (c - e), rtol=1e-12)
+        assert torch.equal(q.seen, torch.ones(2, **f))
+
+
+def test_no_gain_of_energy_when_the_loads_change():
+    r"""Seven pairs of plates that overlap, without damping: less energy at the end than at the start, and at most 5 % less (10 % before the balance was exact)"""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'verif', 'crash', 'contact_border'))
+    import overlap
+    s = overlap.run()[1]
+    e = (s.E['ALLKE'] + s.E['ALLIE'] + sum(float(c.eelastic) for c in s.model.contacts)) / (len(overlap.SHIFTS) * .5 * 7.8e-6 * 144. * overlap.SPEED ** 2)
+    assert 0.95 < e < 1.
 
 
 def test_pin_at_the_face_of_the_main_shell(tmp_path):

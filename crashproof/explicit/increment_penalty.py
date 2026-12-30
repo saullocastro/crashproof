@@ -69,7 +69,8 @@ from .near_contact import kept_masses
 from .rigid import contact_masses
 
 #: share of the stiffness that brings a node to the allowed eigenvalue; that eigenvalue is 1/(A dt^2) or TOP times that of the elements
-SHARE, A, TOP = 0.501321, 1.323488, 1.1
+A, TOP = 1.323488, 1.1
+SHARE = A / 2.64
 #: square of the frequency of a triangle over that of its membrane with lumped mass
 TRIANGLE = 0.94848
 #: damping coefficient ``vis_s`` that gives the fraction 0.03 of the critical damping

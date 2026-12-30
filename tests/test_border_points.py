@@ -53,7 +53,7 @@ def test_overlapping_plates_against_abaqus():
     for n, a in overlap.OBSERVED.items():
         assert sum(v[n]) == pytest.approx(-5000., abs=1e-3), n                       # momentum
         if n != 'LAST':
-            assert v[n][0] == pytest.approx(a[0], abs=650. if n == 'FULL' else 350.), n
+            assert v[n][0] == pytest.approx(a[0], abs=200. if n == 'FULL' else 130.), n
     assert v['LAST'][1] < -1000.
     r = s.model.contacts[0]
     assert r.border == 'inside' and s.model.contacts[1].partner == r.name
@@ -64,7 +64,7 @@ def test_shared_capacity_is_nearer_to_abaqus():
     def alone(m):
         m.contacts[1].partner = None
     a, b = _speeds(overlap.run()[0]), _speeds(overlap.run(law=alone)[0])
-    for n in ('QUARTER', 'RIM', 'CORNER'):
+    for n in ('HALF', 'RIM', 'CORNER', 'CROSS'):
         assert abs(a[n][0] - overlap.OBSERVED[n][0]) < abs(b[n][0] - overlap.OBSERVED[n][0]) - 50., n
 
 

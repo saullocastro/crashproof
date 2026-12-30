@@ -566,7 +566,7 @@ class EdgeContact(_Interface):
         r"""Stiffnesses for this increment (:mod:`~crashproof.explicit.increment_penalty`). The loads are those of these pairs alone, unless the contact ``partner`` has already shared them"""
         self._penalty.update(solver, self.passes)
         if not self._shared:
-            self._penalty.share([], solver, dt, edges=[self])
+            self._penalty.share([], solver, dt, None, [self])
         self._shared = False
 
     @staticmethod
