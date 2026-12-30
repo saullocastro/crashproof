@@ -2947,7 +2947,13 @@ def _interaction(inp, name, rep, where, used):
             except _MatError as e:
                 rep.error(e.kw or o, str(e))
         elif o.name == 'CONTACT DAMPING':
-            rep.approx(o, 'contact damping not reproduced')
+            v = o.floats()
+            if (o.pname('DEFINITION') or '') == 'CRITICAL DAMPING FRACTION' and len(v) == 1:
+                rep.params(o, ('DEFINITION',))
+                ikw.damping_fraction = v[0]
+                rep.approx(o, 'fraction %g of the critical damping: taken where the interaction is the global property of the general contact, else not reproduced' % v[0])
+            else:
+                rep.approx(o, 'contact damping not reproduced')
         elif o.name in ('DAMAGE INITIATION', 'DAMAGE EVOLUTION', 'DAMAGE STABILIZATION'):
             continue
         else:
@@ -3136,6 +3142,7 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
     from crashproof.explicit.edge_contact import EdgeContact
     from crashproof.explicit.contact import Type25
     from crashproof.explicit.increment_penalty import VIS_S
+    vis_s = VIS_S                                                          # 0.03 of the critical damping, the default
     from crashproof.explicit.cohesive_contact import CohesiveContact
     rep.params(kw, (), harmless=('OP',))
     pairs = []
@@ -3163,6 +3170,8 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
                 f, law = _interaction(inp, r[2], rep, o, used)
                 if not r[0] and not r[1]:
                     fric = f
+                    fraction = getattr(inp.interactions.get(r[2].upper()), 'damping_fraction', None)
+                    vis_s = VIS_S if fraction is None else fraction * 2. ** 0.5
                     if law is not None:
                         rep.error(o, 'cohesive behaviour as a global general-contact property')
                 elif law is not None:
@@ -3231,7 +3240,7 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
         if surfs is None:
             continue
         # the laws that keep the energy in folding shells (contact.rst), not those of a Radioss deck
-        ct = Type25(surfs[0], surfs[1], fric=fric, penetration_jump='shift', crossing='passage', idel=1, node_erosion=node_erosion, istf=8, vis_s=VIS_S, border='inside')
+        ct = Type25(surfs[0], surfs[1], fric=fric, penetration_jump='shift', crossing='passage', idel=1, node_erosion=node_erosion, istf=8, vis_s=vis_s, border='inside')
         ct.name = 'general contact %s/%s' % (s1, s2 or s1)
         contacts.append(ct)
         made.append(ct)
@@ -3246,7 +3255,7 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
         opt = dict(dict(angle=None, borders=True), **criteria)
         if ln is None and opt['angle'] is None and not (opt['borders'] and _has_border(surfs[0])):
             continue
-        ce = EdgeContact(surfs[0], ln, fric=fric, name='edges of ' + ct.name, new_borders=False, increment_penalty=True, vis_s=VIS_S, **opt)
+        ce = EdgeContact(surfs[0], ln, fric=fric, name='edges of ' + ct.name, new_borders=False, increment_penalty=True, vis_s=vis_s, **opt)
         contacts.append(ce)
         rep.approx(kw, 'edges of the general contact -> EdgeContact: %s%s' % (
             'free borders of shells' if opt['borders'] else 'no borders', '' if opt['angle'] is None else ', folds from %g degrees' % opt['angle']))
