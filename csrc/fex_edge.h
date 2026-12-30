@@ -183,14 +183,15 @@ FEX_HD inline void e_force(const Arrays& A, int k, double dt) {
     const double pen = extent(A, i, n) + extent(A, j, n) - sig;
     const bool old = on && S[1] > 0;
     if (!(on || take || pen > 0)) return;
-    double kk = A.stfac * A.ke[i] * A.ke[j] / dmax(A.ke[i] + A.ke[j], TINY);
+    const bool inc = A.mdt[0] <= 0.;          // ke follows the increment (increment_penalty.py): the smaller one
+    double kk = A.stfac * (inc ? dmin(A.ke[i], A.ke[j]) : A.ke[i] * A.ke[j] / dmax(A.ke[i] + A.ke[j], TINY));
     const double s = g[G_S], t = g[G_T];
     const double w2 = (1. - s) * (1. - s) / dmax(A.mass[ea[0]], TINY) + s * s / dmax(A.mass[ea[1]], TINY) +
                       (1. - t) * (1. - t) / dmax(A.mass[eb[0]], TINY) + t * t / dmax(A.mass[eb[1]], TINY);
     // at a node all its edges touch, and the stiffnesses of their pairs add up
     const int32_t *oi = A.count + 2 * i, *oj = A.count + 2 * j;
     const int ni = s <= LATERAL ? oi[0] : s >= 1. - LATERAL ? oi[1] : 1, nj = t <= LATERAL ? oj[0] : t >= 1. - LATERAL ? oj[1] : 1;
-    kk = old ? S[2] : dmin(kk, A.mdt[A.round[i] || A.round[j]] / (w2 * dt * dt * ni * nj));
+    kk = old ? S[2] : inc ? kk / (ni * nj) : dmin(kk, A.mdt[A.round[i] || A.round[j]] / (w2 * dt * dt * ni * nj));
     double dl[3];
     slip(A, ea, eb, s, t, dt, dl);
     const double c1 = -dot3(dl, n);
@@ -213,7 +214,7 @@ FEX_HD inline void e_force(const Arrays& A, int k, double dt) {
     if (!f) return;
     w[1] = e; w[2] = kk;
     const double ms = (1. - s) * A.mass[ea[0]] + s * A.mass[ea[1]], mm = (1. - t) * A.mass[eb[0]] + t * A.mass[eb[1]];
-    const double c = A.vis * sqrt(2. * kk * (ms * mm / dmax(ms + mm, TINY))), vn = dot3(dl, n) / dt, fn = kk * e - c * vn;
+    const double c = A.vis * sqrt(2. * kk * (inc ? dmin(ms, mm) : ms * mm / dmax(ms + mm, TINY))), vn = dot3(dl, n) / dt, fn = kk * e - c * vn;
     double FT[3] = {0., 0., 0.};
     if (A.fric > 0) {
         const double K = 2. * kk;

@@ -27,6 +27,7 @@ import numpy as np
 import torch
 
 from .determinism import index_add
+from .increment_penalty import IncrementPenalty
 from .model import quad_segments
 from .rigid import contact_masses
 
@@ -891,7 +892,7 @@ class _Interface:
             k = 0.5 * (km + ks)
         elif i == 3:
             k = torch.maximum(km, ks)
-        elif i == 4:
+        elif i in (4, 8):
             k = torch.minimum(km, ks)
         elif i == 5:
             k = km * ks / (km + ks).clamp_min(_TINY)
@@ -1342,6 +1343,13 @@ class _Interface:
     #: whether all pairs within the gap act, not only the closest main entity of each secondary one
     all_pairs = False
 
+    def _follow_increment(self, solver):
+        r"""Stiffnesses of ``istf=8`` for this increment (:mod:`~crashproof.explicit.increment_penalty`); nothing for the others"""
+        if getattr(self, 'istf', None) != 8:
+            return
+        self._penalty.update(solver, self.passes)
+        self._penalty.share(self.passes)
+
     def _pair_stiffness(self, p, ip, jm):
         r"""Stiffness `K` of the pairs ``ip``, ``jm`` at a small penetration"""
         return self._combine(p.km[jm], p.ks[ip], scale_ks=not isinstance(self, Type7))
@@ -1408,6 +1416,7 @@ class _Interface:
             self._update_deleted()
         if self._need_rebuild(solver):
             self._rebuild(solver, dt)
+        self._follow_increment(solver)
         x = solver.X0 + solver.u
         contribs = []
         for p in self.passes:
@@ -1936,7 +1945,8 @@ class Type25(_Interface):
     istf : int
         0 or 1000 ``K = Stfac Km``; 2-5 as :class:`Type7` with ``Ks = Stfac E t``; 7
         ``K = stfac_mdt m_s m_m / (m_s + m_m) / dt^2`` (stability based, the time step of the
-        first increment). Default 1000.
+        first increment); 8 the smaller of the capacities of the secondary node and the main face, which follow the increment and the elements
+        (:mod:`~crashproof.explicit.increment_penalty`, the general contact of Abaqus decks; with ``penetration_jump='shift'`` and without ``iedge``). Default 1000.
     stfac, stmin, stmax : float
         As :class:`Type7`.
     stfac_mdt : float
@@ -2134,6 +2144,11 @@ class Type25(_Interface):
         if crossing not in ('normal', 'passage'):
             raise ValueError("crossing = %r ('normal' or 'passage')" % (crossing,))
         self.crossing = crossing
+        self._penalty = IncrementPenalty(2.)
+        if self.istf == 8 and (self.iedge or not self.jump_shift):
+            raise NotImplementedError("istf = 8 needs penetration_jump = 'shift' and no iedge")
+        if self.istf == 8:
+            self.device_time = 'contact whose stiffness follows the increment (istf = 8): it needs the increment on the host'
         if exclusion not in ('surface', 'pair'):
             raise ValueError("exclusion = %r ('surface' or 'pair')" % (exclusion,))
         self.exclusion = exclusion
@@ -2216,7 +2231,8 @@ class Type25(_Interface):
             gs = self._node_gap(ss)
             gm = (self.gap_scale * 0.5 * mm.thick).clamp_max(self.gap_max_m)
             ks = ss.ks_node
-            p = _Pass('ns', ss.nodes, mm.segs, gs, gm, ks, mm.kseg, self_c, sec_area=ss.area_node)
+            own = (lambda q: q.clone()) if self.istf == 8 else (lambda q: q)            # istf 8 writes into them
+            p = _Pass('ns', ss.nodes, mm.segs, gs, gm, own(ks), own(mm.kseg), self_c, sec_area=ss.area_node)
             p.idel_src = (('node', ss, slice(None)), ('seg', mm, None))
             p.gmax = p.gmax_pair = (float(gs.max()) if len(gs) else 0.) + (float(gm.max()) if len(gm) else 0.)
             p.solid = mm.thick <= 0
@@ -2627,7 +2643,7 @@ class Type25(_Interface):
             pad = lambda w, c: torch.nn.functional.pad(w, (0, c - w.shape[1]))
             p.last[isec] = torch.cat([n, pad(g['ws'], 2), pad(g['wm'], 4)], 1)
         mh = ms * mm / (ms + mm).clamp_min(_TINY)
-        c = self.vis_s * torch.sqrt(2. * k * mh)
+        c = self.vis_s * torch.sqrt(2. * k * (torch.minimum(ms, mm) if self.istf == 8 else mh))
         Fn = k * pen - c * vn
         eel = float((0.5 * k * pen ** 2).sum())
         eda = float((c * vn * vn).sum()) * dt

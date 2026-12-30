@@ -210,7 +210,7 @@ Supported keywords
         ``TIE``), ``*TIE``
       - :class:`~crashproof.explicit.rbe.RBE2`, :class:`~crashproof.explicit.rbe.RBE3`,
         :class:`~crashproof.explicit.tied.TiedType2`: node to surface also for ``TYPE=SURFACE TO SURFACE``; ``NO ROTATION`` ->
-        ``free_rotation``; nodes outside the ``POSITION TOLERANCE`` are not tied (their number is in the report), nodes up to half an element beside the main surface
+        ``free_rotation``, pinned at the face of the main shell (``face``; ``CONSTRAINT RATIO`` is an error); nodes outside the ``POSITION TOLERANCE`` are not tied (their number is in the report), nodes up to half an element beside the main surface
         are (:func:`~crashproof.explicit.tie_groups.surface_pairs`); chains of ties, nodes tied twice and
         the pairs that the general contact leaves out: :mod:`~crashproof.explicit.tie_groups`, :doc:`constraints`
     * - ``*BEAM SECTION`` on ``B31``, ``PIPE31`` (``RECT``, ``CIRC``, ``PIPE``,
@@ -302,7 +302,7 @@ triangles of a ten-node face has `K S^2/(V/8)`, the volume of its
 sub-tetrahedron (:func:`~crashproof.explicit.tetpenta.face_stiffness`).
 
 General contact uses :class:`~crashproof.explicit.contact.Type25` with ``penetration_jump='shift'`` and
-``crossing='passage'``, which keep the energy when shells fold (:doc:`contact`), and an :class:`~crashproof.explicit.edge_contact.EdgeContact` for the edges.
+``crossing='passage'``, which keep the energy when shells fold (:doc:`contact`), with the stiffness and the damping of Abaqus/Explicit 2021 (``istf=8``, measured in small runs), and an :class:`~crashproof.explicit.edge_contact.EdgeContact` for the edges.
 Without further options the free borders of the shells take part, not the folds. This is what Abaqus/Explicit 2021 does: 16 pairs of folded and flat
 plates that can touch only with their edges move exactly as with ``PERIMETER EDGES`` (``verif/crash/edge_contact``). The documentation of release 2025
 gives another default, folds from 40 degrees and secondary edges from 30 degrees, followed during the run; for a deck of such a release write the option
@@ -323,8 +323,7 @@ Approximations to keep in mind when comparing with Abaqus: the hourglass
 controls of S4R and C3D8R other than ``ENHANCED`` (crashproof's own
 coefficients), Gauss integration through the thickness of homogeneous
 sections and the Gauss rule of the plies of composite sections, penalty contact
-instead of the kinematic contact pairs and the Abaqus penalty stiffness of
-general contact, the increment (element-by-element estimate times 0.9, not
+instead of the kinematic contact pairs, the increment (element-by-element estimate times 0.9, not
 Abaqus' estimate), the per-element form of the mass scaling, the rate term
 of Johnson-Cook (previous increment's plastic strain rate), the bulk
 viscosity of beams and trusses (none in crashproof) and that of shells in plastic flow (:ref:`shell-bulk-viscosity`), the stiffness of the drilling

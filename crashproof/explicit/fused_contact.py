@@ -631,6 +631,7 @@ class CompiledContact:
             self._update_deleted()
         if self._need_rebuild(solver):
             self._rebuild(solver, dt)
+        self._follow_increment(solver)
         f = self._kernels(solver, dt)
         self._reduce(dt)
         self._assemble_fused(solver, f)

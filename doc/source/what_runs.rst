@@ -656,6 +656,13 @@ Contacts (with friction)
       - no (17)
       - yes
       - no (17)
+    * - ``increment``
+      - yes
+      - no (17)
+      - yes
+      - no (17)
+      - yes
+      - no (17)
 
 Loads and prescribed motions
 ----------------------------

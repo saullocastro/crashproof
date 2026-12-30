@@ -8,6 +8,11 @@ take the section "Unreleased".
 
 ### Notes for users of earlier versions of `main`
 
+- **Ties without rotations of Abaqus decks are now pinned at the face of the main shell**, as Abaqus/Explicit does (`TiedType2(face=)`). They were pinned at the secondary node, and a thin
+  clip that folds beside its tie took a third less plastic work than in Abaqus. **Results of all Abaqus decks with `*TIE, NO ROTATION` between shells change.** Default of the class: as before.
+- **The general contact of Abaqus decks now has the stiffness and damping of Abaqus/Explicit 2021**, which follow the increment and the nodal masses
+  (`Type25(istf=8)`, `EdgeContact(increment_penalty=True)`, `crashproof.explicit.increment_penalty`). A light plate on a stiff ground no longer gains energy at the first touch.
+  **Results of all Abaqus decks with general contact change.** The device-time mode refuses this contact. Radioss decks and models made by hand keep `E t`.
 - **Shells of Abaqus decks now have the linear bulk viscosity of Abaqus/Explicit**, in the membrane and in bending (`crashproof.explicit.shell_viscosity`; coefficient of
   `*BULK VISCOSITY`, 0.06 without it, times the factor of `*SECTION CONTROLS`). Vibration after an impact dies out as in Abaqus. **Results of all Abaqus decks with shells change**, their
   increment becomes 6 % shorter, and `ALLIE` contains the viscous energy (`block.evd`), which Abaqus lists apart as `ALLVD`. To get the old model, call

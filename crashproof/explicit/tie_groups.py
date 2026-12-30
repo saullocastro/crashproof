@@ -94,7 +94,7 @@ def group_ties(ties, X, stiffness=None):
         if level.max() > len(ties) + 1:
             raise ValueError('ties in a closed chain: nodes %s' % np.nonzero(level > len(ties))[0][:10].tolist())
     out = []
-    kinds = [(t.spotflag, t.free_rotation, t.iproj) for t in ties]
+    kinds = [(t.spotflag, t.free_rotation, t.iproj, t.face) for t in ties]
     for lv in range(level.max(), 0, -1):
         for kind in sorted(set(kinds)):
             S, G, names = [], [], []
@@ -105,7 +105,7 @@ def group_ties(ties, X, stiffness=None):
                     G.append(seg[q])
                     names.append(t.name)
             if S:
-                out.append(TiedType2(np.concatenate(S), np.concatenate(G), spotflag=kind[0], free_rotation=kind[1], iproj=kind[2],
+                out.append(TiedType2(np.concatenate(S), np.concatenate(G), spotflag=kind[0], free_rotation=kind[1], iproj=kind[2], face=kind[3],
                                      chain=True, paired=True, name='level %d of %s' % (lv, ', '.join(names))))
     return out, penalties, links
 

@@ -5,7 +5,7 @@
 
 namespace fexe {
 // D: X0, u, v, mass, h, ke, len, S, Snew, o, g, f, stifn, sk (float64)
-// I: edge, round, level, seg, ci, cj, group, gptr, gpair, flip, gflip, count, nptr, ent, recv (int32); par: fric, vis, stfac, stfac_mdt (two borders, others)
+// I: edge, round, level, seg, ci, cj, group, gptr, gpair, flip, gflip, count, nptr, ent, recv (int32); par: fric, vis, stfac, stfac_mdt (two borders, others; 0, 0: ke follows the increment)
 inline Arrays arrays(const std::vector<torch::Tensor>& D, const std::vector<torch::Tensor>& I, const std::vector<double>& par) {
     TORCH_CHECK(D.size() == 14 && I.size() == 15 && par.size() == 5, "fex_edge: number of arrays");
     for (const auto& t : D) TORCH_CHECK(t.scalar_type() == torch::kFloat64 && t.is_contiguous(), "fex_edge: float64 arrays expected");

@@ -335,7 +335,14 @@ Shell elements
       - moment per radian to 6 digits; strain energy +1.3 % before contact and +2.6 % at the end (without the penalty -20 % and -12 %)
     * - deleted elements in the general contact of Abaqus decks (``node_erosion``, ``new_borders``)
       - six scenes against Abaqus (``tests/test_edge_contact.py``)
-      - velocities after the impact within 4 %, plates that pass do so in both; one rebound from an intact plate 20 % faster
+      - velocities after the impact within 4 %, plates that pass do so in both; one rebound from an intact plate 11 % faster (20 % until the contact followed the increment)
+    * - contact stiffness from the increment (``istf=8``, ``increment_penalty``), torch and compiled
+      - falling plates with twelve moduli against Abaqus/Explicit 2021 (``tests/test_increment_penalty.py``, ``verif/crash/contact_force``); light plate on a stiff ground
+        with the increment of the solver (``tests/test_contact_first_touch.py``)
+      - stiffness within 2e-3; no energy created (with `E t`: 66 times the energy of the impact)
+    * - pin of ties without rotations at the face of the main shell (``face``), torch and compiled
+      - four clips that fold beside their tie against Abaqus/Explicit 2021 (``tests/test_increment_penalty.py``, ``verif/crash/contact_force``)
+      - plastic work within 3 % (pin at the secondary node: 35 % too low, or 34 % too high with little offset); energy balance 5e-4; compiled = torch < 1e-9
     * - contact masses of massless tied secondary nodes
         (:func:`~crashproof.explicit.rigid.contact_masses`)
       - Shell4 skin tied (TiedType2) to a Hex8R block with massless skin

@@ -3130,6 +3130,7 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
                      rigid_elems, contact_edges=True):
     from crashproof.explicit.edge_contact import EdgeContact
     from crashproof.explicit.contact import Type25
+    from crashproof.explicit.increment_penalty import VIS_S
     from crashproof.explicit.cohesive_contact import CohesiveContact
     rep.params(kw, (), harmless=('OP',))
     pairs = []
@@ -3225,11 +3226,11 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
         if surfs is None:
             continue
         # the laws that keep the energy in folding shells (contact.rst), not those of a Radioss deck
-        ct = Type25(surfs[0], surfs[1], fric=fric, penetration_jump='shift', crossing='passage', idel=1, node_erosion=node_erosion)
+        ct = Type25(surfs[0], surfs[1], fric=fric, penetration_jump='shift', crossing='passage', idel=1, node_erosion=node_erosion, istf=8, vis_s=VIS_S)
         ct.name = 'general contact %s/%s' % (s1, s2 or s1)
         contacts.append(ct)
         made.append(ct)
-        rep.approx(kw, 'general contact %s/%s -> Type25 (penalty stiffness of crashproof, gap '
+        rep.approx(kw, 'general contact %s/%s -> Type25 (penalty stiffness and damping from the increment as observed in Abaqus/Explicit 2021, gap '
                    'from the shell thicknesses; energy-keeping laws penetration_jump = shift, crossing = passage; %s)' % (s1, s2 or '(self)', 'edges: next message' if contact_edges else 'no contact edge to edge'))
         if not contact_edges:
             continue
@@ -3240,7 +3241,7 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
         opt = dict(dict(angle=None, borders=True), **criteria)
         if ln is None and opt['angle'] is None and not (opt['borders'] and _has_border(surfs[0])):
             continue
-        ce = EdgeContact(surfs[0], ln, fric=fric, name='edges of ' + ct.name, new_borders=False, **opt)
+        ce = EdgeContact(surfs[0], ln, fric=fric, name='edges of ' + ct.name, new_borders=False, increment_penalty=True, vis_s=VIS_S, **opt)
         contacts.append(ce)
         rep.approx(kw, 'edges of the general contact -> EdgeContact: %s%s' % (
             'free borders of shells' if opt['borders'] else 'no borders', '' if opt['angle'] is None else ', folds from %g degrees' % opt['angle']))
@@ -3289,11 +3290,12 @@ def _tie(inp, kw, scope, rep, rigid, elem_seg_k, X):
         ds = float(kw.p('POSITION TOLERANCE', 0.) or 0.)
         whole = len(sec)
         paired = ds > 0. and sd['type'] != 'NODE' and (kw.pname('TYPE') or 'SURFACE TO SURFACE') == 'SURFACE TO SURFACE'
+        face = 0.5 * float(np.median(tm)) if len(tm) else 0.                      # the pin of a tie without rotations: the face of the main shell
         if paired:
             from crashproof.explicit.tie_groups import surface_pairs
             sec, msegs = surface_pairs(X, ssegs, msegs, ds)
             tm = 0.
-        rigid.append(TiedType2(sec, msegs, paired=paired, free_rotation=kw.has('NO ROTATION'), dsearch=ds, t_main=tm, t_sec=ts, ignore=1,
+        rigid.append(TiedType2(sec, msegs, paired=paired, free_rotation=kw.has('NO ROTATION'), dsearch=ds, t_main=tm, t_sec=ts, ignore=1, face=face,
                                name='tie %s' % kw.p('NAME', '')))
         rigid[-1]._whole = whole
         rigid[-1]._kw, rigid[-1]._k = kw, min(k for k in (elem_seg_k.get(int(e), (0., 0.))[1] for e in mels) if not isinstance(k, tuple)) \
