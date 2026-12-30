@@ -1925,6 +1925,8 @@ its reason was not looked for. With elements of 6 and 10 mm no edges meet at all
 Fuselage drop tests: small decks
 --------------------------------
 
+The run of the whole section, 300 ms, has its own page: :doc:`fuselage_drop`.
+
 The decks of ``verif/crash/fuselage_drop`` have one feature each of the drop-test decks of the public F-28 data set (doi 10.5281/zenodo.7724227).
 Abaqus/Explicit 2021 in double precision against ``compare.py``, largest difference over the run in parts of the largest value:
 

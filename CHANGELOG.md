@@ -8,6 +8,9 @@ take the section "Unreleased".
 
 ### Notes for users of earlier versions of `main`
 
+- **A contact on a node at the end of a chain of ties stopped the run without a message.** The contact masses of tied nodes were found in the wrong order
+  when the main nodes are tied themselves, and were zero; the first contact of such a node made the increment zero, and `step()` then does nothing. The masses are now
+  found from the end of the chain that has them, with a lower bound where a chain needs one. Models without chains of ties do not change.
 - **`TimeStepErosion` with compiled blocks: the increment after a deletion of triangles was too long, and springs were deleted that torch leaves.**
   Deleted `Shell3` elements keep their first time step (since 27 December 2026, commit 330be50), but with compiled blocks they had
   an infinite one in the first increment after the deletion, so this increment was longer than with torch blocks when the
@@ -17,6 +20,9 @@ take the section "Unreleased".
   them alone, because their step is constant, and now the compiled ones do too. **Results change for runs with compiled blocks (CPU, GPU, batches) that use
   `TimeStepErosion` in a model with `Shell3` without a time-step option, or with `Spring4` or `Spring13` with a mass.** Runs with torch blocks,
   runs without `TimeStepErosion` (the readers of decks do not make one) and the deletion by `set_dt_delete` do not change.
+- **New page: a fuselage drop test of 300 ms against Abaqus/Explicit**, with the scatter by round-off, the differences above it and their causes as far as tested
+  (`doc/source/fuselage_drop.rst`, `verif/crash/fuselage_drop/drop_5fr.py`). Known from it: crashproof has no bulk viscosity for shells, so thin sheets vibrate longer after an
+  impact than in Abaqus; and a first touch on a stiff surface can create energy when all elements of the model are large (`tests/test_contact_first_touch.py`): limit the increment then.
 - **General contact of Abaqus decks no longer creates energy when shells fold**: it now uses the laws `penetration_jump='shift'` and the new
   `crossing='passage'` of `Type25`. Results of Abaqus decks with general contact change. The default laws of `Type25`, and with them Radioss decks, stay
   as they were. To get the old laws, set `contact.jump_shift = False` and `contact.crossing = 'normal'` before the solver is made.

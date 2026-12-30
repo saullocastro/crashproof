@@ -1,0 +1,407 @@
+r"""A small crush model with the parts of the fuselage drop test, to test causes of differences in crashproof
+
+A thick steel plate (106 kg, 9.14 m/s) falls with two open columns on a fixed ground. The columns hang on L-shaped clips, 0.5 thick, that are
+tied to the web of the columns and to a thin sheet at each end, as frames, clips and skin of the fuselage. The clips fold first, then the columns;
+after that the model flies back and only vibrates. The geometry is our own; sections, materials, contact, ties and step options are those
+of our deck of the fuselage model (units mm, kg, s: energies in microjoule).
+
+Usage::
+
+    python small_crush.py deck DECK.inp [--seed K]                          # writes the deck
+    python small_crush.py run OUT.json [--seed K] [--set NAME=VALUE ...]    # one run in crashproof, three minutes on one thread
+    python small_crush.py store RUN.json [...]                              # small_crush.json for the page
+    python small_crush.py ring [OUT.json] [--set NAME=VALUE ...]                       # one free clip that vibrates, some seconds
+
+``--set`` changes an attribute of all shells (``dn``, ``drilling``) or, with ``contact.`` before the name, of the contact.
+``viscosity=0.06`` adds the linear bulk viscosity of Abaqus/Explicit to all shells (:class:`BulkViscosity`), ``membrane=0.06`` and ``bending=0.06`` only one
+of its two parts, ``s4=qeph`` or ``s4=shell4`` takes another element, ``step=5e-7`` another largest increment.
+
+Notes
+-----
+A seed moves the nodes of the columns by random numbers of 1e-6 mm (standard deviation): far below any tolerance of a real part, and enough to
+give another folding history. The spread over the seeds is the scatter against which a difference counts.
+
+The kinetic energy of a part is split in three: ``rigid`` of the mean velocity of its nodes, ``shake`` the rest of the translations, ``drill`` of the
+rotations about the normals of the nodes (area-weighted mean of the elements), ``tilt`` of the other rotations.
+"""
+import argparse
+import json
+import os
+import sys
+import tempfile
+import time
+import warnings
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.dirname(os.path.dirname(os.path.dirname(HERE)))]
+import decks  # noqa: E402
+
+T = 0.036
+STEP = 1e-6                    # largest increment, s: that of the elements here is up to 1.9e-6, above the limit of the contact of skin and ground at the first touch
+MOVING = ('skin', 'sheet', 'columns', 'clips', 'dummies')
+THICKNESS = dict(skin=1.5, sheet=1.7, columns=1.8, clips=0.5, dummies=104.5, ground=50.)
+
+
+def patch(first, origin, e1, e2, n):
+    r"""Nodes ``{label: xyz}`` and S4 elements ``{label: nodes}`` of a flat patch; its normal is ``e1 x e2``"""
+    lab = first + np.arange((n[0] + 1) * (n[1] + 1)).reshape(n[1] + 1, n[0] + 1)
+    P = {int(lab[j, i]): np.asarray(origin, float) + i / n[0] * np.asarray(e1, float) + j / n[1] * np.asarray(e2, float)
+         for j in range(n[1] + 1) for i in range(n[0] + 1)}
+    E = {first + j * n[0] + i: [int(lab[j, i]), int(lab[j, i + 1]), int(lab[j + 1, i + 1]), int(lab[j + 1, i])] for j in range(n[1]) for i in range(n[0])}
+    return P, E
+
+
+def merge(*patches):
+    r"""Patches with their coincident nodes made one"""
+    P, E, seen = {}, {}, {}
+    for p, e in patches:
+        same = {}
+        for k, x in p.items():
+            same[k] = seen.setdefault(tuple(np.round(x, 6) + 0.), k)
+            P.setdefault(same[k], x)
+        E.update({k: [same[i] for i in c] for k, c in e.items()})
+    return P, E
+
+
+def parts():
+    r"""``{part: (nodes, elements)}``, and the element labels of the feet and webs that the ties join"""
+    zs, q, face = 15., {}, {}
+    top = zs + 222.1
+    q['ground'] = patch(1, (-240, -240, 0), (480, 0, 0), (0, 480, 0), (8, 8))
+    q['skin'] = patch(1001, (-180, -180, zs), (360, 0, 0), (0, 360, 0), (9, 9))
+    q['sheet'] = patch(2001, (-180, -180, top), (360, 0, 0), (0, 360, 0), (9, 9))
+    q['dummies'] = patch(3001, (-180, -180, top + 53.1), (360, 0, 0), (0, 360, 0), (9, 9))
+    col, clip = [], []
+    for c, s in enumerate((1., -1.)):                                     # columns at y = 80 and -80, flanges outwards, clips inwards
+        f = 10000 * (c + 1)
+        x, y, z = -50., 80. * s, zs + 11.
+        web = patch(f + 1, (x, y, z), (100, 0, 0), (0, 0, 200), (8, 16))
+        col += [web] + [patch(f + 1001 + 1000 * i, (x + 100 * i, y, z), (0, 37.5 * s, 0), (0, 0, 200), (3, 16)) for i in (0, 1)]
+        face['column%d' % c] = list(web[1])
+        yc = y - 1.15 * s
+        for k, (z0, h) in enumerate(((zs + 1., 48.), (zs + 221., -48.))):
+            g = f + 3001 + 1000 * k
+            foot, up = patch(g, (x, yc, z0), (100, 0, 0), (0, -36. * s, 0), (8, 3)), patch(g + 500, (x, yc, z0), (100, 0, 0), (0, 0, h), (8, 4))
+            clip += [foot, up]
+            face['foot%d%d' % (c, k)], face['web%d%d' % (c, k)] = list(foot[1]), list(up[1])
+    q['columns'], q['clips'] = merge(*col), merge(*clip)
+    return q, face
+
+
+def side(q, elements, towards):
+    r"""``SPOS`` or ``SNEG``: the side of the elements that looks along ``towards``"""
+    P, E = q
+    a = np.array([P[i] for i in E[elements[0]]])
+    return 'SPOS' if np.dot(np.cross(a[1] - a[0], a[3] - a[0]), towards) > 0 else 'SNEG'
+
+
+def deck(seed=0):
+    r"""Lines of the deck; seed: of the random shifts of the nodes of the columns, 0 for none"""
+    q, face = parts()
+    if seed:
+        r = np.random.default_rng(seed)
+        q['columns'][0].update({k: x + 1e-6 * r.standard_normal(3) for k, x in q['columns'][0].items()})
+    L = ['*HEADING', 'two columns on clips between sheets, crushed by a heavy plate']
+    for n, (P, E) in q.items():
+        L += ['*NODE, NSET=%s' % n] + ['%d, %.15g, %.15g, %.15g' % (k, *x) for k, x in sorted(P.items())]
+        L += ['*ELEMENT, TYPE=S4, ELSET=%s' % n] + ['%d, %d, %d, %d, %d' % (k, *c) for k, c in sorted(E.items())]
+    for n, e in face.items():
+        L += ['*ELSET, ELSET=%s' % n] + [', '.join(map(str, e[i:i + 12])) for i in range(0, len(e), 12)]
+    for n in q:
+        L += decks.section(n, THICKNESS[n], 'steel' if n in ('dummies', 'ground') else '"2024-T3"')
+
+    def tie(name, slave, ps, master, pm, d, tol):                          # d: from the slave to the master
+        es, em = face.get(slave, list(q[ps][1])), face.get(master, list(q[pm][1]))
+        return ['*SURFACE, TYPE=ELEMENT, NAME=%s_S' % name, '%s, %s' % (slave, side(q[ps], es, np.array(d))),
+                '*SURFACE, TYPE=ELEMENT, NAME=%s_M' % name, '%s, %s' % (master, side(q[pm], em, -np.array(d))),
+                '*TIE, NAME=%s, POSITION TOLERANCE=%g, ADJUST=NO, TYPE=SURFACE TO SURFACE, NO ROTATION' % (name, tol), '%s_S, %s_M' % (name, name)]
+    for c, s in enumerate((1., -1.)):
+        L += tie('FOOT%d' % c, 'foot%d0' % c, 'clips', 'skin', 'skin', (0, 0, -1.), 1.3)
+        L += tie('HEAD%d' % c, 'foot%d1' % c, 'clips', 'sheet', 'sheet', (0, 0, 1.), 1.4)
+        for k in (0, 1):
+            L += tie('WEB%d%d' % (c, k), 'web%d%d' % (c, k), 'clips', 'column%d' % c, 'columns', (0, s, 0), 1.4)
+    L += tie('TOP', 'sheet', 'sheet', 'dummies', 'dummies', (0, 0, 1.), 53.6)
+    L += ['*MATERIAL, NAME="2024-T3"', '*DENSITY', '2.78e-06', '*ELASTIC', '73000000, 0.33', '*PLASTIC, HARDENING=JOHNSON COOK',
+          '420000, 683000, 0.73, 0., 0., 0.'] + decks.STEEL
+    L += ['*SURFACE, TYPE=ELEMENT, NAME=ground_BOTH', 'ground, SPOS', 'ground, SNEG', '*SURFACE INTERACTION, NAME=CONTACT1',
+          '*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=HARD', '*INITIAL CONDITIONS, TYPE=VELOCITY'] + ['%s, 3, -9140' % n for n in MOVING]
+    L += ['*BOUNDARY', 'ground, 1, 6', '*CONTACT', '*CONTACT INCLUSIONS, ALL EXTERIOR', '*CONTACT PROPERTY ASSIGNMENT', ', , CONTACT1']
+    return L + decks.step(T, MOVING, ['*DLOAD', ', GRAV, 9810, 0, 0, -1'], n=72, contact='ground_BOTH')
+
+
+class BulkViscosity:
+    r"""Linear bulk viscosity of shells, for a test of its effect; written in torch, not part of the solver
+
+    Parameters
+    ----------
+    block : Shell4, ShellQEPH or Shell4FI
+        Its geometry, thickness and material are used.
+    membrane, bending : float
+        Coefficients `b_m` and `b_b`; the default of Abaqus/Explicit is 0.06 for both.
+
+    Notes
+    -----
+    With the thickness `h`, the plane-stress wave speed `c = \sqrt{E / (\rho (1 - \nu^2))}`, `L = \sqrt A`, and the rates of the area strain `\dot\varepsilon` and of
+    the sum of the curvatures `\dot\kappa` at the centre of the element, `N = b_m \rho c L h \dot\varepsilon` is added to both direct membrane forces and
+    `M = b_b \rho c L (h^3 / 12) \dot\kappa` to both direct moments (Abaqus 2017, Analysis, *Explicit Dynamic Analysis*, bulk viscosity: there `L` is the length for the
+    scaling of the rotary inertia; the square root of the area is our choice). The quadratic term of solids is left out. The work is in ``eint``.
+    """
+
+    def __init__(self, block, membrane=0., bending=0.):
+        self.b, self.bm, self.bb = block, membrane, bending
+
+    def setup(self, solver):
+        import torch
+        self.c = torch.as_tensor(np.asarray(self.b.conn), device=solver.dev)
+        self.eint = torch.zeros(1, dtype=solver.dtype, device=solver.dev)
+        m = self.b.material
+        self.rc = (m.E * m.rho / (1. - m.nu ** 2)) ** 0.5
+        self.zero = torch.zeros(solver.nn, dtype=solver.dtype, device=solver.dev)
+
+    def masses(self, *a):
+        return self.zero, self.zero.clone()
+
+    def stable_dt(self, *a):
+        return self.zero[:1] + float('inf')
+
+    def forces(self, s, dt):
+        import torch
+        c, x = self.c, (s.X0 + s.u)[self.c]
+        d1, d2 = x[:, 2] - x[:, 0], x[:, 3] - x[:, 1]
+        n = torch.cross(d1, d2, dim=1)
+        a2 = n.norm(dim=1, keepdim=True)                              # twice the area
+        n = n / a2
+        g = torch.stack((-torch.cross(d2, n, dim=1), torch.cross(d1, n, dim=1)), 1) / a2[:, None]
+        g = torch.cat((g, -g), 1)                                     # gradients of the shape functions at the centre
+        h = self.b.thk
+        ng = torch.cross(n[:, None].expand_as(g), g, dim=2)
+        e, k = (g * s.v[c]).sum((1, 2)), (ng * s.w[c]).sum((1, 2))
+        q = self.rc * (0.5 * a2[:, 0]) ** 1.5 * h                     # rho c L h A
+        fe, fk = self.bm * q * e, self.bb * q * h ** 2 / 12. * k
+        s.fint.index_add_(0, c.flatten(), (fe[:, None, None] * g).reshape(-1, 3))
+        s.mint.index_add_(0, c.flatten(), (fk[:, None, None] * ng).reshape(-1, 3))
+        self.eint = self.eint + dt * (fe * e + fk * k).sum()
+
+
+class Split:
+    r"""Kinetic energy of the shells of a block in the four parts of the module Notes"""
+
+    def __init__(self, s, b):
+        import torch
+        self.s, self.c = s, torch.as_tensor(np.asarray(b.conn), device=s.dev)
+        self.m, self.i = b.masses(torch.ones(b.ne, dtype=s.dtype, device=s.dev))
+
+    def __call__(self):
+        import torch
+        s, c = self.s, self.c
+        x = (s.X0 + s.u)[c]
+        a = torch.cross(x[:, 2] - x[:, 0], x[:, 3] - x[:, 1], dim=1)
+        n = torch.zeros_like(s.u).index_add_(0, c.flatten(), a.repeat_interleave(4, 0))
+        n = n / n.norm(dim=1, keepdim=True).clamp_min(1e-30)
+        mean = (self.m[:, None] * s.v).sum(0) / self.m.sum()
+        spin = (n * s.w).sum(1)
+        q = dict(rigid=self.m.sum() * mean @ mean, shake=(self.m[:, None] * (s.v - mean) ** 2).sum(),
+                 drill=(self.i * spin ** 2).sum(), tilt=(self.i * ((s.w ** 2).sum(1) - spin ** 2)).sum())
+        return {k: 0.5e-6 * float(v) for k, v in q.items()}
+
+
+def run(seed=0, options=(), until=None, compiled=True):
+    r"""One run in crashproof
+
+    Parameters
+    ----------
+    seed : int
+        See :func:`deck`.
+    options : sequence of str
+        ``NAME=VALUE`` as for ``--set``.
+    until : float, optional
+        End time, s, also later than that of the step; the end of the step if not given.
+    compiled : bool
+        Compiled kernels where they know the options, else the torch blocks.
+
+    Returns
+    -------
+    dict
+        ``time`` (s) and, at these times in J, the energies of the model, ``plastic`` and the parts of the kinetic energy of each part;
+        ``velocity`` of the heavy plate (m/s), ``blocks`` (types that ran), ``increments`` and ``seconds``.
+    """
+    from crashproof.explicit.from_abaqus import SetEnergies, model_from_abaqus
+    from crashproof.explicit.fused_contact import fuse_contacts
+    from crashproof.explicit.fused_shell import fuse_model
+    from crashproof.explicit.fused_tied import fuse_ties
+    from crashproof.explicit.solver import CrashSolver
+    with tempfile.TemporaryDirectory() as d, warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        path = os.path.join(d, 'small.inp')
+        with open(path, 'w') as f:
+            f.write('\n'.join(deck(seed)) + '\n')
+        given = dict(o.split('=') for o in options)
+        largest = float(given.pop('step', STEP))
+        m = model_from_abaqus(path, s4=given.pop('s4', 'shell4fi'))
+    names = {k.split(':')[0].lower(): b for k, b in m.abaqus.blocks.items()}
+    both, thin = float(given.pop('viscosity', 0.)), [names[n] for n in names if n not in ('dummies', 'ground')]
+    bm, bb = float(given.pop('membrane', both)), float(given.pop('bending', both))
+    for k, v in given.items():
+        for x in (m.contacts if k.startswith('contact.') else names.values()):
+            if not hasattr(x, k.split('.')[-1]):
+                raise SystemExit('%s has no attribute %s' % (type(x).__name__, k))
+            setattr(x, k.split('.')[-1], float(v))
+    if compiled:
+        fuse_model(m), fuse_ties(m), fuse_contacts(m)
+    viscous = [BulkViscosity(b, bm, bb) for b in thin] if bm or bb else []
+    m.blocks += viscous
+    for c in m.contacts:                                      # as run_drop.py
+        c.rebuild_every, c.margin_user = 0, 4.
+    m.T = until or m.T
+    s = CrashSolver(m)
+    sets = {n: SetEnergies(s, b.abaqus_elements) for n, b in names.items() if n != 'ground'}
+    split = {n: Split(s, names[n]) for n in sets}
+    q = dict(options=list(options), seed=seed, blocks=sorted({type(b).__name__ for b in names.values()}), time=[], velocity=[],
+             energies={k: [] for k in ('ALLKE', 'ALLIE', 'ALLPD', 'ALLCT', 'ALLWK', 'damping')}, plastic={n: [] for n in sets}, kinetic={n: [] for n in sets})
+    heavy, t0, nxt = np.unique(names['dummies'].conn), time.time(), 0.
+
+    def sample():
+        q['time'].append(s.t)
+        q['velocity'].append(float(s.v[heavy, 2].mean()) / 1e3)
+        for k in q['energies']:
+            q['energies'][k].append(1e-6 * (sum(float(b.edamp.sum()) for b in names.values() if hasattr(b, 'edamp')) + sum(float(b.eint) for b in viscous) if k == 'damping' else s.E[k]))
+        for n in sets:
+            q['plastic'][n].append(1e-6 * sets[n].ALLPD(s))
+            q['kinetic'][n].append(split[n]())
+    while s.t < m.T * (1 - 1e-9):
+        if s.t >= nxt * (1 - 1e-9):
+            sample()
+            nxt += 5e-4
+        d = min(s.next_dt(), largest)
+        if not d > 0.:
+            raise RuntimeError('the increment is %g at %.4g s' % (d, s.t))
+        s.step(d)
+    sample()
+    q.update(increments=int(s.inc), seconds=time.time() - t0)
+    return q
+
+
+def ring(options=(), until=0.02, speed=500.):
+    r"""Share of the energy of vibration that one free clip still has
+
+    Parameters
+    ----------
+    options : sequence of str
+        ``viscosity=``, ``membrane=``, ``bending=`` or attributes of the shell, as in :func:`run`.
+    until : float
+        Time, s.
+    speed : float
+        Standard deviation of the random start velocities of the nodes, normal to the walls, mm/s; the material is elastic. The part that a rigid
+        body can have is taken out.
+
+    Returns
+    -------
+    list of (float, float)
+        Time in ms and the share left: kinetic energy, and internal energy without dissipation, over the first value.
+    """
+    from crashproof.explicit.fused_shell import fuse_model
+    from crashproof.explicit.model import CrashModel
+    from crashproof.explicit.plane_stress import ElasticPlaneStress
+    from crashproof.explicit.shell4fi import Shell4FI
+    from crashproof.explicit.solver import CrashSolver
+    import torch
+    g = parts()[0]['clips']
+    e = [c for k, c in g[1].items() if 13001 <= k < 14001]                # foot and web of the first clip
+    nodes = np.unique(e)
+    b = Shell4FI(np.searchsorted(nodes, np.array(e)), THICKNESS['clips'], ElasticPlaneStress(73e6, 0.33, 2.78e-6), N=5, thickness_rule='simpson')
+    given = dict(o.split('=') for o in options)
+    both = float(given.pop('viscosity', 0.))
+    v = BulkViscosity(b, float(given.pop('membrane', both)), float(given.pop('bending', both)))
+    for k, x in given.items():
+        if not hasattr(b, k):
+            raise SystemExit('the shell has no attribute %s' % k)
+        setattr(b, k, float(x))
+    X, c = np.array([g[0][int(n)] for n in nodes]), np.searchsorted(nodes, e)
+    n = np.zeros_like(X)
+    np.add.at(n, c, np.cross(X[c[:, 2]] - X[c[:, 0]], X[c[:, 3]] - X[c[:, 1]])[:, None])
+    start = np.random.default_rng(1).standard_normal((len(nodes), 1)) * speed * n / np.linalg.norm(n, axis=1)[:, None]
+    d = X - X.mean(0)
+    rigid = np.concatenate([np.tile(np.eye(3), (len(X), 1, 1)), np.cross(np.eye(3)[None], d[:, None]).transpose(0, 2, 1)], 2).reshape(-1, 6)
+    start = start - (rigid @ np.linalg.lstsq(rigid, start.ravel(), rcond=None)[0]).reshape(-1, 3)
+    m = CrashModel(X0=X, rot=np.ones(len(nodes), bool), blocks=[b, v], T=until)
+    m.v0 = start
+    fuse_model(m)
+    s, out, nxt = CrashSolver(m), [], 0.
+    while True:
+        if s.t >= nxt * (1 - 1e-9) or s.t >= until * (1 - 1e-9):
+            lost = float(v.eint) + float(b.edamp.sum())
+            out.append((1e3 * s.t, s.E['ALLKE'] + s.E['ALLIE'] - lost))
+            nxt += until / 8
+        if s.t >= until * (1 - 1e-9):
+            return [(t, x / out[0][1]) for t, x in out]
+        s.step(min(s.next_dt(), STEP))
+
+
+def store(paths):
+    r"""``small_crush.json``: ``ring`` {options: [[ms, share], ...]} and ``crush`` {options: [numbers of a seed, ...]}, from files of ``run`` and ``ring``"""
+    out = dict(ring={}, crush={}, flight={})
+    for path in sorted(paths):
+        with open(path) as f:
+            q = json.load(f)
+        name = ' '.join(q['options']) or 'as the reader'
+        if 'share' in q:
+            out['ring'][name] = q['share']
+            continue
+        t = 1e3 * np.array(q['time'])
+        part = lambda p, kinds: np.array([sum(x[k] for k in kinds) for x in q['kinetic'][p]])
+        if t[-1] > 1e3 * T + 1.:                                          # a long flight: vibration of clips and columns, means over 10 ms
+            for kind, kinds in (('spin about the normal', ('drill',)), ('all other vibration', ('shake', 'tilt'))):
+                x = part('clips', kinds) + part('columns', kinds)
+                out['flight'][name + ', ' + kind] = [[float(a), float('%.4g' % x[(t >= a - 5.01) & (t <= a + 5.01)].mean())] for a in np.arange(35., t[-1], 20.)]
+            continue
+        n = {'plastic_' + p: q['plastic'][p][-1] for p in ('columns', 'clips')}
+        n.update(seed=q['seed'], plastic=q['energies']['ALLPD'][-1], contact=q['energies']['ALLCT'][-1], rebound=max(q['velocity']),
+                 stop=float(t[next(i for i, v in enumerate(q['velocity']) if v > 0.)]), clips=float(part('clips', ('drill', 'shake', 'tilt'))[t >= 26.].mean()))
+        out['crush'].setdefault(name, []).append({k: float('%.4g' % v) for k, v in n.items()})
+    with open(os.path.join(HERE, 'small_crush.json'), 'w') as f:
+        json.dump(out, f, separators=(',', ':'), sort_keys=True)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('what', choices=['deck', 'run', 'ring', 'store'])
+    p.add_argument('out', nargs='*')
+    p.add_argument('--seed', type=int, default=0)
+    p.add_argument('--set', nargs='+', default=[], dest='options')
+    p.add_argument('--until', type=float)
+    p.add_argument('--torch', action='store_true', help='no compiled kernels')
+    a = p.parse_args(argv)
+    if a.what == 'store':
+        store(a.out)
+        return 0
+    a.out = a.out[0] if a.out else None
+    if a.what == 'deck':
+        if not a.out:
+            p.error('deck needs the name of the file')
+        with open(a.out, 'w') as f:
+            f.write('\n'.join(deck(a.seed)) + '\n')
+        return 0
+    if a.what == 'ring':
+        q = ring(a.options, a.until or 0.02)
+        print(' '.join(a.options) or 'as the reader', ' '.join('%.1f ms: %.4f' % x for x in q))
+        if a.out:
+            with open(a.out, 'w') as f:
+                json.dump(dict(options=a.options, share=[[round(t, 1), round(x, 4)] for t, x in q]), f)
+        return 0
+    if not a.out:
+        p.error('run needs the name of the file for the curves')
+    q = run(a.seed, a.options, a.until, not a.torch)
+    with open(a.out, 'w') as f:
+        json.dump(q, f)
+    e = {k: v[-1] for k, v in q['energies'].items()}
+    print(' '.join(q['options']) or 'as the reader', 'seed', a.seed, q['blocks'], '%d increments, %.0f s' % (q['increments'], q['seconds']))
+    print('   end %.1f ms, J: ' % (1e3 * q['time'][-1]) + ', '.join('%s %.1f' % x for x in e.items()) + '; velocity %.3f m/s' % q['velocity'][-1])
+    for n, k in q['kinetic'].items():
+        print('   %-8s plastic %7.1f   kinetic ' % (n, q['plastic'][n][-1]) + '  '.join('%s %8.3f' % x for x in k[-1].items()))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
