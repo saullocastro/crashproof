@@ -65,7 +65,8 @@ class AMS:
         No iteration when `\|r_0\|^2` is below this value, in force squared units of the model
         (OpenRadioss: 1e-10). Default 1e-10.
     blocks : sequence of int, optional
-        Indices into ``model.blocks`` of the scaled blocks. Default ``None``: all blocks.
+        Indices into ``model.blocks`` of the scaled blocks. Default ``None``: all blocks
+        with elements (gravity is a block without).
     elements : dict, optional
         ``{block index: (ne,) bool array}``: the scaled elements of a block (a part selection,
         as the part group of ``/AMS``). Default: all elements of the scaled blocks.
@@ -318,6 +319,23 @@ class AMS:
                         '(supported: Shell4/ShellQEPH, Shell3, Hex8R, or a block with '
                         'ams_element_data())')
 
+    def scaled_ids(self, blocks):
+        r"""Indices of the scaled blocks
+
+        Parameters
+        ----------
+        blocks : list
+            ``model.blocks``.
+
+        Returns
+        -------
+        list of int
+            ``blocks`` of the class, or by default all but those without elements (``no_elements``: gravity, a fixed time step).
+        """
+        if self.block_ids is not None:
+            return self.block_ids
+        return [i for i, b in enumerate(blocks) if not getattr(b, 'no_elements', False)]
+
     def setup(self, solver):
         r"""Element data, initial added masses and rotary inertias, time step
 
@@ -332,7 +350,7 @@ class AMS:
         self.dev, self.dtype, self.nn = solver.dev, solver.dtype, solver.nn
         if self.tsca is None:
             self.tsca = float(model.dt_factor)
-        ids = list(range(len(model.blocks))) if self.block_ids is None else self.block_ids
+        ids = self.scaled_ids(model.blocks)
         self.blocks = [model.blocks[i] for i in ids]
         self.others = [b for i, b in enumerate(model.blocks) if i not in ids]
         self.data, self.sel, self.dmel, self.kappa, self.conn = [], [], [], [], []

@@ -958,7 +958,8 @@ class ElementGravity(_Gravity):
     Notes
     -----
     `f_i = g\,a(t) \sum_e m_e^i` with the share `m_e^i` of the node in the lumped mass of the element, without mass scaling. The
-    weight of the secondary node of a tie stays at that node, whose tie moves it on together with its moment.
+    weight of the secondary node of a tie stays at that node, whose tie moves it on together with its moment. The nodes that a
+    pretension section adds to the model later take over elements, so they have weight too; the section moves it to their masters.
     """
 
     def __init__(self, blocks, nn, dof, g, amplitude, elements=None, added=None):
@@ -969,11 +970,24 @@ class ElementGravity(_Gravity):
             for b, k in elements:
                 self._rows.setdefault(id(b), []).append(k)
 
+    def setup(self, solver):
+        r"""As a block: note the solver and all its nodes
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        """
+        super().setup(solver)
+        self.nodes = np.arange(solver.nn)
+
     @property
     def value(self):
         r"""Forces (nn,) with the amplitude 1"""
         if self._value is None:
-            m = np.zeros(len(self.nodes)) if self._added is None else np.array(self._added, float)
+            m = np.zeros(len(self.nodes))
+            if self._added is not None:
+                m[:len(self._added)] = self._added
             for b in self._blocks:
                 f = torch.zeros(b.ne, dtype=self.dtype, device=self.dev)
                 f[slice(None) if self._rows is None else self._rows.get(id(b), [])] = 1.
@@ -3279,7 +3293,7 @@ class SetEnergies:
         want[elements] = True
         self.rows, self.m = [], torch.zeros(solver.nn, dtype=solver.dtype, device=solver.dev)
         self.i = torch.zeros_like(self.m)
-        for b in solver.model.abaqus.blocks.values():
+        for b in solver.model.blocks:
             e = np.asarray(getattr(b, 'abaqus_elements', []), np.int64)
             q = (e < len(want)) & want[np.minimum(e, len(want) - 1)] if len(e) else np.zeros(0, bool)
             if q.any():
@@ -3321,20 +3335,31 @@ def agent_output_from_abaqus(solver, run_dir, **kw):
 
     Parameters
     ----------
-    solver : CrashSolver
+    solver : CrashSolver or DistributedSolver
     run_dir : str
     **kw
         Passed to :class:`~crashproof.explicit.agent_output.AgentOutput` (override the deck).
 
     Returns
     -------
-    AgentOutput
+    AgentOutput or DistributedOutput
+        The second for a :class:`~crashproof.explicit.distributed.DistributedSolver`; all processes call this function.
+
+    Raises
+    ------
+    NotImplementedError
+        For the contact forces ``CFT`` in a decomposed run, which does not gather them.
     """
     from crashproof.explicit.agent_output import AgentOutput, Probe
-    out = solver.model.abaqus.output
+    many = hasattr(solver, 'dec')                              # the probes then read the whole model on the host of process 0
+    out = (solver.global_model if many else solver.model).abaqus.output
+    dev = torch.device('cpu') if many else solver.dev
+    if many and out['contact_history']:
+        raise NotImplementedError('contact forces CFT of %s: not gathered in a run with several processes'
+                                  % ', '.join(n for n, _ in out['contact_history']))
     probes = []
     for nset, nodes, vars_ in out['node_history']:
-        idx = torch.as_tensor(np.asarray(nodes), device=solver.dev)
+        idx = torch.as_tensor(np.asarray(nodes), device=dev)
         exp = []
         for v in vars_:
             if v in ('U', 'V', 'UR', 'RF', 'A'):
@@ -3357,17 +3382,26 @@ def agent_output_from_abaqus(solver, run_dir, **kw):
                                                           'a': 'acceleration'}[attr],
                                 '%s of the nodes of %s' % (v, nset), shape=(len(nodes),)))
     for name, nodes in out['contact_history']:
-        idx = torch.as_tensor(nodes, device=solver.dev)
+        idx = torch.as_tensor(nodes, device=dev)
         for c in range(3):
             probes.append(Probe('CFT%d_%s' % (c + 1, name), lambda s, c=c, i=idx: float(s.fcont[i, c].sum()), 'force',
                                 'contact force on the surface %s' % name))
-    for name, els, vars_ in out['set_energies']:
-        q = SetEnergies(solver, els)
+    sets = {}                                                  # filled below, when the solver that the probes read exists
+    for name, _, vars_ in out['set_energies']:
         for v in vars_:
-            probes.append(Probe('%s_%s' % (v, name), lambda s, q=q, v=v: getattr(q, v)(s), 'energy', '%s of the element set %s' % (v, name)))
+            probes.append(Probe('%s_%s' % (v, name), lambda s, n=name, v=v: getattr(sets[n], v)(s), 'energy',
+                                '%s of the element set %s' % (v, name)))
     args = dict(hist_dt=out.get('hist_dt'), fields_dt=out.get('fields_dt'), probes=probes)
     args.update(kw)
-    return AgentOutput(solver, run_dir, **args)
+    if many:
+        from crashproof.explicit.distributed import DistributedOutput
+        w = DistributedOutput(solver, run_dir, **args)
+    else:
+        w = AgentOutput(solver, run_dir, **args)
+    whole = w.view if many else solver
+    if whole is not None:
+        sets.update((name, SetEnergies(whole, els)) for name, els, _ in out['set_energies'])
+    return w
 
 
 def check(path, json_path=None, stream=None):

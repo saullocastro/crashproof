@@ -32,6 +32,7 @@ from crashproof.explicit.agent_output import AgentOutput, node_probe  # noqa: E4
 from crashproof.explicit.batch_models import BatchSolver  # noqa: E402
 from crashproof.explicit.distributed import DistributedOutput  # noqa: E402
 from crashproof.explicit.failure_index import StrengthAssessment  # noqa: E402
+from crashproof.explicit.from_abaqus import agent_output_from_abaqus  # noqa: E402
 from crashproof.explicit.restart import load_restart, rank_path, save_restart  # noqa: E402
 from crashproof.explicit.sections import Section  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
@@ -87,17 +88,21 @@ def outputs(model, read=True):
 
 
 def attach(s):
-    r"""The outputs that need the solver (levels ``strength`` and ``agent`` of ``output``)"""
+    r"""The outputs that need the solver (levels ``strength``, ``agent`` and ``sets`` of ``output``)"""
     m = getattr(s, 'global_model', s.model)
     k = m.__dict__.get('output')
     if k == 'strength':
         a = StrengthAssessment(every=10)
         a.setup(s)
         s.model.monitors.append(a)
-    elif k == 'agent':
-        kw = dict(hist_every=10, probes=[node_probe('tip', [8, 17, 26], 'U', reduce='mean')], handle_signals=False)
+    elif k in ('agent', 'sets'):
+        kw = dict(hist_every=10, handle_signals=False)
         d = tempfile.mkdtemp(dir=os.environ.get('CP_MATRIX_DIR')) if not hasattr(s, 'dec') else os.environ['CP_MATRIX_DIR']
-        m.agent = DistributedOutput(s, d, **kw) if hasattr(s, 'dec') else AgentOutput(s, d, **kw)
+        if k == 'sets':
+            m.agent = agent_output_from_abaqus(s, d, **kw)
+        else:
+            m.agent = (DistributedOutput if hasattr(s, 'dec') else AgentOutput)(s, d, probes=[node_probe('tip', [8, 17, 26], 'U', reduce='mean')],
+                                                                                **kw)
         m.agent.dir_ = d
         m.agent.start()
     return s
@@ -389,13 +394,20 @@ def closed_form(row, x, scale=1.):
     the masses and the half-step velocities is not exact and not used."""
     m = M.build(row, scale=scale)
     body, m.monitors, m.walls, m.contacts = m.rigid, [], [], []
-    if row.get('kin') not in ('tied', 'rbe3'):                 # these conserve the momentum of the masses that they moved to the main nodes
-        m.rigid = []
-    mass = CrashSolver(m).mass.numpy()
+    if row.get('kin') != 'rbe3':                               # this and the ties conserve the momentum of the masses that they moved to the main nodes
+        m.rigid = [r for r in m.rigid if isinstance(r, M.TiedType2)]
+    s = CrashSolver(m)
+    mass = s.mass.numpy()
     t, dt = x['N'][1], x['dt']
     F = np.zeros(3)
     for ld in m.loads:                                         # all constant
         F[ld.dof] += float(np.broadcast_to(ld.value, np.shape(ld.nodes)).sum())
+    if row.get('load') == 'gravity':                           # the weight against the masses, without those of the elements left out
+        g = m.loads[-1]
+        half = torch.zeros(s.model.blocks[1].ne, dtype=s.dtype)
+        half[s.model.blocks[1].ne // 2:] = 1.
+        out = float(s.model.blocks[1].masses(half)[0].sum())
+        F[g.dof] += M.GRAVITY * (mass.sum() - out) - float(np.sum(g.value))
     q = mass[:, None]
     P0, P, S = (q * m.v0).sum(0), (q * x['n:v']).sum(0), (q * x['n:u']).sum(0)
     size = np.abs(q * m.v0).sum() + np.abs(F).sum() * t

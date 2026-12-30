@@ -16,6 +16,10 @@ take the section "Unreleased".
 - **`*INITIAL CONDITIONS, TYPE=ROTATING VELOCITY` with the axis on the second line**, the documented form, stopped the reader; it is read now.
 - **New for Abaqus decks**: `*DLOAD` `GRAV`, `*CONTACT OUTPUT` `CFT`, `*ENERGY OUTPUT` of element sets, `s4='qeph'` and `'shell4'`, and a script for
   fuselage drop tests, `verif/crash/fuselage_drop/run_drop.py`. `Type25(rebuild_every=0)` searches by distance only.
+- **Gravity with selective mass scaling or a pretension now runs.** `AMS()` without `blocks` counted the load `*DLOAD, GRAV` or `/GRAV` as an element block
+  and stopped with a `TypeError`; a pretension section attached after an `ElementGravity` stopped the set-up with an error of array shapes.
+- **Output requests of Abaqus decks in decomposed runs**: `agent_output_from_abaqus` takes a `DistributedSolver` too, with the energies of element
+  sets. `CFT` is refused there, with the reason.
 - **The increment after a deletion by `TimeStepErosion` was too short with CUDA graphs** when a deleted element had set it: the graphs still used the
   time step of the deleted element once. The runs were stable, but not those without graphs (0.4 % in one increment of the case found).
 - **Layered shells about as thick as long got a time step that was too long.** The step was that of the membrane waves, but in a sandwich the bending

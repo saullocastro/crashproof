@@ -760,7 +760,7 @@ class CrashSolver:
         elements or None for all, time steps)``"""
         ams, f = self._dt_ams(), self.model.dt_factor
         if ams is not None:                                    # the steps with the added mass contain a safety factor
-            ids = range(len(self.model.blocks)) if ams.block_ids is None else ams.block_ids
+            ids = ams.scaled_ids(self.model.blocks)
             eff = {i: x / f for i, x in zip(ids, ams.dt_eff)}
         for i, b in enumerate(self.model.blocks):
             if ams is None:

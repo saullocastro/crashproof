@@ -521,6 +521,13 @@ Joints between surfaces
       - yes
       - yes
       - yes
+    * - ``tie-penalty``
+      - torch (5)
+      - no (6)
+      - yes
+      - no (6)
+      - no (7)
+      - no (7)
 
 Ties and rigid bodies
 ---------------------
@@ -544,12 +551,12 @@ Ties and rigid bodies
       - yes
       - yes
     * - ``tied-rupture``
-      - torch (5)
-      - no (6)
+      - torch (8)
+      - no (9)
       - yes
-      - no (6)
+      - no (9)
       - yes
-      - no (6)
+      - no (9)
     * - ``rigid``
       - yes
       - yes
@@ -565,19 +572,33 @@ Ties and rigid bodies
       - yes
       - yes
     * - ``rbe2``
-      - torch (7)
-      - no (8)
+      - torch (10)
+      - no (11)
       - yes
-      - no (8)
+      - no (11)
       - yes
-      - no (8)
+      - no (11)
     * - ``rbe3``
-      - torch (9)
-      - no (10)
+      - torch (12)
+      - no (13)
       - yes
-      - no (10)
+      - no (13)
       - yes
-      - no (10)
+      - no (13)
+    * - ``tie-chain``
+      - yes
+      - yes
+      - yes
+      - yes
+      - yes
+      - yes
+    * - ``tie-twice``
+      - torch (5)
+      - no (6)
+      - yes
+      - no (6)
+      - no (14)
+      - no (14)
 
 Contacts (with friction)
 ------------------------
@@ -601,12 +622,12 @@ Contacts (with friction)
       - yes
       - yes
     * - ``type11``
-      - torch (11)
-      - no (12)
+      - torch (15)
+      - no (16)
       - yes
-      - no (12)
+      - no (16)
       - yes
-      - no (12)
+      - no (16)
     * - ``type24``
       - yes
       - yes
@@ -615,6 +636,13 @@ Contacts (with friction)
       - yes
       - yes
     * - ``type25``
+      - yes
+      - yes
+      - yes
+      - yes
+      - yes
+      - yes
+    * - ``general``
       - yes
       - yes
       - yes
@@ -671,6 +699,13 @@ Loads and prescribed motions
       - yes
       - yes
       - yes
+    * - ``gravity``
+      - torch (17)
+      - yes
+      - yes
+      - yes
+      - no (18)
+      - no (18)
 
 Rigid walls
 -----------
@@ -723,11 +758,11 @@ Rigid walls
       - yes
     * - ``mass-scaling-contact``
       - yes
-      - no (13)
+      - no (19)
       - yes
-      - no (13)
-      - no (14)
-      - no (14)
+      - no (19)
+      - no (20)
+      - no (20)
 
 Damping and pretension
 ----------------------
@@ -767,15 +802,15 @@ Damping and pretension
     * - ``pretension-solid``
       - yes
       - yes
-      - no (15)
-      - no (15)
+      - no (21)
+      - no (21)
       - yes
       - yes
     * - ``pretension-line``
       - yes
       - yes
-      - no (15)
-      - no (15)
+      - no (21)
+      - no (21)
       - yes
       - yes
 
@@ -819,8 +854,8 @@ Deletion
       - yes
       - yes
       - yes
-      - no (16)
-      - no (16)
+      - no (22)
+      - no (22)
 
 Sensors
 -------
@@ -842,14 +877,14 @@ Sensors
       - yes
       - yes
       - yes
-      - no (17)
+      - no (23)
     * - ``gate-load``
       - yes
       - yes
       - yes
       - yes
       - yes
-      - no (18)
+      - no (24)
     * - ``stop``
       - yes
       - yes
@@ -888,11 +923,11 @@ Time step
       - yes
     * - ``ams``
       - yes
-      - no (19)
-      - no (20)
-      - no (20)
+      - no (25)
+      - no (26)
+      - no (26)
       - yes
-      - no (19)
+      - no (25)
 
 Output
 ------
@@ -911,18 +946,25 @@ Output
     * - ``section``
       - yes
       - yes
-      - no (21)
-      - no (21)
-      - no (22)
-      - no (22)
+      - no (27)
+      - no (27)
+      - no (28)
+      - no (28)
     * - ``strength``
       - yes
       - yes
       - yes
       - yes
-      - no (23)
-      - no (23)
+      - no (29)
+      - no (29)
     * - ``agent``
+      - yes
+      - yes
+      - yes
+      - yes
+      - yes
+      - yes
+    * - ``sets``
       - yes
       - yes
       - yes
@@ -937,22 +979,28 @@ Notes
 2. block QuadraticBeam is not compiled: no compiled version of QuadraticBeam
 3. KJoint2: no compiled version of KJoint2
 4. block KJoint2 is not compiled: no compiled version of KJoint2
-5. TYPE2: tied interface TYPE2 with rupture (TieRupture) has no compiled version
-6. tied interface TYPE2 is not compiled: tied interface TYPE2 with rupture (TieRupture) has no compiled version
-7. RBE2: no compiled version
-8. rigid body RBE2 is not compiled
-9. RBE3: no compiled version
-10. rigid body RBE3 is not compiled
-11. contact TYPE11: Type11 has no compiled version
-12. contact Type11 is not compiled
-13. hook NodalContactMassScaling in model.walls has no evaluation on the device
-14. hooks in model.walls (NodalContactMassScaling): they may read or change nodes of other partitions
-15. PretensionSection in model.walls: it repeats the start of the run with the forces of the preload
-16. monitors (Erosion): it would read the nodes and elements of one partition only
-17. a contact is switched by a sensor (GatedContact), which a decomposed run evaluates on the host
-18. a load or prescribed motion is switched by a sensor, which a decomposed run evaluates on the host
-19. selective mass scaling
-20. selective mass scaling (model.ams), whose equations join all nodes
-21. attached sections (sections.attach_sections)
-22. attached sections (sections.attach_sections): a section adds the forces of single elements while a torch block computes them, and its elements would be in several partitions; run in one process, or use the reaction of a support or the force of a rigid wall or body
-23. it would judge one partition only
+5. TiePenalty: no compiled version of TiePenalty
+6. block TiePenalty is not compiled: no compiled version of TiePenalty
+7. block 3: TiePenalty, whose springs join nodes of several partitions and are not evaluated in every process
+8. TYPE2: tied interface TYPE2 with rupture (TieRupture) has no compiled version
+9. tied interface TYPE2 is not compiled: tied interface TYPE2 with rupture (TieRupture) has no compiled version
+10. RBE2: no compiled version
+11. rigid body RBE2 is not compiled
+12. RBE3: no compiled version
+13. rigid body RBE3 is not compiled
+14. block 4: TiePenalty, whose springs join nodes of several partitions and are not evaluated in every process
+15. contact TYPE11: Type11 has no compiled version
+16. contact Type11 is not compiled
+17. ElementGravity: no compiled version of ElementGravity
+18. block 2: ElementGravity, which weighs the elements of the whole model, but the masses of a process are those of its partition
+19. hook NodalContactMassScaling in model.walls has no evaluation on the device
+20. hooks in model.walls (NodalContactMassScaling): they may read or change nodes of other partitions
+21. PretensionSection in model.walls: it repeats the start of the run with the forces of the preload
+22. monitors (Erosion): it would read the nodes and elements of one partition only
+23. a contact is switched by a sensor (GatedContact), which a decomposed run evaluates on the host
+24. a load or prescribed motion is switched by a sensor, which a decomposed run evaluates on the host
+25. selective mass scaling
+26. selective mass scaling (model.ams), whose equations join all nodes
+27. attached sections (sections.attach_sections)
+28. attached sections (sections.attach_sections): a section adds the forces of single elements while a torch block computes them, and its elements would be in several partitions; run in one process, or use the reaction of a support or the force of a rigid wall or body
+29. it would judge one partition only
