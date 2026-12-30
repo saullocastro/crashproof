@@ -77,7 +77,8 @@ MODULES = {
     'solid_cuda': (['fex_solid_cuda.cpp', 'fex_solid_k3d.cu', 'fex_solid_kpt4.cu', 'fex_solid_kpt10.cu',
                     'fex_solid_kpt6.cu', 'fex_solid_kfoam.cu'], [], False),
     'shell_cpu': (['fex_shell_cpu.cpp'] + ['fex_shell_loops%d.cpp' % k for k in range(6)]
-                  + ['fex_shell_tloops%d.cpp' % k for k in (0, 2, 4, 5)], [], True),
+                  + ['fex_shell_tloops%d.cpp' % k for k in (0, 2, 4, 5)]
+                  + ['fex_shell_pts%s.cpp' % k for k in ('', '_avx2', '_avx512')], ['-ffp-contract=off'], True),
     'shell_cuda': (['fex_shell_cuda.cpp'] + ['fex_shell_k%d.cu' % k for k in range(6)]
                    + ['fex_shell_t%d.cu' % k for k in (0, 2, 4, 5)], [], False),
     'shell4fi_cpu': (['fex_shell4fi_cpu.cpp'] + ['fex_shell_fi_loops%s.cpp' % k for k in ('', '_avx2', '_avx512')],

@@ -1,0 +1,150 @@
+r"""Vector loops of the CPU: Hex8R (csrc/fex_solid_v.h) and the points of J2 shells (csrc/fex_shell_pts.h)
+
+Every instruction set gives the same bits; the loops for one element at a time, which CUDA compiles, give the same to round-off. The
+comparison with the torch blocks is in test_fused_solid.py, test_fused_shell.py and test_fused_shell3.py, which run these loops."""
+import types
+
+import numpy as np
+import pytest
+import torch
+
+from crashproof.explicit.fused_shell import fuse_model
+from crashproof.explicit.hex8r import ElasticSolid, Hex8R
+from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening
+from crashproof.explicit.shell3 import Shell3
+from crashproof.explicit.shell4 import Shell4, ShellQEPH
+from crashproof.explicit.solid_materials import J2JohnsonCookSolid
+
+E, NU, RHO = 73., .33, 2.78e-6
+
+
+def hardening(**k):
+    return JohnsonCookHardening(**{**dict(a=.42, b=.683, n=.73, c=.02, eps_dot0=1e-3), **k})
+
+
+def fields(X, shell):
+    rng = np.random.default_rng(1)
+    T = torch.as_tensor
+    s = types.SimpleNamespace(dev=torch.device('cpu'), dtype=torch.float64, nn=len(X), X0=T(X), u=torch.zeros(len(X), 3, dtype=torch.float64))
+    s.v = T(np.outer(X[:, 0], (6., -2., 1.)) / X.max() * 3. + 1.5 * rng.standard_normal(X.shape))
+    s.w = T(.3 * rng.standard_normal(X.shape))
+    s.fint, s.mint = torch.zeros_like(s.X0), torch.zeros_like(s.X0)
+    return s
+
+
+def hexes(n=3):
+    g = np.stack(np.meshgrid(*[np.arange(n + 1)] * 3, indexing='ij'), 3).reshape(-1, 3)
+    k = lambda i, j, l: (i * (n + 1) + j) * (n + 1) + l
+    i, j, l = np.stack(np.meshgrid(*[np.arange(n)] * 3, indexing='ij'), 3).reshape(-1, 3).T
+    conn = np.stack([k(i, j, l), k(i + 1, j, l), k(i + 1, j + 1, l), k(i, j + 1, l), k(i, j, l + 1), k(i + 1, j, l + 1), k(i + 1, j + 1, l + 1),
+                     k(i, j + 1, l + 1)], 1)
+    return g * 5. + 0.6 * np.random.default_rng(0).standard_normal(g.shape), conn
+
+
+def sheet(n=5):
+    x, y = np.meshgrid(np.arange(n + 1.) * 5, np.arange(n + 1.) * 5, indexing='ij')
+    i, j = np.meshgrid(np.arange(n), np.arange(n), indexing='ij')
+    a = (i * (n + 1) + j).ravel()
+    X = np.stack((x, y, 2. * np.sin(x / 9.) * np.cos(y / 8.)), 2).reshape(-1, 3)
+    return X, np.stack((a, a + n + 1, a + n + 2, a + 1), 1)
+
+
+def run(block, X, isa, steps=60, dt=2e-4):
+    s = fields(X, False)
+    fuse_model(types.SimpleNamespace(blocks=[block]), strict=True)
+    block.setup(s)
+    if isa:
+        block.isa = isa
+    out = []
+    for _ in range(steps):
+        s.u = s.u + dt * s.v
+        s.fint.zero_(), s.mint.zero_()
+        block.forces(s, dt)
+        out.append(s.fint.clone())
+        out.append(s.mint.clone())
+    f = getattr(block, 'stable_dt_current', None)
+    dte = f(s).clone() if f else torch.zeros(1)
+    state = [getattr(block, k).clone() for k in ('sig', 'sv', 'eint', 'edis', 'ehg', 'active', 'thk', 'off') if hasattr(block, k)]
+    return s, block, [torch.stack(out), dte] + state
+
+
+def available(block):
+    out = []
+    for q in ('avx512', 'avx2', 'base'):
+        try:
+            block.isa = q
+            out.append(q)
+        except RuntimeError:
+            pass
+    return out
+
+
+def compare(make, X, tol=1e-10):
+    _, b, first = run(make(), X, None)
+    sets = available(b)
+    assert 'base' in sets
+    for q in sets:
+        for x, y in zip(first, run(make(), X, q)[2]):
+            assert torch.equal(x, y), q
+    for x, y in zip(first, run(make(), X, 'scalar')[2]):
+        if x.dtype == torch.bool:
+            assert torch.equal(x, y)
+        elif x.numel():
+            ok = torch.isfinite(y)                    # infinite: time step of a deleted element
+            assert torch.equal(torch.isfinite(x), ok) and not torch.isnan(x).any()
+            assert float((x[ok] - y[ok]).abs().max()) <= tol * float(y[ok].abs().max())
+    return first
+
+
+HEX = {'elastic': (lambda: ElasticSolid(E, NU, RHO), dict(stress_update='jaumann')),
+       'jaumann': (lambda: J2JohnsonCookSolid(E, NU, RHO, hardening()), dict(stress_update='jaumann', hourglass='stiffness', bv_form='abaqus')),
+       'corotational': (lambda: J2JohnsonCookSolid(E, NU, RHO, hardening(eps_max=.005)), dict(hourglass='physical', bv_energy='trapezoid')),
+       'hypo': (lambda: J2JohnsonCookSolid(E, NU, RHO, hardening(n=1., sig_max=.5), pressure='hypo', return_mapping='linearised'),
+                dict(hourglass='none', length='radioss')),
+       'viscous': (lambda: J2JohnsonCookSolid(E, NU, RHO, hardening(c=0.)), dict(hg_plastic='elastic', time_step='current'))}
+
+
+@pytest.mark.parametrize('case', HEX)
+def test_hex8r(case):
+    mat, opt = HEX[case]
+    X, conn = hexes()                                 # 27 elements: the last batch is not full
+    out = compare(lambda: Hex8R(conn, mat(), **opt), X)
+    if case != 'elastic':
+        assert float(out[3][:, 0].max()) > 5e-3       # they flow
+    if case == 'corotational':
+        assert 0 < int(out[-1].sum()) < len(conn)     # some are deleted
+
+
+def test_hex8r_time_step_with_the_forces():
+    r"""The time steps written with the forces are those evaluated on their own, and are not kept when something has changed"""
+    X, conn = hexes()
+    s, b, out = run(Hex8R(conn, J2JohnsonCookSolid(E, NU, RHO, hardening()), time_step='current'), X, None)
+    kept = b._dt_of
+    assert kept is not None and torch.equal(b.stable_dt_current(s), out[1]) and b._dt_of == kept
+    b._dt_of = None
+    assert torch.equal(b.stable_dt_current(s), out[1])            # else a restart would not continue with the same bits
+    s, b, out = run(Hex8R(conn, J2JohnsonCookSolid(E, NU, RHO, hardening()), time_step='current'), X, None)
+    b.active[3] = False
+    assert b.stable_dt_current(s)[3] == np.inf
+    s.v *= -3.                                        # compression: the bulk viscosity shortens them
+    assert not torch.equal(b.stable_dt_current(s)[4:], out[1][4:])
+
+
+def test_settings_that_stay_scalar():
+    X, conn = hexes()
+    s, b, _ = run(Hex8R(conn, ElasticSolid(E, NU, RHO), gradient='centre'), X, None, steps=1)
+    assert b.isa == 'scalar'
+    with pytest.raises(RuntimeError, match='not available'):
+        b.isa = 'base'
+
+
+@pytest.mark.parametrize('kind', ['bt', 'qeph', 'tri'])
+@pytest.mark.parametrize('N', [3, 9])
+def test_points_of_shells(kind, N):
+    X, conn = sheet()
+    if kind == 'tri':
+        conn = np.concatenate((conn[:, [0, 1, 2]], conn[:, [0, 2, 3]]))
+    cls = dict(bt=Shell4, qeph=ShellQEPH, tri=Shell3)[kind]
+    for k in (dict(), dict(c=0., n=1.), dict(eps_max=.05)):
+        out = compare(lambda: cls(conn, 1.6, J2JohnsonCookPlaneStress(E, NU, RHO, hardening(**k)), N=N), X)
+        assert float(out[3][..., 0].max()) > 5e-3
