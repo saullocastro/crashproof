@@ -29,6 +29,8 @@ take the section "Unreleased".
   reads as a dict of floats, but the energies of elements and contacts are added when they are read, so a caller who changes `block.eint` between two increments sees
   the changed sum. Solids with
   a corotational update and the coupon solver no longer meet a slow path of `pow` (`Tet4` 10 times, coupons 1.8 times faster; `precision='mixed'` is no longer faster than `fp64` on the CPU). A comparison with Abaqus/Explicit on the same cores is in `doc/source/performance.rst`.
+- **Decomposed runs on the CPU could hang at their end**, mostly when the processes share cores: destroying the gloo process group in `distributed.spawn` could
+  wait for ever for a thread of gloo that waited for the interpreter lock. The processes now leave that thread time to finish.
 - **`TimeStepErosion` with compiled blocks: the increment after a deletion of triangles was too long, and springs were deleted that torch leaves.**
   Deleted `Shell3` elements keep their first time step (since 27 December 2026, commit 330be50), but with compiled blocks they had
   an infinite one in the first increment after the deletion, so this increment was longer than with torch blocks when the
