@@ -325,6 +325,9 @@ class CrashSolver:
         # blocks, masses
         m = torch.zeros(nn, dtype=dtype, device=self.dev)
         Ir = torch.zeros(nn, dtype=dtype, device=self.dev)
+        if self._sum_dt and (getattr(model, 'dt_nodal', None) or model.ams is not None):
+            raise ValueError("dt_bound = 'element' cannot be combined with dt_nodal or selective mass scaling, which take the stiffness of the "
+                             "elements from their standard steps")
         for b in model.blocks:
             b.setup(self)
         warn_shear_factor(model.blocks)
@@ -861,6 +864,24 @@ class CrashSolver:
         r"""The answer of all processes of a decomposed run"""
         return best
 
+    def _join_dt(self, d, x):
+        r"""The step ``d`` with a contact of the step ``x``, both floats or both tensors: the smaller one, or with a block that has
+        ``dt_bound = 'element'`` that of the sum of the two stiffnesses (:func:`crashproof.explicit.step_bound.step`)"""
+        if not self._sum_dt:
+            return min(d, x) if isinstance(d, float) else torch.minimum(d, x)
+        if isinstance(d, float):
+            return d if x == math.inf else x if d == math.inf else d * x / math.hypot(d, x) if x > 0. else 0.
+        one = torch.ones_like(d)
+        fd, fx = torch.isfinite(d), torch.isfinite(x)
+        y, z = torch.where(fd, d, one), torch.where(fx, x, one)
+        return torch.where(fd & fx, y * z / torch.sqrt(y * y + z * z), torch.minimum(d, x))
+
+    @property
+    def _sum_dt(self):
+        r"""Whether a block of the model, in a decomposed run of the whole one, has ``dt_bound = 'element'``"""
+        m = getattr(self, 'global_model', None) or self.model
+        return any(getattr(b, 'dt_bound', 'standard') == 'element' for b in m.blocks)
+
     def _next_dt_raw(self):
         if self.model.ams is not None:
             return self.model.ams.next_dt(self)
@@ -887,7 +908,7 @@ class CrashSolver:
             d = min(d, nod(self, dte))
         for c in self.model.contacts:
             if hasattr(c, 'stable_dt'):
-                d = min(d, float(c.stable_dt()))
+                d = self._join_dt(d, float(c.stable_dt()))
         self.dt = self.model.dt_factor * d
         return self.dt
 
@@ -1036,7 +1057,7 @@ class CrashSolver:
         if nod is not None:
             d = torch.minimum(d, nod.min_t(self, dte))
         for c in self.model.contacts:
-            d = torch.minimum(d, c.stable_dt_t())
+            d = self._join_dt(d, c.stable_dt_t())
         dt = self.model.dt_factor * d
         self.__dict__['_dt'] = dt
         return dt

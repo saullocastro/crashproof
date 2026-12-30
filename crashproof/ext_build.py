@@ -68,12 +68,14 @@ STALE = 600.    # s without a sign of life after which a lock is taken over
 BEAT = 20.      # s between the signs of life of a builder
 _CCF = ['-DFEX_HAVE_CCF3D']
 # module -> (sources, extra flags of all compilers, OpenMP)
+# solid_cpu: g++ 12.4 -O3 gives wrong numbers (NaN) for the AVX2 loops of fex_solid_pt_v.h in its pass that joins scalar statements to vectors; the
+# loops that need vectors are written with them, so the pass is off (clang knows the flag too)
 MODULES = {
     'cpu': (['fex_cpu.cpp', 'fex_cpu_loops.cpp'], _CCF, True),
     'cuda': (['fex_cuda.cpp'] + ['fex_cuda_k%s.cu' % k for k in 'ngojcs'], _CCF, False),
     'solid_cpu': (['fex_solid_cpu.cpp', 'fex_solid_loops3d.cpp', 'fex_solid_loops_pt4.cpp', 'fex_solid_loops_pt10.cpp',
                    'fex_solid_loops_pt6.cpp', 'fex_solid_v_loops.cpp', 'fex_solid_v_loops_avx2.cpp', 'fex_solid_v_loops_avx512.cpp'],
-                  ['-ffp-contract=off'], True),
+                  ['-ffp-contract=off', '-fno-tree-slp-vectorize'], True),
     'solid_cuda': (['fex_solid_cuda.cpp', 'fex_solid_k3d.cu', 'fex_solid_kpt4.cu', 'fex_solid_kpt10.cu',
                     'fex_solid_kpt6.cu', 'fex_solid_kfoam.cu'], [], False),
     'shell_cpu': (['fex_shell_cpu.cpp'] + ['fex_shell_loops%d.cpp' % k for k in range(6)]

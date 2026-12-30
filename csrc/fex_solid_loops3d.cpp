@@ -111,22 +111,23 @@ void loop_gather3(const int32_t* nlist, const int32_t* nptr, const int32_t* nadj
 //   that a decomposed run can complete S.pa at the nodes it shares with other processes.
 // References:
 //   tetpenta.py, _PointSolid.forces, Tet4._pressure_for_forces (torch reference).
-void loop_pt(const PtParams& P, const PtArrays& S, double dt, double alpha, int part) {
-    auto el = [&](int phase) {
-        if (P.kind == 0) loop_pt_kind<4, 1>(P, S, dt, alpha, phase);
-        else if (P.kind == 1) loop_pt_kind<10, 4>(P, S, dt, alpha, phase);
-        else loop_pt_kind<6, 6>(P, S, dt, alpha, phase);
-    };
+void loop_pt(PtLoop el, const PtParams& P, const PtArrays& S, double dt, double alpha, int part) {
     if (P.nodal) {
         if (part != 2) {
-            el(1);
+            el(P, S, dt, alpha, 1);
 #pragma omp parallel for schedule(static)
             for (int j = 0; j < S.nb; j++) pt_nodal_pressure(S, P.nen, j);
         }
-        if (part != 1) el(2);
+        if (part != 1) el(P, S, dt, alpha, 2);
     } else {
-        el(0);
+        el(P, S, dt, alpha, 0);
     }
+}
+// pt_loop: scalar element loop of a kind of point solid.
+// Notes: dispatch only; the vector loops of the tetrahedra have the same arguments (hv_*::loop_pt).
+// References: none (dispatch).
+PtLoop pt_loop(int kind) {
+    return kind == 0 ? loop_pt_kind<4, 1> : (kind == 1 ? loop_pt_kind<10, 4> : loop_pt_kind<6, 6>);
 }
 // loop_pt_dt: element time steps of a point-solid block, by the loop of its kind.
 // Notes: Dispatch on P.kind; writes S.dte.

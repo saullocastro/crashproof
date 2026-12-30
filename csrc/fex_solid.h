@@ -181,6 +181,7 @@ struct SolidMat {
 //   cs       sqrt(wave_modulus / rho) (Hex8R._c)
 //   hgpl     0 hg_plastic 'elastic', 1 'tangent';  hgmin  hg_min
 struct HexParams {
+    int sb;                             // 1: dt_bound = 'element' (fex_step_bound.h)
     int ne, nsv, hg, su, grad, bvf, len, icpre, hgpl;
     double h, hq, hs, dn, b_lin, b_quad, cs, hgmin;
     SolidMat m;
@@ -1787,6 +1788,25 @@ FEX_HD inline bool mat_delete(const SolidMat& M, const double* sv1) {
     return f;
 }
 
+// sb: the functions of fex_step_bound.h for one element
+namespace sb {
+#include "fex_simd.h"
+FEX_HD inline double sb_cbrt(double a) { return pow(a, 1. / 3.); }
+#include "fex_step_bound.h"
+}  // namespace sb
+// sb_lam: Lame constant of the bound of the time step, not negative, for the NG points of an element with the state sv (step_bound.py, _moduli).
+// Notes: the logarithmic pressure law of J2 points has the current bulk modulus K exp(-ev).
+// References: none (definition).
+FEX_HD inline double sb_lam(const SolidMat& M, const double* sv, int nsv, int NG) {
+    double lam = M.lam;
+    if (M.type == 1) {
+        double e = 0.;
+        if (M.pres == 0) for (int g = 0; g < NG; g++) e = sv[nsv * g + 3] < e ? sv[nsv * g + 3] : e;
+        lam = M.K * exp(-e) - 2. * M.G / 3.;
+    }
+    return lam > 0. ? lam : 0.;
+}
+
 }  // namespace fexv
 #include "fex_solid_foam.h"   // foam_point, foam_delete: TabulatedFoam, Honeycomb (instances FO)
 namespace fexv {
@@ -2337,6 +2357,11 @@ FEX_HD inline void hex_dt(const HexParams& P, const HexArrays& S, int e) {
     ev = ev / Vs;
     double xi = P.b_lin + P.b_quad * P.b_quad * (L / c) * (-ev > 0. ? -ev : 0.);
     double d = L / c * (sqrt(1. + xi * xi) - xi);
+    if (P.sb && ok) {
+        const sb::SbHg H = {P.hg, P.icpre, P.h, P.hq, P.hs, P.dn, P.m.nu, P.m.wave, P.cs};
+        const double kv = P.m.rho * S.V0[e] / Vs * L * (P.b_lin * P.cs + P.b_quad * P.b_quad * L * (-ev > 0. ? -ev : 0.));
+        d = sb::sb_hex<double>(H, x, v, b, Vs, S.V0[e], S.a0 + 3 * e, sb_lam(P.m, S.sv + P.nsv * e, P.nsv, 1), P.m.G, P.m.rho, kv);
+    }
     S.dte[e] = ok ? d : INFINITY;
 }
 
@@ -3131,7 +3156,7 @@ FEX_HD inline void tsh_dt(const TshParams& P, const TshArrays& S, int e) {
 //   'trapezoid';  ero 0 'any', 1 'all'
 //   b_lin, b_quad, cs, dtf  bulk viscosity, sqrt(wave_modulus / rho), sqrt(1 + b_lin^2) - b_lin
 struct TetParams {
-    int ne, nsv, su, bvf, ero;
+    int ne, nsv, su, bvf, ero, sb;     // sb 1: dt_bound = 'element' (fex_step_bound.h)
     double b_lin, b_quad, cs, dtf;
     SolidMat m;
 };
@@ -3383,6 +3408,16 @@ FEX_HD inline void tet_dt(const TetParams& P, const TetArrays& S, int e) {
         for (int i = 0; i < 3; i++) x[a][i] = S.X0[3 * cn[a] + i] + S.u[3 * cn[a] + i];
     double W = tet_geom(x, b);
     double d = tet_char_length(b, W, S.mfrac + 4 * e) / P.cs * P.dtf;
+    if (P.sb && W > 0) {
+        double A[4][3], tv = 0., L = tet_char_length(b, W, S.mfrac + 4 * e);
+        for (int a = 0; a < 4; a++)
+            for (int i = 0; i < 3; i++) {
+                A[a][i] = b[a][i] / sqrt(W * S.mfrac[4 * e + a]);
+                tv += S.v[3 * cn[a] + i] * b[a][i];
+            }
+        const double ad = tv < 0. ? -tv / W : 0., kv = P.m.rho * S.V0[e] / W * L * (P.b_lin * P.cs + P.b_quad * P.b_quad * L * ad);
+        d = sb::sb_one<double, 4>(A, sb_lam(P.m, S.sv + P.nsv * e, P.nsv, 1), P.m.G, P.m.rho, kv);
+    }
     if (P.m.type == 2) d = d * sqrt(P.m.wave / hyper_wave(P.m, S.sv + P.nsv * e));
     S.dte[e] = (S.active[e] && W > 0) ? d : INFINITY;
 }

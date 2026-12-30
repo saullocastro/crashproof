@@ -187,3 +187,48 @@ References
   procedures to anisotropic and nonlinear media. International Journal for
   Numerical Methods in Engineering, 15(9), 1413-1418.
   https://doi.org/10.1002/nme.1620150914
+
+.. _closer-time-step:
+
+Closer bound of the time step
+-----------------------------
+
+The increment of an explicit analysis must stay below `2/\omega_{max}` of the mesh, and the largest frequency of a mesh is at most that of its worst
+element taken alone. The standard steps bound the frequency of the element by a Cauchy-Schwarz sum, which is simple and too careful: by 1.2 for a tetrahedron of a
+regular mesh and by 2 for a ten-node tetrahedron. With ``dt_bound = 'element'`` (:mod:`crashproof.explicit.step_bound`, off by default) a block takes
+
+- ``Hex8R`` and ``Tet4``: the exact frequency of the element, the largest root of a cubic in the invariants of `\sum_I \boldsymbol b_I \boldsymbol b_I^T`;
+- ``Tet10M`` and ``Penta6``: a bound from the matrices of the divergence and of the gradient at the points, 5 % above the exact one or less for good shapes;
+- for all of them the bulk viscosity, and for ``Hex8R`` the hourglass control, which the standard step leaves out;
+- layered shells (``Shell4``, ``Shell4FI``, ``Shell3``): the frequency of the element with its section turned to the ply angles.
+
+.. code-block:: python
+
+    from crashproof.explicit.step_bound import set_step_bound
+
+    model = model_from_abaqus('drop.inp')
+    set_step_bound(model)                # before the blocks are compiled and the solver is made
+    solver = CrashSolver(model)
+
+The longer increment has its price in each increment; :ref:`performance-cpu-abaqus` has the times. It pays for ``Tet10M`` and laminates and hardly for ``Hex8R``.
+
+Why the frequency of one element is enough, also with damping, and what the bound leaves to the safety factor of the solver, is shown at
+:func:`~crashproof.explicit.step_bound.step`; the bounds themselves at :func:`~crashproof.explicit.step_bound.one_point`,
+:func:`~crashproof.explicit.step_bound.point_solid`, :func:`~crashproof.explicit.step_bound.hexahedron` and :func:`~crashproof.explicit.step_bound.laminate_factor`.
+
+**Contact.** The solver takes the smaller one of the steps of elements and contacts. That is not a bound: a node that a spring and its
+elements each drive at their own limit needs a step `\sqrt 2` times shorter. The careful standard steps have hidden it. With the option the stiffnesses are added,
+`\Delta t = (\Delta t_e^{-2} + \Delta t_c^{-2})^{-1/2}`. Springs of penalty ties are not counted.
+
+**What keeps the standard step.** Hyperelastic, viscoelastic, foam and tabulated materials, solid-shells, shells of one material, and ``ShellQEPH``: with its physical hourglass stiffness
+and damping the critical step of a square quasi-isotropic element is 10 % shorter than the one-point frequency says. The option is refused together with the nodal time step, selective mass scaling and
+the damaged time step of plies.
+
+**The standard step of layered shells is not a bound of the element either.** For one elongated unidirectional ``Shell4`` it is up to 1.18 times the critical step of the element alone (whole stiffness and damping,
+25 random shapes). The factor 0.9 of the solver and the neighbours of the element cover part of it.
+
+**A bound of the whole mesh** would gain more. Abaqus/Explicit starts with element estimates and changes to a global estimate of the largest frequency
+of the model, from the current dilatational wave speed, once that is accurate enough and worth its cost; it is not used, among others, with material damping, dashpots, thick
+shells or adaptive meshing (Abaqus 2021, Analysis Guide, *Explicit dynamic analysis*). The same section has an improved element length, on by default, for solids and plane-stress elements. What a global estimate could
+still bring here is the ratio of the increments in :ref:`performance-cpu-abaqus`. It is not built: a power iteration approaches the largest frequency from below, so it needs a margin, and a new contact raises the
+frequency within one increment.

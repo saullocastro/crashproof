@@ -2014,6 +2014,8 @@ class DistributedSolver(CrashSolver):
         :class:`SharedNodes`"""
         sh, m = self.shared, copy.copy(self.global_model)
         m.rigid, m.contacts = sh.model.rigid, sh.model.contacts
+        if m.contacts and any(getattr(b, 'dt_bound', 'standard') == 'element' for b in m.blocks):
+            return False, "dt_bound = 'element' with contacts: their step is added to that of the elements of one process only"
         if any(sh.gates):
             return False, 'a contact is switched by a sensor (GatedContact), which a decomposed run evaluates on the host'
         ok, why = CrashSolver.device_time_support(SimpleNamespace(model=m))

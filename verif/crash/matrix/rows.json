@@ -630,5 +630,11 @@
 {"shell": "shell4", "mat": "tsaiwu", "solid": "hex-axes", "smat": "foam", "joint": "cohesive-contact", "kin": "rbe2", "contact": "increment", "load": "force", "wall": "sphere", "hook": "rayleigh", "delete": "eps_max", "dt": "nodal", "output": "agent"},
 {"shell": "shell4", "mat": "j2", "solid": "penta6", "smat": "mullins", "line": "spring4-massless", "joint": "cohesive-contact", "kin": "tied", "contact": "increment", "load": "force-smooth", "hook": "dynamic", "delete": "dt-delete", "dt": "nodal", "output": "section"},
 {"shell": "shell4fi", "mat": "j2", "solid": "tet4", "smat": "foam", "line": "beam-released", "kin": "tie-twice", "contact": "increment", "wall": "parallelogram", "hook": "shell-viscosity", "delete": "eps_max", "sensor": "gate-contact", "output": "strength"},
-{"shell": "qeph", "mat": "j2", "solid": "tet10", "smat": "ogden", "line": "beam", "kin": "rbe2", "contact": "increment", "load": "force", "wall": "cylinder", "hook": "dynamic", "delete": "dt-erosion", "dt": "mass-scaling"}
+{"shell": "qeph", "mat": "j2", "solid": "tet10", "smat": "ogden", "line": "beam", "kin": "rbe2", "contact": "increment", "load": "force", "wall": "cylinder", "hook": "dynamic", "delete": "dt-erosion", "dt": "mass-scaling"},
+ {"shell": "shell4", "mat": "laminate", "solid": "hex-physical", "smat": "j2", "dt": "element-bound"},
+ {"shell": "shell4", "mat": "j2", "solid": "tet4-nodal", "smat": "j2", "dt": "element-bound", "load": "force", "delete": "eps_max"},
+ {"shell": "shell3", "mat": "j2", "solid": "tet10", "smat": "j2", "dt": "element-bound", "contact": "type24"},
+ {"shell": "shell4", "mat": "j2", "solid": "hex", "smat": "j2", "dt": "element-bound", "contact": "type7", "kin": "tied"},
+ {"shell": "shell4", "mat": "j2", "solid": "tet4", "smat": "elastic", "dt": "element-bound", "free": 1},
+ {"shell": "shell4", "mat": "j2", "solid": "penta6", "smat": "j2", "dt": "element-bound", "hook": "shell-viscosity"}
 ]

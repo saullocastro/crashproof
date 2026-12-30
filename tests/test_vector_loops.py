@@ -1,4 +1,4 @@
-r"""Vector loops of the CPU: Hex8R (csrc/fex_solid_v.h) and the points of shells with J2 plasticity or PlyDamage plies (csrc/fex_shell_pts.h)
+r"""Vector loops of the CPU: Hex8R (csrc/fex_solid_v.h), Tet4 and Tet10M (csrc/fex_solid_pt_v.h) and the points of shells with J2 plasticity or PlyDamage plies (csrc/fex_shell_pts.h)
 
 Every instruction set gives the same bits; the loops for one element at a time, which CUDA compiles, give the same to round-off. The
 comparison with the torch blocks is in test_fused_solid.py, test_fused_shell.py and test_fused_shell3.py, which run these loops."""
@@ -16,6 +16,7 @@ from crashproof.explicit.ply_damage import HashinCriterion, PlyDamage, PuckCrite
 from crashproof.explicit.shell3 import Shell3
 from crashproof.explicit.shell4 import Shell4, ShellQEPH
 from crashproof.explicit.solid_materials import J2JohnsonCookSolid
+from crashproof.explicit.tetpenta import Penta6, Tet4, Tet10M, box_mesh
 
 E, NU, RHO = 73., .33, 2.78e-6
 
@@ -133,7 +134,53 @@ def test_hex8r_time_step_with_the_forces():
     assert not torch.equal(b.stable_dt_current(s)[4:], out[1][4:])
 
 
+TET = {'elastic': (Tet4, lambda: ElasticSolid(E, NU, RHO), {}),
+       'elastic-nodal': (Tet4, lambda: ElasticSolid(E, NU, RHO), dict(pressure='nodal', bv_form='radioss', stress_update='corotational')),
+       'jaumann': (Tet4, lambda: J2JohnsonCookSolid(E, NU, RHO, hardening()), dict(bv_energy='trapezoid')),
+       'corotational': (Tet4, lambda: J2JohnsonCookSolid(E, NU, RHO, hardening(eps_max=.01)), dict(stress_update='corotational')),
+       'nodal': (Tet4, lambda: J2JohnsonCookSolid(E, NU, RHO, hardening()), dict(pressure='nodal')),
+       'nodal-deleted': (Tet4, lambda: J2JohnsonCookSolid(E, NU, RHO, hardening(eps_max=.01)), dict(pressure='nodal', stress_update='corotational', bv_energy='trapezoid')),
+       'elastic-10': (Tet10M, lambda: ElasticSolid(E, NU, RHO), dict(stress_update='corotational')),
+       'jaumann-10': (Tet10M, lambda: J2JohnsonCookSolid(E, NU, RHO, hardening()), {}),
+       'mean-10': (Tet10M, lambda: J2JohnsonCookSolid(E, NU, RHO, hardening(n=1., sig_max=.5), pressure='hypo'), dict(volumetric='mean', bv_energy='trapezoid')),
+       'any-10': (Tet10M, lambda: J2JohnsonCookSolid(E, NU, RHO, hardening(eps_max=.016)), dict(stress_update='corotational', bv_form='radioss')),
+       'all-10': (Tet10M, lambda: J2JohnsonCookSolid(E, NU, RHO, hardening(eps_max=.0075)), dict(erosion='all'))}
+
+
+def tets(cls, n=2):
+    r"""5 or 6 tetrahedra per cell of a disturbed grid, mid-edge nodes off the edges: no multiple of 8 elements"""
+    X, conn = box_mesh(n, n, n, (5. * n,) * 3, kind='tet4' if cls is Tet4 else 'tet10')
+    X = X + (.6 if cls is Tet4 else .15) * np.random.default_rng(0).standard_normal(X.shape)
+    conn = conn[:len(conn) - (len(conn) % 8 == 0) * 3]
+    return X, conn
+
+
+@pytest.mark.parametrize('case', TET)
+def test_tetrahedra(case):
+    cls, mat, opt = TET[case]
+    X, conn = tets(cls)
+    out = compare(lambda: cls(conn, mat(), **opt), X)
+    if 'elastic' not in case:
+        assert float(out[3][..., 0].max()) > 5e-3
+    if opt.get('erosion') or any(q in case for q in ('corotational', 'deleted', 'any')):
+        assert 0 < int(out[-1].sum()) < len(conn)
+
+
+@pytest.mark.parametrize('cls', (Tet4, Tet10M))
+def test_tetrahedra_time_step_with_the_forces(cls):
+    X, conn = tets(cls)
+    s, b, out = run(cls(conn, J2JohnsonCookSolid(E, NU, RHO, hardening())), X, None)
+    kept = b._dt_of
+    assert kept is not None and torch.equal(b.stable_dt_current(s), out[1]) and b._dt_of == kept
+    b._dt_of = None
+    assert torch.equal(b.stable_dt_current(s), out[1])
+    s.u = 1.1 * s.u                                              # other positions: evaluated again
+    assert not torch.equal(b.stable_dt_current(s), out[1])
+
+
 def test_settings_that_stay_scalar():
+    X, conn = box_mesh(2, 1, 1, kind='penta6')
+    assert run(Penta6(conn, ElasticSolid(E, NU, RHO)), X, None, steps=1)[1].isa == 'scalar'
     X, conn = hexes()
     s, b, _ = run(Hex8R(conn, ElasticSolid(E, NU, RHO), gradient='centre'), X, None, steps=1)
     assert b.isa == 'scalar'

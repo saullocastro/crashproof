@@ -41,6 +41,10 @@ take the section "Unreleased".
   nodes stay unless the deck has `NODAL EROSION=YES`, as in Abaqus/Explicit. **Results of Abaqus decks with failure change.** New options with the old behaviour as default: `Type25(node_erosion=)`, `EdgeContact(new_borders=)`.
 - **`EdgeContact`: two free borders push three times as stiffly** where the time step limits the stiffness (`stfac_mdt`, now one number or two), so impacts of borders last as long as in Abaqus/Explicit. Where edges meet at
   a node, their pairs share the limit. Results with contact edge to edge change.
+- **Longer increments as an option** (`crashproof.explicit.step_bound.set_step_bound`, `dt_bound = 'element'`, off by default): the time step of `Hex8R`, `Tet4`, `Tet10M`, `Penta6` and layered
+  shells from the largest frequency of each element with its viscosity and hourglass control, about 1.2 times longer for `Tet4` and 1.9 times for `Tet10M`. Contacts then add to the
+  stiffness of the elements.
+- **`Tet4` and `Tet10M` in vector loops on the CPU**, elastic and Johnson-Cook J2, same results to round-off: 2.6 and 4.8 times faster per element with AVX-512.
 - **Faster on the CPU, same results to round-off**: compiled loops over the nodes, vector loops for `Hex8R` and for the points of `Shell4`, `ShellQEPH` and
   `Shell3` with Johnson-Cook plasticity or, for the first two, `PlyDamage` plies. Nothing has to be switched on; `solver.compiled_step = False` and `block.isa = 'scalar'` go back. `solver.E` still
   reads as a dict of floats, but the energies of elements and contacts are added when they are read, so a caller who changes `block.eint` between two increments sees

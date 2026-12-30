@@ -804,7 +804,37 @@ def _material_params(m, extra):
     return p + rates + off
 
 
-class FusedHex8R(Hex8R):
+def _bound(b):
+    r"""Last entry of the settings vector: 1 for ``dt_bound = 'element'`` (``csrc/fex_step_bound.h``)"""
+    return [1. if b.dt_bound == 'element' else 0.]
+
+
+class _FusedLoops:
+    r"""Choice of the loops of a compiled block and the time steps that the vector loops write with the forces"""
+    _dt_of = None
+
+    def _dt_state(self, s):
+        r"""What the element time steps depend on: tensors and their versions"""
+        return tuple((id(x), x._version) for x in (s.u, s.v, self.active))
+
+    @property
+    def isa(self):
+        r"""Loops of the block on the CPU: ``'avx512'``, ``'avx2'`` or ``'base'``, vector loops (``csrc/fex_solid_v.h``, ``fex_solid_pt_v.h``: Hex8R
+        with mean gradients, Tet4 and Tet10M, elastic and Johnson-Cook J2 points without failure model and heating) with the best instruction set of the processor, the
+        same bits for each; ``'scalar'``, one element at a time, the instance that CUDA compiles, which also takes the other settings. To be
+        set after ``setup``. ``'cuda'`` on the GPU."""
+        return getattr(self._blk, 'isa', 'cuda')
+
+    @isa.setter
+    def isa(self, name):
+        self._blk.isa, self._dt_of = name, None
+
+    def _keep_dt(self, s):
+        r"""The vector loops have written the time steps with the forces: they hold for the present state (:meth:`_dt_state`)"""
+        self._dt_of = self._dt_state(s) if self.isa not in ('scalar', 'cuda') else None
+
+
+class FusedHex8R(_FusedLoops, Hex8R):
     r""":class:`~crashproof.explicit.hex8r.Hex8R` with compiled ``forces`` (same parameters)"""
 
     def setup(self, solver):
@@ -869,26 +899,10 @@ class FusedHex8R(Hex8R):
              self.h, self.hq, self.hs, self.dn, self.b_lin, self.b_quad, self._c]
         p = p + _material_params(self.material, extra)
         p += [0 if self.hg_plastic == 'elastic' else 1, self.hg_min]
-        return [float(x) for x in p] + _ext_params(self.material, extra)
+        return [float(x) for x in p] + _ext_params(self.material, extra) + _bound(self)
 
     def _alpha(self, dt):
         return _alpha_of(self.material, dt)
-
-    def _dt_state(self, s):
-        r"""What the element time steps depend on: tensors and their versions"""
-        return tuple((id(x), x._version) for x in (s.u, s.v, self.active))
-
-    @property
-    def isa(self):
-        r"""Loops of the block on the CPU: ``'avx512'``, ``'avx2'`` or ``'base'``, vector loops (``csrc/fex_solid_v.h``: elastic and
-        Johnson-Cook J2 points without failure model and heating, mean gradients) with the best instruction set of the processor, the
-        same bits for each; ``'scalar'``, one element at a time, the instance that CUDA compiles, which also takes the other settings. To be
-        set after ``setup``. ``'cuda'`` on the GPU."""
-        return getattr(self._blk, 'isa', 'cuda')
-
-    @isa.setter
-    def isa(self, name):
-        self._blk.isa, self._dt_of = name, None
 
     def forces(self, s, dt):
         r"""Internal forces at the end of the increment, compiled (see
@@ -904,7 +918,7 @@ class FusedHex8R(Hex8R):
         """
         self._blk.forces(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, float(dt),
                          float(self._alpha(dt)))
-        self._dt_of = self._dt_state(s) if self.isa not in ('scalar', 'cuda') else None
+        self._keep_dt(s)
 
     def forces_dev(self, s, dt):
         r""":meth:`forces` with the increment ``dt`` a device scalar (device-time mode of the
@@ -919,7 +933,7 @@ class FusedHex8R(Hex8R):
         """
         dtv = torch.stack([dt, _alpha_dev(self.material, dt)], -1)
         self._blk.forces_dev(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, dtv)
-        self._dt_of = self._dt_state(s) if self.isa not in ('scalar', 'cuda') else None
+        self._keep_dt(s)
 
 
 class FusedHex8RAxes(FusedHex8R, Hex8RAxes):
@@ -1122,7 +1136,7 @@ class FusedTShell8(TShell8):
         return self.dte
 
 
-class FusedTet4(Tet4):
+class FusedTet4(_FusedLoops, Tet4):
     r""":class:`~crashproof.explicit.tetpenta.Tet4` with compiled ``forces`` and ``stable_dt_current``
 
     The parameters are those of the torch block. ``pressure = 'element'`` runs the Tet4 kernel,
@@ -1169,6 +1183,7 @@ class FusedTet4(Tet4):
                                           self.mfrac, tab, self.fe, self.dte, self.edmd,
                                           _opt(self, '_gradX', dev)]
         self._blk = _ext(dev).TetBlock(self._T, self._params(extra))
+        self._dt_of = None
 
     def _params(self, extra):
         r"""Settings vector of the compiled block (layout in ``csrc/fex_solid_bind.h``)"""
@@ -1177,7 +1192,7 @@ class FusedTet4(Tet4):
         p = [self.ne, int(getattr(self.material, 'nsv', 0)), 0 if self.stress_update == 'corotational' else 1,
              _bvf(self), 0 if self.erosion == 'any' else 1, self.b_lin, self.b_quad,
              self._c, math.sqrt(1. + self.b_lin ** 2) - self.b_lin]
-        return [float(x) for x in p + _material_params(self.material, extra)] + _ext_params(self.material, extra)
+        return [float(x) for x in p + _material_params(self.material, extra)] + _ext_params(self.material, extra) + _bound(self)
 
     def forces(self, s, dt):
         r"""Internal forces at the end of the increment, compiled (see
@@ -1195,6 +1210,7 @@ class FusedTet4(Tet4):
         if self.nodal_sum is not None:
             return self._forces_parts(s, torch.tensor([float(dt), float(al)], dtype=torch.float64, device=s.dev))
         self._blk.forces(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, float(dt), float(al))
+        self._keep_dt(s)
 
     def forces_dev(self, s, dt):
         r""":meth:`forces` with the increment ``dt`` a device scalar (device-time mode)
@@ -1210,6 +1226,7 @@ class FusedTet4(Tet4):
         if self.nodal_sum is not None:
             return self._forces_parts(s, torch.stack([dt, al], -1))
         self._blk.forces_dev(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, torch.stack([dt, al], -1))
+        self._keep_dt(s)
 
     def _forces_parts(self, s, dtv):
         r"""Forces with nodal pressure in a decomposed run: up to the averages at the nodes, their completion at
@@ -1220,6 +1237,7 @@ class FusedTet4(Tet4):
         pv, vv, pa = self._T[23:26]
         self.nodal_sum.compiled(pv, vv, pa)
         self._blk.forces_part(*x, 2)
+        self._keep_dt(s)
 
     def stable_dt_current(self, solver):
         r"""Element time steps on the current geometry, compiled (see
@@ -1235,11 +1253,13 @@ class FusedTet4(Tet4):
         (ne,) tensor
             Time steps before the safety factor, in the time unit of the model.
         """
-        self._blk.dt(solver.X0.contiguous(), solver.u.contiguous())
+        if self._dt_of is None or self._dt_of != self._dt_state(solver):
+            self._dt_of = None
+            self._blk.dt(solver.X0.contiguous(), solver.u.contiguous(), solver.v.contiguous())
         return self.dte
 
 
-class _FusedPoint:
+class _FusedPoint(_FusedLoops):
     r"""Compiled ``forces`` and ``stable_dt_current`` of the point solids of
     :mod:`crashproof.explicit.tetpenta` (``PtBlock`` of ``csrc/fex_solid_pt.h``): Tet4 with
     ``pressure = 'nodal'``, Tet10M, Penta6"""
@@ -1259,7 +1279,7 @@ class _FusedPoint:
             raise NotImplementedError('%s: %s' % (type(self).__name__, r))
         if solver.dtype != torch.float64:
             raise NotImplementedError('the compiled solid block works in float64')
-        type(self).__mro__[2].setup(self, solver)
+        super().setup(solver)
         self._bind(solver)
 
     def _gtab(self, dev):
@@ -1295,6 +1315,7 @@ class _FusedPoint:
                                           self.J0i, self.mfrac, tab, gt, self.fe, self.dte, wk, pv, vv, pa,
                                           _opt(self, '_gradX', dev)]
         self._blk = _ext(dev).PtBlock(self._T, _FusedPoint._params(self, extra))
+        self._dt_of = None
 
     def _params(self, extra):
         r"""Settings vector of the compiled block (layout in ``csrc/fex_solid_bind.h``)"""
@@ -1303,7 +1324,7 @@ class _FusedPoint:
              0 if self.stress_update == 'corotational' else 1, _bvf(self),
              0 if self.erosion == 'any' else 1, 1 if self.volumetric == 'mean' else 0, 1 if nodal else 0,
              self.b_lin, self.b_quad, self._c, math.sqrt(1. + self.b_lin ** 2) - self.b_lin]
-        return [float(x) for x in p + _material_params(self.material, extra)] + _ext_params(self.material, extra)
+        return [float(x) for x in p + _material_params(self.material, extra)] + _ext_params(self.material, extra) + _bound(self)
 
     def forces(self, s, dt):
         r"""Internal forces at the end of the increment, compiled (see
@@ -1312,18 +1333,22 @@ class _FusedPoint:
         h = getattr(_base(self.material), 'h', None)
         al = 1. if h is None else h.alpha(dt)
         self._blk.forces(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, float(dt), float(al))
+        self._keep_dt(s)
 
     def forces_dev(self, s, dt):
         r""":meth:`forces` with the increment ``dt`` a device scalar (device-time mode)"""
         h = getattr(_base(self.material), 'h', None)
         al = torch.ones_like(dt) if h is None else _hardening_alpha(h, dt)
         self._blk.forces_dev(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, torch.stack([dt, al], -1))
+        self._keep_dt(s)
 
     def stable_dt_current(self, solver):
         r"""Element time steps on the current geometry, compiled (see
         :meth:`_PointSolid.stable_dt_current
         <crashproof.explicit.tetpenta._PointSolid.stable_dt_current>`)"""
-        self._blk.dt(solver.X0.contiguous(), solver.u.contiguous())
+        if self._dt_of is None or self._dt_of != self._dt_state(solver):
+            self._dt_of = None
+            self._blk.dt(solver.X0.contiguous(), solver.u.contiguous(), solver.v.contiguous())
         return self.dte
 
 

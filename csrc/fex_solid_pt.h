@@ -38,7 +38,7 @@ namespace fexv {
 //   vol  0 'point', 1 'mean';  nodal  1: Tet4 pressure = 'nodal'
 //   b_lin, b_quad, cs, dtf  bulk viscosity, sqrt(wave_modulus / rho), sqrt(1 + b_lin^2) - b_lin
 struct PtParams {
-    int ne, nsv, kind, nen, ng, su, bvf, ero, vol, nodal;
+    int ne, nsv, kind, nen, ng, su, bvf, ero, vol, nodal, sb;   // sb 1: dt_bound = 'element' (fex_step_bound.h)
     double b_lin, b_quad, cs, dtf;
     SolidMat m;
 };
@@ -614,6 +614,22 @@ FEX_HD inline void pt_dt(const PtParams& P, const PtArrays& S, int e) {
             Mx = g == 0 ? m : (m > Mx ? m : Mx);
         }
         d = d * sqrt(P.m.wave / Mx);
+    }
+    if (P.sb && ok) {
+        double A[NG][NEN][3], V = 0., tv = 0.;
+        const double L = pt_char_length<NEN, NG>(B, W, S.mfrac + NEN * e);
+        for (int g = 0; g < NG; g++) {
+            V += W[g];
+            for (int a = 0; a < NEN; a++)
+                for (int i = 0; i < 3; i++) {
+                    A[g][a][i] = B[g][a][i] / sqrt(W[g] * S.mfrac[NEN * e + a]);
+                    tv += S.v[3 * cn[a] + i] * B[g][a][i];
+                }
+        }
+        const double ad = tv < 0. ? -tv / V : 0., kv = P.m.rho * S.V0[e] / V * L * (P.b_lin * P.cs + P.b_quad * P.b_quad * L * ad);
+        const double lam = sb_lam(P.m, S.sv + (long)P.nsv * NG * e, P.nsv, NG);
+        if constexpr (NG == 1) d = sb::sb_one<double, NEN>(A[0], lam, P.m.G, P.m.rho, kv);
+        else d = sb::sb_points<double, NEN, NG>(A, lam, P.m.G, P.m.rho, kv);
     }
     S.dte[e] = (S.active[e] && ok) ? d : INFINITY;
 }

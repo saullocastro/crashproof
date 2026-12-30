@@ -11,12 +11,17 @@ namespace fexv {
 void loop_hex(const HexParams& P, const HexArrays& S, double dt, double alpha);
 // hex_v_ok: whether the vector loops of fex_solid_v.h (namespaces hv_*: instruction sets) take the block: mean gradients, elastic or
 // Johnson-Cook J2 points without failure model and heating.
-inline bool hex_v_ok(const HexParams& P) {
-    const SolidMat& M = P.m;
-    return P.grad == 0 && !M.x.fm && !M.x.therm && (M.type == 0 || (M.type == 1 && M.htype == 0 && P.nsv >= 4));
+inline bool mat_v_ok(const SolidMat& M, int nsv) {
+    return !M.x.fm && !M.x.therm && (M.type == 0 || (M.type == 1 && M.htype == 0 && nsv >= 4));
 }
+inline bool hex_v_ok(const HexParams& P) { return P.grad == 0 && mat_v_ok(P.m, P.nsv); }
+// the same for the vector loops of fex_solid_pt_v.h: Tet4 (kind 0) and Tet10M (kind 1), every setting of the element
+inline bool pt_v_ok(const PtParams& P) { return P.kind <= 1 && mat_v_ok(P.m, P.nsv); }
+inline bool pt_v_ok(const TetParams& P) { return mat_v_ok(P.m, P.nsv); }
 #define FEX_HV_DECL(ns) namespace ns { void loop_hex(const HexParams& P, const HexArrays& S, double dt, double alpha); \
-                                       void loop_hex_dt(const HexParams& P, const HexArrays& S); }
+                                       void loop_hex_dt(const HexParams& P, const HexArrays& S); \
+                                       void loop_pt(const PtParams& P, const PtArrays& S, double dt, double alpha, int phase); \
+                                       void loop_pt_dt(const PtParams& P, const PtArrays& S); }
 FEX_HV_DECL(hv_base)
 FEX_HV_DECL(hv_avx2)
 FEX_HV_DECL(hv_avx512)
@@ -34,8 +39,10 @@ void loop_coh_dt(const CohParams& P, const CohArrays& S);
 void loop_gather3(const int32_t* nlist, const int32_t* nptr, const int32_t* nadj, const double* fe, double* fint,
                   int nb);
 // point solids: P.kind 0 Tet4 (nodal pressure), 1 Tet10M, 2 Penta6
-// (part 0; 1 up to the nodal pressure, 2 from there: decomposed runs)
-void loop_pt(const PtParams& P, const PtArrays& S, double dt, double alpha, int part = 0);
+// (part 0; 1 up to the nodal pressure, 2 from there: decomposed runs), with the element loop el (pt_loop: the scalar one of the kind)
+typedef void (*PtLoop)(const PtParams& P, const PtArrays& S, double dt, double alpha, int phase);
+PtLoop pt_loop(int kind);
+void loop_pt(PtLoop el, const PtParams& P, const PtArrays& S, double dt, double alpha, int part = 0);
 void loop_pt_dt(const PtParams& P, const PtArrays& S);
 // one kind of the point solids (NEN nodes, NG points)
 template <int NEN, int NG>

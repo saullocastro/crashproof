@@ -583,6 +583,7 @@ class Shell3:
     _dt_f = None
     b_lin = 0.                  # linear bulk viscosity (shell_viscosity)
     bv_section = 1
+    dt_bound = Shell4.dt_bound
     _set_dt_factor = Shell4._set_dt_factor
     _dt_section = Shell4._dt_section
     _delete_small_dt = Shell4._delete_small_dt

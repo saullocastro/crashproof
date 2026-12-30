@@ -757,7 +757,81 @@ Abaqus, and the time for the same model time over that of Abaqus in single preci
 
 Three repetitions, all codes in turn within each; the tetrahedra of the last column were timed again on their own after a later change. A few of the single runs were disturbed by the other jobs (the large upper ends), so the table gives medians.
 
-**Where Abaqus is faster, and why.** The causes in crashproof are measured, by timers around the parts of the increment and by switching them. What Abaqus does inside is known only
+**Tetrahedra in vector loops and the closer time step**, measured later on 1 and 4 threads (four cores of the same kind of node, three repetitions, the hexahedra five; other jobs kept the load of the node at 20 to 25,
+so compare within this table only). "Before" is the state of the tables above, "option" is :func:`~crashproof.explicit.step_bound.set_step_bound` (:ref:`closer-time-step`).
+
+.. list-table:: Median milliseconds per increment on 1 / 4 threads
+    :header-rows: 1
+
+    * - Case
+      - Abaqus single
+      - Abaqus double
+      - Before
+      - Now
+      - Now, option
+    * - 46,656 C3D8R, elastic
+      - 18.3 / 5.55
+      - 27.1 / 7.81
+      - 24.8 / 7.67
+      - 25.1 / 7.57
+      - 31.0 / 8.80
+    * - 48,000 C3D4, plastic
+      - 16.8 / 4.99
+      - 20.0 / 5.77
+      - 29.8 / 8.43
+      - 12.5 / 4.50
+      - 14.3 / 4.97
+    * - 6,000 C3D10M, plastic
+      - 8.82 / 2.61
+      - 12.6 / 5.00
+      - 32.7 / 11.8
+      - 8.09 / 2.77
+      - 11.1 / 4.07
+    * - 10,000 S4R, 8 plies, Hashin damage
+      - 10.2 / 3.08
+      - 15.7 / 4.45
+      - 13.0 / 4.32
+      - 13.1 / 4.30
+      - 13.2 / 4.11
+
+.. list-table:: Increment over that of Abaqus, and time for the same model time over Abaqus single, 4 threads
+    :header-rows: 1
+
+    * - Case
+      - Increment
+      - Increment, option
+      - Time, before
+      - Time, now
+      - Time, option
+    * - 46,656 C3D8R, elastic
+      - 0.58
+      - 0.70
+      - 2.38
+      - 2.35
+      - 2.25
+    * - 48,000 C3D4, plastic
+      - 0.61
+      - 0.70
+      - 2.78
+      - 1.49
+      - 1.42
+    * - 6,000 C3D10M, plastic
+      - 0.47
+      - 0.87
+      - 9.70
+      - 2.27
+      - 1.79
+    * - 10,000 S4R, 8 plies, Hashin damage
+      - 0.63
+      - 0.85
+      - 2.21
+      - 2.20
+      - 1.56
+
+The option pays for ``C3D10M`` and the laminate. For ``C3D8R`` the bound with the hourglass control costs as much as the longer increment saves (on one thread 2.36 without and 2.41 with it), and
+for ``C3D4`` little is left. The remaining difference of the increments is not in the single element: its exact frequency is used for ``C3D8R`` and ``C3D4``.
+
+**Where Abaqus is faster, and why.** This list describes the state of the first two tables. The causes in crashproof are measured, by timers around the parts of the increment and by switching them. What Abaqus does inside is known only
 from its documentation, and the reasons on its side are inferred.
 
 - **Time step of solids.** ``C3D8R``: 0.58 of the increment of Abaqus. crashproof takes the length of Flanagan and Belytschko (1981), `V/\sqrt{2\sum|\boldsymbol b_I|^2}`,
@@ -765,10 +839,10 @@ from its documentation, and the reasons on its side are inferred.
   would allow 1.23 times ours for a cube at `\nu = 0.33` (`\omega^2 \le 8(\lambda \operatorname{tr}\boldsymbol G + 2\mu g_{max})/(\rho V^2)` with `\boldsymbol G = \sum \boldsymbol
   b_I\boldsymbol b_I^T` and its largest eigenvalue `g_{max}`); the rest needs a look at more than one element. We suppose that this is the global estimate of
   the Abaqus documentation. ``C3D4`` 0.61 and ``C3D10M`` 0.47 of the Abaqus increment: Cauchy-Schwarz bounds, see :doc:`solids`. On regular blocks of 1,728 ``C3D8R``, elastic and flowing, a factor of
-  1.72 on the increment stayed stable (energy balance unchanged, displacements of the flowing block within 6e-5), 1.90 did not. This says nothing about distorted meshes or contact, so nothing was changed.
+  1.72 on the increment stayed stable (energy balance unchanged, displacements of the flowing block within 6e-5), 1.90 did not. This says nothing about distorted meshes or contact, so nothing was changed there; the bound of the element is now an option.
 - **Time step of laminates.** 0.67 of Abaqus. crashproof uses the thickness-weighted `A_{11}` of the plies without their angles, as OpenRadioss does (see :doc:`composites`),
   for the quasi-isotropic layup of the test 1.5 times the wave speed of the section. A factor of 1.48 and of 1.60 stayed stable on the flat sheet (displacements within 9e-4).
-- **Tetrahedra.** Per increment 1.6 (``C3D4``) and 3.3 times (``C3D10M``) Abaqus. ``Tet4`` and ``Tet10M`` update one element and one point at a time. In a profile of one thread (some 20 samples
+- **Tetrahedra** (since then in vector loops, see above). Per increment 1.6 (``C3D4``) and 3.3 times (``C3D10M``) Abaqus. ``Tet4`` and ``Tet10M`` update one element and one point at a time. In a profile of one thread (some 20 samples
   each, before the second power of the hardening law was removed) half of ``Tet4`` was powers and more than half of ``Tet10M`` the geometry of its points. The vector loop of ``Hex8R`` shows what is possible: 5 times less for the flowing hexahedron.
 - **Contact** (two sheets of 200 x 100 elements over one another): the pairs (``_kernels``) take 15 ms of 22 to 26 on 8 threads. On the F-28 section the contact takes 14.6 of 42 ms
   and scales only 2.9 times from 1 to 8 threads: the check whether a new search is due (4.3 ms) and the sums over the
