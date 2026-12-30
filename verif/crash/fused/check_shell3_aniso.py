@@ -144,6 +144,7 @@ BASIC = {
 OPTIONS = {
     'jc+ish1': ('jc', dict(ish3n=1)),
     'jc+equal': ('jc', dict(lumping='equal', ithick=False)),
+    'jc+drill': ('jc', dict(drilling=1.)),
     'jc+N1': ('jc', dict(N=1)),
     'jc+simpson': ('jc', dict(thickness_rule='simpson')),
     'jc+dtdel': ('jc', dict(attr=dict(dt_delete_ratio=0.72))),

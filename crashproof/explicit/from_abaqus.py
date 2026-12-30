@@ -2034,7 +2034,7 @@ def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem
                    'Shell4 coefficients' % (et, drill, hg))
     elif et == 'S4' and s4 == 'qeph':
         from crashproof.explicit.shell4 import ShellQEPH
-        blk = ShellQEPH(conn, t_total, material, N=N, ithick=shell_ithick, drilling=drill, thickness_rule=hrule, shear_factor=shear)
+        blk = ShellQEPH(conn, t_total, material, N=N, dn=0., dm=0., ithick=shell_ithick, drilling=drill, thickness_rule=hrule, shear_factor=shear)
         rep.approx(kw, "S4 -> ShellQEPH (one point in the plane, physical stabilisation; s4='qeph')")
     elif et == 'S4' and s4 == 'shell4':
         from crashproof.explicit.shell4 import Shell4
@@ -2043,12 +2043,12 @@ def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem
     elif et == 'S4':
         from crashproof.explicit.shell4fi import Shell4FI
         blk = Shell4FI(conn, t_total, material, N=N, ithick=shell_ithick, thickness_rule=hrule, shear_factor=shear,
-                       drilling=drill, drill_model='nodal')
+                       drilling=drill, drill_model='nodal', dn=0.)           # dn: numerical damping of Radioss, not in Abaqus
         rep.approx(kw, 'S4 -> Shell4FI (QBAT, fully integrated, drill penalty %g)' % drill)
     else:
         from crashproof.explicit.shell3 import Shell3
-        blk = Shell3(conn, t_total, material, N=N, ithick=shell_ithick, thickness_rule=hrule, shear_factor=shear)
-        rep.approx(kw, '%s -> Shell3 (C0 triangle)' % et)
+        blk = Shell3(conn, t_total, material, N=N, ithick=shell_ithick, thickness_rule=hrule, shear_factor=shear, drilling=drill)
+        rep.approx(kw, '%s -> Shell3 (C0 triangle, drill penalty %g)' % (et, drill))
     for r, e in enumerate(sel):
         elem_seg_k[int(e)] = (t_total, Emax * t_total)
     return blk

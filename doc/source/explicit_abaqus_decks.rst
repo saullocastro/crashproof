@@ -103,9 +103,10 @@ Supported keywords
       - :class:`~crashproof.explicit.shell4fi.Shell4FI`,
         :class:`~crashproof.explicit.shell3.Shell3` (approximated); ``s4='qeph'`` or ``'shell4'`` of the reader takes a shell with one point
         in the plane for ``S4``, :class:`~crashproof.explicit.shell4.ShellQEPH` or :class:`~crashproof.explicit.shell4.Shell4`: cheaper.
-        ``S4`` has the drill penalty of Abaqus (:ref:`numbers <shell4fi-drill>`); ``Shell3`` has none, while S3R shows one in Abaqus
+        No shell of an Abaqus deck has the membrane damping ``dn`` of Radioss (:ref:`abaqus-dn`).
+        All have the drill penalty of Abaqus (:ref:`numbers <shell4fi-drill>`)
     * - ``*SECTION CONTROLS``, eighth entry; ``DRILL STIFFNESS``
-      - factor of the drill penalty of ``S4`` and ``S4R``; ``OFF`` only for ``S3RS`` and ``S4RS``, as in Abaqus
+      - factor of the drill penalty of ``S4``, ``S4R``, ``S3`` and ``S3R``; ``OFF`` only for ``S3RS`` and ``S4RS``, as in Abaqus
     * - ``*CONTACT CONTROLS ASSIGNMENT, NODAL EROSION``
       - ``NO`` (default): the nodes of deleted elements stay in the general contact; ``YES``: they leave it
     * - ``*SHELL SECTION`` on ``SC8R``
@@ -326,8 +327,8 @@ sections and the Gauss rule of the plies of composite sections, penalty contact
 instead of the kinematic contact pairs, the increment (element-by-element estimate times 0.9, not
 Abaqus' estimate), the per-element form of the mass scaling, the rate term
 of Johnson-Cook (previous increment's plastic strain rate), the bulk
-viscosity of beams and trusses (none in crashproof) and that of shells in plastic flow (:ref:`shell-bulk-viscosity`), the stiffness of the drilling
-rotation (none in ``Shell4FI``, the default for S4), the contact thickness of shells in general
+viscosity of beams and trusses (none in crashproof) and that of shells in plastic flow (:ref:`shell-bulk-viscosity`), the drill penalty of shells
+after a large stretch (it keeps the area and thickness of the start), the contact thickness of shells in general
 contact (Abaqus scales it back where it is large compared with the facet, to
 20-60 % of the facet edge or diagonal lengths depending on the element; the
 reader caps quadrilateral facets at 0.6 times the smallest height of their triangles, the factor

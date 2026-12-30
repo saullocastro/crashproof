@@ -11,7 +11,8 @@
 // material, 2 layered section (any ply), 4 tabulated or heated J2 material and any
 // FailureMaterial, 5 AnisotropicPlaneStress.
 // Arrays used otherwise than by the four-node blocks: conn (ne, 3), fe (ne, 3, 6); kdr the
-// initial thickness (Shell3.t0); estab the time step on the initial geometry (per-element
+// initial thickness (Shell3.t0); mdr (ne, 3) the drilling moments (Shell3.taud), hgd (ne,) the
+// stiffness of the drill penalty (Shell3._kdr); estab the time step on the initial geometry (per-element
 // time-step deletion). dte is evaluated only with the time-step deletion on (P.dtdel, P.dtrel):
 // otherwise the block keeps the time step of the initial geometry, as Shell3.
 // =======================================================================================
@@ -232,12 +233,37 @@ FEX_HD inline double tri_dt_fallen(const ShellParams& P, const ShellArrays& S, i
     return d < s[0] * (1. - 1e-12) ? d : s[0];
 }
 
+// tri_drill: drill penalty of the nodes (Shell3._drilling), called after the resultants: updates mdr, edrill and eint, returns
+// the in-plane nodal forces and the moments about the normal (element axes)
+// Notes: drill_term of fex_shell.h for three nodes; the first one has twice the stiffness, as in S3R of Abaqus.
+// References:
+//   shell3.py, Shell3._drilling and Shell3.drilling_stiffness (torch reference).
+FEX_HD inline void tri_drill(const ShellArrays& S, int e, double fa, const double vl[3][3], const double wl[3][3],
+                             const double* bx, const double* by, double dt, double* fx, double* fy, double* mz) {
+    double sb = 0., sa = 0.;
+    for (int a = 0; a < 3; a++) { sb += bx[a] * vl[a][1]; sa += by[a] * vl[a][0]; }
+    const double spin = 0.5 * (sb - sa), off = S.off[e], k = S.hgd[e];
+    double* m = S.mdr + 3 * e;
+    double de = 0., sum = 0.;
+    for (int a = 0; a < 3; a++) {
+        const double dd = (wl[a][2] - spin) * dt * fa, old = m[a];
+        m[a] = (old + (a == 0 ? 2. * k : k) * dd) * fa;
+        de += 0.5 * (old + m[a]) * dd;
+        mz[a] = m[a] * off;
+        sum += mz[a];
+    }
+    de = de * off;
+    S.edrill[e] = S.edrill[e] + de;
+    S.eint[e] = S.eint[e] + de;
+    for (int a = 0; a < 3; a++) { fx[a] = 0.5 * sum * by[a]; fy[a] = -0.5 * sum * bx[a]; }
+}
+
 // tri_element: one increment of element e (Shell3.forces)
 // Notes:
 //   Constant membrane strains and curvatures; displacement-gradient increments H = grad v dt. The
 //   terms 1/2 vz,x^2, 1/2 vz,y^2 and vz,x vz,y of the increment are subtracted from the membrane
 //   strains, and further quadratic terms for ish3n 2. Nodal forces A B^T (N, M, Q); the moment
-//   about the normal is zero.
+//   about the normal is that of the drill penalty (P.drill), else zero.
 // References:
 //   shell3.py, Shell3.forces (torch reference); Belytschko, Lin and Tsay (1984).
 template <int LAY>
@@ -286,16 +312,18 @@ FEX_HD inline void tri_element(const ShellParams& P, const ShellArrays& S, int e
         bulk_viscosity<3>(S, e, xl, yl, A, dt, de, dk, n, m);
         Nn[0] += n; Nn[1] += n; Mn[0] += m; Mn[1] += m;
     }
+    double dfx[3] = {0., 0., 0.}, dfy[3] = {0., 0., 0.}, dmz[3] = {0., 0., 0.};
+    if (P.drill > 0.) tri_drill(S, e, fa, vl, wl, bx, by, dt, dfx, dfy, dmz);
     double* f = S.fe + 18 * e;
     for (int a = 0; a < 3; a++) {   // A B^T (N, M, Q), to global axes
-        const double fx = A * (Nn[0] * bx[a] + Nn[2] * by[a]) * fa;
-        const double fy = A * (Nn[2] * bx[a] + Nn[1] * by[a]) * fa;
+        const double fx = (A * (Nn[0] * bx[a] + Nn[2] * by[a]) + dfx[a]) * fa;
+        const double fy = (A * (Nn[2] * bx[a] + Nn[1] * by[a]) + dfy[a]) * fa;
         const double fz = A * (Qn[0] * bx[a] + Qn[1] * by[a]) * fa;
         const double mx = A * (-Mn[1] * by[a] - Mn[2] * bx[a] + Qn[0] * c.cxx[a] + Qn[1] * c.cyx[a]) * fa;
         const double my = A * (Mn[0] * bx[a] + Mn[2] * by[a] + Qn[0] * c.cxy[a] + Qn[1] * c.cyy[a]) * fa;
         for (int i = 0; i < 3; i++) {
             f[6 * a + i] = R[0][i] * fx + R[1][i] * fy + R[2][i] * fz;
-            f[6 * a + 3 + i] = R[0][i] * mx + R[1][i] * my;
+            f[6 * a + 3 + i] = R[0][i] * mx + R[1][i] * my + R[2][i] * (dmz[a] * fa);
         }
     }
     if (P.dtdel > 0. || P.dtrel > 0.) {   // time-step deletion (Shell4._delete_small_dt)

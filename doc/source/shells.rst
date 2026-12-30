@@ -133,7 +133,35 @@ decks takes it for S4, with the factor of ``*SECTION CONTROLS``. Folding of a sq
       - 387 (-8 %)
 
 With the factor 0.001 Abaqus itself has 678 J at 1.8 ms. The penalty is a property of the element, not of the metal: it has no yield limit, it holds 13 to
-16 % of the strain energy here and half as much on the finer mesh. Look at ``block.edrill`` (Abaqus: ``ALLAE``) before you trust the crush force of a coarse folding mesh.
+16 % of the strain energy here and half as much on the finer mesh. **The triangles S3 and S3R have it too.** The manuals describe S3R as an S4R with two nodes made one (Theory Guide, degenerate elements), and
+say that the shells of finite strain always have the constraint (*Section controls*); its size for a triangle is not given. Measured on 34 single elements of Abaqus 2021: a drill rotation gives the first node of the
+connectivity twice the moment of the other two,
+
+.. math::
+    m_I = w_I\, s\, \kappa G t\, \frac{t^2 A}{2 (A + 10\, t^2)}\, (\theta_I - \omega), \qquad w = (2, 1, 1), \quad \kappa = 5/6,
+
+with the factor `s` of ``*SECTION CONTROLS`` and the spin `\omega` of the triangle. ``Shell3(drilling=1.)`` gives these moments to 4e-7 in torch and compiled, and the reader sets it for S3, S3R and S3RS
+(there ``DRILL STIFFNESS=OFF`` is allowed and read). `A` and `t` are those of the start; Abaqus follows the current ones, so after a stretch of 30 % its stiffness is 17 % different (S4 and S4R do the same).
+The tube above with each square cut into two S3R, strain energy at 1.8 ms:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 46 18 18
+
+    * - Strain energy, J
+      - Abaqus S3R
+      - Shell3
+    * - with the penalty
+      - 1016
+      - 1034 (+1.8 %)
+    * - of it in the drill penalty
+      - 141
+      - 134
+    * - with the factor 0.001
+      - 746
+      - 813 (+9 %)
+
+Look at ``block.edrill`` (Abaqus: ``ALLAE``) before you trust the crush force of a coarse folding mesh.
 
 
 .. _shell-bulk-viscosity:
@@ -141,7 +169,9 @@ With the factor 0.001 Abaqus itself has 678 J at 1.8 ms. The penalty is a proper
 Linear bulk viscosity
 ---------------------
 
-Radioss shells damp their membrane with ``dn``. Abaqus/Explicit has a linear bulk viscosity in its shells, in the membrane and in bending, on by
+Radioss shells damp their membrane with ``dn``. That is a numerical damping of Radioss, which Abaqus does not have: the Analysis Guide names the bulk viscosity as the
+damping that is on by default, everything else must be asked for. The reader of Abaqus decks therefore sets ``dn = 0`` (and ``dm = 0`` for ``s4='qeph'``), so nothing is damped twice;
+:ref:`what this changes <abaqus-dn>`. Abaqus/Explicit has a linear bulk viscosity in its shells, in the membrane and in bending, on by
 default. The four shells here can have it too (:mod:`crashproof.explicit.shell_viscosity`):
 
 .. math::
@@ -186,6 +216,36 @@ The term is off unless asked for: :func:`~crashproof.explicit.shell_viscosity.se
 (:doc:`explicit_abaqus_decks`). Radioss decks do not get it. The increment becomes 6 % shorter with `b_1 = 0.06`. The energy is in ``block.evd`` and, as in the solid blocks, is part of
 ``block.eint`` and ``ALLIE``; subtract it to compare with ``ALLIE`` of Abaqus.
 
+.. _abaqus-dn:
+
+**The membrane damping dn beside it.** Before, the shells of Abaqus decks had the 0.001 of Radioss as well. A free clip that vibrates shows the difference, as energy left after 48 ms over that of the start
+(``verif/crash/fuselage_drop/small_crush.py ring``):
+
+.. list-table::
+    :header-rows: 1
+    :widths: 46 18 18 18
+
+    * - Free clip
+      - ``dn = 0.001``
+      - ``dn = 0``
+      - Abaqus S4
+    * - with the bulk viscosity: energy left
+      - 0.143
+      - 0.143
+      - 0.146
+    * - with the bulk viscosity: viscous energy
+      - 0.829
+      - 0.857
+      - 0.839
+    * - without it: energy left
+      - 0.411
+      - 1.02
+      - 1.09
+
+Without viscosity Abaqus loses nothing, and only ``dn = 0`` agrees with that. (The energy left counts the kinetic energy at the half increments, so it can pass 1.) Where shells fold plastically ``dn`` did next to nothing: the small crush model
+changes by less than its own scatter over three starts (internal energy 4336 to 4349 J before, 4337 to 4343 J after, at 36 ms), the folding tube above by 0.1 J of 2612 J. No run became unstable, also not at the
+full increment of the elements.
+
 Cost of the compiled shells: 2 to 8 ms per increment for 150,000 shells on one thread (2 to 7 % of the element loop), the same for elements that have not moved yet
 (``verif/crash/fused/time_shell4fi.py --viscosity 0,0.06``; Xeon node that others used too). The shorter increment costs another 6 %. The CUDA kernels have the term too; they were not run yet.
 
@@ -223,7 +283,7 @@ Related options
 ---------------
 
 * Drilling rotations: none by default, the penalty of Abaqus/Explicit
-  (``drilling``; for ``Shell4FI`` with ``drill_model='nodal'``, :ref:`numbers <shell4fi-drill>`) or, for QEPH, the formulation of Zhu and Zacharia
+  (``drilling``, also in ``Shell3``; for ``Shell4FI`` with ``drill_model='nodal'``, :ref:`numbers <shell4fi-drill>`) or, for QEPH, the formulation of Zhu and Zacharia
   (``drilling_model='zhu'``), see :ref:`explicit-qeph-drilling`.
 * Laminates: a :class:`~crashproof.explicit.composite.LayeredSection` as the
   material, see :doc:`composites`.

@@ -77,6 +77,9 @@ class Shell3:
     thickness_rule : {'trapezoid', 'simpson'}
         Weights of the points (:func:`crashproof.explicit.shell4.thickness_rule`); default
         ``'trapezoid'``, ``'simpson'`` as Abaqus S3R. Ignored for a layered section.
+    drilling : float
+        Factor of the drill penalty of Abaqus/Explicit, 1 for its default stiffness. Default 0: no stiffness against a rotation of a
+        node about the normal, as OpenRadioss. See Notes (drilling).
 
     Attributes
     ----------
@@ -99,6 +102,10 @@ class Shell3:
         Element factor of the progressive erosion (1 intact, 0 deleted).
     edis : (ne,) tensor
         Cumulative energy dissipated by the material.
+    taud : (ne, 3) tensor
+        Drilling moments of the nodes about the normal (``drilling > 0``).
+    edrill : (ne,) tensor
+        Energy of the drill penalty (included in ``eint``; Abaqus counts it in ALLAE).
 
     Notes
     -----
@@ -172,8 +179,22 @@ class Shell3:
     \Delta\gamma` and the points of a layered section, as in :class:`~.shell4.Shell4`),
     `Q = t \tau`; nodal forces
     and moments `A\, \boldsymbol{B}^T (N, M, Q)`, the transpose of the strain-rate operators
-    above (no drilling moment), and the internal energy integrated with the mean of the
+    above (a drilling moment only with ``drilling``), and the internal energy integrated with the mean of the
     resultants at the start and the end of the increment.
+
+    **Drilling** (``drilling = s > 0``). The Abaqus 2021 guides say that S3R is an S4R with collapsed nodes (Theory Guide, *Finite-strain
+    shell element formulation*, degenerate elements) and that the finite-strain shells always have a drill constraint (Elements Guide, *Section
+    controls*). How it acts in a triangle is not documented; it was measured on 34 single elements of Abaqus/Explicit 2021 (S3, S3R, S3RS; five shapes,
+    three thicknesses, `\nu` = 0 and 0.3, rotations of 0.001 and 0.5; ``verif/crash/shell3/drill_abaqus.py``). With the penalty of
+    :class:`~.shell4.Shell4` and the area of the triangle the moments and forces agree to all digits printed (1e-5):
+
+    .. math::
+        m_I = w_I\, k\, (\theta_I - \omega), \qquad k = s\, \kappa G t\, \frac{t^2 A}{2 (A + 10\, t^2)}, \qquad w = (2, 1, 1),
+
+    `\omega` the in-plane rotation of the element: the first node of the connectivity counts twice, as if it were two nodes of an S4R. The stiffness
+    of a triangle so depends on its numbering. Rate form, forces and energy as in :class:`~.shell4.Shell4`, with the initial area and thickness
+    (the moments return to zero after a closed cycle). In Abaqus one `t^2` and `A` are the current ones: 15 % less after a stretch of 30 %. The time step
+    is not changed: in free elements with angles down to 3 degrees the penalty never governed (``tests/test_shell3.py``).
 
     **Masses** (:meth:`masses`): element mass `\rho t A_0`, given to the nodes in proportion
     to the interior angles `\alpha_I / \pi` (``lumping = 'angle'``, which matches
@@ -213,7 +234,7 @@ class Shell3:
     Kirchhoff value on 4 x 4, 8 x 8 and 16 x 16 squares cut into triangles (4-node shell on
     8 x 8: 1.017; OpenRadioss gives the same as this block on the 4 x 4 plate), tip deflection
     of a cantilever strip 0.966 of beam theory on 5 x 1 squares (``tests/test_shell3.py``).
-    No drilling stiffness (``Idrill = 0``), no offset; small-strain options of OpenRadioss
+    No offset; small-strain options of OpenRadioss
     (``Ismstr = 1, 3, 11``) not reproduced; ``Ish3n = 30, 31`` not implemented.
 
     References
@@ -229,7 +250,7 @@ class Shell3:
     """
 
     def __init__(self, conn, t, material, N=5, ish3n=2, shear_factor=5. / 6., ithick=False,
-                 lumping='angle', wave_speed=None, thickness_rule='trapezoid'):
+                 lumping='angle', wave_speed=None, thickness_rule='trapezoid', drilling=0.):
         self.conn = np.asarray(conn, dtype=np.int64).reshape(-1, 3)
         self.ne = len(self.conn)
         self.t0 = np.broadcast_to(np.asarray(t, float), (self.ne,)).copy()
@@ -246,6 +267,9 @@ class Shell3:
         if lumping not in ('angle', 'equal'):
             raise ValueError(lumping)
         self.lumping = lumping
+        self.drilling = float(drilling)
+        if self.drilling < 0.:
+            raise ValueError('drilling must be >= 0')
         self.wave_speed = math.sqrt(material.E / material.rho) if wave_speed is None else float(wave_speed)
         self._pass_epsd = _accepts(material.update, 'epsd')
         self._pass_charlen = _accepts(material.update, 'charlen')
@@ -285,12 +309,15 @@ class Shell3:
         self.edis = torch.zeros(ne, dtype=dt, device=dev)
         self.edmd = torch.zeros(ne, dtype=dt, device=dev)
         self.active = torch.ones(ne, dtype=torch.bool, device=dev)
+        self.taud = torch.zeros(ne, 3, dtype=dt, device=dev)
+        self.edrill = torch.zeros(ne, dtype=dt, device=dev)
         self.X0 = solver.X0
         g0 = self.geometry(solver.X0[self.c])
         self.A0 = g0[5]
         shell_viscosity.setup(self)
         # ply axes fixed in the corotational frame of the initial geometry
         bind_section(self, g0[0])
+        self._kdr = self.drilling_stiffness() if self.drilling > 0. else None
         self._set_dt_factor()
         self.__dict__.pop('_dt0', None)                     # compiled block: stored before the factor
         self.__dict__.pop('stable_dt_current', None)
@@ -670,6 +697,35 @@ class Shell3:
         r = torch.clamp(torch.where(r >= self.dt_damaged_floor, r, torch.full_like(r, self.dt_damaged_floor)), max=1.)
         return torch.where(ok & torch.isfinite(r), 1. / torch.sqrt(r), torch.ones_like(r))
 
+    def drilling_stiffness(self):
+        r"""Stiffness `k` of the drill penalty on the initial geometry (Notes of the class, drilling); the first node has twice this value
+
+        Returns
+        -------
+        (ne,) tensor
+            Moment per radian, in the units of the model.
+        """
+        t = torch.as_tensor(self.t0, dtype=self.dtype, device=self.dev)
+        Gts = getattr(self.material, 'Gts', None)            # layered section: mean of the direct transverse shear moduli
+        Gm = self.material.E / (2. * (1. + self.material.nu)) if Gts is None else 0.5 * (Gts[:, 0, 0] + Gts[:, 1, 1])
+        A = self.A0.abs()
+        return self.drilling * self.kshear * Gm * t * t * t * A / (2. * (A + 10. * t * t))
+
+    def _drilling(self, vx, vy, wz, bx, by, dt):
+        r"""In-plane nodal forces and moments (ne, 3) of the drill penalty, element axes; updates ``taud``, ``edrill`` and ``eint``"""
+        act = self.active.to(self.dtype)[:, None]
+        spin = 0.5 * ((bx * vy).sum(1) - (by * vx).sum(1))
+        dd = (wz - spin[:, None]) * dt * act
+        k = self._kdr[:, None] * torch.tensor([2., 1., 1.], dtype=self.dtype, device=self.dev)
+        old = self.taud
+        self.taud = (old + k * dd) * act
+        de = (0.5 * (old + self.taud) * dd).sum(1) * self.off
+        self.edrill = self.edrill + de
+        self.eint = self.eint + de
+        m = self.taud * self.off[:, None]
+        S = 0.5 * m.sum(1, keepdim=True)
+        return S * by, -S * bx, m
+
     def forces(self, s, dt):
         r"""Internal forces and moments at the end of the increment
 
@@ -779,8 +835,12 @@ class Shell3:
         fz = Ac * (Qx * bx + Qy * by)
         mx = Ac * (-Myy * by - Mxy * bx + Qx * cxx + Qy * cyx)
         my = Ac * (Mxx * bx + Mxy * by + Qx * cxy + Qy * cyy)
+        mz = torch.zeros_like(mx)
+        if self._kdr is not None:
+            dfx, dfy, mz = self._drilling(vx, vy, wl[..., 2], bx, by, dt)
+            fx, fy = fx + dfx, fy + dfy
         fl = torch.stack((fx, fy, fz), 2) * act[:, None, None]
-        ml = torch.stack((mx, my, torch.zeros_like(mx)), 2) * act[:, None, None]
+        ml = torch.stack((mx, my, mz), 2) * act[:, None, None]
         fg = torch.einsum('eji,eaj->eai', R, fl)
         mg = torch.einsum('eji,eaj->eai', R, ml)
         index_add(s.fint, c.flatten(), fg.reshape(-1, 3))

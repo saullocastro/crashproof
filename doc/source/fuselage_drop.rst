@@ -494,7 +494,7 @@ What is not the same in both codes
 ----------------------------------
 
 * *Internal energy.* ``ALLIE`` of Abaqus has the artificial energy ``ALLAE`` in it (775 J at the end), and not the viscous one (1750 J). ``ALLIE`` of crashproof
-  has the work of the small membrane damping ``dn`` of its shells in it, and no artificial energy, as :class:`~crashproof.explicit.shell4fi.Shell4FI` needs none. The table compares
+  has the work of the small membrane damping ``dn`` in it that its shells had in these runs, and no artificial energy, as :class:`~crashproof.explicit.shell4fi.Shell4FI` needs none. The table compares
   the total and the total less the plastic work, not the parts of it.
 * *Viscous energy.* ``ALLVD`` has no counterpart in the output of crashproof. Only the sum of all energies can be compared.
 * *Contact energy.* ``ALLPW`` is the work of the penalties, in crashproof with the contact damping, which Abaqus counts elsewhere. Compared only in the budget below.
@@ -579,7 +579,7 @@ All six runs of Abaqus lose 173 to 255 J to viscous forces, crashproof 12 J in i
 
 **Two things that kept vibration alive in crashproof were found in small models.** The runs of this page were made before both were repaired. The first is the missing bulk viscosity of
 shells. Abaqus gives every shell a linear bulk viscosity in the membrane and in bending, on by default (coefficient 0.06) and asked for in our deck; crashproof had none, only the damping
-``dn`` of the Radioss shells, 0.001 and in the membrane only. The reader now gives it to the shells (:ref:`shell-bulk-viscosity`). The bending part is a moment
+``dn`` of the Radioss shells, 0.001 and in the membrane only. The reader now gives the viscosity to the shells and leaves ``dn`` out (:ref:`shell-bulk-viscosity`). The bending part is a moment
 `m h` with `m = b_1 (h_0^2/12)\, \rho c_d L\, \dot\kappa` [1]_: a bending mode of the angular frequency `\omega` loses its energy at a rate of about `\omega^2 b_1 L / c_d`, for the elements
 of the clips (12 mm) in 8 ms at 5 kHz and in 0.2 s at 1 kHz. ``small_crush.py ring`` lets one free clip vibrate and gives the energy that is left, over the kinetic energy of the start:
 
@@ -601,7 +601,7 @@ of the clips (12 mm) in 8 ms at 5 kHz and in 0.2 s at 1 kHz. ``small_crush.py ri
       - 48
     * - as the reader
       - 1.00
-      - 0.32
+      - 0.33
       - 0.27
       - 0.23
       - 0.21
@@ -611,15 +611,25 @@ of the clips (12 mm) in 8 ms at 5 kHz and in 0.2 s at 1 kHz. ``small_crush.py ri
       - 0.14
     * - ``bending=0.06``
       - 1.00
-      - 0.57
-      - 0.41
-      - 0.33
-      - 0.29
-      - 0.25
-      - 0.23
-      - 0.21
-      - 0.19
+      - 0.93
+      - 0.86
+      - 0.80
+      - 0.75
+      - 0.70
+      - 0.66
+      - 0.63
+      - 0.60
     * - ``viscosity=0``
+      - 1.00
+      - 1.02
+      - 1.03
+      - 1.02
+      - 1.02
+      - 1.02
+      - 1.02
+      - 1.03
+      - 1.02
+    * - ``viscosity=0 dn=0.001``
       - 1.00
       - 0.65
       - 0.53
@@ -629,16 +639,6 @@ of the clips (12 mm) in 8 ms at 5 kHz and in 0.2 s at 1 kHz. ``small_crush.py ri
       - 0.42
       - 0.42
       - 0.41
-    * - ``viscosity=0 dn=0``
-      - 1.00
-      - 1.02
-      - 1.03
-      - 1.02
-      - 1.02
-      - 1.02
-      - 1.02
-      - 1.03
-      - 1.02
     * - Abaqus, ``viscosity=0``
       - 1.00
       - 1.08
@@ -662,8 +662,9 @@ of the clips (12 mm) in 8 ms at 5 kHz and in 0.2 s at 1 kHz. ``small_crush.py ri
 
 .. end small_ring
 
-With the viscosity the clip in crashproof keeps 0.14 of the energy after 48 ms, that in Abaqus 0.15; the viscosity has taken 0.83 and 0.84. Without it Abaqus loses nothing. crashproof
-loses its fast membrane waves to ``dn`` and then keeps 0.41 of the energy, the plateau of the fuselage; without ``dn`` it loses nothing either.
+With the viscosity the clip in crashproof keeps 0.14 of the energy after 48 ms, that in Abaqus 0.15; the viscosity has taken 0.86 and 0.84. Without it Abaqus loses nothing, and
+neither does crashproof as the reader builds the model now. With ``dn``, as in the runs of this page, it loses its fast membrane waves and then keeps 0.41 of the energy, the plateau of
+the fuselage (:ref:`abaqus-dn`).
 
 The second is the rotation about the normal of the shell (drilling). It has inertia but no stiffness in the shell of this run, so once a node spins, nothing
 stops it. The free clip does not show this, as nothing makes its nodes spin; folding does. The small crush model of ``small_crush.py run`` (two columns on clips between sheets, a plate of 106 kg, contact and ties as
@@ -682,41 +683,41 @@ in the fuselage) shows both. Kinetic energy of its clips and columns in J, witho
       - 95
       - 115
     * - as the reader, all other vibration
-      - 0.157
-      - 0.087
-      - 0.057
-      - 0.054
-      - 0.057
+      - 0.140
+      - 0.065
+      - 0.063
+      - 0.056
+      - 0.042
     * - as the reader, spin about the normal
-      - 0.046
-      - 0.018
-      - 0.012
-      - 0.010
-      - 0.008
+      - 0.053
+      - 0.021
+      - 0.014
+      - 0.011
+      - 0.009
     * - ``viscosity=0 drilling=0``, all other vibration
-      - 0.638
-      - 0.524
-      - 0.468
-      - 0.427
-      - 0.343
+      - 0.384
+      - 0.383
+      - 0.361
+      - 0.367
+      - 0.355
     * - ``viscosity=0 drilling=0``, spin about the normal
-      - 0.303
-      - 0.319
-      - 0.319
-      - 0.323
-      - 0.333
-    * - ``viscosity=0``, all other vibration
-      - 0.468
-      - 0.394
-      - 0.331
+      - 0.267
+      - 0.283
+      - 0.299
       - 0.301
-      - 0.263
+      - 0.320
+    * - ``viscosity=0``, all other vibration
+      - 0.401
+      - 0.384
+      - 0.394
+      - 0.344
+      - 0.319
     * - ``viscosity=0``, spin about the normal
-      - 0.236
-      - 0.212
-      - 0.166
-      - 0.139
-      - 0.117
+      - 0.204
+      - 0.211
+      - 0.195
+      - 0.180
+      - 0.170
     * - Abaqus, ``viscosity=0``, all vibration
       - 2.945
       - 2.917
@@ -733,10 +734,10 @@ in the fuselage) shows both. Kinetic energy of its clips and columns in J, witho
 .. end small_flight
 
 Without viscosity and drilling stiffness, as in the runs of this page, the spin does not fall at all, much like the energy of the clips in the fuselage. The drill constraint takes it
-away slowly, the viscosity takes the rest of the vibration: as the reader builds the model now, 0.06 J are left after 115 ms where 0.7 J were. In Abaqus the vibration halves in 80 ms with the
+away slowly, the viscosity takes the rest of the vibration: as the reader builds the model now, 0.05 J are left after 115 ms where 0.7 J were. In Abaqus the vibration halves in 80 ms with the
 viscosity and stays without it. Its level is higher there, and cannot be compared: the columns fold another way and stop the plate 20 ms later.
 
-Two more results of the small crush. The viscosity takes 53 J in crashproof, but only about 13 J in Abaqus (difference of ``ALLVD`` of the two runs; with the coefficient zero 24 J are
+Two more results of the small crush. The viscosity takes 53 to 55 J in crashproof, but only about 13 J in Abaqus (difference of ``ALLVD`` of the two runs; with the coefficient zero 24 J are
 left, of the damping of the contact). One column alone, folded without contact, loses the same in both programs (1.70 and 1.63 J, ``verif/crash/shell_viscosity/column.py``), so the
 term is right, and something else in the model, contact or ties, makes more fast waves in crashproof. That was not tested further.
 
@@ -765,46 +766,46 @@ small crush model it changes the plastic work of the columns by more than the se
       - energy to the contact, J
     * - as the reader
       - 2
-      - 3293 to 3319
-      - 727 to 742
-      - 24.0
-      - 1.73 to 1.75
-      - 73 to 77
+      - 3289 to 3339
+      - 700 to 748
+      - 23.0 to 23.5
+      - 1.70 to 1.76
+      - 68 to 72
     * - ``bending=0.06``
       - 1
-      - 3314
-      - 755
-      - 23.5
-      - 1.73
-      - 81
-    * - ``s4=qeph``
-      - 2
-      - 2948 to 2969
-      - 650 to 661
-      - 22.0
-      - 1.56 to 1.72
-      - 40 to 44
-    * - ``step=5e-7``
-      - 1
-      - 3304
+      - 3350
       - 727
       - 23.5
-      - 1.76
-      - 82
+      - 1.71
+      - 83
+    * - ``s4=qeph``
+      - 2
+      - 3010 to 3011
+      - 648 to 650
+      - 22.0 to 22.5
+      - 1.55 to 1.58
+      - 70 to 73
+    * - ``step=5e-7``
+      - 1
+      - 3303
+      - 729
+      - 23.5
+      - 1.75
+      - 85
     * - ``viscosity=0``
       - 2
-      - 3344
-      - 734 to 743
-      - 23.0 to 23.5
-      - 1.71 to 1.72
-      - 79 to 80
+      - 3356 to 3374
+      - 704 to 722
+      - 24.0
+      - 1.76
+      - 82 to 86
     * - ``viscosity=0 drilling=0``
       - 2
-      - 3455 to 3506
-      - 733 to 774
+      - 3460 to 3502
+      - 730 to 771
       - 23.5 to 24.5
-      - 1.58 to 1.61
-      - 85
+      - 1.63 to 1.64
+      - 88 to 91
     * - Abaqus, ``viscosity=0``
       - 1
       - 3436

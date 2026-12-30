@@ -503,6 +503,42 @@ class DistanceSensor(Sensor):
         return self.value < self.dmin or self.value > self.dmax
 
 
+#: largest number of terms that torch adds with one thread (GRAIN_SIZE of ATen)
+_GRAIN = 32768
+
+
+def fixed_sum(x):
+    r"""Sum of a tensor whose rounding does not depend on the number of threads
+
+    Parameters
+    ----------
+    x : tensor
+        Terms.
+
+    Returns
+    -------
+    0-d tensor
+        ``x.sum()``. On the CPU torch divides a sum of more than 32768 terms among its threads, and the last bits hang on their number:
+        such a sum is made of parts of a fixed size, added in their order.
+    """
+    if x.device.type != 'cpu' or x.numel() <= _GRAIN:
+        return x.sum()
+    return sum(q.sum() for q in x.reshape(-1).split(_GRAIN))
+
+
+def nodal_kinetic_energy(m, Ir, v, w):
+    r"""Kinetic energy of nodes (0-d tensor), with :func:`fixed_sum`
+
+    Parameters
+    ----------
+    m, Ir : (k, 1) tensor
+        Masses and rotary inertias.
+    v, w : (k, 3) tensor
+        Velocities and angular velocities.
+    """
+    return 0.5 * fixed_sum(m * v ** 2) + 0.5 * fixed_sum(Ir * w ** 2)
+
+
 class EnergySensor(Sensor):
     r"""Internal or kinetic energy outside bounds (OpenRadioss ``/SENSOR/ENERGY``)
 
@@ -510,7 +546,7 @@ class EnergySensor(Sensor):
     ----------
     blocks : list, optional
         Element blocks whose energies are watched (a part); default the whole model
-        (``ALLIE``, ``ALLKE`` of the solver).
+        (``ALLIE``, ``ALLKE``).
     iemin, iemax, kemin, kemax : float
         The criterion holds when IE < iemin, IE > iemax, KE < kemin or KE > kemax (the first
         that applies, in this order, as OpenRadioss).
@@ -525,6 +561,10 @@ class EnergySensor(Sensor):
     blocks with the full-step velocity and the lumped mass of the nodes (a node shared with
     other blocks counts with its whole mass). The constant-energy criteria of OpenRadioss
     (``IEtol``, ``IEtime``, ...) are not implemented.
+
+    A sensor evaluated by the host adds the energies itself, in one fixed order (:func:`fixed_sum`), so that it switches in the same
+    increment with torch or compiled nodal loops, in a batch, and with any number of threads and processes. The ``ALLKE`` that the
+    solver reports is added in the order that is cheapest for each of them, and may differ in the last bits.
     """
 
     def __init__(self, blocks=None, iemin=-INF, iemax=INF, kemin=-INF, kemax=INF, tdelay=0., tmin=0.,
@@ -563,8 +603,18 @@ class EnergySensor(Sensor):
         nd = self._nodes
         v = _full_velocity(s, nd, dt=dt)
         w = s.w[nd] + 0.5 * dt * s.wdot[nd]
-        return sum(b.eint.sum() for b in self.blocks), \
-            0.5 * (s.mass[nd, None] * v * v).sum() + 0.5 * (s.Ir[nd, None] * w * w).sum()
+        return sum(fixed_sum(b.eint) for b in self.blocks), \
+            0.5 * fixed_sum(s.mass[nd, None] * v * v) + 0.5 * fixed_sum(s.Ir[nd, None] * w * w)
+
+    @staticmethod
+    def _model_energies(s):
+        r"""``ALLIE`` and ``ALLKE`` of the model of a solver (floats), as :class:`~crashproof.explicit.distributed_hooks.GlobalState` adds them"""
+        m, k, h = s.model, torch.nonzero(s.ke_mask).reshape(-1), 0.5 * s.dt_prev
+        ke = float(nodal_kinetic_energy(s.mass[k, None], s.Ir[k, None], s.v[k] + h * s.a[k], s.w[k] + h * s.wdot[k]))
+        ke += sum(r.kinetic_energy() for r in m.rigid)
+        if m.ams is not None:
+            ke += m.ams.kinetic_energy_added(s.v + h * s.a)
+        return float(sum(fixed_sum(b.eint) for b in m.blocks)), ke
 
     def energies(self, s):
         r"""(IE, KE) of the watched blocks or of the model
@@ -580,7 +630,8 @@ class EnergySensor(Sensor):
             Internal and kinetic energy, in the energy unit of the model.
         """
         if self.blocks is None:
-            return s.E['ALLIE'], s.E['ALLKE']
+            whole = getattr(s, 'model_energies', None)         # the model of a decomposed run
+            return whole() if whole is not None else self._model_energies(s)
         if self._nodes is None:
             self._nodes = torch.unique(torch.cat([b.c.flatten() for b in self.blocks]))
         ie, ke = self._block_energies(s, s.dt_prev)

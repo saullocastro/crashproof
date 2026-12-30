@@ -216,3 +216,49 @@ def test_distance_energy_logic():
     assert e.active and e.t_act == 0.                       # KE0 = 1 > limit
     assert not n.active and o.active
     assert eb.t_act == 0.                                   # IE = 0 < iemin at t = 0
+
+
+def test_energy_sensor_adds_in_one_order():
+    r"""The energies that a sensor compares have the same bits with torch and with compiled nodal loops, in a batch, and with any number of threads"""
+    from crashproof.explicit.batch_models import BatchSolver, batch_models
+    from crashproof.explicit.fused_shell import fuse_model
+    from crashproof.explicit.plane_stress import ElasticPlaneStress
+    from crashproof.explicit.rigid import RigidBody
+    from crashproof.explicit.sensors import fixed_sum
+    from crashproof.explicit.shell4 import Shell4
+
+    def model(n=75, v=1.):                                      # 6 (n + 1)^2 values, about: more than torch adds with one thread
+        x, y = np.meshgrid(np.arange(n + 1.), np.arange(2. * n + 1.), indexing='ij')
+        X = np.stack((x, y, 0. * x), 2).reshape(-1, 3)
+        i, j = np.meshgrid(np.arange(n), np.arange(2 * n), indexing='ij')
+        k = (i * (2 * n + 1) + j).ravel()
+        b = Shell4(np.stack((k, k + 2 * n + 1, k + 2 * n + 2, k + 1), 1), 1., ElasticPlaneStress(70., .3, 2.7e-6), N=2)
+        rng = np.random.default_rng(3)
+        m = CrashModel(X, np.ones(len(X), bool), [b], T=1., v0=v * rng.normal(size=X.shape), rigid=[RigidBody(0, np.arange(1, 6))])
+        m.monitors = [EnergySensor(kemax=1e9), EnergySensor([b], kemax=1e9)]
+        fuse_model(m, strict=True)
+        return m
+
+    def run(threads, compiled):
+        torch.set_num_threads(threads)
+        s = CrashSolver(model())
+        s.compiled_step = compiled
+        for _ in range(4):
+            s.step()
+        return [x.value for x in s.model.monitors]
+    old = torch.get_num_threads()
+    try:
+        r = [run(*q) for q in ((1, None), (3, None), (4, None), (1, False), (4, False))]
+    finally:
+        torch.set_num_threads(old)
+    assert all(q == r[0] for q in r) and min(r[0][0]) > 0.
+
+    alone = CrashSolver(model(12))
+    batch = BatchSolver(batch_models([model(12), model(12)]))
+    for _ in range(4):
+        alone.step()
+        batch.step()
+    for q in batch.views:
+        assert [x.value for x in q.model.monitors] == [x.value for x in alone.model.monitors]
+    x = torch.rand(10, 3, dtype=torch.float64)
+    assert fixed_sum(x) == x.sum()

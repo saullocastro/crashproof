@@ -732,6 +732,12 @@ def test_drill_stiffness_of_the_shells(tmp_path, kind):
         text = ' '.join(r['message'] for r in m.abaqus.report if r['keyword'].lstrip('*').upper() == 'SECTION CONTROLS')
         assert 'hourglass scale factors' not in text
         assert ('no such choice' in text) == (extra.endswith('OFF') and kind != 'S4RS')
+        b, = build(tmp_path, (DRILL_DECK % (kind.replace('4', '3'), extra)).replace('1, 1, 2, 3, 4', '1, 1, 2, 3')).blocks
+        assert type(b).__name__ == 'Shell3' and b.drilling == k
+        assert getattr(m.blocks[0], 'dn', 0.) == 0.                      # no numerical damping of Radioss
+    if kind == 'S4':
+        b, = build(tmp_path, DRILL_DECK % (kind, ''), s4='qeph').blocks
+        assert b.dn == b.dm == 0.
 
 
 @pytest.mark.parametrize('line, want', [('0.1, 1.\n', (0.1, 1.)), ('0.1\n', (0.1, 0.)), (', 1.\n', (0., 1.)), ('', (0.06, 1.2))])
