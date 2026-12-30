@@ -103,6 +103,7 @@ Compiled code
     crashproof.explicit.fused_contact
     crashproof.explicit.contact_audit
     crashproof.explicit.fused_rigid
+    crashproof.explicit.fused_step
     crashproof.explicit.fused_tied
     crashproof.explicit.step_graph
 

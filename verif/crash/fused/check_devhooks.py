@@ -322,4 +322,5 @@ def main():
 
 
 if __name__ == '__main__':
+    CrashSolver.compiled_step = False         # the torch loops over the nodes, which the device-time mode repeats bit for bit
     main()

@@ -223,7 +223,8 @@ residual: 4 to 11 per increment in the test model of 443 nodes, and up to 6 more
 residual in every iteration. A fixed number of iterations would need no read, but an increment that has not converged would be
 found only later, when it can no longer be repeated.
 
-**Agreement.** On the CPU the two modes give the same increments, motion,
+**Agreement.** On the CPU, with the torch loops over the nodes (``compiled_step = False``; the compiled ones add ``ALLKE`` and ``ALLWK`` in
+another order, a difference of 1e-16), the two modes give the same increments, motion,
 reactions, stresses and energies bit for bit, with damping, shaped walls, pretension and sensors too (117 runs of
 ``verif/crash/fused/check_devhooks.py``). There are three exceptions of the
 size of round-off. A smooth amplitude takes `\xi^3` from a product, where the
@@ -322,6 +323,35 @@ Without graphs the gain is small, and a model of 3,600 shells is slower than in 
 whose operations on the device are launches of their own: use the graphs, or ``device_time=False``. The displacements of the modes are equal bit for bit, except with Rayleigh damping, where
 the modes are up to 3e-5 of the displacements apart after 1,100 increments. The plate folds: on the CPU a change of the velocities by `2\cdot 10^{-15}` grows
 to between 6e-7 and 2e-5 in the default mode alone, with or without damping.
+
+
+.. _compiled-vector-loops:
+
+Vector loops and nodal loops of the CPU
+---------------------------------------
+
+On the CPU four parts of the increment have loops of their own besides the kernels that are shared with CUDA. They need no switch.
+
+- **Nodes** (:mod:`~crashproof.explicit.fused_step`, ``csrc/fex_step_cpu.cpp``). A model with compiled parts moves its nodes, applies the prescribed
+  motions and adds the energies of the nodes in five compiled loops in place of some forty torch operations. The motion is the
+  same bit for bit. ``ALLKE`` and ``ALLWK`` are added in fixed blocks of 1,024 nodes: they do not depend on the number of threads and
+  differ from the torch sums by round-off. The energies of the elements and contacts are added when somebody reads them.
+  ``solver.compiled_step = False`` keeps the torch operations.
+- **Hexahedra** (``csrc/fex_solid_v.h``). :class:`~crashproof.explicit.hex8r.Hex8R` with ``gradient='fb'`` and elastic or Johnson-Cook J2 points,
+  without failure model and heating, takes 2, 4 or 8 elements at a time. The mean gradients come from the closed form of their
+  integrals (Flanagan and Belytschko 1981), the exact values that the torch reference gets from 2 x 2 x 2 points. Other settings run one element at a time.
+- **Points of shells** (``csrc/fex_shell_pts.h``). ``Shell4``, ``ShellQEPH`` and ``Shell3`` with Johnson-Cook J2 plasticity update the points of
+  an element together, with the return of the compiled ``Shell4FI``. Their geometry and hourglass control stay as they are.
+- **Damaged plies** (same file). The plies of a layered section with :class:`~crashproof.explicit.ply_damage.PlyDamage` (Hashin or Puck) go through
+  their law together, bit for bit as one after the other. The law has some forty divisions, which take as long in a vector as one by one, so modes that have
+  not started are left out. The other ply materials run one ply at a time.
+
+The instruction set is chosen at run time, the best of AVX-512, AVX2 and the basic one of the processor; the attribute ``isa`` of a block shows and sets it. All give
+the same bits, and the loops for one element (``isa = 'scalar'``, what CUDA compiles) the same to round-off (``tests/test_vector_loops.py``).
+
+Part of the gain comes from the powers: ``pow`` of glibc 2.17 takes a multi-precision path for some arguments, those next to one among them, which the
+scaling factor of a converged polar decomposition is. The vector functions of ``csrc/fex_simd.h`` have no such path, and the scalar loops of the solids and of
+the coupon solver take a series there on the CPU. Times: :ref:`performance-cpu-abaqus`.
 
 
 Compiled shell blocks
