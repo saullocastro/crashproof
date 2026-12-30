@@ -89,6 +89,7 @@ Verification
     :maxdepth: 1
 
     explicit_verification.rst
+    fuselage_drop.rst
     verification.rst
     performance.rst
 

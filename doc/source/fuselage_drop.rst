@@ -1,0 +1,571 @@
+Fuselage drop test against Abaqus/Explicit
+==========================================
+
+A section of the fuselage of the Fokker F-28 falls with 9.14 m/s on a rigid ground: skin, stiffeners, frames, clips, floor beams,
+struts, and heavy plates in place of the occupants. The model is 5FR_JOB1 of the public data set (doi 10.5281/zenodo.7724227, CC-BY-4.0). All runs of this page are of *our deck
+of the model 5FR_JOB1*: 152,161 S4 shells, nine ties, general contact without friction, gravity, 300 ms. Two runs of
+Abaqus are of the deck of the data set itself, and two of our deck with another mesh of the floor beams and other ties; they only widen the range.
+
+In short: crush, acceleration, ground force at its peak, rebound and total plastic work agree with Abaqus within what round-off alone changes. Not within it are the
+vibration that is left after the impact, more than Abaqus has, the plastic work of three of the seven parts, the ground force around 50 ms, and the energy that Abaqus creates.
+
+
+How to repeat it
+----------------
+
+.. code-block:: bash
+
+    cd verif/crash/fuselage_drop
+    python run_drop.py DECK.inp OUT --shell shell4fi --device cuda     # curves.json and status.txt in OUT
+    python drop_5fr.py derive --abaqus double=A.json single=B.json --run gpu=OUT/curves.json,OUT/status.txt cpu=OUT2/curves.json --twin cpu
+    python drop_5fr.py page                                           # the tables of this page
+    python drop_5fr.py figures ../../../doc/source/figures
+
+``derive`` keeps the numbers of all runs in ``drop_5fr.json``; tables and figures come from this file only, and ``tests/test_fuselage_drop_page.py`` compares it with the
+page. A later run gets columns of its own: ``--run gpu=... edges=...``. The decks and the outputs of Abaqus are not in the repository.
+
+
+The table
+---------
+
+.. table whole
+
+.. list-table::
+    :header-rows: 1
+    :widths: 28 11 11 11 13 11 11 16
+
+    * - 
+      - crashproof (gpu)
+      - Abaqus, double
+      - difference
+      - verdict
+      - round-off: Abaqus, single less double
+      - round-off: crashproof, cpu less gpu
+      - range of Abaqus
+    * - largest crush, mm
+      - 546.4
+      - 547.3
+      - -1.0
+      - within the scatter
+      - +0.3
+      - +3.1
+      - 536.2 to 552.7
+    * - time of it, ms
+      - 96
+      - 95
+      - +1
+      - within the scatter
+      - +1
+      - -
+      - 95 to 98
+    * - largest crush, left half, mm
+      - 548.0
+      - 539.9
+      - +8.2
+      - within the scatter
+      - +5.6
+      - +8.3
+      - 534.1 to 551.1
+    * - largest crush, right half, mm
+      - 544.7
+      - 556.8
+      - -12.0
+      - open
+      - -7.0
+      - -2.2
+      - 537.6 to 560.7
+    * - largest fall of the centre of mass, mm
+      - 561.1
+      - 562.8
+      - -1.7
+      - within the scatter
+      - -0.0
+      - +2.7
+      - 552.3 to 568.4
+    * - peak acceleration of the heavy plates, g
+      - 21.52
+      - 22.47
+      - -0.96
+      - within the scatter
+      - +0.30
+      - -1.04
+      - 21.80 to 23.25
+    * - the same, left half, g
+      - 22.12
+      - 23.88
+      - -1.76
+      - **above**
+      - -0.99
+      - -1.34
+      - 22.37 to 23.88
+    * - the same, right half, g
+      - 20.93
+      - 21.10
+      - -0.17
+      - within the scatter
+      - +1.78
+      - -0.45
+      - 21.10 to 23.38
+    * - peak ground force, contact, kN
+      - 273.6
+      - 261.5
+      - +12.1
+      - within the scatter
+      - +0.3
+      - -20.2
+      - 254.6 to 270.1
+    * - peak ground force, balance of momentum, kN
+      - 269.9
+      - 256.2
+      - +13.6
+      - within the scatter
+      - +0.1
+      - -19.0
+      - 253.7 to 272.0
+    * - ground force at 48 ms, contact, kN
+      - 162.3
+      - 131.6
+      - +30.7
+      - **above**
+      - -3.4
+      - -11.4
+      - 128.2 to 138.3
+    * - ground force at 58 ms, contact, kN
+      - 107.9
+      - 143.1
+      - -35.2
+      - **above**
+      - +0.6
+      - +5.4
+      - 124.9 to 143.7
+    * - largest upward velocity of the centre of mass, m/s
+      - 1.556
+      - 1.607
+      - -0.052
+      - within the scatter
+      - +0.112
+      - -
+      - 1.451 to 1.798
+    * - rise of the centre of mass from its lowest point to the end, mm
+      - 161.4
+      - 180.7
+      - -19.3
+      - open
+      - +11.2
+      - -
+      - 154.1 to 215.7
+    * - largest internal energy, J
+      - 55454
+      - 55924
+      - -470
+      - **above**
+      - +388
+      - -106
+      - 55797 to 56312
+    * - plastic work at the end, J
+      - 50780
+      - 50791
+      - -11
+      - within the scatter
+      - -62
+      - +148
+      - 49918 to 50791
+    * - internal energy less plastic work at the end, J
+      - 3431
+      - 3432
+      - -1
+      - within the scatter
+      - +146
+      - -
+      - 3424 to 3656
+    * - kinetic energy at the end, J
+      - 721
+      - 380
+      - +341
+      - **above**
+      - -88
+      - -
+      - 292 to 388
+    * - kinetic energy, mean of the last 50 ms, J
+      - 643
+      - 408
+      - +235
+      - **above**
+      - -15
+      - -
+      - 389 to 452
+    * - kinetic energy of the centre of mass at the end, J
+      - 10.9
+      - 0.6
+      - +10.3
+      - open
+      - -0.0
+      - -
+      - 0.5 to 12.7
+    * - energy created, J
+      - 6
+      - 313
+      - -307
+      - **above**
+      - +48
+      - -
+      - 44 to 426
+
+.. end whole
+
+The rules are in the notes of ``drop_5fr.py``. How to read the verdict: *within the scatter*: the difference is not larger than one that round-off makes, in Abaqus (single
+against double precision) or in crashproof (the same run on a GPU and on a CPU, up to 115 ms). *Open*: larger, but inside the range of the six runs of Abaqus. *Above*: larger, and
+outside this range.
+
+**One run each is not a statistic.** The scatter is taken from two pairs of runs. If the six runs of Abaqus and the one of crashproof were seven draws of the same
+distribution, crashproof would still be outside the range of the others in 2 of 7 cases. With 35 lines in both tables, some *above* are therefore expected by chance; those of the kinetic energy,
+all seven parts on the same side, are not.
+
+**What round-off does.** The runs on GPU and CPU have the same internal energy, up to 1e-7, until the skin meets the ground at 4 ms. Then the difference
+grows, to 2e-3 at 10 ms, and stays below 1e-2. The peak of the ground force differs by 20 kN between the two: a difference of 12 kN to Abaqus has no meaning.
+
+.. figure:: figures/fuselage_drop_curves.png
+    :width: 100%
+
+    Our deck in crashproof and Abaqus.
+
+.. table parts
+
+.. list-table::
+    :header-rows: 1
+    :widths: 28 11 11 11 13 11 11 16
+
+    * - 
+      - crashproof (gpu)
+      - Abaqus, double
+      - difference
+      - verdict
+      - round-off: Abaqus, single less double
+      - round-off: crashproof, cpu less gpu
+      - range of Abaqus
+    * - plastic work, skin, J
+      - 1643
+      - 1742
+      - -98
+      - open
+      - -54
+      - +33
+      - 1388 to 1775
+    * - plastic work, stiffeners, J
+      - 1061
+      - 759
+      - +302
+      - **above**
+      - -16
+      - +66
+      - 439 to 781
+    * - plastic work, clips, J
+      - 14222
+      - 15093
+      - -871
+      - **above**
+      - -99
+      - -85
+      - 14469 to 15093
+    * - plastic work, frames, J
+      - 22104
+      - 22487
+      - -383
+      - open
+      - +50
+      - +110
+      - 21523 to 22537
+    * - plastic work, floor beams, J
+      - 3402
+      - 2996
+      - +406
+      - within the scatter
+      - +65
+      - -454
+      - 2996 to 3780
+    * - plastic work, struts, J
+      - 6033
+      - 6197
+      - -164
+      - within the scatter
+      - -151
+      - +195
+      - 6046 to 6700
+    * - plastic work, long beams, J
+      - 2314
+      - 1516
+      - +798
+      - **above**
+      - +145
+      - +282
+      - 1516 to 1966
+    * - kinetic energy, skin, J
+      - 177.1
+      - 128.8
+      - +48.3
+      - **above**
+      - -17.0
+      - -
+      - 102.4 to 130.4
+    * - kinetic energy, stiffeners, J
+      - 83.6
+      - 57.5
+      - +26.1
+      - **above**
+      - -9.3
+      - -
+      - 42.5 to 57.8
+    * - kinetic energy, clips, J
+      - 66.3
+      - 20.6
+      - +45.7
+      - **above**
+      - -1.5
+      - -
+      - 16.5 to 24.8
+    * - kinetic energy, frames, J
+      - 82.3
+      - 50.4
+      - +32.0
+      - **above**
+      - -2.7
+      - -
+      - 43.0 to 54.1
+    * - kinetic energy, floor beams, J
+      - 32.9
+      - 11.2
+      - +21.7
+      - **above**
+      - +1.1
+      - -
+      - 10.5 to 12.4
+    * - kinetic energy, struts, J
+      - 8.5
+      - 2.9
+      - +5.6
+      - **above**
+      - +0.8
+      - -
+      - 2.9 to 6.8
+    * - kinetic energy, long beams, J
+      - 41.0
+      - 15.0
+      - +26.1
+      - **above**
+      - +2.0
+      - -
+      - 13.1 to 16.9
+
+.. end parts
+
+.. figure:: figures/fuselage_drop_parts.png
+    :width: 100%
+
+    The same numbers: where crashproof lies in the range of all runs of Abaqus.
+
+The two runs of crashproof up to the end of the shorter one, 115 ms:
+
+.. table common
+
+.. list-table::
+    :header-rows: 1
+    :widths: 40 15 15 15 15
+
+    * - 
+      - crashproof (gpu)
+      - crashproof (cpu)
+      - Abaqus, double
+      - Abaqus, single
+    * - largest crush, mm
+      - 546.4
+      - 549.4
+      - 547.3
+      - 547.6
+    * - largest fall of the centre of mass, mm
+      - 561.1
+      - 563.9
+      - 562.8
+      - 562.8
+    * - peak acceleration of the heavy plates, g
+      - 21.52
+      - 20.48
+      - 22.47
+      - 22.77
+    * - peak ground force, contact, kN
+      - 273.6
+      - 253.4
+      - 261.5
+      - 261.8
+    * - largest internal energy, J
+      - 55454
+      - 55348
+      - 55924
+      - 56312
+    * - plastic work at the end, J
+      - 49754
+      - 49902
+      - 49760
+      - 49830
+    * - kinetic energy, mean of the last 50 ms, J
+      - 4887
+      - 5069
+      - 5017
+      - 4762
+    * - energy created, J
+      - 5
+      - 4
+      - 297
+      - 316
+    * - plastic work, skin, J
+      - 1643
+      - 1676
+      - 1742
+      - 1687
+    * - plastic work, stiffeners, J
+      - 1059
+      - 1125
+      - 758
+      - 742
+    * - plastic work, clips, J
+      - 13879
+      - 13794
+      - 14809
+      - 14703
+    * - plastic work, frames, J
+      - 22056
+      - 22166
+      - 22405
+      - 22480
+    * - plastic work, floor beams, J
+      - 3171
+      - 2718
+      - 2814
+      - 2899
+    * - plastic work, struts, J
+      - 5980
+      - 6175
+      - 6087
+      - 5942
+    * - plastic work, long beams, J
+      - 1965
+      - 2247
+      - 1146
+      - 1376
+    * - kinetic energy, skin, J
+      - 602.2
+      - 610.9
+      - 639.9
+      - 573.3
+    * - kinetic energy, stiffeners, J
+      - 338.1
+      - 341.3
+      - 345.0
+      - 310.8
+    * - kinetic energy, clips, J
+      - 75.2
+      - 79.4
+      - 66.6
+      - 61.2
+    * - kinetic energy, frames, J
+      - 243.8
+      - 257.5
+      - 236.5
+      - 219.3
+    * - kinetic energy, floor beams, J
+      - 85.2
+      - 101.6
+      - 76.6
+      - 71.8
+    * - kinetic energy, struts, J
+      - 17.7
+      - 20.3
+      - 16.3
+      - 16.0
+    * - kinetic energy, long beams, J
+      - 116.5
+      - 142.2
+      - 100.6
+      - 93.2
+
+.. end common
+
+
+What is not the same in both codes
+----------------------------------
+
+* *Internal energy.* ``ALLIE`` of Abaqus has the artificial energy ``ALLAE`` in it (775 J at the end), and not the viscous one (1750 J). ``ALLIE`` of crashproof
+  has the work of the small membrane damping ``dn`` of its shells in it, and no artificial energy, as :class:`~crashproof.explicit.shell4fi.Shell4FI` needs none. The table compares
+  the total and the total less the plastic work, not the parts of it.
+* *Viscous energy.* ``ALLVD`` has no counterpart in the output of crashproof. Only the sum of all energies can be compared.
+* *Contact energy.* ``ALLPW`` is the work of the penalties, in crashproof with the contact damping, which Abaqus counts elsewhere. Compared only in the budget below.
+* *Contact force.* In both codes the sum of the contact forces on the ground, every 0.5 ms, with the same filter; the balance of momentum of all parts gives the same peak
+  within 3 %.
+* *Largest plastic strain.* A value of one point, with other points in the two shells: not compared.
+
+
+Findings
+--------
+
+**The kinetic energy that is left is vibration, not motion of the section.** At 300 ms the centre of mass has 11 J in crashproof and 1 J in Abaqus; the rest, 710 J against 380 J, is
+vibration, in all parts. It is not put in by the impact: until 80 ms the clips have the same kinetic energy in both. Then it falls to 21 J in Abaqus, and stays
+between 58 and 73 J in crashproof for 190 ms.
+
+.. number 10.9 = values gpu kinetic_mass
+
+**Abaqus dissipates it, crashproof does not.** Budget from 150 to 300 ms, when the section has left the ground:
+
+.. table flight
+
+.. list-table::
+    :header-rows: 1
+    :widths: 30 10 10 10 10 10 10 10
+
+    * - 
+      - crashproof (gpu)
+      - Abaqus, double
+      - Abaqus, single
+      - Abaqus, nearest
+      - Abaqus, nodes
+      - Abaqus, dataset
+      - Abaqus, dataset, double
+    * - work of gravity, J
+      - -1067
+      - -1238
+      - -1343
+      - -1379
+      - -1563
+      - -1063
+      - -1041
+    * - kinetic energy, J
+      - -1276
+      - -1733
+      - -1765
+      - -1620
+      - -1902
+      - -1344
+      - -1305
+    * - internal energy, J
+      - +199
+      - +255
+      - +236
+      - +1
+      - +189
+      - +94
+      - +62
+    * - viscous dissipation, less the work of the penalties of contact and ties, J
+      - +12
+      - +243
+      - +215
+      - +255
+      - +173
+      - +224
+      - +216
+
+.. end flight
+
+All six runs of Abaqus lose 173 to 255 J to viscous forces, crashproof 12 J in its contact. The rest of the difference in kinetic energy is work of gravity, since the section of Abaqus rose higher.
+
+CAUSES
+
+**Abaqus creates energy at its ties.** The sum of all energies rises by 313 J in Abaqus and by 6 J in crashproof. In small decks, ties surface to surface lose this balance in Abaqus and ties node
+to surface keep it (:doc:`explicit_abaqus_decks`). The runs agree with this: with the same mesh, the energy created is 380 J with the one kind of tie and 44 J with the other.
