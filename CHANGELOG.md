@@ -16,7 +16,7 @@ take the section "Unreleased".
   limit of the elements left. Compiled `Spring4` blocks with a mass were deleted when their step was below the limit; torch blocks leave
   them alone, because their step is constant, and now the compiled ones do too. **Results change for runs with compiled blocks (CPU, GPU, batches) that use
   `TimeStepErosion` in a model with `Shell3` without a time-step option, or with `Spring4` or `Spring13` with a mass.** Runs with torch blocks,
-  runs without `TimeStepErosion` and the deletion by `set_dt_delete`, which the readers use, do not change.
+  runs without `TimeStepErosion` (the readers of decks do not make one) and the deletion by `set_dt_delete` do not change.
 - **General contact of Abaqus decks no longer creates energy when shells fold**: it now uses the laws `penetration_jump='shift'` and the new
   `crossing='passage'` of `Type25`. Results of Abaqus decks with general contact change. The default laws of `Type25`, and with them Radioss decks, stay
   as they were. To get the old laws, set `contact.jump_shift = False` and `contact.crossing = 'normal'` before the solver is made.
