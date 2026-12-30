@@ -1330,6 +1330,9 @@ class _Interface:
     #: travel in the first increment, in gaps
     TRAVEL = 0.03
 
+    #: energy audit of the pairs (:class:`~crashproof.explicit.contact_audit.ContactAudit`), off by default
+    audit = None
+
     #: whether all pairs within the gap act, not only the closest main entity of each secondary one
     all_pairs = False
 
@@ -1410,6 +1413,8 @@ class _Interface:
         self._assemble(solver, contribs, dt)
         self.impulse_n = self.impulse_n + dt * self.fn_sum
         self.impulse_t = self.impulse_t + dt * self.ft_sum
+        if self.audit is not None:
+            self.audit.update(self, solver, dt)
 
 
 # ------------------------------------------------------------------------------------------------
@@ -2538,13 +2543,15 @@ class Type25(_Interface):
             wfr = -float((Ft * vrel).sum()) * dt
             self.wfric += wfr
         else:
-            Ft = torch.zeros_like(vrel)
+            Ft, diss = torch.zeros_like(vrel), torch.zeros_like(pen)
         if p.kind == 'ee':
             # edge-to-edge share, for the OpenRadioss output conventions (radioss_energies)
             self.eelastic_ee += eel
             self.edamp_ee += eda
             self.wfric_ee += wfr
         F = Fn[:, None] * n + Ft
+        if self.audit is not None:
+            p.record = (isec, jm, F, g['ws'], g['wm'], c * vn * vn, diss)
         self._finish(p, g, None, F, Fn[:, None] * n, Ft, dt, solver)
         self.npairs += len(isec)
         dtc = 2. * torch.sqrt(mh / k.clamp_min(_TINY))

@@ -634,6 +634,8 @@ class CompiledContact:
         self._assemble_fused(solver, f)
         self.impulse_n = self.impulse_n + dt * self.fn_sum
         self.impulse_t = self.impulse_t + dt * self.ft_sum
+        if self.audit is not None:
+            self.audit.update(self, solver, dt)
 
     def stable_dt(self):
         r"""Contact time-step estimate of the last increment (float; one synchronisation)"""
