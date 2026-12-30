@@ -14,8 +14,8 @@ import pytest
 import torch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'verif', 'crash', 'edge_contact'))
-import compare  # noqa: E402
-import decks  # noqa: E402
+import edge_compare as compare  # noqa: E402
+import edge_decks as decks  # noqa: E402
 
 from crashproof.explicit.contact import Surface  # noqa: E402
 from crashproof.explicit.contact_audit import ContactAudit  # noqa: E402
