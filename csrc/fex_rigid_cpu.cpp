@@ -10,6 +10,7 @@
 // Tied interface (fex_tied.h, tensor lists in fex_tied_bind.h), one interface per call:
 //   tie_velocity(tie, node, rotc, dtv)      velocities of the secondary nodes
 //   tie_acceleration(tie, node, rotc)       transferred forces, main and secondary accelerations
+//   tie_turn(tie, node, dt, next), tie_bend(tie, node)   arms of a pin at the face of the main shell (TiedType2, face)
 //   tie_follow(tie, node, rotc)             accelerations of the secondary nodes again, after those of the main nodes changed
 //   tie_reactions(tie, node, rotc, dtv)     reactions at prescribed main dofs, impulses
 // The interface sums run over the secondary nodes in their order.
@@ -117,6 +118,25 @@ static void tie_acceleration(std::vector<torch::Tensor> tie, std::vector<torch::
     for (int c = 0; c < 9; c++) T.sums[c] = s[c];
 }
 
+// tie_turn_arm for all secondary nodes; next: (ns, 3) arms at the end of the increment
+static void tie_turn(std::vector<torch::Tensor> tie, std::vector<torch::Tensor> node, double dt, torch::Tensor next) {
+    fext::TieArrays T = fext::make_tie(tie, 0);
+    fext::TieNodes N = fext::make_tie_nodes(node);
+    TORCH_CHECK(T.arm && next.is_contiguous() && next.numel() == 3 * (int64_t)T.ns, "fex_tied: arms");
+    double* r = next.data_ptr<double>();
+#pragma omp parallel for schedule(static) if (T.ns > TIE_PAR)
+    for (int i = 0; i < T.ns; i++) fext::tie_turn_arm(T, N, i, dt, r + 3 * i);
+}
+
+// tie_bend for all secondary nodes
+static void tie_bends(std::vector<torch::Tensor> tie, std::vector<torch::Tensor> node) {
+    fext::TieArrays T = fext::make_tie(tie, 0);
+    fext::TieNodes N = fext::make_tie_nodes(node);
+    TORCH_CHECK(T.arm && T.Ir && N.wd, "fex_tied: arms");
+#pragma omp parallel for schedule(static) if (T.ns > TIE_PAR)
+    for (int i = 0; i < T.ns; i++) fext::tie_bend(T, N, i);
+}
+
 // tie_accel_node for all secondary nodes with the offsets of the present geometry.
 static void tie_follow(std::vector<torch::Tensor> tie, std::vector<torch::Tensor> node, int64_t rotc) {
     fext::TieArrays T = fext::make_tie(tie, rotc);
@@ -144,6 +164,8 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("tie_velocity", &tie_velocity);
     m.def("tie_acceleration", &tie_acceleration);
     m.def("tie_follow", &tie_follow);
+    m.def("tie_turn", &tie_turn);
+    m.def("tie_bend", &tie_bends);
     m.def("tie_reactions", &tie_reactions);
     m.def("velocity", &velocity);
     m.def("acceleration", &acceleration);

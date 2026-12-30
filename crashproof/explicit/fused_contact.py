@@ -615,6 +615,13 @@ class CompiledContact:
         return [self.u_prev, self.f_prev, self.stifn, solver.X0] + \
             [getattr(p, k) for p in self.passes for k in ('p0', 'pold', 'kold', 'ft', 'side', 'hseg', 'pshift', 'kimp', 'gs', 'gm')]
 
+    def _follow_increment(self, solver):
+        super()._follow_increment(solver)
+        q = self.__dict__.get('_motion')
+        if getattr(self, 'istf', None) == 8 and q is not None:
+            # the shared stiffnesses are written only for entities in contact, which do not sleep: no reason to wake the others
+            q.unchanged(self._history(solver))
+
     def _increment_near(self, solver, dt):
         r"""Pair forces, nodal sums, energies and assembly in one call for the pairs that can touch (CPU, ``csrc/fex_contact_near.h``)"""
         S = self._kz.increment(solver.X0.contiguous(), solver.u.contiguous(), solver.v.contiguous(), kept_masses(solver), self.stifn, self.u_prev, self.f_prev,

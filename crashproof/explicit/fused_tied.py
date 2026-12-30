@@ -266,6 +266,20 @@ class FusedTiedType2(TiedType2):
         for t in reversed(self._up):
             t.follow_acceleration(solver, a, wd)
 
+    # the arms (``face``): compiled on the CPU in the default mode, in torch on a GPU and with the increment on the device
+    def _turn_arm(self, solver):
+        if self._arm is None or solver.dev.type != 'cpu' or torch.is_tensor(self._dt):
+            return super()._turn_arm(solver)
+        if self._dt > 0:
+            r = torch.empty(len(self.sec), 3, dtype=torch.float64)
+            _ext(solver.dev).tie_turn(self._tie(solver), self._node(solver), float(self._dt), r)
+            self._arm_next = r
+
+    def _bend(self, solver, wd):
+        if self._arm is None or solver.dev.type != 'cpu' or torch.is_tensor(self.__dict__.get('_dt')):
+            return super()._bend(solver, wd)
+        _ext(solver.dev).tie_bend(self._tie(solver), self._node(solver, None, wd))
+
     def follow_acceleration(self, solver, a, wd):
         r"""As :meth:`TiedType2.follow_acceleration`; compiled on the CPU, in torch on a GPU
 

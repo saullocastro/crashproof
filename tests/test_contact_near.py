@@ -4,6 +4,9 @@ Each case runs twice, with these loops and with all pairs in every increment (``
 be the same bit for bit, the sums of the energies to round-off, and most pairs must have been left out. The search of the CPU must give the
 candidates of the grid search.
 """
+import os
+import sys
+
 import numpy as np
 import pytest
 import torch
@@ -15,6 +18,7 @@ from crashproof.explicit.contact import Surface
 from crashproof.explicit.contact_extra import Lines
 from crashproof.explicit.fused_contact import FusedType24, FusedType25, fuse_contacts
 from crashproof.explicit.fused_edge import FusedEdgeContact
+from crashproof.explicit.increment_penalty import VIS_S
 from crashproof.explicit.solver import CrashSolver
 
 HISTORY = ('p0', 'pold', 'kold', 'ft', 'side', 'hseg', 'pshift', 'kimp', 'state')
@@ -153,6 +157,128 @@ def test_edges_same_as_all_pairs(kind, kw):
         looked.append(near.x.looked / m if near is not None and m else 0.)
         on += c.npairs
     assert on > 500 and np.mean(looked) < 0.7
+
+
+LAW = dict(istf=8, penetration_jump='shift', crossing='passage', vis_s=VIS_S)
+
+
+def _follows(kind):
+    r"""Two equal pairs ``(solver, contact)`` whose contact stiffness follows the increment: near pairs, all pairs"""
+    run = []
+    for loops in ('near', ''):
+        X, V, c = sheets(FusedType25, fric=0.2, **LAW) if kind == 'faces' else soup(kind, increment_penalty=True, vis_s=VIS_S)
+        c._LOOPS = loops
+        run.append((edge.Points(X, c, mass=0.02, v=V, dt=5e-4), c))
+    return run
+
+
+@pytest.mark.parametrize('kind', ['faces', 'lines', 'borders'])
+def test_stiffness_that_follows_the_increment(kind):
+    r"""The increment drifts and jumps, masses change, faces in contact share the capacity of their nodes; the pairs that cannot touch go on
+    sleeping although the stiffnesses are written in every increment with contact"""
+    (s, c), (t, d) = _follows(kind)
+    looked, on, taken, lowered = [], 0, [], [0]
+    share = d._penalty.share
+
+    def counted(passes, *a):
+        old = [p.kold.clone() for p in passes]
+        share(passes, *a)
+        lowered[0] += sum(int((p.kold < q).sum()) for p, q in zip(passes, old))
+    d._penalty.share = counted
+    for k in range(500):
+        for x in (s, t):
+            x.dt = 5e-4 * (1. + 0.2 * np.sin(0.02 * k)) * (0.7 if 200 <= k < 260 else 1.)
+            if k == 330:
+                x.mass = x.mass * (1. + 0.5 * (torch.arange(x.nn) % 5 == 0))
+        s.step()
+        t.step()
+        assert torch.equal(c._penalty.cap, d._penalty.cap)
+        taken.append(c._penalty.dt)
+        if k % 5 == 4 or k in (200, 260, 330):
+            same(s, c, t, d, k)
+        if kind == 'faces':
+            n = c._kz.near_counts()
+            looked.append(n[1] / max(n[0], 1))
+        else:
+            looked.append(c._near.x.looked / max(1, len(c.passes[0].cand[0])) if c.__dict__.get('_near') is not None else 0.)
+        on += c.npairs
+    assert on > 500 and len(set(taken)) > 10 and np.mean(looked) < 0.8, (on, np.mean(looked))
+    assert lowered[0] > 50 or kind != 'faces', lowered
+
+
+@pytest.mark.parametrize('kind', ['faces', 'edges'])
+def test_sleeping_pair_wakes_with_the_new_stiffness(kind):
+    r"""Two bodies approach each other asleep, the increment halves, then they touch: with four times the stiffness, as with all pairs"""
+    run = []
+    for loops in ('near', ''):
+        if kind == 'faces':
+            q = np.array([[0., 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]])
+            X = np.concatenate([q, q * 0.8 + [.1, .1, 0.5]])
+            c = FusedType25(Surface(np.arange(8).reshape(2, 4), thick=0.1, kseg=1.), None, margin=1., rebuild_every=0, **LAW)
+        else:
+            X = np.array([[-1., 0, 0], [1, 0, 0], [0, -1, 0.5], [0, 1, 0.5]])
+            c = FusedEdgeContact(lines=Lines([(0, 1), (2, 3)], size=0.1, kline=1.), margin=1., rebuild_every=0, increment_penalty=True, vis_s=VIS_S)
+        c._LOOPS = loops
+        v = np.zeros_like(X)
+        v[len(X) // 2:, 2] = -10.
+        run.append((edge.Points(X, c, mass=0.02, v=v, dt=1e-3), c))
+    (s, c), (t, d) = run
+    looked = lambda: c._kz.near_counts()[1] if kind == 'faces' else c._near.x.looked
+    asleep, first = 0, None
+    for k in range(120):
+        for x in (s, t):
+            x.dt = 1e-3 if k < 10 else 5e-4
+        s.step()
+        t.step()
+        same(s, c, t, d, k)
+        if 5 < k < 15:
+            asleep += looked() == 0
+        if first is None and c.npairs:
+            first = k
+    assert asleep == 9 and first > 30
+    k4 = c._penalty.cap[0]
+    assert float(k4) == pytest.approx(0.37879 * 0.02 / 5e-4 ** 2) and float(c.passes[0].ks[0]) == pytest.approx(float(k4) * c._penalty.factor)
+
+
+@pytest.mark.parametrize('dt', [None, 'nodal'])
+def test_law_of_the_increment_in_the_solver_with_a_restart(dt, tmp_path):
+    r"""Faces and borders of an assembly with the law of the deck reader: near pairs, all pairs, and near pairs that continue from a restart file"""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'verif', 'crash', 'matrix'))
+    import matrix
+    import models
+    import ways
+    from crashproof.explicit.restart import load_restart, save_restart
+
+    def new(loops):
+        m = ways.new({**matrix.BASE, 'contact': 'increment', 'load': 'pressure', 'dt': dt}, 'compiled', end=2. * models.T)
+        assert [type(c) for c in m.contacts] == [FusedType25, FusedEdgeContact]
+        for c in m.contacts:
+            c._LOOPS = loops
+        return CrashSolver(m, device_time=False)
+
+    def equal(a, b, k):
+        for c, d in zip(a.model.contacts, b.model.contacts):
+            same(a, c, b, d, k)
+            for x, y in [(c._penalty.cap, d._penalty.cap)] + [(getattr(p, q), getattr(o, q)) for p, o in zip(c.passes, d.passes) for q in ('ks', 'km')]:
+                assert torch.equal(x, y), k
+    s, t, r, on, after = new('near'), new(''), None, 0, 0
+    for k in range(270):
+        s.step()
+        t.step()
+        n = [c.npairs for c in s.model.contacts]
+        on += n[0]
+        if r is None and on > 60 and min(n) > 0:            # in the middle of the contact of faces and borders
+            save_restart(s, str(tmp_path / 'r.pt'))
+            r = new('near')
+            load_restart(r, str(tmp_path / 'r.pt'))
+        elif r is not None:
+            r.step()
+            assert torch.equal(r.u, s.u) and torch.equal(r.fcont, s.fcont), k
+            equal(r, t, k)
+            after += min(n)
+        if k % 10 == 9:
+            equal(s, t, k)
+    assert after > 50, after
 
 
 @pytest.mark.parametrize('contact', ['type25', 'edges'])
