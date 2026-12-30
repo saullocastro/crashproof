@@ -44,6 +44,7 @@ T = 0.036
 RING = 0.048                   # time of the free clip, s
 STEP = 1e-6                    # largest increment, s: that of the elements here is up to 1.9e-6, above the limit of the contact of skin and ground at the first touch
 MOVING = ('skin', 'sheet', 'columns', 'clips', 'dummies')
+VIBRATE = ('clips', 'columns')
 THICKNESS = dict(skin=1.5, sheet=1.7, columns=1.8, clips=0.5, dummies=104.5, ground=50.)
 
 
@@ -106,8 +107,8 @@ def coefficient(lines, b1):
     return lines if b1 is None else lines[:i] + ['%g, 0.' % float(b1)] + lines[i + 1:]
 
 
-def deck(seed=0):
-    r"""Lines of the deck; seed: of the random shifts of the nodes of the columns, 0 for none"""
+def deck(seed=0, until=T):
+    r"""Lines of the deck; seed: of the random shifts of the nodes of the columns, 0 for none; until: end time, s"""
     q, face = parts()
     if seed:
         r = np.random.default_rng(seed)
@@ -137,7 +138,8 @@ def deck(seed=0):
     L += ['*SURFACE, TYPE=ELEMENT, NAME=ground_BOTH', 'ground, SPOS', 'ground, SNEG', '*SURFACE INTERACTION, NAME=CONTACT1',
           '*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=HARD', '*INITIAL CONDITIONS, TYPE=VELOCITY'] + ['%s, 3, -9140' % n for n in MOVING]
     L += ['*BOUNDARY', 'ground, 1, 6', '*CONTACT', '*CONTACT INCLUSIONS, ALL EXTERIOR', '*CONTACT PROPERTY ASSIGNMENT', ', , CONTACT1']
-    return L + decks.step(T, MOVING, ['*DLOAD', ', GRAV, 9810, 0, 0, -1'], n=72, contact='ground_BOTH')
+    step = decks.step(until, MOVING, ['*DLOAD', ', GRAV, 9810, 0, 0, -1'], n=round(until / 5e-4), contact='ground_BOTH', nodes=VIBRATE + ('dummies',))
+    return L + [x + ', ALLPD' if x == 'ALLIE, ALLKE' else x for x in step]
 
 
 class BulkViscosity:
@@ -379,21 +381,49 @@ def ring(options=(), until=RING):
 
 
 def abaqus(path, options=()):
-    r"""A run of Abaqus, from the file of ``read_odb.py``, in the form of ``ring`` or, with the plate in it, of ``run`` as far as its outputs go"""
+    r"""A run of Abaqus as the numbers of :func:`ring` or :func:`run`
+
+    Parameters
+    ----------
+    path : str
+        File of ``read_odb.py`` of one of the two decks.
+    options : sequence of str
+        What the deck had, for the name of the row.
+
+    Returns
+    -------
+    dict
+        As the file of ``ring`` or ``run``. ``ALLVD`` also has the damping of the contact. The kinetic energy of a part is split in ``rigid``,
+        from the velocities of its nodes with the masses of the undeformed shells, and ``shake``, all the rest.
+    """
     with open(path) as f:
         q = next(iter(json.load(f).values()))
+    value = lambda x: np.array(x)[:, 1]
     E = next(v for v in q.values() if 'ETOTAL' in v)
-    t, e = np.array(E['ALLKE'])[:, 0], {k: np.array(v)[:, 1] for k, v in E.items()}
-    name = ['Abaqus'] + list(options)
+    t, e, name = np.array(E['ALLKE'])[:, 0], {k: value(v) for k, v in E.items()}, ['Abaqus'] + list(options)
     if len(q) == 1:                                                       # the free clip
         i = [int(np.argmin(abs(t - k * t[-1] / 8))) for k in range(9)]
         return dict(options=name, share=[[1e3 * t[k], (e['ALLKE'][k] + e['ALLIE'][k]) / e['ALLKE'][0], e['ALLVD'][k] / e['ALLKE'][0]] for k in i])
-    return dict(options=name, time=list(t), energies={k: list(1e-6 * v) for k, v in e.items()},
-                sets={k.split()[-1]: {n: [1e-6 * x[1] for x in v[n]] for n in v} for k, v in q.items() if v is not E and 'ALLKE' in v})
+    sets = {k.split('.')[-1].lower(): v for k, v in q.items() if 'ALLPD' in v and v is not E}
+    speed = {int(k.split('.')[-1]): np.stack([value(v['V%d' % i]) for i in (1, 2, 3)]) for k, v in q.items() if 'V3' in v}
+    kinetic = {}
+    for n in VIBRATE:
+        P, C = parts()[0][n]
+        m = dict.fromkeys(P, 0.)
+        for c in C.values():
+            x = [np.array(P[i]) for i in c]
+            for i in c:
+                m[i] += 0.125 * 2.78e-6 * THICKNESS[n] * np.linalg.norm(np.cross(x[2] - x[0], x[3] - x[1]))
+        mass = sum(m.values())
+        rigid = 0.5e-6 * (sum(m[i] * speed[i] for i in P) ** 2).sum(0) / mass
+        kinetic[n] = [dict(rigid=a, shake=b - a) for a, b in zip(rigid, 1e-6 * value(sets[n]['ALLKE']))]
+    return dict(options=name, seed=0, time=list(t), velocity=list(1e-3 * np.mean([speed[i][2] for i in parts()[0]['dummies'][0]], 0)), kinetic=kinetic,
+                energies={**{k: list(1e-6 * v) for k, v in e.items()}, 'ALLCT': list(-1e-6 * e['ALLPW'])},
+                plastic={n: list(1e-6 * value(v['ALLPD'])) for n, v in sets.items()})
 
 
 def store(paths):
-    r"""``small_crush.json``: ``ring`` {options: [[ms, share], ...]} and ``crush`` {options: [numbers of a seed, ...]}, from files of ``run`` and ``ring``"""
+    r"""``small_crush.json``: ``ring`` {options: [[ms, share, share of the viscosity], ...]}, ``flight`` {options and kind: [[ms, J], ...]} and ``crush`` {options: [numbers of a seed, ...]}, from files of ``run`` and ``ring``"""
     out = dict(ring={}, crush={}, flight={})
     for path in sorted(paths):
         with open(path) as f:
@@ -403,12 +433,15 @@ def store(paths):
             out['ring'][name] = q['share']
             continue
         t = 1e3 * np.array(q['time'])
-        part = lambda p, kinds: np.array([sum(x[k] for k in kinds) for x in q['kinetic'][p]])
+        part = lambda p, kinds: np.array([sum(x.get(k, 0.) for k in kinds) for x in q['kinetic'][p]])
         if t[-1] > 1e3 * T + 1.:                                          # a long flight: vibration of clips and columns, means over 10 ms
             for kind, kinds in (('spin about the normal', ('drill',)), ('all other vibration', ('shake', 'tilt'))):
+                if q['options'][:1] == ['Abaqus']:                        # not split there
+                    kinds, kind = ('shake',), 'all vibration'
                 x = part('clips', kinds) + part('columns', kinds)
                 out['flight'][name + ', ' + kind] = [[float(a), float('%.4g' % x[(t >= a - 5.01) & (t <= a + 5.01)].mean())] for a in np.arange(35., t[-1], 20.)]
-            continue
+            if q['options'][0:1] != ['Abaqus']:                           # there the crush takes longer than T: its numbers are those of this run
+                continue
         n = {'plastic_' + p: q['plastic'][p][-1] for p in ('columns', 'clips')}
         n.update(seed=q['seed'], plastic=q['energies']['ALLPD'][-1], contact=q['energies']['ALLCT'][-1], rebound=max(q['velocity']),
                  stop=float(t[next(i for i, v in enumerate(q['velocity']) if v > 0.)]), clips=float(part('clips', ('drill', 'shake', 'tilt'))[t >= 26.].mean()))
@@ -438,7 +471,7 @@ def main(argv=None):
         if not a.out:
             p.error('deck needs the name of the file')
         with open(a.out, 'w') as f:
-            f.write('\n'.join(coefficient(deck(a.seed) if a.what == 'deck' else ringdeck(), dict(o.split('=') for o in a.options).get('viscosity'))) + '\n')
+            f.write('\n'.join(coefficient(deck(a.seed, a.until or T) if a.what == 'deck' else ringdeck(a.until or RING), dict(o.split('=') for o in a.options).get('viscosity'))) + '\n')
         return 0
     if a.what == 'ring':
         q = ring(a.options, a.until or RING)
