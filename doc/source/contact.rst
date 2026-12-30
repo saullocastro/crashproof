@@ -124,6 +124,12 @@ TYPE25 and both can be switched off
   grows from `k_0` to `k_1` with every small vibration, and the stored energy
   by `\tfrac12 p^2 (k_1 - k_0)` without work. ``'shift'`` has one stiffness.
 
+In a drop test of a fuselage section (152,000 shells, energy of the impact 5.0e10 in the unit of the deck) both runs were continued from
+the same state at 42 ms, when the frames begin to fold. To 57 ms the default laws gave out 5.4e8, 1.1 % of the energy of the impact, and
+the other two took up 1.4e7. The pairs of the default laws also fed stiff vibrations of single nodes at the joints of
+the struts; the elements book such vibrations with a second-order error, so the energy balance drifted too. The two laws cost 1 to 2 ms
+of the 74 ms of an increment (8 threads).
+
 **Where does the contact energy come from?**
 :class:`~crashproof.explicit.contact_audit.ContactAudit` answers this for a run:
 the energy created and given out by cause (false crossings appear as *jump* or
