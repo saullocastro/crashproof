@@ -96,7 +96,7 @@ the Gauss points. It has no hourglass modes. It evaluates the material at
 four points per layer instead of one and needs no hourglass check, so it suits
 buckling-sensitive walls whose collapse load would otherwise depend on the
 hourglass control, and coarse meshes in bending. With elastic and J2 materials it runs compiled, at no more than about
-the cost of ``ShellQEPH`` (:ref:`compiled-shell4fi`).
+the cost of ``ShellQEPH`` (:ref:`times of the compiled version <compiled-shell4fi>`).
 
 
 Related options
