@@ -45,6 +45,7 @@ import torch
 
 from ..hex8 import det3, polar_rotation
 from .determinism import index_add
+from .step_bound import point_solid
 from .hex8r import _adjugate, _voigt, _tensor, _stress_voigt, _rotate_sv
 
 __all__ = ['Tet4', 'Tet10M', 'Penta6', 'external_faces', 'face_stiffness', 'brick_to_tet_penta',
@@ -109,6 +110,8 @@ class _PointSolid:
     """
     nen = ng = 0
     elem_type = 'other'
+    #: bound of the time step: 'standard' or 'element' (:mod:`crashproof.explicit.step_bound`)
+    dt_bound = 'standard'
 
     def __init__(self, conn, material, stress_update='jaumann', bulk_viscosity=(0.06, 1.2),
                  bv_form='abaqus', volumetric='point', erosion='any', bv_energy='end'):
@@ -192,6 +195,8 @@ class _PointSolid:
 
     def stable_dt(self):
         r"""Element time steps on the initial geometry (before the safety factor)"""
+        if self.dt_bound == 'element':
+            return point_solid(self, self._geom(self.X0[self.c]))
         f = math.sqrt(1. + self.b_lin ** 2) - self.b_lin
         return self.char_length() / self._c * f
 
@@ -199,6 +204,8 @@ class _PointSolid:
         r"""Element time steps on the current geometry; eroded elements give `+\infty`"""
         f = math.sqrt(1. + self.b_lin ** 2) - self.b_lin
         g = self._geom((solver.X0 + solver.u)[self.c])
+        if self.dt_bound == 'element':
+            return torch.where(self.active & g['ok'], point_solid(self, g, solver.v[self.c]), torch.full_like(self.V0, math.inf))
         dte = self.char_length(g=g) / self._c * f
         if hasattr(self.material, 'wave_modulus_points'):     # current tangent (hyperelastic)
             M = self.material.wave_modulus_points(self.sv.reshape(self.ne * self.ng, -1))

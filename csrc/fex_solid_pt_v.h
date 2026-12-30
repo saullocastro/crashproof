@@ -136,23 +136,45 @@ inline void tet_frame_v(const PtArrays& S, int e, int nl, const V x[NEN][3], V* 
     polar_v(F, R);
 }
 
-// tet_nodes: velocities (only if v is given) and current positions of the nodes of the elements e .. e + nl - 1.
+// tet_nodes: velocities and current positions of the nodes of the elements e .. e + nl - 1.
 template <int NEN>
-inline void tet_nodes(const PtArrays& S, int e, int nl, V (*v)[3], V x[NEN][3]) {
+inline void tet_nodes(const PtArrays& S, int e, int nl, V v[NEN][3], V x[NEN][3]) {
     for (int l = 0; l < FEX_VL; l++) {
         const int32_t* cn = S.conn + (long)NEN * (e + (l < nl ? l : nl - 1));
         for (int a = 0; a < NEN; a++)
             for (int i = 0; i < 3; i++) {
                 const long n = 3L * cn[a] + i;
-                if (v) v[a][i][l] = S.v[n];
+                v[a][i][l] = S.v[n];
                 x[a][i][l] = S.X0[n] + S.u[n];
             }
     }
 }
 
 // tet_put_dt: time steps of the elements, infinite for those that are eroded or inverted.
-inline void tet_put_dt(const PtParams& P, const PtArrays& S, int e, int nl, V L, VI ok) {
-    const V d = L / P.cs * P.dtf;
+// Parameters: v (NEN, 3) velocities, read with dt_bound = 'element' only.
+template <int NEN, int NG>
+inline void tet_put_dt(const PtParams& P, const PtArrays& S, int e, int nl, const TetGeo<NEN, NG>& G, const V* mf, const V v[NEN][3], V L,
+                       VI ok) {
+    V d = L / P.cs * P.dtf;
+    if (P.sb) {                                         // A_gI = B_gI / sqrt(W_g m_I) = sqrt(W_g / m_I) sum_a C_ga P_aI
+        V A[NG][NEN][3], im[NEN], tv = V{};
+        const V one = V{} + 1., V1 = sel(ok, G.vol, one);
+        for (int I = 0; I < NEN; I++) im[I] = 1. / vsqrt(mf[I]);
+        for (int a = 0; a < NG; a++) for (int I = 0; I < NEN; I++) tv += vdot(v[I], G.P[a][I]);
+        for (int g = 0; g < NG; g++) {
+            const V w = vsqrt(G.W[g]);
+            for (int I = 0; I < NEN; I++)
+                for (int i = 0; i < 3; i++) {
+                    V s = G.C[g][0] * G.P[0][I][i];
+                    for (int a = 1; a < NG; a++) s += G.C[g][a] * G.P[a][I][i];
+                    A[g][I][i] = s * (w * im[I]);
+                }
+        }
+        const V ad = vmax(-(tv / V1), V{}), kv = P.m.rho * vget(S.V0 + e, 1, nl) / V1 * L * (P.b_lin * P.cs + P.b_quad * P.b_quad * L * ad);
+        const V lam = sb_lam_v(P.m, S.sv + (long)P.nsv * NG * e, P.nsv, NG, nl);
+        if constexpr (NG == 1) d = sb_one<V, NEN>(A[0], lam, P.m.G, P.m.rho, kv);
+        else d = sb_points<V, NEN, NG>(A, lam, P.m.G, P.m.rho, kv);
+    }
     for (int l = 0; l < nl; l++) S.dte[e + l] = S.active[e + l] && ok[l] ? d[l] : INFINITY;
 }
 
@@ -160,12 +182,12 @@ inline void tet_put_dt(const PtParams& P, const PtArrays& S, int e, int nl, V L,
 // References: tetpenta.py, _PointSolid.stable_dt_current (torch reference).
 template <int NEN, int NG>
 inline void tet_dt_batch(const PtParams& P, const PtArrays& S, int e, int nl) {
-    V x[NEN][3], mf[NEN];
+    V x[NEN][3], v[NEN][3], mf[NEN];
     TetGeo<NEN, NG> G;
-    tet_nodes<NEN>(S, e, nl, nullptr, x);
+    tet_nodes<NEN>(S, e, nl, v, x);
     tet_geo(S.gt, x, G);
     for (int a = 0; a < NEN; a++) mf[a] = vget(S.mfrac + (long)NEN * e + a, NEN, nl);
-    tet_put_dt(P, S, e, nl, tet_len_v(G, mf), G.ok);
+    tet_put_dt(P, S, e, nl, G, mf, v, tet_len_v(G, mf), G.ok);
 }
 
 // tet_batch: one increment of the elements e .. e + nl - 1 (pt_element) and their time steps (pt_dt).
@@ -179,15 +201,15 @@ template <int NEN, int NG, int MAT>
 inline void tet_batch(const PtParams& P, const PtArrays& S, int e, int nl, double dt0, double alpha0, int phase) {
     const SolidMat& M = P.m;
     const V one = V{} + 1.;
-    V x1[NEN][3], du[NEN][3], dt, alpha, act;
-    tet_nodes<NEN>(S, e, nl, du, x1);
+    V x1[NEN][3], v[NEN][3], du[NEN][3], dt, alpha, act;
+    tet_nodes<NEN>(S, e, nl, v, x1);
     for (int l = 0; l < FEX_VL; l++) {
         const int el = e + (l < nl ? l : nl - 1);
         dt[l] = fexb::inc_of<2>(S, S.dtv, el, 0, dt0);
         alpha[l] = fexb::inc_of<2>(S, S.dtv, el, 1, alpha0);
         act[l] = S.active[el] ? 1. : 0.;
     }
-    for (int a = 0; a < NEN; a++) for (int i = 0; i < 3; i++) du[a][i] = dt * du[a][i];
+    for (int a = 0; a < NEN; a++) for (int i = 0; i < 3; i++) du[a][i] = dt * v[a][i];
     TetGeo<NEN, NG> G;
     tet_geo(S.gt, x1, G);
     V Wm[NG], Vm, so[NG][6], sn[NG][6], de[NG][6], Sg[NG][6];
@@ -382,5 +404,5 @@ inline void tet_batch(const PtParams& P, const PtArrays& S, int e, int nl, doubl
     VI dead = P.ero == 0 ? VI{} : ~VI{};
     for (int g = 0; g < NG; g++) dead = P.ero == 0 ? dead | fl[g] : dead & fl[g];
     for (int l = 0; l < nl; l++) S.active[e + l] = on[l] && !dead[l];
-    tet_put_dt(P, S, e, nl, L, on);
+    tet_put_dt(P, S, e, nl, G, mf, v, L, on);
 }

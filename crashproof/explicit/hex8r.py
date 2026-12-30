@@ -26,6 +26,7 @@ import torch
 
 from ..hex8 import NXI, NETA, NZETA, FACES, shape_tables, det3, polar_rotation
 from .determinism import index_add
+from .step_bound import hexahedron
 
 __all__ = ['ElasticSolid', 'Hex8R', 'hourglass_vectors']
 
@@ -488,6 +489,9 @@ class Hex8R:
       https://help.altair.com/hwsolvers/rad/
     """
 
+    #: bound of the time step: 'standard' or 'element' (:mod:`crashproof.explicit.step_bound`)
+    dt_bound = 'standard'
+
     def __init__(self, conn, material, hourglass='viscous', h=0.1, hq=100., hs=0.05, dn=0.1,
                  icpre=False, stress_update='corotational', gradient='fb',
                  bulk_viscosity=(0.05, 1.1), bv_form='radioss', length='fb',
@@ -673,6 +677,10 @@ class Hex8R:
 
     def stable_dt(self):
         r"""Element time steps on the initial geometry (before the safety factor), see Notes"""
+        if self.dt_bound == 'element':
+            x = self.X0[self.c]
+            b, V = self.gradients(x)
+            return hexahedron(self, x, b, V, self.char_length(x, b, V))
         f = math.sqrt(1. + self.b_lin ** 2) - self.b_lin
         return self.char_length() / self._c * f
 
@@ -680,6 +688,8 @@ class Hex8R:
         r"""``'initial'`` or ``'current'``: ``time_step``, with ``'auto'`` resolved to
         ``'current'`` for materials with state variables (inelastic) and ``'initial'`` for the
         elastic ones"""
+        if self.dt_bound == 'element':                       # a close bound must follow the geometry
+            return 'current'
         if self.time_step != 'auto':
             return self.time_step
         return 'current' if int(getattr(self.material, 'nsv', 0)) > 0 else 'initial'
@@ -692,6 +702,8 @@ class Hex8R:
         ok = self.active & (V > 0)
         Vs = torch.where(ok, V, torch.ones_like(V))
         L = self.char_length(x1, b, Vs)
+        if self.dt_bound == 'element':
+            return torch.where(ok, hexahedron(self, x1, b, Vs, L, solver.v[self.c]), torch.full_like(Vs, math.inf))
         M = self.material.wave_modulus
         if hasattr(self.material, 'wave_modulus_points'):     # current tangent (hyperelastic)
             M = self.material.wave_modulus_points(self.sv)

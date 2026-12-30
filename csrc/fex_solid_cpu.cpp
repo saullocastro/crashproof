@@ -119,7 +119,7 @@ struct TetBlock : fexv::TetBlockBase {
     // Notes: no table gt, no work arrays of the nodal pressure.
     // References: none (binding).
     static void point(const fexv::TetParams& P, const fexv::TetArrays& S, fexv::PtParams& Q, fexv::PtArrays& R) {
-        Q = {P.ne, P.nsv, 0, 4, 1, P.su, P.bvf, P.ero, 0, 0, P.b_lin, P.b_quad, P.cs, P.dtf, P.m};
+        Q = {P.ne, P.nsv, 0, 4, 1, P.su, P.bvf, P.ero, 0, 0, P.sb, P.b_lin, P.b_quad, P.cs, P.dtf, P.m};
         R = fexv::PtArrays();
         static_cast<fexb::DesignRows&>(R) = S;
         R.X0 = S.X0; R.u = S.u; R.v = S.v; R.fint = S.fint; R.conn = S.conn; R.nlist = S.nlist; R.nptr = S.nptr; R.nadj = S.nadj; R.nb = S.nb;
@@ -145,8 +145,8 @@ struct TetBlock : fexv::TetBlockBase {
         fexb::TableOfCall table(A, d);
         forces(X0, u, v, fint, d[0], d[1]);
     }
-    void dt(torch::Tensor X0, torch::Tensor u) {
-        fexv::TetArrays S = with_nodes(X0, u, u, X0);
+    void dt(torch::Tensor X0, torch::Tensor u, torch::Tensor v) {
+        fexv::TetArrays S = with_nodes(X0, u, v, X0);
         const fexv::TetParams& P = this->P;
         if (!isa.now.dt) return fexv::loop_tet_dt(P, S);
         fexv::PtParams Q;
@@ -186,8 +186,8 @@ struct PtBlock : fexv::PtBlockBase {
         fexb::TableOfCall table(A, d);
         forces(X0, u, v, fint, d[0], d[1]);
     }
-    void dt(torch::Tensor X0, torch::Tensor u) {
-        fexv::PtArrays S = with_nodes(X0, u, u, X0);
+    void dt(torch::Tensor X0, torch::Tensor u, torch::Tensor v) {
+        fexv::PtArrays S = with_nodes(X0, u, v, X0);
         const fexv::PtParams& P = this->P;
         isa.now.dt(P, S);
     }

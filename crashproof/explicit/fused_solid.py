@@ -804,6 +804,11 @@ def _material_params(m, extra):
     return p + rates + off
 
 
+def _bound(b):
+    r"""Last entry of the settings vector: 1 for ``dt_bound = 'element'`` (``csrc/fex_step_bound.h``)"""
+    return [1. if b.dt_bound == 'element' else 0.]
+
+
 class _Loops:
     r"""Choice of the loops of a compiled block and the time steps that the vector loops write with the forces"""
     _dt_of = None
@@ -894,7 +899,7 @@ class FusedHex8R(_Loops, Hex8R):
              self.h, self.hq, self.hs, self.dn, self.b_lin, self.b_quad, self._c]
         p = p + _material_params(self.material, extra)
         p += [0 if self.hg_plastic == 'elastic' else 1, self.hg_min]
-        return [float(x) for x in p] + _ext_params(self.material, extra)
+        return [float(x) for x in p] + _ext_params(self.material, extra) + _bound(self)
 
     def _alpha(self, dt):
         return _alpha_of(self.material, dt)
@@ -1187,7 +1192,7 @@ class FusedTet4(_Loops, Tet4):
         p = [self.ne, int(getattr(self.material, 'nsv', 0)), 0 if self.stress_update == 'corotational' else 1,
              _bvf(self), 0 if self.erosion == 'any' else 1, self.b_lin, self.b_quad,
              self._c, math.sqrt(1. + self.b_lin ** 2) - self.b_lin]
-        return [float(x) for x in p + _material_params(self.material, extra)] + _ext_params(self.material, extra)
+        return [float(x) for x in p + _material_params(self.material, extra)] + _ext_params(self.material, extra) + _bound(self)
 
     def forces(self, s, dt):
         r"""Internal forces at the end of the increment, compiled (see
@@ -1250,7 +1255,7 @@ class FusedTet4(_Loops, Tet4):
         """
         if self._dt_of is None or self._dt_of != self._dt_state(solver):
             self._dt_of = None
-            self._blk.dt(solver.X0.contiguous(), solver.u.contiguous())
+            self._blk.dt(solver.X0.contiguous(), solver.u.contiguous(), solver.v.contiguous())
         return self.dte
 
 
@@ -1319,7 +1324,7 @@ class _FusedPoint(_Loops):
              0 if self.stress_update == 'corotational' else 1, _bvf(self),
              0 if self.erosion == 'any' else 1, 1 if self.volumetric == 'mean' else 0, 1 if nodal else 0,
              self.b_lin, self.b_quad, self._c, math.sqrt(1. + self.b_lin ** 2) - self.b_lin]
-        return [float(x) for x in p + _material_params(self.material, extra)] + _ext_params(self.material, extra)
+        return [float(x) for x in p + _material_params(self.material, extra)] + _ext_params(self.material, extra) + _bound(self)
 
     def forces(self, s, dt):
         r"""Internal forces at the end of the increment, compiled (see
@@ -1343,7 +1348,7 @@ class _FusedPoint(_Loops):
         <crashproof.explicit.tetpenta._PointSolid.stable_dt_current>`)"""
         if self._dt_of is None or self._dt_of != self._dt_state(solver):
             self._dt_of = None
-            self._blk.dt(solver.X0.contiguous(), solver.u.contiguous())
+            self._blk.dt(solver.X0.contiguous(), solver.u.contiguous(), solver.v.contiguous())
         return self.dte
 
 

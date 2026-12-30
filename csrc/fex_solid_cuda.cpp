@@ -94,8 +94,8 @@ struct TetBlock : fexv::TetBlockBase {
         check_table(dtv, A, nrow);
         launch(with_nodes(X0, u, v, fint), 0., 0., dtv.data_ptr<double>());
     }
-    void dt(torch::Tensor X0, torch::Tensor u) {
-        fexv::launch_tet_dt(P, with_nodes(X0, u, u, X0), block_e, stream());
+    void dt(torch::Tensor X0, torch::Tensor u, torch::Tensor v) {
+        fexv::launch_tet_dt(P, with_nodes(X0, u, v, X0), block_e, stream());
         C10_CUDA_KERNEL_LAUNCH_CHECK();
     }
 };
@@ -126,8 +126,8 @@ struct PtBlock : fexv::PtBlockBase {
         fexv::launch_pt(P, with_nodes(X0, u, v, fint), 0., 0., dtv.data_ptr<double>(), block_e, block_n, stream(), part);
         C10_CUDA_KERNEL_LAUNCH_CHECK();
     }
-    void dt(torch::Tensor X0, torch::Tensor u) {
-        fexv::launch_pt_dt(P, with_nodes(X0, u, u, X0), block_e, stream());
+    void dt(torch::Tensor X0, torch::Tensor u, torch::Tensor v) {
+        fexv::launch_pt_dt(P, with_nodes(X0, u, v, X0), block_e, stream());
         C10_CUDA_KERNEL_LAUNCH_CHECK();
     }
 };

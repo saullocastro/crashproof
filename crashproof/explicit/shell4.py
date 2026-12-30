@@ -26,6 +26,7 @@ from .plane_stress import ElasticPlaneStress, shell_equivalent_strain_rate
 from .determinism import index_add
 from . import shell_viscosity
 from .section_shear import bind_section, check_factor, dt_factor
+from .step_bound import laminate_factor
 
 __all__ = ['Shell4', 'ShellQEPH', 'thickness_rule', 'section_points', 'ElasticPlaneStress', 'set_dt_delete',
            'set_dt_damaged', 'MAX_THICKNESS_POINTS']
@@ -881,6 +882,8 @@ class Shell4:
     #: linear bulk viscosity (:mod:`crashproof.explicit.shell_viscosity`): coefficient, points of an element that have it
     b_lin = 0.
     bv_section = 1
+    #: bound of the time step: 'standard' or 'element' (:mod:`crashproof.explicit.step_bound`)
+    dt_bound = 'standard'
     #: geometry of the drilling stiffness: ``'initial'`` area and thickness (default, constant
     #: stiffness, energy-conserving) or ``'current'`` (before 2026-12; see Notes, drilling)
     drill_geometry = 'initial'
@@ -1081,7 +1084,7 @@ class Shell4:
     def _set_dt_factor(self):
         r"""Factor of the time steps for the bending and shear modes of the section (``setup``)"""
         self._dt_f = None
-        self._dt_f = dt_factor(self, self.X0[self.c])
+        self._dt_f = laminate_factor(self, self.X0[self.c]) if self.dt_bound == 'element' else dt_factor(self, self.X0[self.c])
         if self.b_lin > 0.:                                  # bulk viscosity
             f = self._dt_f if self._dt_f is not None else torch.ones(self.ne, dtype=self.dtype, device=self.dev)
             self._dt_f = f * shell_viscosity.dt_factor(self)

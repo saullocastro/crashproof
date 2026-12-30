@@ -226,10 +226,31 @@ inline void frame_v(const HexArrays& S, int e, int nl, const V x[8][3], V* E) {
     mul3v(R, C, E);
 }
 
+inline V sb_cbrt(V a) { return vexp((1. / 3.) * vlog(a)); }
+#include "fex_step_bound.h"
+// sb_lam_v: Lame constant of the bound of the time step for NG points per element (sb_lam).
+inline V sb_lam_v(const SolidMat& M, const double* sv, int nsv, int NG, int nl) {
+    V lam = V{} + M.lam;
+    if (M.type == 1) {
+        V e = V{};
+        if (M.pres == 0) for (int g = 0; g < NG; g++) e = vmin(e, vget(sv + nsv * g + 3, (long)nsv * NG, nl));
+        lam = M.K * vexp(-e) - 2. * M.G / 3.;
+    }
+    return vmax(lam, V{});
+}
+
 // dt_v: time steps of the elements on their geometry (hex_dt), before the safety factor.
-inline V dt_v(const HexParams& P, const HexArrays& S, int e, int nl, const V v[8][3], const V b[8][3], V L, V Vs) {
+inline V dt_v(const HexParams& P, const HexArrays& S, int e, int nl, const V x[8][3], const V v[8][3], const V b[8][3], V L, V Vs) {
     V tv = V{};
     for (int a = 0; a < 8; a++) tv += vdot(v[a], b[a]);
+    if (P.sb) {
+        const SbHg H = {P.hg, P.icpre, P.h, P.hq, P.hs, P.dn, P.m.nu, P.m.wave, P.cs};
+        const V V0 = vget(S.V0 + e, 1, nl), ad = vmax(-(tv / Vs), V{});
+        const V kv = P.m.rho * V0 / Vs * L * (P.b_lin * P.cs + P.b_quad * P.b_quad * L * ad);
+        V a0[3];
+        for (int i = 0; i < 3; i++) a0[i] = vget(S.a0 + 3L * e + i, 3, nl);
+        return sb_hex<V>(H, x, v, b, Vs, V0, a0, sb_lam_v(P.m, S.sv + (long)P.nsv * e, P.nsv, 1, nl), P.m.G, P.m.rho, kv);
+    }
     const V Lc = L / vsqrt(P.m.wave * Vs / (P.m.rho * vget(S.V0 + e, 1, nl)));
     const V xi = P.b_lin + P.b_quad * P.b_quad * Lc * vmax(-(tv / Vs), V{});
     return Lc * (vsqrt(1. + xi * xi) - xi);
@@ -248,7 +269,7 @@ inline void hex_dt_batch(const HexParams& P, const HexArrays& S, int e, int nl) 
                 x[a][i][l] = S.X0[n] + S.u[n];
             }
     }
-    const V vol = hex_grad(x, b), Vs = sel(vol > 0., vol, V{} + 1.), dte = dt_v(P, S, e, nl, v, b, charlen_v(P.len, x, b, Vs), Vs);
+    const V vol = hex_grad(x, b), Vs = sel(vol > 0., vol, V{} + 1.), dte = dt_v(P, S, e, nl, x, v, b, charlen_v(P.len, x, b, Vs), Vs);
     for (int l = 0; l < nl; l++) S.dte[e + l] = S.active[e + l] && vol[l] > 0. ? dte[l] : INFINITY;
 }
 
@@ -439,7 +460,7 @@ inline void hex_batch(const HexParams& P, const HexArrays& S, int e, int nl, dou
     for (int l = 0; l < nl; l++)
         for (int a = 0; a < 8; a++)
             for (int i = 0; i < 3; i++) fo[24 * l + 3 * a + i] = fe[a][i][l] * f[l];
-    const V dte = dt_v(P, S, e, nl, v, b, L, Vs);
+    const V dte = dt_v(P, S, e, nl, x1, v, b, L, Vs);
     for (int l = 0; l < nl; l++) {
         const bool a = on[l] && !failed[l];
         S.active[e + l] = a;

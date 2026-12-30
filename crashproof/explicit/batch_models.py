@@ -965,6 +965,8 @@ class BatchSolver(CrashSolver):
                 from .nodal_dt import NodalTimeStep
                 v.nodal_dt = NodalTimeStep(v)
         self._ready = True
+        if self._sum_dt and self.model.contacts:
+            raise NotImplementedError("a batch of models with contacts takes dt_bound = 'standard' only")
         self.dt = self.dt_prev = self._next_dt_raw(initial=True)
         self._short.limit = 0.                                 # the designs report
         self.dt_const = self.dt if model.dt_min_target else None

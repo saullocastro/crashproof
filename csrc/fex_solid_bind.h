@@ -34,12 +34,13 @@ constexpr int NCOH_T = 20;
 // References:
 //   fused_solid.py, FusedHex8R._params (writes the vector).
 inline HexParams make_hex_params(const std::vector<double>& p) {
-    TORCH_CHECK((int)p.size() == NHEXPAR + 2 + NMATX, "fex_solid: expected ", NHEXPAR + 2 + NMATX,
+    TORCH_CHECK((int)p.size() == NHEXPAR + 3 + NMATX, "fex_solid: expected ", NHEXPAR + 3 + NMATX,
                 " Hex8R settings");
     HexParams P;
     bool hx = true;
     P.hgpl = hx ? (int)p[NHEXPAR] : 0;
     P.hgmin = hx ? p[NHEXPAR + 1] : 0.;
+    P.sb = (int)p[NHEXPAR + 2 + NMATX];
     P.ne = (int)p[0]; P.nsv = (int)p[1]; P.hg = (int)p[2]; P.su = (int)p[3]; P.grad = (int)p[4];
     P.bvf = (int)p[5]; P.len = (int)p[6]; P.icpre = (int)p[7];
     P.h = p[8]; P.hq = p[9]; P.hs = p[10]; P.dn = p[11]; P.b_lin = p[12]; P.b_quad = p[13]; P.cs = p[14];
@@ -181,7 +182,7 @@ inline TshParams make_tsh_params(const std::vector<double>& p) {
     P.cap = p[11]; P.dtf = p[12];
     for (int k = 0; k < MAXNT; k++) { P.zeta[k] = p[13 + k]; P.w[k] = p[13 + MAXNT + k]; }
     // material: the same layout as entries 15.. of the Hex8R settings
-    std::vector<double> h(NHEXPAR + 2 + NMATX, 0.);
+    std::vector<double> h(NHEXPAR + 3 + NMATX, 0.);
     for (int k = 15; k < NHEXPAR; k++) h[k] = p[13 + 2 * MAXNT + k - 15];
     for (int k = 0; k < NMATX; k++) h[NHEXPAR + 2 + k] = p[p.size() - NMATX + k];
     h[1] = p[2];
@@ -248,11 +249,12 @@ constexpr int NTET_T = 22;
 // References:
 //   fused_solid.py, FusedTet4._params (writes the vector).
 inline TetParams make_tet_params(const std::vector<double>& p) {
-    TORCH_CHECK((int)p.size() == NTETPAR + NMATX, "fex_solid: expected ", NTETPAR + NMATX, " Tet4 settings");
+    TORCH_CHECK((int)p.size() == NTETPAR + NMATX + 1, "fex_solid: expected ", NTETPAR + NMATX + 1, " Tet4 settings");
     TetParams P;
+    P.sb = (int)p[NTETPAR + NMATX];
     P.ne = (int)p[0]; P.nsv = (int)p[1]; P.su = (int)p[2]; P.bvf = (int)p[3]; P.ero = (int)p[4];
     P.b_lin = p[5]; P.b_quad = p[6]; P.cs = p[7]; P.dtf = p[8];
-    std::vector<double> h(NHEXPAR + 2 + NMATX, 0.);
+    std::vector<double> h(NHEXPAR + 3 + NMATX, 0.);
     for (int k = 15; k < NHEXPAR; k++) h[k] = p[9 + k - 15];
     for (int k = 0; k < NMATX; k++) h[NHEXPAR + 2 + k] = p[NTETPAR + k];
     h[1] = p[1];
@@ -320,12 +322,13 @@ constexpr int NPT_T = 27;
 // References:
 //   fused_solid.py, _FusedPoint._params (writes the vector).
 inline PtParams make_pt_params(const std::vector<double>& p) {
-    TORCH_CHECK((int)p.size() == NPTPAR + NMATX, "fex_solid: expected ", NPTPAR + NMATX, " point-solid settings");
+    TORCH_CHECK((int)p.size() == NPTPAR + NMATX + 1, "fex_solid: expected ", NPTPAR + NMATX + 1, " point-solid settings");
     PtParams P;
+    P.sb = (int)p[NPTPAR + NMATX];
     P.ne = (int)p[0]; P.nsv = (int)p[1]; P.kind = (int)p[2]; P.nen = (int)p[3]; P.ng = (int)p[4];
     P.su = (int)p[5]; P.bvf = (int)p[6]; P.ero = (int)p[7]; P.vol = (int)p[8]; P.nodal = (int)p[9];
     P.b_lin = p[10]; P.b_quad = p[11]; P.cs = p[12]; P.dtf = p[13];
-    std::vector<double> h(NHEXPAR + 2 + NMATX, 0.);
+    std::vector<double> h(NHEXPAR + 3 + NMATX, 0.);
     for (int k = 15; k < NHEXPAR; k++) h[k] = p[14 + k - 15];
     for (int k = 0; k < NMATX; k++) h[NHEXPAR + 2 + k] = p[NPTPAR + k];
     h[1] = p[1];
