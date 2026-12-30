@@ -414,10 +414,38 @@ template <class T> FEX_HD inline void fi_put(double* a, long st, int nl, T v) {
     for (int l = 0; l < nl; l++) a[st * l] = lane(v, l);
 }
 
+// fi_nodal_drill: penalty between the rotation of each node about the normal and the mean in-plane rotation of the element
+// (drill_model 'nodal'), called after the resultants. Updates taud (here the moments of the nodes) and edrill; returns the energy
+// of the increment and, in element axes, the in-plane forces fx, fy and the moments mz.
+// Notes: drill_term of fex_shell.h for a batch; the stiffness S.kdr is that of the initial geometry.
+// References:
+//   shell4fi.py, Shell4FI._nodal_drilling (torch reference).
+template <class T>
+FEX_HD inline T fi_nodal_drill(const ShellArrays& S, const FiArrays& F, int e, int nl, const T x[4][3], const T vl[4][3],
+                               const T wl[4][3], T dt, T fa, T off, T* fx, T* fy, T* mz) {
+    const T x31 = x[2][0] - x[0][0], x42 = x[3][0] - x[1][0], y31 = x[2][1] - x[0][1], y42 = x[3][1] - x[1][1];
+    const T i2 = 1. / (x31 * y42 - x42 * y31), k = fi_get<T>(S.kdr + e, 1, nl);
+    const T bx[4] = {T{} - y42 * i2, y31 * i2, y42 * i2, T{} - y31 * i2}, by[4] = {x42 * i2, T{} - x31 * i2, T{} - x42 * i2, x31 * i2};
+    T sp = T{}, de = T{}, M = T{};
+    for (int a = 0; a < 4; a++) sp = sp + bx[a] * vl[a][1] - by[a] * vl[a][0];
+    sp = 0.5 * sp;
+    for (int a = 0; a < 4; a++) {
+        const T dd = (wl[a][2] - sp) * dt * fa, old = fi_get<T>(F.taud + 4L * e + a, 4, nl), m = (old + k * dd) * fa;
+        fi_put(F.taud + 4L * e + a, 4, nl, m);
+        de = de + 0.5 * (old + m) * dd;
+        mz[a] = m * off;
+        M = M + mz[a];
+    }
+    de = de * off;
+    fi_put(S.edrill + e, 1, nl, fi_get<T>(S.edrill + e, 1, nl) + de);
+    for (int a = 0; a < 4; a++) { fx[a] = 0.5 * M * by[a]; fy[a] = -0.5 * M * bx[a]; }
+    return de;
+}
+
 // fi_batch: one increment of the elements e .. e + nl - 1.
 // Notes: writes only the rows of these elements; the nodal sums are in gather_node.
 // References:
-//   shell4fi.py, Shell4FI.forces, _resultants and _drilling (torch reference).
+//   shell4fi.py, Shell4FI.forces, _resultants, _drilling and _nodal_drilling (torch reference).
 template <class T, int MAT>
 FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const FiArrays& F, int e, int nl, double dt0,
                             double alpha0) {
@@ -462,7 +490,9 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
     }
     T X[4][3], D[4][3], U[4][3], B[4][3], Wm[4][3];
     modes(x, X); modes(nI, D); modes(vl, U); modes(be, B);
-    if (P.drill > 0.) modes(wl, Wm);
+    // drilling: stresses at the Gauss points, or with S.kdr the penalty of the nodes (drill_model 'nodal')
+    const bool nodal = P.drill > 0. && S.kdr, point = P.drill > 0. && !S.kdr;
+    if (point) modes(wl, Wm);
     // assumed transverse shear: the rates at the mid-sides A (nodes 1, 2), C (4, 3) of gamma_xi, D (1, 4), B (2, 3) of
     // gamma_eta, half the difference of v on the mean normal and the mean beta on half the side
     constexpr int TI[4] = {0, 3, 0, 1}, TJ[4] = {1, 2, 3, 2};
@@ -682,7 +712,7 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
             const T pe = 0.5 * c * (Qm[g][0] * p[g].gb[0] + Qm[g][1] * p[g].gb[1]);
             PT[0] = PT[0] + (1. - eta_) * px; PT[1] = PT[1] + (1. + eta_) * px;
             PT[2] = PT[2] + (1. - xi) * pe;   PT[3] = PT[3] + (1. + xi) * pe;
-            if (P.drill > 0.) {                                // Shell4FI._drilling
+            if (point) {                                       // Shell4FI._drilling
                 T wn = T{};
                 for (int i = 0; i < 3; i++)
                     wn = wn + (Wm[0][i] + xi * Wm[1][i] + eta_ * Wm[2][i] + xi * eta_ * Wm[3][i]) * p[g].t[2][i];
@@ -702,6 +732,8 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
         }
         fi_add_forces(p[g], S0, S1, xi, eta_, g < 4 || cb, FV, FB);
     }
+    T dfx[4], dfy[4], dmz[4];
+    if (nodal) dE = dE + fi_nodal_drill(S, F, e, nl, x, vl, wl, dt, fa, off, dfx, dfy, dmz);
     fi_put(S.eint + e, 1, nl, fi_get<T>(S.eint + e, 1, nl) + dE);
     T fv[4][3], fb[4][3], mo[4][3];
     for (int a = 0; a < 4; a++) for (int i = 0; i < 3; i++) { fv[a][i] = T{}; fb[a][i] = T{}; }
@@ -715,7 +747,10 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
         }
     }
     for (int a = 0; a < 4; a++) cross(nI[a], fb[a], mo[a]);
-    if (P.drill > 0.) add_modes(Md, mo);
+    if (point) add_modes(Md, mo);
+    if (nodal) for (int a = 0; a < 4; a++) {
+        fv[a][0] = fv[a][0] + dfx[a]; fv[a][1] = fv[a][1] + dfy[a]; mo[a][2] = mo[a][2] + dmz[a];
+    }
     for (int a = 0; a < 4; a++)
         for (int i = 0; i < 3; i++) {
             fi_put(S.fe + 24L * e + 6 * a + i, 24, nl, R[0][i] * fv[a][0] + R[1][i] * fv[a][1] + R[2][i] * fv[a][2]);

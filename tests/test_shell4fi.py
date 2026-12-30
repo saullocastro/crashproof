@@ -263,3 +263,62 @@ def test_j2_points_and_erosion():
     s.fint.zero_()
     blk.forces(s, 1e-3)      # (the solver time step is infinite once no element is left)
     assert float(s.fint.abs().max()) == 0.
+
+
+# moment per radian (kN mm, mm, GPa) of single S4 elements in Abaqus/Explicit 2021, E = 210, nu = 0.3: one node turned by 1e-3 about
+# the normal, all other degrees of freedom held (own runs, decks as verif/crash/shell4/drill_element.py writes them for S4R)
+DRILL_ABAQUS = [(SQ, 1., 0.3, 30.5944), (SQ, 2., 0.3, 192.308), (2. * SQ, 1., 0.3, 32.8330), (SQ * [2., 1., 1.], 1., 0.3, 32.0513),
+                (np.array([[0, 0, 0], [10, 0, 0], [12, 9, 0], [1, 11, 0.]]), 1., 0.3, 30.7651), (SQ, 1., 0., 39.7727)]
+
+
+@pytest.mark.parametrize('X, t, nu, k', DRILL_ABAQUS)
+def test_nodal_drill_penalty_is_that_of_abaqus_s4(X, t, nu, k):
+    r"""One node turned: a moment at this node alone; the element turned with the nodes held: the moment of all nodes, opposite; both
+    turned: none; the energy is that of four springs"""
+    from crashproof.explicit.plane_stress import ElasticPlaneStress
+    X = X - X.mean(0)
+    th, zero = 1e-3, np.zeros((4, 3))
+    turn = np.stack((-X[:, 1], X[:, 0], 0. * X[:, 0]), 1)
+    one, all_ = zero.copy(), zero.copy()
+    one[0, 2], all_[:, 2] = 1., 1.
+    for v, w, want in ((zero, one, [k, 0., 0., 0.]), (turn, zero, [-k] * 4), (turn, all_, [0.] * 4)):
+        b = _block(X, material=ElasticPlaneStress(210., nu, 7.85e-6), t=t, dn=0., drilling=1., drill_model='nodal')
+        f, m = _forces(b, X, 0. * X, th * v, th * w, 1.)[:2]
+        m = np.asarray(m)
+        assert np.abs(m[:, 2] / th - want).max() < 1e-5 * k
+        assert abs(float(b.edrill.sum()) - 0.5 * th * float(np.abs(m[:, 2]).sum())) < 1e-9 * k * th
+        assert np.abs(np.asarray(f).sum(0)).max() < 1e-12 * k                     # no resultant force
+        assert abs((np.asarray(f)[:, 1] * X[:, 0] - np.asarray(f)[:, 0] * X[:, 1]).sum() + m[:, 2].sum()) < 1e-6 * k * th
+
+
+def test_nodal_drill_penalty_keeps_the_energy():
+    r"""A plate shaken in its plane and out of it, drill penalty on: kinetic and internal energy balance as without it"""
+    xs = np.linspace(0, 20., 5)
+    X = np.array([[x, y, 0.3 * math.sin(x + y)] for x in xs for y in xs])
+    nid, conn = B.grid(4, 4)
+    rng = np.random.default_rng(3)
+    for kw in ({}, dict(drilling=1., drill_model='nodal')):
+        blk = Shell4FI(conn, 1., mat(), dn=0., **kw)
+        s = CrashSolver(CrashModel(X0=X, rot=np.ones(len(X), bool), blocks=[blk], v0=rng.standard_normal(X.shape),
+                                   w0=0.3 * rng.standard_normal(X.shape), T=0.05, dt_factor=0.1))
+        ke0 = s.E['ALLKE']
+        s.run()
+        assert abs(s.E['ALLIE'] + s.E['ALLKE'] - ke0) < 1e-2 * ke0
+    assert 1e-4 * ke0 < float(blk.edrill.sum()) < s.E['ALLIE']
+
+
+def test_drill_model_is_checked():
+    for kw in (dict(drill_model='abaqus'), dict(drilling=-1.)):
+        with pytest.raises(ValueError, match='drill'):
+            Shell4FI([[0, 1, 2, 3]], 1., mat(), **kw)
+
+
+def test_folding_profiles_against_abaqus_s4():
+    r"""Two steel profiles folded by 6 mm as an Abaqus deck of S4 (``verif/crash/shell4/drill_fold.py``; no contact yet). Internal energy and drill energy (ALLAE)
+    of Abaqus/Explicit 2021 at 0.6 ms: 3.563e8 and 2.08e7 microjoule; with 0.001 times the drill stiffness 3.250e8"""
+    sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'shell4'))
+    import drill_fold
+    r = drill_fold.run(drill_fold.deck(crush=6.), n=1)[-1]
+    assert abs(r[1] / 3.563e8 - 1.) < 0.015 and abs(r[2] / 2.08e7 - 1.) < 0.04
+    r0 = drill_fold.run(drill_fold.deck(crush=6., drill=1e-3), n=1)[-1]
+    assert abs(r0[1] / 3.250e8 - 1.) < 0.02 and r0[2] < 1e-2 * r[2]

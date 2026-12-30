@@ -848,7 +848,7 @@ class FusedShell4FI(_FusedShellMixin, Shell4FI):
         self.fe = torch.zeros(ne, 4, 6, **f64)
         self.dte = torch.full((ne,), math.inf, **f64)
         for name in ('thk', 'sig', 'sv', 'off', 'tau', 'Nres', 'Mres', 'Qres', 'eint', 'ehg', 'edis', 'Ng', 'Mg', 'Qg',
-                     '_Nel', 'edamp', 'taud'):
+                     '_Nel', 'edamp', 'taud', 'edrill'):
             setattr(self, name, getattr(self, name).contiguous())
         self._Mel = self.Mg
         if self.dn == 0.:
@@ -859,7 +859,8 @@ class FusedShell4FI(_FusedShellMixin, Shell4FI):
         z = torch.zeros(ne, **f64)
         self._T = [i32(self.conn), i32(nodes), i32(nptr), i32(order), self.thk, self.sig, self.sv, self.off, self.active,
                    self.tau, self.Nres, self.Mres, self.Qres, none, self.eint, self.ehg, self.edis,
-                   self._dte0.contiguous() if self._dt_rel > 0 else z, self.fe, self.dte] + [none] * 7 \
+                   self._dte0.contiguous() if self._dt_rel > 0 else z, self.fe, self.dte, none, self.edrill] + [none] * 4 \
+            + [none if self._kdr is None else self._kdr.contiguous()] \
             + [tab, none, z, none if self._dt_f is None else self._dt_f.to(**f64).contiguous()]
         h = getattr(_point_material(self.material), 'h', None)
         state = [self.Ng, self.Mg, self.Qg, self._Nel, self.edamp, self.taud]
