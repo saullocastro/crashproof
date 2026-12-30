@@ -1129,9 +1129,13 @@ FEX_HD inline void no_contact(const PassArrays& A, int i) {
 //   contact are read first. Without a valid pair no_contact resets the history.
 // References:
 //   contact.py, Type25._pass_forces (torch reference).
-template <bool KEEP = false>
+//   near            near(k): false for a candidate k that is known to be too far away (fex_contact_near.h); all by default
+struct AllPairs {
+    FEX_HD bool operator()(int) const { return true; }
+};
+template <bool KEEP = false, class Near = AllPairs>
 FEX_HD inline void t25_secondary(const T25Params& P, const PassArrays& A, const NodeArrays& N, int i, double dt,
-                                 double alpha, double dtK) {
+                                 double alpha, double dtK, Near&& near = Near()) {
     int k0 = A.cptr[i], k1 = A.cptr[i + 1];
     double p0 = A.p0[i];
     PairGeo best, g;
@@ -1149,6 +1153,7 @@ FEX_HD inline void t25_secondary(const T25Params& P, const PassArrays& A, const 
             seg_normal(xs, nh);
         }
         for (int k = k0; k < k1; k++) {
+            if (!near(k)) continue;
             ns_pair<KEEP>(P, A, N, i, A.cj[k], xp, has, side_i, nh, dt, g);
             finish_pen(P, p0, g);
             if (g.valid && (kbest < 0 || g.d < best.d)) {
@@ -1160,6 +1165,7 @@ FEX_HD inline void t25_secondary(const T25Params& P, const PassArrays& A, const 
         xnode(N, A.sec[2 * i], a);
         xnode(N, A.sec[2 * i + 1], b);
         for (int k = k0; k < k1; k++) {
+            if (!near(k)) continue;
             ee_pair(P, A, N, i, A.cj[k], a, b, g);
             finish_pen(P, p0, g);
             if (g.valid && (kbest < 0 || g.d < best.d)) {

@@ -117,6 +117,8 @@ def ordered_sum(idx, val, n):
 class _Divided:
     r"""Mixin of a divided interface: its own secondary entities only, exchange of the pair forces"""
 
+    _LOOPS = ''             # the rows of all candidates are exchanged
+
     def _need_rebuild(self, solver):
         return self._flag
 

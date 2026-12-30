@@ -18,6 +18,7 @@
 //                                              narrow phase and pair forces of every pass,
 //                                              then the gather into f (nn, 3), stifn (nn,)
 //   forces_dev(X0, u, v, mass, f, stifn, dtv)  the same with dtv = [dt, alpha, dtK] in a tensor
+//   increment(...), near_reset()               the same as forces, with the assembly, for the pairs that can touch (fex_contact_near.h)
 //   keep                                       TYPE24: a node keeps its solid face at any depth
 // and Type7Kernels(params) with the same functions (without set_xcap) and
 //   set_type7(gap, lms, lmm, pimp, own)        gap rule and arrays of the one pass
@@ -31,6 +32,42 @@
 #define FEX_TORCH_LIGHT
 #include "fex_contact_bind.h"
 #include "fex_contact_loops.h"
+#include "fex_contact_near.h"
+
+// motion: diagonal of the box of the displacement increments u - w of the nodes `list` (int32, empty: all) and the largest distance
+// from its corner to the origin, two bounds of the relative and of the absolute motion of these nodes
+static std::pair<double, double> motion(torch::Tensor u, torch::Tensor w, torch::Tensor list) {
+    double lo[3], hi[3];
+    const int64_t n = list.numel() ? list.numel() : u.size(0);
+    TORCH_CHECK(u.is_contiguous() && w.is_contiguous() && u.numel() == w.numel(), "fex_contact: displacements");
+    fexc::loop_box(u.data_ptr<double>(), w.data_ptr<double>(), fexc::ptr_or_null<int32_t>(list), n, lo, hi);
+    double d = 0., a = 0.;
+    for (int c = 0; c < 3; c++) {
+        const double x = fmax(fabs(lo[c]), fabs(hi[c]));
+        d += (hi[c] - lo[c]) * (hi[c] - lo[c]);
+        a += x * x;
+    }
+    return {sqrt(d), sqrt(a)};
+}
+// moved: largest |u - w - c| of these nodes, with c the middle of the box (centred) or 0
+static double moved(torch::Tensor u, torch::Tensor w, torch::Tensor list, bool centred) {
+    double lo[3], hi[3], c[3] = {0., 0., 0.};
+    const int64_t n = list.numel() ? list.numel() : u.size(0);
+    TORCH_CHECK(u.is_contiguous() && w.is_contiguous() && u.numel() == w.numel(), "fex_contact: displacements");
+    const double *a = u.data_ptr<double>(), *b = w.data_ptr<double>();
+    const int32_t* l = fexc::ptr_or_null<int32_t>(list);
+    if (centred) {
+        fexc::loop_box(a, b, l, n, lo, hi);
+        for (int q = 0; q < 3; q++) c[q] = 0.5 * (lo[q] + hi[q]);
+    }
+    return fexc::loop_far(a, b, l, n, c);
+}
+// assemble: fcont += f, f_prev = f, u_prev = u; returns the work of the contact forces
+static double assemble(torch::Tensor u, torch::Tensor f, torch::Tensor u_prev, torch::Tensor f_prev, torch::Tensor fcont) {
+    for (auto* t : {&u, &f, &u_prev, &f_prev, &fcont}) TORCH_CHECK(t->is_contiguous() && t->numel() == u.numel(), "fex_contact: node arrays");
+    fexc::AssemblyArrays B{u_prev.data_ptr<double>(), f_prev.data_ptr<double>(), fcont.data_ptr<double>()};
+    return fexc::loop_assemble((int)u.size(0), u.data_ptr<double>(), f.data_ptr<double>(), B);
+}
 
 struct Type25Kernels : fexc::T25Base {
     using fexc::T25Base::T25Base;
@@ -49,6 +86,34 @@ struct Type25Kernels : fexc::T25Base {
         fexc::NodeArrays N = nodes(X0, u, v, mass, f, stifn);
         for (int p = 0; p < npass; p++) fexc::loop_secondary(P, S.p[p], N, dt, alpha, dtK, keep);
         fexc::loop_gather(G, S.p, N);
+    }
+    fexc::NearState Z;                           // sleeping pairs (fex_contact_near.h)
+    // all pairs awake: after a search, or when somebody has changed the history or the displacements
+    void near_reset() {
+        for (auto& p : Z.p) p.all = true;
+        Z.mark.clear();
+        Z.path = 0.;
+    }
+    // forces and the assembly with the pairs that can touch; `path`: growth of the path in this increment. Returns the work of the
+    // contact forces, then per pass 22 sums over `out` and the smallest contact time step
+    std::vector<double> increment(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor mass, torch::Tensor stifn, torch::Tensor u_prev,
+                                  torch::Tensor f_prev, torch::Tensor fcont, double dt, double alpha, double dtK, double path) {
+        check_ready();
+        fexc::NodeArrays N = nodes(X0, u, v, mass, f_prev, stifn);
+        for (auto* t : {&u, &v, &u_prev, &f_prev, &fcont})
+            TORCH_CHECK(t->is_contiguous() && t->numel() == 3 * (int64_t)G.nn, "fex_contact: node arrays");
+        fexc::AssemblyArrays B{u_prev.data_ptr<double>(), f_prev.data_ptr<double>(), fcont.data_ptr<double>()};
+        Z.path += path;
+        std::vector<double> S(1 + npass * (fexc::NOUT + 1), 0.);
+        S[0] = fexc::loop_near(P, S_passes(), G, N, B, Z, dt, alpha, dtK, keep, S.data() + 1);
+        return S;
+    }
+    const fexc::PassArrays* S_passes() const { return S.p; }
+    // number of pairs and entities looked at in the last increment and in contact (for tests and measurements)
+    std::vector<int64_t> near_counts() const {
+        int64_t a = 0, b = 0, c = 0;
+        for (int p = 0; p < npass; p++) { a += Z.p[p].rows.size(); b += Z.p[p].awake.size(); c += Z.p[p].active.size(); }
+        return {a, b, c};
     }
     // only the sum over the gather lists, of rows `out` that the caller has filled (decomposed runs)
     void gather(torch::Tensor f, torch::Tensor stifn) {
@@ -99,6 +164,9 @@ struct Type7Kernels : fexc::T7Base {
 
 // Python module: the classes Type25Kernels and Type7Kernels.
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
+    m.def("motion", &motion);
+    m.def("moved", &moved);
+    m.def("assemble", &assemble);
     pybind11::class_<Type25Kernels>(m, "Type25Kernels", pybind11::module_local())
         .def(pybind11::init<std::vector<double>>())
         .def("add_pass", &Type25Kernels::add_pass)
@@ -109,6 +177,9 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("gather", &Type25Kernels::gather)
         .def("broad", &Type25Kernels::broad)
         .def("forces", &Type25Kernels::forces)
+        .def("near_reset", &Type25Kernels::near_reset)
+        .def("near_counts", &Type25Kernels::near_counts)
+        .def("increment", &Type25Kernels::increment)
         .def("forces_dev", &Type25Kernels::forces_dev)
         .def_readwrite("keep", &Type25Kernels::keep);
     pybind11::class_<Type7Kernels>(m, "Type7Kernels", pybind11::module_local())

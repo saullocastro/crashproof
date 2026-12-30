@@ -71,6 +71,7 @@ from .contact import Type7, Type25, _Pass
 from .contact_extra import Type24
 from .edge_contact import EdgeContact
 from .fused_edge import FusedEdgeContact
+from .near_contact import Motion, kept_masses
 from .rigid import contact_masses
 from .sensors import GatedContact
 
@@ -155,6 +156,14 @@ def _scalar(name, cast=float):
     return property(fget, fset, doc='%s (kept on the device after setup; read as a Python number)' % name)
 
 
+class _Elements:
+    r"""Active elements behind the deletion switches, and the versions of the switches"""
+    restart_state = False
+
+    def __init__(self, act, sw):
+        self.act, self.sw = act, sw
+
+
 class CompiledContact:
     r"""Common part of the compiled contacts, mixed into the class of the torch interface
 
@@ -182,6 +191,7 @@ class CompiledContact:
     dt_contact = _scalar('dt_contact')
     npairs = _scalar('npairs', lambda v: int(round(float(v))))
     _KERNELS = 'Type25Kernels'          # class of the extension
+    _LOOPS = 'sums'                     # loops on the CPU: 'near' only the pairs that can touch, 'sums' the assembly alone, '' none
     _LINKS = False                      # the kernels take a coupled cohesive interface
     _DEV = ('energy', 'efric', 'wfric', 'wfric_ee', 'edamp_ee', 'eelastic_ee', 'edamp', 'eelastic', 'dt_contact',
             'npairs')
@@ -245,6 +255,8 @@ class CompiledContact:
     def _fsetup(self, solver):
         dev, f64 = solver.dev, dict(dtype=torch.float64, device=solver.dev)
         self._kz = self._new_kernels()
+        for name in ('_motion', '_elements'):
+            self.__dict__.pop(name, None)
         i32 = lambda t: t.to(torch.int32).contiguous()
         eb = torch.zeros(0, dtype=torch.bool, device=dev)
         ed = torch.zeros(0, **f64)
@@ -356,11 +368,24 @@ class CompiledContact:
         cache[id(s)] = (alive, node, edge)
         return cache[id(s)]
 
+    def _same_elements(self):
+        r"""Whether no element was deleted since the switches were written (CPU: the comparison costs less than the switches)"""
+        act = {id(b): getattr(b, 'active', None) for _, lst, _ in self._alive_idx.values() for b, _, _ in lst}
+        sw = [(t, t._version) for p in self.passes for t in (p.dsec, p.dmain)]
+        old = self.__dict__.get('_elements')
+        if old is not None and old.act.keys() == act.keys() and all(a is b and v == w for (a, v), (b, w) in zip(old.sw, sw)) and \
+                all(a is old.act[k] is None or (a is not None and old.act[k] is not None and torch.equal(a, old.act[k])) for k, a in act.items()):
+            return True
+        self._elements = _Elements({k: None if a is None else a.clone() for k, a in act.items()}, sw)
+        return False
+
     def _update_deleted(self):
         r"""As :meth:`_Interface._update_deleted`, written in place into the switch tensors of the
         compiled passes, with cached index tensors and no host synchronisation"""
         if getattr(self, '_kz', None) is None:
             return super()._update_deleted()
+        if self.dev.type == 'cpu' and self._same_elements():
+            return
         cache = {}
         for p in self.passes:
             if p.idel_src is None:
@@ -374,6 +399,8 @@ class CompiledContact:
                 seg, node, edge = self._alive(mm, cache)
                 a = seg if km == 'seg' else edge
                 p.dmain.copy_(~a if midx is None else ~a[midx])
+        if self.dev.type == 'cpu':
+            self._elements.sw = [(t, t._version) for p in self.passes for t in (p.dsec, p.dmain)]
 
     # --- broad phase ---
     def _rebuild(self, solver, dt):
@@ -498,6 +525,10 @@ class CompiledContact:
         # the whole buffers, never empty: the kernel pointers stay the same from one rebuild to
         # the next (also when the count goes from zero to non-zero) unless a buffer is reallocated
         self._kz.set_candidates(p._kidx, cptr.contiguous(), p._bufs['cj'], p._bufs['ci'])
+        if self._LOOPS == 'near' and self.dev.type == 'cpu':
+            self._kz.near_reset()
+            if '_motion' in self.__dict__:
+                self._motion.far = None
         p._cand32 = (cptr, cj, ci)
         p.cand = (ci.long(), cj.long())
 
@@ -546,6 +577,47 @@ class CompiledContact:
         self._kz.set_gather(nptr, g._bufs['ea'], g._bufs['eb'])     # whole buffers (see _set_cand)
 
     # --- increment ---
+    def _need_rebuild(self, solver):
+        r"""As :meth:`_Interface._need_rebuild`; on the CPU with the bounds of :class:`~crashproof.explicit.near_contact.Motion`, in the same increments"""
+        if self.dev.type != 'cpu' or getattr(self, '_kz', None) is None:
+            return super()._need_rebuild(solver)
+        q = self.__dict__.get('_motion')
+        if q is None or q.source is not self.nodes:
+            q = self._motion = Motion(self.nodes, self.nn)
+        if not q.unchanged(self._history(solver)):
+            q.far = None
+            if self._LOOPS == 'near':
+                self._kz.near_reset()
+        u = solver.u.contiguous()
+        q.advance(u, self.u_prev)
+        return q.due(self, u)
+
+    def _cpu_loops(self, solver):
+        r""":attr:`_LOOPS` of the class, ``''`` on CUDA and for a solver whose nodal loops were switched back to torch (``solver.compiled_step = False``)"""
+        if self.dev.type != 'cpu' or not self._LOOPS:
+            return ''
+        q = self._motion
+        if q.loops is None:
+            from .fused_step import why_not as stays
+            off = getattr(solver, 'compiled_step', None) is False and stays(solver) is None
+            q.loops = '' if off else self._LOOPS
+        return q.loops
+
+    def _history(self, solver):
+        r"""Arrays that the sleeping pairs rely on: a change by anybody but the kernels wakes all pairs"""
+        return [self.u_prev, self.f_prev, self.stifn, solver.X0] + \
+            [getattr(p, k) for p in self.passes for k in ('p0', 'pold', 'kold', 'ft', 'side', 'hseg', 'pshift', 'kimp', 'gs', 'gm')]
+
+    def _increment_near(self, solver, dt):
+        r"""Pair forces, nodal sums, energies and assembly in one call for the pairs that can touch (CPU, ``csrc/fex_contact_near.h``)"""
+        S = self._kz.increment(solver.X0.contiguous(), solver.u.contiguous(), solver.v.contiguous(), kept_masses(solver), self.stifn, self.u_prev, self.f_prev,
+                               solver.fcont, float(dt), float(self._alpha(dt)), float(solver.dt), self._motion.step)
+        for i, p in enumerate(self.passes):
+            if len(p.sec):
+                q = S[1 + i * (NOUT + 1):1 + (i + 1) * (NOUT + 1)]
+                self._book(p, torch.tensor(q[:NOUT], dtype=self.dtype), torch.tensor(q[NOUT], dtype=self.dtype), dt)
+        self.__dict__['_dv_energy'] = self.__dict__['_dv_energy'] - S[0]
+
     def _zero_increment(self):
         D = self.__dict__
         for name in ('eelastic', 'eelastic_ee', 'npairs'):
@@ -567,27 +639,29 @@ class CompiledContact:
     def _reduce(self, dt):
         r"""Energies, resultants, pair count and time step of the increment from the
         per-secondary outputs (device tensors, no synchronisation)"""
+        for p in self.passes:
+            if len(p.sec):
+                self._book(p, p.out.sum(0), p.out[:, O_DTC].min(), dt)
+
+    def _book(self, p, S, dtc, dt):
+        r"""Add the sums ``S`` (22,) of ``out`` of a pass and its contact time step to the values of the increment"""
         D = self.__dict__
         fric = self.fric > 0 or self.ifric != 0
-        for p in self.passes:
-            if len(p.sec) == 0:
-                continue
-            S = p.out.sum(0)
-            eel, eda, wfr = S[O_EEL], S[O_CVV] * dt, -S[O_FTV] * dt
-            D['_dv_eelastic'] = D['_dv_eelastic'] + eel
-            D['_dv_edamp'] = D['_dv_edamp'] + eda
+        eel, eda, wfr = S[O_EEL], S[O_CVV] * dt, -S[O_FTV] * dt
+        D['_dv_eelastic'] = D['_dv_eelastic'] + eel
+        D['_dv_edamp'] = D['_dv_edamp'] + eda
+        if fric:
+            D['_dv_efric'] = D['_dv_efric'] + self._friction_loss(S, wfr)
+            D['_dv_wfric'] = D['_dv_wfric'] + wfr
+        if p.kind == 'ee':
+            D['_dv_eelastic_ee'] = D['_dv_eelastic_ee'] + eel
+            D['_dv_edamp_ee'] = D['_dv_edamp_ee'] + eda
             if fric:
-                D['_dv_efric'] = D['_dv_efric'] + self._friction_loss(S, wfr)
-                D['_dv_wfric'] = D['_dv_wfric'] + wfr
-            if p.kind == 'ee':
-                D['_dv_eelastic_ee'] = D['_dv_eelastic_ee'] + eel
-                D['_dv_edamp_ee'] = D['_dv_edamp_ee'] + eda
-                if fric:
-                    D['_dv_wfric_ee'] = D['_dv_wfric_ee'] + wfr
-            self.fn_sum = self.fn_sum + S[O_FN:O_FN + 3]
-            self.ft_sum = self.ft_sum + S[O_FT:O_FT + 3]
-            D['_dv_npairs'] = D['_dv_npairs'] + S[O_SEL]
-            D['_dv_dt_contact'] = torch.minimum(D['_dv_dt_contact'], p.out[:, O_DTC].min())
+                D['_dv_wfric_ee'] = D['_dv_wfric_ee'] + wfr
+        self.fn_sum = self.fn_sum + S[O_FN:O_FN + 3]
+        self.ft_sum = self.ft_sum + S[O_FT:O_FT + 3]
+        D['_dv_npairs'] = D['_dv_npairs'] + S[O_SEL]
+        D['_dv_dt_contact'] = torch.minimum(D['_dv_dt_contact'], dtc)
 
     def _assemble_fused(self, solver, f):
         solver.fcont += f
@@ -631,9 +705,16 @@ class CompiledContact:
             self._update_deleted()
         if self._need_rebuild(solver):
             self._rebuild(solver, dt)
-        f = self._kernels(solver, dt)
-        self._reduce(dt)
-        self._assemble_fused(solver, f)
+        loops = self._cpu_loops(solver)
+        if loops == 'near':
+            self._increment_near(solver, dt)
+        else:
+            f = self._kernels(solver, dt)
+            self._reduce(dt)
+            if loops:
+                self.__dict__['_dv_energy'] = self._dv('energy') - _ext(self.dev).assemble(solver.u.contiguous(), f, self.u_prev, self.f_prev, solver.fcont)
+            else:
+                self._assemble_fused(solver, f)
         self.impulse_n = self.impulse_n + dt * self.fn_sum
         self.impulse_t = self.impulse_t + dt * self.ft_sum
         if self.audit is not None:
@@ -760,6 +841,8 @@ class FusedType25(CompiledContact, Type25):
     r""":class:`~crashproof.explicit.contact.Type25` with compiled ``forces`` (same parameters); see
     :class:`CompiledContact`"""
 
+    _LOOPS = 'near'
+
     def _params(self):
         r"""Settings vector of the compiled interface (layout in ``csrc/fex_contact_bind.h``)"""
         C = self.C
@@ -781,6 +864,8 @@ class FusedType24(CompiledContact, Type24):
     depth, as in :class:`~crashproof.explicit.contact_extra.Type24`. So this face stays a candidate at every search,
     whatever its distance. ``istf`` 1 has the stiffness ``2 stfac``.
     """
+
+    _LOOPS = 'near'
 
     def _params(self):
         p = FusedType25._params(self)

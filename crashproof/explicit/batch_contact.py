@@ -77,6 +77,8 @@ class MemberContact:
     r"""Contact of one design that a :class:`JoinedContact` evaluates; it reads like the contact of a run of its own. Mixed into the
     compiled class of the contact, whose search it uses"""
 
+    _LOOPS = ''             # the kernels are those of the joined contact
+
     def _dv(self, name):
         h = self.__dict__.get('_held')
         return h[name] if h is not None else self._group.__dict__['_dv_' + name][self._k]
