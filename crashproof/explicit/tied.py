@@ -336,15 +336,15 @@ class TiedType2:
         ``True``: the offsets turn with the main segments and their moments act on them, as in the
         standard formulation, but the rotations of the secondary nodes stay free with their own
         inertia (Abaqus ``*TIE, NO ROTATION``). Default ``False``.
-    face : float, optional
-        With ``free_rotation``: distance from the reference surface of the main segments to the point where the two parts are pinned together, half the
-        thickness of a main shell. The rest of the offset turns with the secondary node and bends it. Default 0: the pin is at the secondary node.
     chain : bool, optional
         ``True``: secondary nodes of this interface may be main nodes of ties that stand before it in
         ``model.rigid``. Default ``False``: such chains raise ``ValueError``.
     paired : bool, optional
         ``True``: ``main`` has one segment for each secondary node, already chosen (see
         :mod:`crashproof.explicit.tie_groups`); no search. Default ``False``.
+    face : float, optional
+        With ``free_rotation``: distance from the reference surface of the main segments to the point where the two parts are pinned together, half the
+        thickness of a main shell. The rest of the offset turns with the secondary node and bends it. Default 0: the pin is at the secondary node.
 
     Attributes
     ----------
