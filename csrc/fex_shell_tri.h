@@ -281,6 +281,11 @@ FEX_HD inline void tri_element(const ShellParams& P, const ShellArrays& S, int e
     PlasticFactors pf;
     const bool act = resultants<LAY>(P, S, e, de, dk, dg, A, dt, alpha, Nn, Mn, Qn, pf, 0, tri_charlen(xe, A));
     const double fa = act ? 1. : 0.;
+    if (S.kbv) {
+        double n, m;
+        bulk_viscosity<3>(S, e, xl, yl, A, dt, de, dk, n, m);
+        Nn[0] += n; Nn[1] += n; Mn[0] += m; Mn[1] += m;
+    }
     double* f = S.fe + 18 * e;
     for (int a = 0; a < 3; a++) {   // A B^T (N, M, Q), to global axes
         const double fx = A * (Nn[0] * bx[a] + Nn[2] * by[a]) * fa;

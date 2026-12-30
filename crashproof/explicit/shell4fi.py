@@ -23,6 +23,7 @@ import torch
 from .plane_stress import shell_equivalent_strain_rate
 from .shell4 import Shell4, section_points, _accepts, _check_rule, dmg_dt_factor
 from .determinism import index_add
+from . import shell_viscosity
 from .section_shear import bind_section, check_factor
 
 __all__ = ['Shell4FI']
@@ -398,6 +399,7 @@ class Shell4FI:
         self.X0 = solver.X0
         g = self._kinematics(solver.X0[self.c])
         self.A0 = g['j'][:, :4].sum(1)
+        shell_viscosity.setup(self)
         # ply axes fixed in the corotational axes of the Gauss points (initial geometry)
         Rg = torch.einsum('epij,ejk->epik', g['Q'][:, :4], g['R'])
         bind_section(self, Rg.reshape(ne * 4, 3, 3))
@@ -556,6 +558,8 @@ class Shell4FI:
     _dt_threshold = Shell4._dt_threshold
     _dt_now = Shell4._dt_now
     _dt_f = None
+    b_lin = 0.                  # linear bulk viscosity, at the four Gauss points (shell_viscosity)
+    bv_section = 4
     _set_dt_factor = Shell4._set_dt_factor
     _dt_section = Shell4._dt_section
     _delete_small_dt = Shell4._delete_small_dt
@@ -646,12 +650,19 @@ class Shell4FI:
         self._xe_cur = xe                          # for the time-step length of size-regularised failure
         Nn, Mn, Qn = self._resultants(de, dk, dg, j, A, dt)
         on = self.off * self.active
+        if self.b_lin > 0.:
+            nv, mv = shell_viscosity.viscous_resultants(self, g['loc'][..., 0], g['loc'][..., 1], A, de, dk, dt, j)
         jw = j * on[:, None]
         # generalised stresses of the points (ne, P, 2, 2), times the area Jacobian
         S0 = torch.zeros(self.ne, 5, 2, 2, dtype=self.dtype, device=self.dev)
         S1 = torch.zeros_like(S0)
         S0[:, :4, 0, 0], S0[:, :4, 1, 1] = jw * Nn[..., 0], jw * Nn[..., 1]
         S1[:, :4, 0, 0], S1[:, :4, 1, 1] = jw * Mn[..., 0], jw * Mn[..., 1]
+        if self.b_lin > 0.:                                    # with the removal factor in them
+            S0[:, :4, 0, 0] += j * nv
+            S0[:, :4, 1, 1] += j * nv
+            S1[:, :4, 0, 0] += j * mv
+            S1[:, :4, 1, 1] += j * mv
         n12 = jw * Nn[..., 2]
         m12 = jw * Mn[..., 2]
         if cm:

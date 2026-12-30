@@ -166,6 +166,7 @@ from .rigid import RigidBody, RigidPredictor
 from .rwall import RigidWallPlane
 from .rwall_shapes import RigidWallCylinder, RigidWallParallelogram, RigidWallSphere
 from .sensors import EnergySensor
+from .shell_viscosity import scale_mass
 from .short_increment import ShortIncrement
 from .solver import _EKEYS, CrashSolver, _dissipated
 from .spring import Spring4, Spring13
@@ -889,7 +890,9 @@ class SharedNodes(CrashSolver):
         target = gm.dt_min_target / gm.dt_factor if gm.dt_min_target else 0.
         for i in self.replicated:
             d = self.d0[i]
-            mb, ib = self.model.blocks[i].masses(torch.clamp((target / d) ** 2, min=1.) if target else torch.ones_like(d))
+            scale = torch.clamp((target / d) ** 2, min=1.) if target else torch.ones_like(d)
+            mb, ib = self.model.blocks[i].masses(scale)
+            scale_mass(self.model.blocks[i], scale)
             self.mass += mb
             self.Ir += ib
         if self.replicated:

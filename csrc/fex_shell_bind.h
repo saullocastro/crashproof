@@ -203,6 +203,18 @@ struct ShellBlockBase {
     torch::Tensor des;   // design of each element (set_designs), rows of the increment table
     int nrow = 1;
     void set_designs(torch::Tensor d, int64_t n) { fexb::set_rows(A, des, nrow, d, n, P.ne); }
+    // set_viscosity: constants, state and energy of the bulk viscosity (fex_shell_bv.h); without this call there is none
+    void set_viscosity(torch::Tensor kbv, torch::Tensor qbv, torch::Tensor evd) {
+        const int64_t ne = P.ne, n[3] = {2 * ne, (P.kind == 3 ? 8 : 2) * ne, ne};
+        const torch::Tensor* t[3] = {&kbv, &qbv, &evd};
+        double** const d[3] = {&A.kbv, &A.qbv, &A.evd};
+        for (int i = 0; i < 3; i++) {
+            TORCH_CHECK(t[i]->is_contiguous() && t[i]->scalar_type() == torch::kFloat64 && t[i]->numel() == n[i] &&
+                        t[i]->device() == T[4].device(), "fex_shell: tensor ", i, " of the bulk viscosity");
+            *d[i] = t[i]->data_ptr<double>();
+            T.push_back(*t[i]);
+        }
+    }
     static ShellParams params_and_mats(const std::vector<double>& p, const torch::Tensor& like, torch::Tensor& mats,
                                        int& lay) {
         const size_t o = MAXPLY * (sizeof(PlyMat) + sizeof(CCF3DProps));   // offset of the ShellMat
