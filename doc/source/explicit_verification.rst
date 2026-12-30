@@ -333,6 +333,10 @@ Shell elements
       - one element with one drill rotation, six shapes; folding tube and channel, both against Abaqus S4 (``tests/test_shell4fi.py``,
         ``verif/crash/shell4/drill_fold.py``)
       - moment per radian to 6 digits; strain energy +1.3 % before contact and +2.6 % at the end (without the penalty -20 % and -12 %)
+    * - drill penalty of :class:`~crashproof.explicit.shell3.Shell3` (``drilling``), torch and compiled
+      - single S3, S3R and S3RS with drill rotations, five shapes and three thicknesses; folding tube of S3R (``tests/test_shell3.py``,
+        ``verif/crash/shell3/drill_abaqus.py``, ``verif/crash/shell4/drill_fold.py``)
+      - nodal moments 4e-7 (17 % after a stretch of 30 %); strain energy at 1.8 ms +1.8 %; time step of the element unchanged
     * - deleted elements in the general contact of Abaqus decks (``node_erosion``, ``new_borders``)
       - six scenes against Abaqus (``tests/test_edge_contact.py``)
       - velocities after the impact within 4 %, plates that pass do so in both; one rebound from an intact plate 20 % faster

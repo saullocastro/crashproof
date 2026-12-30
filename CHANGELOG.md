@@ -10,6 +10,9 @@ take the section "Unreleased".
 
 - **An `EnergySensor` of the whole model switches in the same increment with any number of processes again.** Since the compiled nodal loops one process added `ALLKE` in another order
   than several processes repeat (difference in the last bit). The sensor now adds the energies itself in one fixed order, the same with torch, compiled loops, batches and any number of threads. `solver.E` is unchanged, and models without such a sensor pay nothing.
+- **The triangles S3, S3R and S3RS of Abaqus decks now have the drill penalty of Abaqus**, as S4 and S4R have it: `Shell3(drilling=)`, default 0. **Results of Abaqus decks with triangles change where they fold**: a
+  folding tube of S3R has 1034 J strain energy, Abaqus 1016 J; without the penalty it was about a fifth lower. The factor and `DRILL STIFFNESS` of `*SECTION CONTROLS` are read for triangles too. Its energy is in
+  `block.edrill` and part of `ALLIE`. Radioss decks and models made by hand do not change.
 - **Shells of Abaqus decks no longer have the membrane damping `dn` of Radioss.** `Shell4FI` (S4) and `ShellQEPH` (`s4='qeph'`) had their default 0.001 beside the bulk viscosity, a damping that Abaqus does not have.
   **Results of Abaqus decks with S4 shells change, but little**: folding shells by less than the scatter between equal runs (0.1 J of 2612 J in a folding tube), a clip that vibrates freely has the same energy left. With
   `*BULK VISCOSITY` 0 membrane vibration now stays, as in Abaqus. To get the old value set `block.dn = 0.001` before the solver is made. Radioss decks and models made by hand keep their `dn`.

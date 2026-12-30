@@ -441,8 +441,8 @@ def test_frequency_ratio_is_the_element_eigenvalue_and_dt_of_usual_shapes_is_ope
         assert abs(float(bb.stable_dt()[0]) * c / float(bb.char_length()[0]) - 1.) < 1e-12
 
 
-@pytest.mark.parametrize('h', [2., 0.5])
-def test_slender_triangles_stable_at_default_factor(h):
+@pytest.mark.parametrize('h, drilling', [(2., 0.), (0.5, 0.), (0.5, 1.)])
+def test_slender_triangles_stable_at_default_factor(h, drilling):
     r"""Slender triangles are stable at the default time-step factor 0.9.
 
     A free strip of triangles of aspect ratio 5 and 20 with random initial velocities and rotations,
@@ -453,7 +453,7 @@ def test_slender_triangles_stable_at_default_factor(h):
     X, conn = _sliver_strip(h)
     nn = len(X)
     rng = np.random.default_rng(1)
-    blk = Shell3(conn, 1.0, mat())
+    blk = Shell3(conn, 1.0, mat(), drilling=drilling)
     m = CrashModel(X0=X, rot=np.ones(nn, bool), blocks=[blk], v0=rng.normal(size=(nn, 3)) * 1e-3,
                    w0=rng.normal(size=(nn, 3)) * 1e-4, T=1.0)
     s = CrashSolver(m)
@@ -543,3 +543,36 @@ def test_uniform_size_does_not_shorten_the_step():
     S0 = b._scaled_stiffness(s.X0[b.c], b.thk, b._start.x[:, 1:4], b._start.x[:, 1:4])
     assert torch.allclose(S[0], S0[0], rtol=1e-12, atol=1e-12 * float(S0[0].abs().max()))
     assert bool((b.stable_dt_of((s.X0 + s.u)[b.c]) < 0.51 * b.stable_dt()).all())
+
+
+# ------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize('compiled', [False, True])
+def test_drill_penalty_is_that_of_abaqus(compiled):
+    r"""Moments, forces and energy of 34 single triangles turned in Abaqus/Explicit 2021 (``verif/crash/shell3/drill_abaqus.py``); after a stretch
+    of 30 % the penalty of Abaqus follows the geometry and this one does not"""
+    import json
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'verif', 'crash', 'shell3'))
+    import drill_abaqus
+    with open(drill_abaqus.STORE) as f:
+        r = drill_abaqus.compare(json.load(f), compiled)
+    assert r['undeformed'][0] < 1e-6 and r['no moment'][0] < 1e-6 and r['undeformed'][1] + r['no moment'][1] == 34
+    assert 0.1 < r['stretched'][0] < 0.2
+
+
+def test_drill_penalty_does_not_govern_the_time_step():
+    r"""Free single triangles, angles down to 3 degrees, thickness 0.01 to 3 times the root of the area: the frequency of the drill penalty alone
+    is below that of the time step"""
+    worst, rng = 0., np.random.default_rng(5)
+    for _ in range(300):
+        a, b = np.radians(rng.uniform(3., 87., 2))
+        c = 1. / (1. / math.tan(a) + 1. / math.tan(b))
+        X = np.array([[0., 0., 0.], [1., 0., 0.], [c / math.tan(a), c, 0.]])
+        for t in (0.01, 0.1, 0.3, 1., 3.):
+            blk = _block([[0, 1, 2]], X, t=t * math.sqrt(c / 2.), drilling=1.)
+            m, Ir = blk.masses(torch.ones(1, dtype=torch.float64))
+            _, bx, by, *_ = blk.geometry(blk.X0[blk.c])
+            B = np.concatenate((np.tile(0.5 * by.numpy(), (3, 1)), np.tile(-0.5 * bx.numpy(), (3, 1)), np.eye(3)), 1)        # theta_I - omega
+            k = float(blk._kdr[0]) * np.array([2., 1., 1.])
+            w2 = np.linalg.eigvalsh((B.T * k) @ B / np.sqrt(np.outer(q := np.concatenate((m, m, Ir)), q)))[-1]
+            worst = max(worst, w2 * float(blk.stable_dt()[0]) ** 2 / 4.)
+    assert worst < 0.6

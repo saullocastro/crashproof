@@ -1,4 +1,4 @@
-r"""Energy of the drill constraint in folding shells: Abaqus/Explicit S4 and S4R against crashproof
+r"""Energy of the drill constraint in folding shells: Abaqus/Explicit S4, S4R and S3R against crashproof
 
 The profiles of ``../edge_contact/edge_decks.py`` (a square tube and an open channel of steel, 50 x 50 x 120 mm, t = 1.2 mm) are folded along their axis
 by 10 m/s. The scale factor of the drill stiffness is the eighth entry of ``*SECTION CONTROLS``. Before 2.0 ms no contact acts.
@@ -27,12 +27,24 @@ sys.path.insert(0, os.path.join(HERE, '..', '..', '..'))
 import edge_decks as decks  # noqa: E402
 
 CASES = {'s4': {}, 's4_drill0.3': dict(drill=0.3), 's4_drill0.001': dict(drill=1e-3), 's4r': dict(kind='S4R'), 's4_2mm': dict(size=2., crush=9.),
-         's4_2mm_drill0.001': dict(size=2., crush=9., drill=1e-3), 's4_60mm': dict(crush=60.)}
+         's4_2mm_drill0.001': dict(size=2., crush=9., drill=1e-3), 's4_60mm': dict(crush=60.), 's3r': dict(kind='S3R'), 's3r_drill0.001': dict(kind='S3R', drill=1e-3)}
 
 
 def deck(crush=18., size=4., drill=1., kind='S4'):
     r"""The deck: shortening ``crush``, element ``size``, scale factor ``drill`` of the drill stiffness, element ``kind``"""
     t = re.sub(r'\*NODE OUTPUT, NSET=\w+\nU, V\n', '', decks.folding(crush=crush, size=size)).replace('TYPE=S4,', 'TYPE=%s,' % kind)
+    if kind == 'S3R':                                          # each square in two triangles, the diagonals in turn
+        out, on, n = [], False, 100000
+        for line in t.split('\n'):
+            on = line.upper().startswith('*ELEMENT, TYPE=S3R') or on and not line.startswith('*')
+            if not on or line.startswith('*') or not line.strip():
+                out.append(line)
+                continue
+            e, a, b, c, d = map(int, line.split(','))
+            for q in ((a, b, c), (a, c, d)) if e % 2 else ((a, b, d), (b, c, d)):
+                n += 1
+                out.append('%d, %d, %d, %d' % (n, *q))
+        t = '\n'.join(out)
     if drill != 1.:
         t = t.replace('*SHELL SECTION,', '*SHELL SECTION, CONTROLS=CC,')
         t = t.replace('*MATERIAL, NAME=steel', '*SECTION CONTROLS, NAME=CC\n, , , , , , , %g\n*MATERIAL, NAME=steel' % drill, 1)

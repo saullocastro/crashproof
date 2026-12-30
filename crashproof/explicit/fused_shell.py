@@ -468,9 +468,9 @@ class _FusedShellMixin:
         f64 = dict(dtype=torch.float64, device=dev)
         self._qeph = isinstance(self, ShellQEPH)
         tri = isinstance(self, Shell3)
-        if tri:   # no hourglass and drilling state; estab: time step on the initial geometry
+        if tri:   # no hourglass state; estab: time step on the initial geometry
             self._estab = self._dte0 if self._dt_rel > 0 else torch.zeros(ne, **f64)
-            hg, mdr, edrill = torch.zeros(ne, 3, **f64), torch.zeros(ne, 3, **f64), torch.zeros(ne, **f64)
+            hg = torch.zeros(ne, 3, **f64)
         else:
             self._estab = self.estab if self._qeph else torch.zeros(ne, **f64)
             hg = self.hgs if self._qeph else self.hgf
@@ -482,13 +482,14 @@ class _FusedShellMixin:
         self.fe = torch.zeros(ne, self.conn.shape[1], 6, **f64)
         self.dte = torch.full((ne,), math.inf, **f64)
         for name in ('thk', 'sig', 'sv', 'off', 'tau', 'Nres', 'Mres', 'Qres', 'eint', 'ehg', 'edis', 'edmd') \
-                + (() if tri else ('mdr', 'edrill')):
+                + ('taud' if tri else 'mdr', 'edrill'):
             setattr(self, name, getattr(self, name).contiguous())
-        if not tri:
-            mdr, edrill = self.mdr, self.edrill
+        mdr = self.taud if tri else self.mdr
         if self._qeph:
             self.hgd = self.hgd.contiguous()
         hgd = self.hgd if self._qeph else torch.zeros(ne, 7, **f64)
+        if tri and self._kdr is not None:            # stiffness of the drill penalty, in the place of the stresses that Shell3 does not have
+            hgd = self._kdr.contiguous()
         if isinstance(self.material, LayeredSection):
             # the ply angles and the transverse shear stiffness of the torch section (bound to
             # this block in setup), so that both evaluate the same rotations
@@ -501,7 +502,7 @@ class _FusedShellMixin:
             lay = [torch.zeros(0, **f64)] * 3
         self._T = [i32(self.conn), i32(nodes), i32(nptr), i32(order), self.thk, self.sig, self.sv, self.off,
                    self.active, self.tau, self.Nres, self.Mres, self.Qres, hg.contiguous(), self.eint, self.ehg,
-                   self.edis, self._estab, self.fe, self.dte, mdr, edrill, hgd] + lay
+                   self.edis, self._estab, self.fe, self.dte, mdr, self.edrill, hgd] + lay
         # drilling stiffness on the initial geometry (constant per element; empty: current); Shell3: t0
         if tri:
             kdr = torch.as_tensor(self.t0, **f64).contiguous()

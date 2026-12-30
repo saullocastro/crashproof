@@ -133,7 +133,35 @@ decks takes it for S4, with the factor of ``*SECTION CONTROLS``. Folding of a sq
       - 387 (-8 %)
 
 With the factor 0.001 Abaqus itself has 678 J at 1.8 ms. The penalty is a property of the element, not of the metal: it has no yield limit, it holds 13 to
-16 % of the strain energy here and half as much on the finer mesh. Look at ``block.edrill`` (Abaqus: ``ALLAE``) before you trust the crush force of a coarse folding mesh.
+16 % of the strain energy here and half as much on the finer mesh. **The triangles S3 and S3R have it too.** The manuals describe S3R as an S4R with two nodes made one (Theory Guide, degenerate elements), and
+say that the shells of finite strain always have the constraint (*Section controls*); its size for a triangle is not given. Measured on 34 single elements of Abaqus 2021: a drill rotation gives the first node of the
+connectivity twice the moment of the other two,
+
+.. math::
+    m_I = w_I\, s\, \kappa G t\, \frac{t^2 A}{2 (A + 10\, t^2)}\, (\theta_I - \omega), \qquad w = (2, 1, 1), \quad \kappa = 5/6,
+
+with the factor `s` of ``*SECTION CONTROLS`` and the spin `\omega` of the triangle. ``Shell3(drilling=1.)`` gives these moments to 4e-7 in torch and compiled, and the reader sets it for S3, S3R and S3RS
+(there ``DRILL STIFFNESS=OFF`` is allowed and read). `A` and `t` are those of the start; Abaqus follows the current ones, so after a stretch of 30 % its stiffness is 17 % different (S4 and S4R do the same).
+The tube above with each square cut into two S3R, strain energy at 1.8 ms:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 46 18 18
+
+    * - Strain energy, J
+      - Abaqus S3R
+      - Shell3
+    * - with the penalty
+      - 1016
+      - 1034 (+1.8 %)
+    * - of it in the drill penalty
+      - 141
+      - 134
+    * - with the factor 0.001
+      - 746
+      - 813 (+9 %)
+
+Look at ``block.edrill`` (Abaqus: ``ALLAE``) before you trust the crush force of a coarse folding mesh.
 
 
 .. _shell-bulk-viscosity:
@@ -255,7 +283,7 @@ Related options
 ---------------
 
 * Drilling rotations: none by default, the penalty of Abaqus/Explicit
-  (``drilling``; for ``Shell4FI`` with ``drill_model='nodal'``, :ref:`numbers <shell4fi-drill>`) or, for QEPH, the formulation of Zhu and Zacharia
+  (``drilling``, also in ``Shell3``; for ``Shell4FI`` with ``drill_model='nodal'``, :ref:`numbers <shell4fi-drill>`) or, for QEPH, the formulation of Zhu and Zacharia
   (``drilling_model='zhu'``), see :ref:`explicit-qeph-drilling`.
 * Laminates: a :class:`~crashproof.explicit.composite.LayeredSection` as the
   material, see :doc:`composites`.

@@ -176,7 +176,7 @@ inline ShellParams make_params(const std::vector<double>& p, PlyMat* Y0, CCF3DPr
 //          4 thk  5 sig  6 sv  7 off                               float64
 //          8 active                                                bool
 //          9 tau 10 Nres 11 Mres 12 Qres 13 hg 14 eint 15 ehg 16 edis 17 estab 18 fe 19 dte
-//          20 mdr 21 edrill 22 hgd                                 float64
+//          20 mdr 21 edrill 22 hgd                                 float64 (Shell3: hgd (ne,) stiffness of the drill penalty)
 //          23 lc 24 ls (ne, N) 25 Gts (ne, 2, 2)  layered section, float64 (empty otherwise)
 //          26 kdr (ne,)  drilling stiffness on the initial geometry, float64 (empty: current);
 //                  Shell3 (conn (ne, 3), fe (ne, 3, 6)): initial thickness
