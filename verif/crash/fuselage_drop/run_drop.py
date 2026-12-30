@@ -90,6 +90,7 @@ class Curves:
             self._add(d['force']['contact'], s.t, -float(s.fcont[self.nodes[self.ground]['all'], 2].sum()))
 
     def fields(self):
+        from crashproof.explicit.vtk_out import _plastic_index
         s, d = self.s, self.d
         d['time'].append(float('%.8g' % s.t))
         for n, q in self.nodes.items():
@@ -100,7 +101,8 @@ class Curves:
             for k in ('ALLIE', 'ALLKE', 'ALLPD'):
                 self._add(d['set_energies'][n].setdefault(k, {}), s.t, getattr(e, k)(s))
         for n, b in self.sets.items():
-            d['peeq'][n].append(float('%.6g' % b.peeq().max()) if hasattr(b, 'peeq') and b.peeq().numel() else 0.)
+            k = _plastic_index(b.material)
+            d['peeq'][n].append(0. if k is None else float('%.6g' % b.sv[..., k].max()))
         if d['force']:
             self._add(d['force']['reaction'], s.t, float(s.rf[self.nodes[self.ground]['all'], 2].sum()))
 
@@ -222,9 +224,10 @@ def main(argv=None):
     def restart():
         nonlocal turn
         save_restart(s, names[turn] + '.new')
-        with open(names[turn] + '.json', 'w') as f:
+        with open(names[turn] + '.json.new', 'w') as f:
             json.dump(dict(curves=c.d, E0=E0), f)
-        os.replace(names[turn] + '.new', names[turn])
+        for end in ('.json', ''):
+            os.replace(names[turn] + end + '.new', names[turn] + end)
         turn = 1 - turn
     say('  increment         time    step     ALLKE       ALLIE       ALLPD       ALLAE       ALLPW      ETOTAL   drift %  ms/inc   to go h')
     t_restart = t_line = time.time()
