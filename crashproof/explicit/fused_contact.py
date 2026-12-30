@@ -271,7 +271,7 @@ class CompiledContact:
                  p.p0, p.pold, p.kold, p.ft, p.side, p.hseg, p.sel, p.out, p.pshift, p.kimp, p.last]
             T += self._extra_tensors(p)
             p._ftensors = T
-            p._kflags = [0 if ns else 1, 1 if p.excl_dist is not None else 0, 1 if p.piece is not None else 0, 1 if dedupe else 0]
+            p._kflags = [0 if ns else 1, (2 if p.excl_pair else 1) if p.excl_dist is not None else 0, 1 if p.piece is not None else 0, 1 if dedupe else 0]
             p._kidx = self._bind_pass(self._kz, p, T, p._kflags)
             p._rmax = self._reach(p)
         # surfaces of the deletion switches: cached (block, element, segment) index tensors

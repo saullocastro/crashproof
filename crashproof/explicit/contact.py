@@ -767,6 +767,8 @@ class _Pass:
     the previous increment).
     """
 
+    excl_pair = False       # exclusion radius from the gaps of the pair (Type25, exclusion='pair')
+
     def __init__(self, kind, sec, main, gs, gm, ks, km, self_contact, excl_dist=None, sec_area=None):
         self.kind = kind            # 'ns' (node-segment) or 'ee' (edge-edge)
         self.sec = sec              # (nsec,) node indices or (nsec, 2) edge node pairs
@@ -995,7 +997,7 @@ class _Interface:
             # initial configuration (stand-in for the curvilinear distance), only within one
             # connected piece of the mesh: separate bodies may start closer than 2 gaps
             d0 = self._dist0(p, ip, jm, solver.X0)
-            keep = d0 >= p.excl_dist[ip]
+            keep = d0 >= (2. * (p.gs[ip] + p.gm[jm]) if p.excl_pair else p.excl_dist[ip])
             if p.piece is not None:
                 ps = p.piece[p.sec[ip] if p.kind == 'ns' else p.sec[ip, 0]]
                 keep = keep | (ps != p.piece[p.main[jm, 0]])
@@ -1976,6 +1978,9 @@ class Type25(_Interface):
     crossing : str, optional
         When a node counts as being behind the mid-surface of a shell segment: ``'normal'`` (default), by the sign of the product
         of the segment normals; ``'passage'``, only after it passed the segment (not an OpenRadioss option). See Notes.
+    exclusion : str, optional
+        Segments that a node ignores in self-contact, within one connected mesh: ``'surface'`` (default), nearer in the initial configuration than twice the
+        sum of its gap and the largest gap of the surface; ``'pair'``, twice the gap of the pair (not an OpenRadioss option).
 
     Notes
     -----
@@ -2095,7 +2100,7 @@ class Type25(_Interface):
                  igap=1, gap_scale=1., gap_max_s=0., gap_max_m=0., igap0=1000, iedge=1000,
                  edge_angle=135., fric=0., ifric=0, C=(), ifiltr=0, xfreq=0., inacti=1000,
                  vis_s=None, penetration_jump=True, ishape=1, tstart=0., tstop=0., rebuild_every=20,
-                 margin=None, name='TYPE25', idel=0, one_sided=False, crossing='normal'):
+                 margin=None, name='TYPE25', idel=0, one_sided=False, crossing='normal', exclusion='surface'):
         self._common(fric, ifric, C, ifiltr, xfreq, 0.05 if vis_s is None else vis_s, stfac, istf,
                      stmin, stmax, rebuild_every, margin, tstart, tstop, name, idel)
         self.surf1, self.surf2 = surf1, surf2
@@ -2123,7 +2128,13 @@ class Type25(_Interface):
         if crossing not in ('normal', 'passage'):
             raise ValueError("crossing = %r ('normal' or 'passage')" % (crossing,))
         self.crossing = crossing
+        if exclusion not in ('surface', 'pair'):
+            raise ValueError("exclusion = %r ('surface' or 'pair')" % (exclusion,))
+        self.exclusion = exclusion
         self.ishape = int(ishape) if ishape else 1
+
+    #: gaps of the self-contact exclusion
+    exclusion = 'surface'
 
     #: rule for nodes behind a mid-surface
     crossing = 'normal'
@@ -2211,6 +2222,7 @@ class Type25(_Interface):
             if self_c:
                 p.excl_dist = 2. * (gs + float(gm.max()))
                 p.piece = ss.piece
+                p.excl_pair = self.exclusion == 'pair'
             self.passes.append(p)
         if self.iedge:
             s1, s2 = (self.surf1, self.surf1) if self_c else (self.surf1, self.surf2)

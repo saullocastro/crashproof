@@ -284,3 +284,22 @@ def test_restart(tmp_path, compiled):
         b.step()
     assert torch.equal(a.u, b.u) and a.model.contacts[1].energy == b.model.contacts[1].energy > 0
     assert math.isfinite(a.model.contacts[1].stable_dt())
+
+
+def test_exclusion_by_the_gap_of_the_pair():
+    r"""A thick part hides the contact of two thin walls of the same mesh 4 apart; with ``exclusion='pair'`` it is found, torch as compiled"""
+    from crashproof.explicit.contact import Type25
+    from crashproof.explicit.fused_contact import FusedType25
+    X, Q = decks.sheet([(0., 0.), (10., 0.), (10., 4.), (0., 4.), (0., 24.), (0., 44.)], 30., 3)
+    thick = np.where(np.arange(len(Q)) < 12, 0.5, 20.)      # the last wall is thick
+    n = {}
+    for cls in (Type25, FusedType25):
+        for how in ('surface', 'pair'):
+            c = cls(Surface(Q[:12].tolist() + Q[16:].tolist(), thick=np.r_[thick[:12], thick[16:]], kseg=1.), exclusion=how, margin=5.)
+            s = Points(X, c)
+            s.step()
+            i, j = c.passes[0].cand
+            q = c.passes[0]
+            n[cls, how] = {(int(q.sec[a]), int(b)) for a, b in zip(i, j) if int(q.sec[a]) < 8 and 6 <= int(b) < 9}
+    assert not n[Type25, 'surface'] and not n[FusedType25, 'surface']
+    assert n[Type25, 'pair'] >= n[FusedType25, 'pair'] and len(n[FusedType25, 'pair']) >= 8

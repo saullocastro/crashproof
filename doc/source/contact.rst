@@ -133,6 +133,10 @@ the other two took up 1.2e7. The pairs of the default laws also fed stiff vibrat
 the struts; the elements book such vibrations with a second-order error, so the energy balance drifted too. The two laws cost 1 to 2 ms
 of the 74 ms of an increment (8 threads).
 
+**Which segments of its own surface a node ignores.** In self-contact a node ignores the segments of its connected mesh that are nearer than a limit in the initial
+configuration, by default twice its gap and the largest gap of the whole surface. One thick part then hides contacts between thin ones. ``exclusion='pair'`` of
+:class:`~crashproof.explicit.contact.Type25` (torch and compiled, off by default) takes twice the gap of the pair instead.
+
 **Where does the contact energy come from?**
 :class:`~crashproof.explicit.contact_audit.ContactAudit` answers this for a run:
 the energy created and given out by cause (false crossings appear as *jump* or
@@ -148,8 +152,9 @@ TYPE25 (``iedge``) and from TYPE11 in three points:
 * *The side is kept.* The pair knows on which side of each other the edges were, and pushes them back after a passage. The gap of two free borders that
   meet head-on is zero, because the thickness acts along the normal of the shell only; there the pair begins with the passage.
 * *The energy is kept*: the elastic penetration follows from the energy balance of the increment, as with ``penetration_jump='shift'``, with the energy
-  taken from other pairs in the balance. What cannot be kept is the last increment of a stiff pair: a contact as short as three or four increments
-  gives out up to a tenth of its energy too much or too little when it opens, as every penalty contact with central differences.
+  taken from other pairs in the balance. What cannot be kept is the last increment of a pair that opens by more than its elastic penetration. In the coarsest
+  case measured (plates of one element, a contact of three to four increments) one opening created 1.3 % of the energy of all bodies of the deck; TYPE25 has the
+  same error.
 
 Free borders take part by default. Folds take part from the angle ``angle`` between the normals of their two segments (``angle2``: secondary
 edges, which touch primary ones only). After an erosion the edges are taken again, so that new borders take part. Edges with a common node, edges
