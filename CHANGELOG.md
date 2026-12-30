@@ -162,6 +162,9 @@ take the section "Unreleased".
 
 ### Added
 
+- **The fully integrated shell `Shell4FI` (`S4` of Abaqus decks) runs compiled** with elastic and J2 materials, alone or with failure criteria, and 1 to 15
+  points through the thickness: 30 to 50 times faster than in torch on a CPU, and with Johnson-Cook plasticity faster than `ShellQEPH`. `fuse_model` switches it by
+  default. Layered sections and anisotropic sheets on this shell stay in torch. The CUDA kernel is written but has not run yet.
 - `shear_factor='section'` in `Shell4`, `ShellQEPH`, `Shell4FI` and `Shell3`: transverse shear stiffness of a layered section from its plies, in two
   directions, with a time step that stays stable when a bending or shear mode of a thick sandwich governs.
 - Layered shells with `ElasticPlaneStress` plies (foam cores) run compiled, about ten times faster than before.

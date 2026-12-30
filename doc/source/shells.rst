@@ -95,7 +95,8 @@ shear strains of Dvorkin and Bathe (1984), a constant in-plane shear strain
 the Gauss points. It has no hourglass modes. It evaluates the material at
 four points per layer instead of one and needs no hourglass check, so it suits
 buckling-sensitive walls whose collapse load would otherwise depend on the
-hourglass control, and coarse meshes in bending.
+hourglass control, and coarse meshes in bending. With elastic and J2 materials it runs compiled, at 0.3 to 1.5 times
+the cost of ``ShellQEPH`` (:ref:`times of the compiled version <compiled-shell4fi>`).
 
 
 Related options

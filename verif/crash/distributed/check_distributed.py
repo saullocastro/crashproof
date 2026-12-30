@@ -672,7 +672,7 @@ MODELS = {'damped25': (damped25, 300), 'kerel25': (kerel25, 300), 'bolted': (bol
           'ply': (ply, 300), 'sandwich': (sandwich, 300), 'shells': (shells, 300), 'solids': (solids, 200),
           'tet10': (lambda: solids(('tet10',)), 200)}
 CASES = ['hooks/torch', 'hooks/fused', 'mixed/torch', 'mixed/fused', 'fixed/dev', 'scaled/fused', 'ply/torch', 'ply/fused', 'ply/dev',
-         'shells/torch', 'solids/torch', 'solids/fused', 'solids/dev', 'tet10/fused']
+         'shells/torch', 'shells/fused', 'solids/torch', 'solids/fused', 'solids/dev', 'tet10/fused']
 #: ties, contacts and connectors
 CASES2 = ['ties/torch', 'ties/fused', 'ties/all', 'contact7/torch', 'contact7/fused', 'contact7/all', 'contact11/fused', 'contact24/torch',
           'contact24/fused', 'contact24/all', 'contact25/torch', 'contact25/fused', 'contact25/all', 'layers/torch', 'layers/fused',

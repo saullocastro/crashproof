@@ -28,7 +28,7 @@ from crashproof.results import open_run  # noqa: E402
 FIELDS = ('u', 'v', 'a', 'w', 'rf', 'fint')
 
 
-@pytest.mark.parametrize('case', ['mixed/fused', 'hooks/fused', 'ties/fused', 'contact25/all'])
+@pytest.mark.parametrize('case', ['mixed/fused', 'shells/fused', 'hooks/fused', 'ties/fused', 'contact25/all'])
 def test_equals_own_runs_compiled(case):
     r"""With compiled blocks every array of every design is that of its own run, bit for bit; the energies agree to 1e-13.
 

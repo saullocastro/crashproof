@@ -491,8 +491,8 @@ stays in torch, with the reason in the report of ``fuse_model`` and from
 
     * - Compiled
       - Torch only
-    * - ``Shell4``, ``ShellQEPH``, ``Shell3``
-      - ``Shell4FI``; ``Shell3`` with the time step on the damaged moduli
+    * - ``Shell4``, ``ShellQEPH``, ``Shell3``, ``Shell4FI``
+      - ``Shell3`` with the time step on the damaged moduli; ``Shell4FI`` with layered sections or anisotropic sheets
     * - ``Hex8R``, ``Hex8RAxes``, ``TShell8``, ``Tet4``, ``Tet10M``, ``Penta6``
       - subclasses of them
     * - ``Cohesive8``

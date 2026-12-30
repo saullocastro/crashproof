@@ -243,6 +243,21 @@ Shell elements
         perturbation 3e-10 (1,400): round-off that reaches the hourglass
         control of ShellQEPH, whose reduction in the plastic range switches
         on and off; with Barlat 1989 the strip stays at 5e-16
+    * - compiled ``Shell4FI`` (:class:`~crashproof.explicit.fused_shell.FusedShell4FI`)
+      - the pulled plate of ``check_shell_fail.py``, 64 cases, 300 increments (``verif/crash/fused/check_shell4fi.py``):
+        elastic, Johnson-Cook, tabulated and heated J2, tension failure, all failure criteria, ductile damage; 1, 3, 4, 5, 11 and
+        15 points, Simpson's rule, every option of the block, time-step deletion
+      - CPU against torch: same deleted elements, 1.3e-12 in the worst case, displacements 5e-14 or less. CUDA: not run yet
+    * -
+      - square tube crushed by 19 mm between its ends, 640 elements, 3,000 increments, plastic strain up to 0.92 (``check_shell4fi.py
+        --tube 3000``)
+      - one increment from the same state 3.5e-15 or less (every 250 increments). Over the run the displacements separate from
+        torch by 9e-12 before the first fold and 2e-5 after it, the internal energy by 2e-6; two compiled runs whose
+        start differs by 1e-15 separate by 1e-11, 4e-5 and 1e-6: the folding amplifies round-off
+    * -
+      - blocks of 1 to 21 elements with SSE2, AVX2 and AVX-512 and 1, 3 and 4 threads; every element alone; increment as a tensor;
+        restart (``tests/test_fused_shell4fi.py``)
+      - the same bits
     * - compiled foams and honeycombs on ``Hex8R``, ``Hex8RAxes`` and ``Tet4``
         (:mod:`~crashproof.explicit.fused_solid`)
       - 38 cases (``verif/crash/fused/check_foam.py``): a distorted element and
@@ -1735,7 +1750,7 @@ increments, all element states at the end, the time increments.
       - bit for bit
       - bit for bit
     * - Shell3, Shell4FI and Shell4 sheets, plastic (144; 10 and 22)
-      - no compiled version
+      - bit for bit
       - at most 6e-15
     * - TShell8, Penta6 and Tet4 boxes, plastic (324; 30 and 63)
       - bit for bit
