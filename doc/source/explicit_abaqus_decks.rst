@@ -307,7 +307,8 @@ instead of the kinematic contact pairs and the Abaqus penalty stiffness of
 general contact, the increment (element-by-element estimate times 0.9, not
 Abaqus' estimate), the per-element form of the mass scaling, the rate term
 of Johnson-Cook (previous increment's plastic strain rate), shell bulk
-viscosity (none in crashproof), the contact thickness of shells in general
+viscosity (none in crashproof: vibration of thin sheets after an impact dies out more slowly, :doc:`fuselage_drop`), the stiffness of the drilling
+rotation (none in ``Shell4FI``, the default for S4), the contact thickness of shells in general
 contact (Abaqus scales it back where it is large compared with the facet, to
 20-60 % of the facet edge or diagonal lengths depending on the element; the
 reader caps quadrilateral facets at 0.6 times the smallest height of their triangles, the factor
@@ -321,7 +322,7 @@ all these cases, so a comparison with an Abaqus run that has such ties cannot be
 
 Large decks. ``verif/crash/fuselage_drop/run_drop.py`` runs a drop-test deck with the compiled kernels, restart files, a status line and the curves
 for a comparison. It searches the contact by distance (``rebuild_every=0`` of :class:`~crashproof.explicit.contact.Type25`), since a search in a model of
-150,000 shells takes as long as 20 increments.
+150,000 shells takes as long as 20 increments. The comparison of such a run with Abaqus is on the page :doc:`fuselage_drop`.
 
 Verification: ``verif/crash/abaqus_reader`` (decks written there, run by both
 codes), :doc:`explicit_verification`. Single S4R and C3D8R elements agree with

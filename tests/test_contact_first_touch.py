@@ -40,9 +40,11 @@ def lowest_contact_energy(folder, largest):
 
 
 def test_no_energy_from_the_contact_with_a_small_increment(tmp_path):
+    r"""Half a microsecond: the contact only takes energy"""
     assert lowest_contact_energy(tmp_path, 5e-7) > -1e-3
 
 
 @pytest.mark.xfail(strict=True, reason='the first touch has the increment of the elements: about 120 times the energy of the impact is created')
 def test_no_energy_from_the_contact_with_the_increment_of_the_solver(tmp_path):
+    r"""The same without a limit of the increment"""
     assert lowest_contact_energy(tmp_path, 1.) > -1e-3

@@ -29,11 +29,12 @@ def text():
 
 
 def test_tables_of_the_page_are_those_of_the_json(stored, text):
+    r"""``drop_5fr.py page`` would not change the page"""
     assert drop_5fr.page(text, stored) == text
 
 
 def test_numbers_in_the_sentences_of_the_page(stored, text):
-    r"""Every sentence with a number marked ``[key]`` in the comments of the page: ``.. number VALUE = RUN KEY [FACTOR]``"""
+    r"""Every number listed in the comments of the page, ``.. number VALUE = TABLE RUN KEY``, is that of the JSON"""
     marks = re.findall(r'^\.\. number (\S+) = (\w+) (\w+) (\w+)$', text, re.M)
     assert len(marks) >= 8
     body = re.sub(r'^\.\. number .*$', '', text, flags=re.M)
@@ -70,12 +71,14 @@ def test_rules_on_a_constant_deceleration():
 
 
 def test_verdicts():
+    r"""One case of each verdict, with and without the twin of crashproof, and a missing value"""
     v = drop_5fr.verdict
     assert v(10.5, 10., 11., [8.]) == 'scatter' and v(8.5, 10., 11., [8.]) == 'open' and v(7., 10., 11., [8.]) == 'above'
     assert v(7., 10., 11., [8.], twin=-3.) == 'scatter' and v(None, 10., 11., []) is None
 
 
 def test_another_run_gets_its_columns(stored):
+    r"""A later run of crashproof needs its name only"""
     q = json.loads(json.dumps(stored))
     q['runs'].append('edges')
     q['values']['edges'], q['common']['edges'] = q['values']['gpu'], q['common']['gpu']

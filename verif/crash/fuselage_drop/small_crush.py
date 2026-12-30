@@ -9,7 +9,8 @@ Usage::
 
     python small_crush.py deck DECK.inp [--seed K]                          # writes the deck
     python small_crush.py run OUT.json [--seed K] [--set NAME=VALUE ...]    # one run in crashproof, three minutes on one thread
-    python small_crush.py ring [--set NAME=VALUE ...]                       # one free clip that vibrates, some seconds
+    python small_crush.py store RUN.json [...]                              # small_crush.json for the page
+    python small_crush.py ring [OUT.json] [--set NAME=VALUE ...]                       # one free clip that vibrates, some seconds
 
 ``--set`` changes an attribute of all shells (``dn``, ``drilling``) or, with ``contact.`` before the name, of the contact.
 ``viscosity=0.06`` adds the linear bulk viscosity of Abaqus/Explicit to all shells (:class:`BulkViscosity`), ``membrane=0.06`` and ``bending=0.06`` only one
@@ -338,15 +339,42 @@ def ring(options=(), until=0.02, speed=500.):
         s.step(min(s.next_dt(), STEP))
 
 
+def store(paths):
+    r"""``small_crush.json``: ``ring`` {options: [[ms, share], ...]} and ``crush`` {options: [numbers of a seed, ...]}, from files of ``run`` and ``ring``"""
+    out = dict(ring={}, crush={}, flight={})
+    for path in sorted(paths):
+        with open(path) as f:
+            q = json.load(f)
+        name = ' '.join(q['options']) or 'as the reader'
+        if 'share' in q:
+            out['ring'][name] = q['share']
+            continue
+        t = 1e3 * np.array(q['time'])
+        shake = np.array([sum(v for k, v in x.items() if k != 'rigid') for x in q['kinetic']['clips']])
+        if t[-1] > 1e3 * T + 1.:                                          # a long flight: vibration of the clips, means over 10 ms
+            out['flight'][name] = [[float(a), float('%.4g' % shake[(t >= a - 5.01) & (t <= a + 5.01)].mean())] for a in np.arange(45., t[-1], 10.)]
+            continue
+        n = {'plastic_' + p: q['plastic'][p][-1] for p in ('columns', 'clips')}
+        n.update(seed=q['seed'], plastic=q['energies']['ALLPD'][-1], contact=q['energies']['ALLCT'][-1], rebound=max(q['velocity']),
+                 stop=float(t[next(i for i, v in enumerate(q['velocity']) if v > 0.)]), clips=float(shake[t >= 26.].mean()))
+        out['crush'].setdefault(name, []).append({k: float('%.4g' % v) for k, v in n.items()})
+    with open(os.path.join(HERE, 'small_crush.json'), 'w') as f:
+        json.dump(out, f, separators=(',', ':'), sort_keys=True)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('what', choices=['deck', 'run', 'ring'])
-    p.add_argument('out', nargs='?')
+    p.add_argument('what', choices=['deck', 'run', 'ring', 'store'])
+    p.add_argument('out', nargs='*')
     p.add_argument('--seed', type=int, default=0)
     p.add_argument('--set', nargs='+', default=[], dest='options')
     p.add_argument('--until', type=float)
     p.add_argument('--torch', action='store_true', help='no compiled kernels')
     a = p.parse_args(argv)
+    if a.what == 'store':
+        store(a.out)
+        return 0
+    a.out = a.out[0] if a.out else None
     if a.what == 'deck':
         if not a.out:
             p.error('deck needs the name of the file')
@@ -354,7 +382,11 @@ def main(argv=None):
             f.write('\n'.join(deck(a.seed)) + '\n')
         return 0
     if a.what == 'ring':
-        print(' '.join(a.options) or 'as the reader', ' '.join('%.1f ms: %.4f' % x for x in ring(a.options, a.until or 0.02)))
+        q = ring(a.options, a.until or 0.02)
+        print(' '.join(a.options) or 'as the reader', ' '.join('%.1f ms: %.4f' % x for x in q))
+        if a.out:
+            with open(a.out, 'w') as f:
+                json.dump(dict(options=a.options, share=[[round(t, 1), round(x, 4)] for t, x in q]), f)
         return 0
     if not a.out:
         p.error('run needs the name of the file for the curves')

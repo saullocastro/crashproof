@@ -40,6 +40,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, 'drop_5fr.json')
+SMALL = os.path.join(HERE, 'small_crush.json')
 PAGE = os.path.join(HERE, *3 * ['..'], 'doc', 'source', 'fuselage_drop.rst')
 G, GAP, END = 9810., 35., 0.3
 MASS = dict(skin=91.6064, stiffeners=54.4765, clips=5.23886, frames=26.52, floor_beams=12.3939, struts=3.55263, long_beams=15.4358, dummies=996.285)
@@ -242,9 +243,26 @@ def tables(q):
     return out
 
 
+def small():
+    r"""Tables of the small model: ``ring``, ``flight`` and ``crush`` of ``small_crush.json``"""
+    with open(SMALL) as f:
+        q = json.load(f)
+    order = lambda d: sorted(d, key=lambda n: (n != 'as the reader', n))
+    code = lambda n: n if n == 'as the reader' else '``%s``' % n
+    out = {}
+    for k, n in (('ring', 2), ('flight', 3)):
+        t = [x[0] for x in next(iter(q[k].values()))]
+        out[k] = rst(['time, ms'] + ['%g' % x for x in t], [[code(o)] + ['%.*f' % (n, x[1]) for x in q[k][o]] for o in order(q[k])], [24] + [8] * len(t))
+    span = lambda L, k, n: ' to '.join(dict.fromkeys('%.*f' % (n, f(x[k] for x in L)) for f in (min, max)))
+    out['crush'] = rst(['', 'seeds', 'plastic work, columns, J', 'plastic work, clips, J', 'time of the stop, ms', 'rebound, m/s', 'energy to the contact, J'],
+                       [[code(o), str(len(L))] + [span(L, k, n) for k, n in (('plastic_columns', 0), ('plastic_clips', 0), ('stop', 1), ('rebound', 2), ('contact', 0))]
+                        for o in order(q['crush']) for L in [q['crush'][o]]], [24, 8, 18, 18, 16, 16, 16])
+    return out
+
+
 def page(text, q):
-    r"""The page with the tables of ``q`` between its marks ``.. table NAME`` and ``.. end NAME``"""
-    for n, L in tables(q).items():
+    r"""The page with the tables of ``q`` and of the small model between its marks ``.. table NAME`` and ``.. end NAME``"""
+    for n, L in {**tables(q), **small()}.items():
         text, k = re.subn(r'(\.\. table %s\n\n).*?(?=\.\. end %s\n)' % (n, n), lambda m: m.group(1) + '\n'.join(L) + '\n', text, flags=re.S)
         if k != 1:
             raise SystemExit('the page has %d places for the table %s' % (k, n))

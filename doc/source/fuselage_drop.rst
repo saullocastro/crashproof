@@ -510,7 +510,19 @@ Findings
 vibration, in all parts. It is not put in by the impact: until 80 ms the clips have the same kinetic energy in both. Then it falls to 21 J in Abaqus, and stays
 between 58 and 73 J in crashproof for 190 ms.
 
-.. number 10.9 = values gpu kinetic_mass
+.. numbers of the sentences, compared with drop_5fr.json by the test
+
+.. number 313 = values double created
+.. number 6 = values gpu created
+.. number 380 = values nearest created
+.. number 44 = values nodes created
+.. number 162 = values gpu force_48
+.. number 151 = common cpu force_48
+.. number 108 = values gpu force_58
+.. number 113 = common cpu force_58
+.. number 173 = values nodes flight_viscous
+.. number 255 = values nearest flight_viscous
+.. number 12 = values gpu flight_viscous
 
 **Abaqus dissipates it, crashproof does not.** Budget from 150 to 300 ms, when the section has left the ground:
 
@@ -565,7 +577,89 @@ between 58 and 73 J in crashproof for 190 ms.
 
 All six runs of Abaqus lose 173 to 255 J to viscous forces, crashproof 12 J in its contact. The rest of the difference in kinetic energy is work of gravity, since the section of Abaqus rose higher.
 
-CAUSES
+**The missing term is most likely the bulk viscosity of shells.** Abaqus gives every shell a linear bulk viscosity in the membrane and in bending, on by default (coefficient 0.06) and
+asked for in our deck; crashproof has none for shells, only the damping ``dn`` of the Radioss shells, 0.001 and in the membrane only. The bending part of Abaqus is a moment
+`m h` with `m = b_1 (h_0^2/12)\, \rho c_d L\, \dot\kappa` [1]_: a bending mode of the angular frequency `\omega` loses its energy at a rate of about `\omega^2 b_1 L / c_d`, for the elements
+of the clips (12 mm) in 8 ms at 5 kHz and in 0.2 s at 1 kHz. ``small_crush.py ring`` lets one free clip vibrate and gives the energy that is left:
+
+.. table ring
+
+.. end ring
+
+As the reader builds it, the clip loses its fast membrane waves to ``dn`` and then keeps 40 % of the energy: the plateau of the fuselage. With the viscosity of Abaqus, added for this test in
+torch, it goes on losing energy, and the bending part alone does nearly as much in the end. A drilling stiffness does not. The same in the small crush model of ``small_crush.py run`` (two columns on clips between sheets, a plate of 106 kg, contact and ties as
+in the fuselage): energy of vibration of its clips in J, in a flight of 120 ms after the impact:
+
+.. table flight
+
+.. end flight
+
+What this does not show: that the viscosity takes away just the 235 J of the fuselage. That needs a run of the fuselage with it, or one of Abaqus with ``*BULK VISCOSITY`` 0, 0.
 
 **Abaqus creates energy at its ties.** The sum of all energies rises by 313 J in Abaqus and by 6 J in crashproof. In small decks, ties surface to surface lose this balance in Abaqus and ties node
 to surface keep it (:doc:`explicit_abaqus_decks`). The runs agree with this: with the same mesh, the energy created is 380 J with the one kind of tie and 44 J with the other.
+
+**The drilling rotation of the shells has no stiffness here, and it matters for the plastic work.** Abaqus controls this rotation in S4; the reader gives a stiffness (``drilling = 1``) to
+:class:`~crashproof.explicit.shell4.Shell4` and :class:`~crashproof.explicit.shell4.ShellQEPH`, but none to :class:`~crashproof.explicit.shell4fi.Shell4FI`, the shell of this run. In the
+small crush model it changes the plastic work of the columns by more than the seeds do (nodes moved by 1e-6 mm); so does the other shell element:
+
+.. table crush
+
+.. end crush
+
+So the element can move plastic work between parts by 10 % and more. Whether it does so in the direction seen in the fuselage was not tested.
+
+
+Guesses, not tested
+-------------------
+
+* *Plastic work of stiffeners (+302 J), clips (-871 J) and long beams (+798 J).* The stiffeners differ from 40 ms on, when the frames fold, the long beams and most of the clips from
+  60 to 90 ms. Candidates: the drilling stiffness and the shell element (above), contact between edges, which crashproof does not have yet, and the ties: crashproof ties
+  nodes to surfaces, Abaqus surfaces to surfaces.
+* *Ground force from 45 to 60 ms.* Both runs of crashproof have a peak at 48 ms (162 and 151 kN; Abaqus 128 to 138) and less at 58 ms (108 and 113 kN; Abaqus 125 to 144). It is
+  the time at which the stiffeners begin to differ. The times were chosen after a look at the curves.
+* *Contact thickness.* The reader cuts the thickness of the thick shells as Abaqus does, and the ground is met in the same output interval, at 4.0 ms. For contact between thin parts nothing was tested.
+* *Time increment.* 0.84 microseconds in both programs. In the small crush model half the increment (``step=5e-7``) gives the same plastic work in all, and 1 to 3 % less in the columns: not a
+  likely candidate.
+* *Contact damping.* 0.05 of the critical one here, 0.03 in Abaqus: it goes the wrong way to explain more vibration.
+* *33 J of the kinetic energy* of crashproof are in the model, but in none of its parts, constant from 100 ms on. The small model does not show this; the cause is not known.
+
+
+Limits
+------
+
+* One run of crashproof to 300 ms; the one on the CPU ends at 115 ms. After that time the scatter of crashproof is not known.
+* The reference is another program, not a test. Nothing here says which of the two is closer to a real fuselage.
+* Contact between edges is missing in crashproof. A run with it will be added.
+* Cross-sections of the deformed shape would need the positions of the nodes, which the files do not have.
+* The nodal means give every node the same weight; parts with uneven elements are off by a little, in all runs alike.
+
+
+Times
+-----
+
+.. list-table::
+    :header-rows: 1
+    :widths: 46 18 18 18
+
+    * - Run
+      - Time, s
+      - Increments
+      - ms per increment
+    * - crashproof, double precision, one of seven slices of a data-centre GPU
+      - 6829
+      - 357,715
+      - 19.1
+    * - Abaqus/Explicit 2021, double precision, 8 threads of a CPU
+      - 23,682
+      - 355,000
+      - 66.7
+
+These are times of two runs as they were made, not a comparison of the programs: the machines are different, and Abaqus was not run on the GPU nor with more threads. The time of crashproof has the set-up in it.
+For the run of crashproof on the CPU no status file was kept, so no time is given. The energy balance of crashproof was kept to 0.010 % of the internal energy.
+
+
+Reference
+---------
+
+.. [1] Dassault Systemes (2017). *Abaqus Analysis User's Guide*, Explicit Dynamic Analysis, sections on bulk viscosity and on rotational bulk viscosity for shell elements.
