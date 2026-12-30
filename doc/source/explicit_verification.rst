@@ -2015,6 +2015,29 @@ Abaqus/Explicit 2021 in double precision against ``compare.py``, largest differe
       - fall of a plate 104.5 thick with elements of 40 x 38: path of its corners, with the first contact and the rebound
       - 3e-3
 
+Closer bound of the time step (:ref:`closer-time-step`; ``tests/test_step_bound.py``), step over the critical step of the matrices taken from the forces of the block, with bulk
+viscosity and hourglass control, `\nu` = 0, 0.3 and 0.49:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 40 40 20
+
+    * - Check
+      - Allowed
+      - Found
+    * - up to 60 distorted elements each of ``Hex8R`` (5 hourglass controls), ``Tet4``, ``Tet10M``, ``Penta6``
+      - at most 1
+      - yes
+    * - the undistorted ones
+      - above 0.97 (``Tet10M``, ``Penta6`` 0.93)
+      - yes
+    * - meshes of 8 to 48 elements with nodes moved at random
+      - at most 1
+      - yes
+    * - 25 quasi-isotropic elements each of ``Shell3``, ``Shell4``, ``Shell4FI``
+      - at most 1
+      - yes
+
 Linear bulk viscosity of the shells (:ref:`shell-bulk-viscosity`; ``tests/test_shell_viscosity.py``, ``verif/crash/shell_viscosity``), Abaqus/Explicit 2021 in double precision:
 
 .. list-table::

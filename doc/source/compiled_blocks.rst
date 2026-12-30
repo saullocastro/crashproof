@@ -330,7 +330,7 @@ to between 6e-7 and 2e-5 in the default mode alone, with or without damping.
 Vector loops and nodal loops of the CPU
 ---------------------------------------
 
-On the CPU four parts of the increment have loops of their own besides the kernels that are shared with CUDA. They need no switch.
+On the CPU five parts of the increment have loops of their own besides the kernels that are shared with CUDA. They need no switch.
 
 - **Nodes** (:mod:`~crashproof.explicit.fused_step`, ``csrc/fex_step_cpu.cpp``). A model with compiled parts moves its nodes, applies the prescribed
   motions and adds the energies of the nodes in five compiled loops in place of some forty torch operations. The motion is the
@@ -340,6 +340,9 @@ On the CPU four parts of the increment have loops of their own besides the kerne
 - **Hexahedra** (``csrc/fex_solid_v.h``). :class:`~crashproof.explicit.hex8r.Hex8R` with ``gradient='fb'`` and elastic or Johnson-Cook J2 points,
   without failure model and heating, takes 2, 4 or 8 elements at a time. The mean gradients come from the closed form of their
   integrals (Flanagan and Belytschko 1981), the exact values that the torch reference gets from 2 x 2 x 2 points. Other settings run one element at a time.
+- **Tetrahedra** (``csrc/fex_solid_pt_v.h``). :class:`~crashproof.explicit.tetpenta.Tet4` with both pressures and :class:`~crashproof.explicit.tetpenta.Tet10M`, for the same
+  materials. The gradient vectors of ``Tet10M`` stay in the two factors of its projection, so that the sums over the nodes run once for each of the four functions
+  of the projection. The time step is written with the forces, as for the hexahedra.
 - **Points of shells** (``csrc/fex_shell_pts.h``). ``Shell4``, ``ShellQEPH`` and ``Shell3`` with Johnson-Cook J2 plasticity update the points of
   an element together, with the return of the compiled ``Shell4FI``. Their geometry and hourglass control stay as they are.
 - **Damaged plies** (same file). The plies of a layered section with :class:`~crashproof.explicit.ply_damage.PlyDamage` (Hashin or Puck) go through

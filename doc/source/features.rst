@@ -578,6 +578,13 @@ Loads, mass scaling, state and output
       - yes (CUDA not run yet)
       - yes
       - 412 single elements, a folded column; ``test_shell_viscosity``
+    * - Closer bound of the element time step: solids and layered shells
+      - --
+      - --
+      - :func:`~crashproof.explicit.step_bound.set_step_bound`
+      - yes (CUDA not run yet)
+      - yes, with contacts refused
+      - eigenvalues of single elements and small meshes; ``test_step_bound``
     * - Transverse shear stiffness of a layered shell from its plies
       - --
       - composite shell sections, ``*TRANSVERSE SHEAR STIFFNESS``
