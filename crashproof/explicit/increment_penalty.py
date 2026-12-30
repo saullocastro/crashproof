@@ -29,6 +29,8 @@ both sides, the form and the fraction of the damping with "the nodal mass". Obse
 damping (within 1e-4), the same law for two borders. Our own approximations: the harmonic mean (observed for equal masses only), the rule for the loads (within
 30 % of the observed total for two offset plates, 50 % too stiff for four nodes on one light face), and no floor for a stiff light node on a much lighter face, where Abaqus is stiffer.
 
+In a batch of designs with the nodal time step (``dt_nodal``) a design can get another stiffness than in a run of its own (open; seen in 3 of 26 rows of the matrix).
+
 With a fixed increment of the user Abaqus has other numbers (0.55 in place of 0.38); they are not used.
 """
 import torch
@@ -90,15 +92,14 @@ def node_frequency(solver):
         one-point membrane frequency.
     """
     w2 = torch.zeros(solver.nn, dtype=solver.dtype, device=solver.dev)
-    for i, b in enumerate(solver.model.blocks):
+    for b in solver.model.blocks:
         c = getattr(b, 'conn', None)
-        dt = solver._dt_last.get(i)
-        if c is None or dt is None:
+        if c is None or not hasattr(b, 'stable_dt'):
             continue
         q = _membrane(b, solver.X0)
         c = torch.as_tensor(c, device=solver.dev, dtype=torch.long)
         if q is None:
-            q = torch.nan_to_num(4. / torch.as_tensor(dt, device=solver.dev, dtype=solver.dtype) ** 2, nan=0., posinf=0.).reshape(-1)
+            q = torch.nan_to_num(4. / torch.as_tensor(b.stable_dt(), device=solver.dev, dtype=solver.dtype) ** 2, nan=0., posinf=0.).reshape(-1)
             if len(q) != len(c):
                 q = q.max().expand(len(c))
         c, q = c.reshape(-1), q.repeat_interleave(c.shape[1])
@@ -138,7 +139,7 @@ class IncrementPenalty:
     r"""Stiffnesses ``ks``, ``km`` of the passes of a contact, kept up to date with the increment
 
     ``ks`` of the nodes or edges and ``km`` of the faces or edges are replaced by the capacities times ``factor``, in place: compiled kernels keep their addresses. The
-    nominal increment ``solver.dt`` counts, not one that is cut to meet an output time.
+    nominal increment ``solver.dt`` counts, not one that is cut to meet an output time or that of another design of a batch.
 
     Parameters
     ----------
@@ -152,12 +153,13 @@ class IncrementPenalty:
 
     def update(self, solver, passes):
         r"""Take the capacities again if the increment or the masses have changed; returns whether they have"""
-        dt, m = float(solver.dt), contact_masses(solver)
+        own, m = float(getattr(solver, 'dt_own', solver.dt)), contact_masses(solver)        # dt_own: of a design in a batch, which steps with the smallest of all
+        dt = own or float(solver.dt)                                                        # not known before the first increment: taken again after it
         if not len(self.w2):
             self.w2 = node_frequency(solver)
-        if abs(dt - self.dt) <= TOL * self.dt and torch.equal(m, self.mass):
+        if self.dt and abs(dt - self.dt) <= TOL * self.dt and torch.equal(m, self.mass):
             return False
-        self.dt, self.mass, self.cap = dt, m.clone(), capacity(m, self.w2, dt)
+        self.dt, self.mass, self.cap = own, m.clone(), capacity(m, self.w2, dt)
         for p in passes:
             for k, nodes in ((p.ks, p.sec), (p.km, p.main)):
                 q = self.cap[nodes]
