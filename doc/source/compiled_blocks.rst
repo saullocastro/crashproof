@@ -395,7 +395,8 @@ nothing depends on the number of threads, and the energies differ from the torch
 Whoever changes the history of a contact, its gaps or the displacements between two increments (a hand-over, a restart, a script) wakes all pairs: every operation of torch gives
 a tensor a new version, which the contact compares. A program that writes to this memory past torch has to call ``contact._kz.near_reset()``. Nodes within the depth of a solid face do
 not sleep, so this contact gains less. With a stiffness that follows the increment (:mod:`~crashproof.explicit.increment_penalty`) the contact itself lowers the
-stiffnesses of overloaded nodes between two evaluations. It writes only to nodes in contact, whose pairs are awake, so the others go on sleeping. CUDA, the device-time mode, batches, decomposed runs, TYPE7 and ``solver.compiled_step = False`` look at all pairs.
+stiffnesses of overloaded nodes between two evaluations. It writes only to nodes in contact, whose pairs are awake, so the others go on sleeping. The same holds for the pairs of edges that share the
+capacity of their nodes with it (``EdgeContact(partner=)``): only those with a force are written. CUDA, the device-time mode, batches, decomposed runs, TYPE7 and ``solver.compiled_step = False`` look at all pairs.
 ``tests/test_contact_near.py`` compares both ways bit for bit on sheets, solids and chains of edges that fly through each other,
 also with this stiffness, a changing increment and a restart.
 
