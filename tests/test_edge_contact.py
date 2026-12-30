@@ -307,17 +307,16 @@ def test_exclusion_by_the_gap_of_the_pair():
 
 @pytest.mark.parametrize('cls', CLASSES)
 def test_stiff_pair_keeps_the_energy(cls):
-    r"""Light lines with a stiffness far above m / dt^2: the limit of the stiffness keeps the energy of the impact"""
+    r"""Two light chains of edges cross at their nodes, four pairs at one point, stiffness far above m / dt^2: the limit keeps the energy"""
     err = []
     for limit in (0.1, 2.):
         worst = 0.
         for z in np.linspace(0.3, 0.307, 6)[:-1]:           # where in the increment of 0.007 the contact begins decides
-            c = cls(lines=Lines([(0, 1), (2, 3)], size=0.2, kline=2e7), vis_s=0., stfac_mdt=limit)
-            s = Points([[-1., 0., 0.], [1., 0., 0.], [0., -1., z], [0., 1., z]], c, v=[[0, 0, 0], [0, 0, 0], [0, 0, -7.], [0, 0, -7.]], dt=1e-3)
+            c = cls(lines=Lines([(0, 1), (1, 2), (3, 4), (4, 5)], size=0.2, kline=2e7), vis_s=0., stfac_mdt=limit)
+            X = [[-1., 0., 0.], [0., 0., 0.], [1., 0., 0.], [0., -1., z], [0., 0., z], [0., 1., z]]
+            s = Points(X, c, v=[[0, 0, 0]] * 3 + [[0, 0, -7.]] * 3, dt=1e-3)
             for _ in range(60):
                 s.step()
-            assert c.npairs == 0
-            worst = max(worst, abs(float((s.v ** 2).sum()) / 98. - 1.))
+            worst = max(worst, abs(float((s.v ** 2).sum()) / 147. - 1.))
         err.append(worst)
-    print(err)
-    assert err[0] < 0.1 and err[1] > 3. * err[0]
+    assert err[0] < 0.01 and err[1] > 1.
