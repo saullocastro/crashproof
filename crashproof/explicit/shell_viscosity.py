@@ -255,7 +255,8 @@ def viscous_resultants(block, x, y, A, de, dk, dt, j=None):
     h, off = block.thk, block.off * block.active
     Lm, Lb = viscous_lengths(x, y, A)
     r = (h / A.abs()).sqrt() * off
-    r = torch.where(torch.as_tensor(dt, device=h.device) > 0., r / dt, torch.zeros_like(r))
+    dt = torch.as_tensor(dt, dtype=h.dtype, device=h.device)             # double: cycle 0 of the solver has the increment 1e-300
+    r = torch.where(dt > 0., r / dt, torch.zeros_like(r))
     cn, cm = block._kbv[:, 0] * r * Lm, block._kbv[:, 1] * r * Lb
     on = block.active if j is None else block.active[:, None]                # nothing of a deleted element
     e, k = (de[..., 0] + de[..., 1]) * on, (dk[..., 0] + dk[..., 1]) * on
