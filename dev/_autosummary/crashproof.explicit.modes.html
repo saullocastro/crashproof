@@ -833,6 +833,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rbe.html">crashproof.explicit.rbe</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied.html">crashproof.explicit.tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tie_groups.html">crashproof.explicit.tie_groups</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
@@ -849,6 +850,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_line.html">crashproof.explicit.fused_line</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_audit.html">crashproof.explicit.contact_audit</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
@@ -863,6 +865,8 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.vtk_out.html">crashproof.explicit.vtk_out</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.agent_output.html">crashproof.explicit.agent_output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">crashproof.explicit.modes</a></li>
 </ul>
@@ -971,8 +975,8 @@
 <section id="lowest-natural-frequencies-of-a-model-crashproof-explicit-modes">
 <h2>Lowest natural frequencies of a model (<a class="reference internal" href="#module-crashproof.explicit.modes" title="crashproof.explicit.modes"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.modes</span></code></a>)<a class="headerlink" href="#lowest-natural-frequencies-of-a-model-crashproof-explicit-modes" title="Link to this heading">#</a></h2>
 <p><a class="reference internal" href="#crashproof.explicit.modes.lowest_modes" title="crashproof.explicit.modes.lowest_modes"><code class="xref py py-func docutils literal notranslate"><span class="pre">lowest_modes()</span></code></a> gives the lowest eigenfrequencies and mode shapes of the lumped-mass model of a
-<a class="reference internal" href="crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver" title="crashproof.explicit.solver.CrashSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrashSolver</span></code></a> at its current state, with the supports, rigid bodies
-and ties of the model. The stiffness comes from finite differences of the internal forces of the
+<a class="reference internal" href="crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver" title="crashproof.explicit.solver.CrashSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrashSolver</span></code></a> at its current state, with the supports, rigid bodies,
+ties, interpolation elements and joints of the model. The stiffness comes from finite differences of the internal forces of the
 element blocks, so every element and material of the solver can be used, compiled or not. The state
 of the solver is put back exactly: a run continued afterwards is bitwise the same.</p>
 <p>Example:</p>
@@ -1199,8 +1203,9 @@ measures this difference and reports it (<code class="docutils literal notransla
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt>NotImplementedError</dt><dd><p>For a decomposed solver or a batch, constraints other than <a class="reference internal" href="crashproof.explicit.rigid.html#crashproof.explicit.rigid.RigidBody" title="crashproof.explicit.rigid.RigidBody"><code class="xref py py-class docutils literal notranslate"><span class="pre">RigidBody</span></code></a>,
-<a class="reference internal" href="crashproof.explicit.rbe.html#crashproof.explicit.rbe.RBE2" title="crashproof.explicit.rbe.RBE2"><code class="xref py py-class docutils literal notranslate"><span class="pre">RBE2</span></code></a> and <a class="reference internal" href="crashproof.explicit.tied.html#crashproof.explicit.tied.TiedType2" title="crashproof.explicit.tied.TiedType2"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedType2</span></code></a>, pretension
-sections, and blocks whose forces act on nodes outside their connectivity.</p>
+<a class="reference internal" href="crashproof.explicit.rbe.html#crashproof.explicit.rbe.RBE2" title="crashproof.explicit.rbe.RBE2"><code class="xref py py-class docutils literal notranslate"><span class="pre">RBE2</span></code></a>, <a class="reference internal" href="crashproof.explicit.rbe.html#crashproof.explicit.rbe.RBE3" title="crashproof.explicit.rbe.RBE3"><code class="xref py py-class docutils literal notranslate"><span class="pre">RBE3</span></code></a> and
+<a class="reference internal" href="crashproof.explicit.tied.html#crashproof.explicit.tied.TiedType2" title="crashproof.explicit.tied.TiedType2"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedType2</span></code></a>, pretension sections that are not locked yet, unknown hooks, and blocks whose
+forces act on nodes that the matrix does not know.</p>
 </dd>
 <dt>ValueError</dt><dd><p>The model has no free degree of freedom with stiffness, or hourglass modes hide the others.</p>
 </dd>
@@ -1217,10 +1222,15 @@ thicknesses (ratio <span class="math notranslate nohighlight">\(2\cdot 10^6\)</s
 <p><strong>Mass.</strong> The lumped masses and isotropic nodal inertias of the solver, those of the explicit
 integration; a rigid body has its mass and inertia tensor at the main node.</p>
 <p><strong>Constraints.</strong> Every prescribed degree of freedom is held, a driven one too. The dependent nodes of
-rigid bodies, RBE2 and ties follow the independent ones, <span class="math notranslate nohighlight">\(\boldsymbol u = \boldsymbol T\boldsymbol q\)</span>,
+rigid bodies, RBE2 and ties, the reference node of an RBE3 and the ghost nodes of a locked pretension section follow the
+independent ones, <span class="math notranslate nohighlight">\(\boldsymbol u = \boldsymbol T\boldsymbol q\)</span>,
 with the matrices <span class="math notranslate nohighlight">\(\boldsymbol T^T\boldsymbol K\boldsymbol T\)</span> and
 <span class="math notranslate nohighlight">\(\boldsymbol T^T\boldsymbol M\boldsymbol T\)</span>. Contacts, rigid walls and damping are left out and named in
 <code class="docutils literal notranslate"><span class="pre">notes</span></code>.</p>
+<p><strong>Joints.</strong> Springs, spring joints, fasteners, rupture ties, cohesive elements and cohesive contacts are blocks: their tangent
+comes from the same differences, with the nodes on which they act. Their damping has no part in it. A damaged joint has its secant
+stiffness when it unloads and its tangent when it loads (<code class="docutils literal notranslate"><span class="pre">nonlinearity</span></code>). The number of products grows with the number of nodes in the clouds of
+the fasteners. A joint without mass at its own nodes is allowed.</p>
 <p><strong>Eigenvalues.</strong> Shift-invert Lanczos (ARPACK through scipy, Ericsson and Ruhe 1980) with a shift
 just below zero, <span class="math notranslate nohighlight">\(\sigma = -10^{-10}\,(2/\Delta t)^2\)</span>, so that free structures can be solved too.
 Eigenvalues below <span class="math notranslate nohighlight">\(10^{-13}(2/\Delta t)^2\)</span> count as zero.</p>

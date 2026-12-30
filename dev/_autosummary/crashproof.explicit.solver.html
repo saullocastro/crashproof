@@ -833,6 +833,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rbe.html">crashproof.explicit.rbe</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied.html">crashproof.explicit.tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tie_groups.html">crashproof.explicit.tie_groups</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
@@ -849,6 +850,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_line.html">crashproof.explicit.fused_line</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_audit.html">crashproof.explicit.contact_audit</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
@@ -863,6 +865,8 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.vtk_out.html">crashproof.explicit.vtk_out</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.agent_output.html">crashproof.explicit.agent_output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1117,7 +1121,7 @@ increment, torch blocks return a new one). The increment is not changed.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.solver.CrashSolver.drop_dt">
 <span class="sig-name descname"><span class="pre">drop_dt</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">block</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kill</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.solver.CrashSolver.drop_dt" title="Link to this definition">#</a></dt>
-<dd><p>Infinite time steps for deleted elements</p>
+<dd><p>Time steps of deleted elements: infinite, or what the block gives for them (<a class="reference internal" href="#crashproof.explicit.solver.write_deleted" title="crashproof.explicit.solver.write_deleted"><code class="xref py py-func docutils literal notranslate"><span class="pre">write_deleted()</span></code></a>)</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
@@ -1265,6 +1269,37 @@ Abaqus dissipates by viscoelasticity.</p>
 </dl>
 </dd></dl>
 
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.solver.dt_copies">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.solver.</span></span><span class="sig-name descname"><span class="pre">dt_copies</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">block</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.solver.dt_copies" title="Link to this definition">#</a></dt>
+<dd><p>Tensors that hold the last time steps of the elements of a block: that of the solver, and that of a compiled block, which gives it
+again at the next increment. They are one tensor, except with CUDA graphs, in which every tensor has one name</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.solver.write_deleted">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.solver.</span></span><span class="sig-name descname"><span class="pre">write_deleted</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">block</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kill</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">copies</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.solver.write_deleted" title="Link to this definition">#</a></dt>
+<dd><p>Write the time steps of deleted elements into tensors of a block</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver that evaluates the block (of a design in a batch: the batch).</p>
+</dd>
+<dt><strong>block</strong><span class="classifier">int</span></dt><dd><p>Number of the block in <code class="docutils literal notranslate"><span class="pre">solver.model.blocks</span></code>.</p>
+</dd>
+<dt><strong>kill</strong><span class="classifier">(ne,) bool tensor</span></dt><dd><p>The deleted elements.</p>
+</dd>
+<dt><strong>copies</strong><span class="classifier">list of (ne,) tensors</span></dt><dd><p>The tensors, changed in place (<a class="reference internal" href="#crashproof.explicit.solver.dt_copies" title="crashproof.explicit.solver.dt_copies"><code class="xref py py-func docutils literal notranslate"><span class="pre">dt_copies()</span></code></a>).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>The value is what the block gives for a deleted element at its next evaluation: <code class="docutils literal notranslate"><span class="pre">dt_of_deleted(solver)</span></code> of the block, infinite for a
+block without this method. A compiled block does not evaluate its steps again before the next increment but gives the tensor
+written here, a torch block evaluates them; with another value the two would take different increments after a deletion.</p>
+</dd></dl>
+
 </section>
 
 
@@ -1332,6 +1367,8 @@ Abaqus dissipates by viscoelasticity.</p>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.DT_GROWTH"><code class="docutils literal notranslate"><span class="pre">DT_GROWTH</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.dissipation_kind"><code class="docutils literal notranslate"><span class="pre">dissipation_kind()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.dt_copies"><code class="docutils literal notranslate"><span class="pre">dt_copies()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.write_deleted"><code class="docutils literal notranslate"><span class="pre">write_deleted()</span></code></a></li>
 </ul>
   </nav></div>
 

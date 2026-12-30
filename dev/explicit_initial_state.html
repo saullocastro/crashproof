@@ -912,7 +912,10 @@ hence the force-controlled settle after such a hand-over with a version 1
 file. Format version 2 (below) carries the contact state and removes the
 settle step. Stick friction
 forces are not carried and start at zero; the hourglass forces of the
-one-point shells are (<code class="docutils literal notranslate"><span class="pre">elements/shell/hourglass</span></code>).
+one-point shells are (<code class="docutils literal notranslate"><span class="pre">elements/shell/hourglass</span></code>), and so are the stresses of the physical stabilisation of
+<a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.ShellQEPH" title="crashproof.explicit.shell4.ShellQEPH"><code class="xref py py-class docutils literal notranslate"><span class="pre">ShellQEPH</span></code></a> (<code class="docutils literal notranslate"><span class="pre">elements/shell/stabilisation</span></code>). The state holds the velocities of
+the current time, so that a moving
+structure goes on as in the uninterrupted run, except for the viscous hourglass forces of the first increment.
 <a class="reference internal" href="_autosummary/crashproof.explicit.handover.html#crashproof.explicit.handover.state_from_solver" title="crashproof.explicit.handover.state_from_solver"><code class="xref py py-func docutils literal notranslate"><span class="pre">state_from_solver()</span></code></a> writes the state of a
 crashproof run in the same format, and refuses a state that the format cannot hold
 (forces of springs, fasteners and cohesive interfaces, deleted elements, damage;

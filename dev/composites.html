@@ -866,7 +866,7 @@ section and decides the deletion of the element. It is built from
 material. The ply materials are</p>
 <ul class="simple">
 <li><p><a class="reference internal" href="_autosummary/crashproof.explicit.composite.html#crashproof.explicit.composite.OrthotropicPlaneStress" title="crashproof.explicit.composite.OrthotropicPlaneStress"><code class="xref py py-class docutils literal notranslate"><span class="pre">OrthotropicPlaneStress</span></code></a>, linear
-orthotropic;</p></li>
+orthotropic, and <a class="reference internal" href="_autosummary/crashproof.explicit.plane_stress.html#crashproof.explicit.plane_stress.ElasticPlaneStress" title="crashproof.explicit.plane_stress.ElasticPlaneStress"><code class="xref py py-class docutils literal notranslate"><span class="pre">ElasticPlaneStress</span></code></a>, isotropic;</p></li>
 <li><p><a class="reference internal" href="_autosummary/crashproof.explicit.composite.html#crashproof.explicit.composite.TsaiWuCompSh" title="crashproof.explicit.composite.TsaiWuCompSh"><code class="xref py py-class docutils literal notranslate"><span class="pre">TsaiWuCompSh</span></code></a>, orthotropic with
 Tsai-Wu plasticity, tensile damage and failure (<code class="docutils literal notranslate"><span class="pre">/MAT/COMPSH</span></code>,
 <code class="docutils literal notranslate"><span class="pre">LAW25</span></code>);</p></li>
@@ -880,6 +880,79 @@ is damage (<code class="docutils literal notranslate"><span class="pre">ALLDMD</
 dissipating plies are damage models (<code class="docutils literal notranslate"><span class="pre">PlyDamage</span></code>, <code class="docutils literal notranslate"><span class="pre">CCF3DPlaneStress</span></code>;
 elastic <code class="docutils literal notranslate"><span class="pre">OrthotropicPlaneStress</span></code> plies do not count) and to <code class="docutils literal notranslate"><span class="pre">ALLPD</span></code>
 otherwise (a section with a Tsai-Wu ply).</p>
+</section>
+<section id="transverse-shear-stiffness-of-a-section">
+<span id="section-shear"></span><h2>Transverse shear stiffness of a section<a class="headerlink" href="#transverse-shear-stiffness-of-a-section" title="Link to this heading">#</a></h2>
+<p>A shell with one shear strain through its thickness needs a stiffness that stands for the real, uneven distribution of the shear. The
+shells take</p>
+<div class="math notranslate nohighlight">
+\[\boldsymbol Q = k\,t\,\bar{\boldsymbol G}\,\boldsymbol\gamma, \qquad \bar{\boldsymbol G} = \sum_k h_k\,\boldsymbol G_k ,\]</div>
+<p>the mean transverse shear moduli of the plies times the factor <code class="docutils literal notranslate"><span class="pre">shear_factor</span></code>, 5/6 by default. The factor 5/6 belongs to the parabola of a
+homogeneous section. In a sandwich the core carries the shear force and the stiff faces fill the mean: the right factor of a panel with foam
+core is often below 0.05, and with 5/6 the shear deformation is lost. Deflections come out too small and frequencies too high.</p>
+<p><code class="docutils literal notranslate"><span class="pre">shear_factor='section'</span></code> computes the stiffness from the plies:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">ShellQEPH</span><span class="p">(</span><span class="n">conn</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">LayeredSection</span><span class="p">([</span><span class="n">Ply</span><span class="p">(</span><span class="mf">1.</span><span class="p">,</span> <span class="mf">0.</span><span class="p">,</span> <span class="n">face</span><span class="p">),</span> <span class="n">Ply</span><span class="p">(</span><span class="mf">18.</span><span class="p">,</span> <span class="mf">0.</span><span class="p">,</span> <span class="n">core</span><span class="p">),</span> <span class="n">Ply</span><span class="p">(</span><span class="mf">1.</span><span class="p">,</span> <span class="mf">0.</span><span class="p">,</span> <span class="n">face</span><span class="p">)]),</span> <span class="n">shear_factor</span><span class="o">=</span><span class="s1">'section'</span><span class="p">)</span>
+</pre></div>
+</div>
+<p><a class="reference internal" href="_autosummary/crashproof.explicit.interlaminar.html#crashproof.explicit.interlaminar.TransverseShear" title="crashproof.explicit.interlaminar.TransverseShear"><code class="xref py py-class docutils literal notranslate"><span class="pre">TransverseShear</span></code></a> gives the shear stresses from equilibrium for a shear force in each of the two
+directions of the layup; equal shear energy then gives a 2 x 2 stiffness, as Rolfes and Rohwer (1997) do. The shell turns it into the axes of each
+element. The two directions are independent, as a honeycomb needs, and the result does not depend on the numbering of the nodes. A shell of one
+material keeps 5/6. The option exists in the four shell classes, in torch and compiled, and in all ways to run. <code class="docutils literal notranslate"><span class="pre">section.given_shear</span></code> replaces the computed stiffness by
+a measured one.</p>
+<p><strong>What it does not follow.</strong> The stiffness is the elastic one of the start. Yielding and damage of the plies do not reduce it, as with a number; the shear
+force falls only when the element is deleted. With <code class="docutils literal notranslate"><span class="pre">ithick</span></code> the stiffness is proportional to the current thickness. The hourglass
+control and the drilling stiffness use the mean factor <span class="math notranslate nohighlight">\(k = \operatorname{tr}\boldsymbol K/(t\operatorname{tr}\bar{\boldsymbol G})\)</span>.</p>
+<p><strong>Time step.</strong> The time step of the shells is that of the membrane waves. A sandwich has up to three times the bending stiffness of a homogeneous
+section of the same membrane stiffness, and a number as <code class="docutils literal notranslate"><span class="pre">shear_factor</span></code> can make it many times too stiff in shear, so that in an element about as thick as long a bending or
+shear mode is the fastest one. The set-up of every layered shell computes the highest frequency of each element from its elastic stiffness and lumped masses, and where a bending or
+shear mode governs it reduces the step to the stability limit <span class="math notranslate nohighlight">\(2/\omega\)</span> (<a class="reference internal" href="_autosummary/crashproof.explicit.section_shear.html#crashproof.explicit.section_shear.dt_factor" title="crashproof.explicit.section_shear.dt_factor"><code class="xref py py-func docutils literal notranslate"><span class="pre">dt_factor()</span></code></a>), before the safety
+factor. Thin elements, in which a membrane mode governs, keep their step.</p>
+<p><strong>Warning.</strong> The set-up warns once for each block whose stiffness is more than twice, or less than half, that of its section in a direction, and names
+both factors. The limit of 2 comes from 1016 layups of 0, 90 and 45 degree plies in six materials: the ratio with 5/6 stays below 1.72 for glass, aramid, fabric and two
+usual carbon plies, and reaches 2.02 only for a high-modulus carbon (290 GPa) in one kind of layup. A sandwich with a foam core has 10 to 100. Laminates of metal sheets and glass plies have 2.1 to 2.5 and
+warn too (<code class="docutils literal notranslate"><span class="pre">verif/crash/section_shear/threshold.py</span></code>).</p>
+<p><strong>Verification.</strong> Simply supported sandwich strips with a core of different moduli in its two directions, spans of 10 and 20 thicknesses, against the
+beam with bending and shear deformation, <span class="math notranslate nohighlight">\(\delta = PL^3/(48D) + PL/(4S)\)</span> and <span class="math notranslate nohighlight">\(\omega^2 = (\pi/L)^4 D/(m(1 + \pi^2 D/(L^2S)))\)</span> with <span class="math notranslate nohighlight">\(S = G_c d^2/t_c\)</span>:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Span, direction of the core</p></th>
+<th class="head"><p>deflection, <code class="docutils literal notranslate"><span class="pre">'section'</span></code></p></th>
+<th class="head"><p>deflection, 5/6</p></th>
+<th class="head"><p>frequency, <code class="docutils literal notranslate"><span class="pre">'section'</span></code></p></th>
+<th class="head"><p>frequency, 5/6</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>200 mm, 100 MPa</p></td>
+<td><p>0.999</p></td>
+<td><p>0.354</p></td>
+<td><p>1.000</p></td>
+<td><p>1.583</p></td>
+</tr>
+<tr class="row-odd"><td><p>200 mm, 40 MPa</p></td>
+<td><p>0.998</p></td>
+<td><p>0.176</p></td>
+<td><p>1.000</p></td>
+<td><p>2.207</p></td>
+</tr>
+<tr class="row-even"><td><p>400 mm, 100 MPa</p></td>
+<td><p>0.999</p></td>
+<td><p>0.672</p></td>
+<td><p>1.000</p></td>
+<td><p>1.183</p></td>
+</tr>
+<tr class="row-odd"><td><p>400 mm, 40 MPa</p></td>
+<td><p>0.999</p></td>
+<td><p>0.445</p></td>
+<td><p>1.000</p></td>
+<td><p>1.423</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>(values divided by the closed form, the same to 3 digits for the four shell classes, <code class="docutils literal notranslate"><span class="pre">verif/crash/section_shear/beam.py</span></code>). An explicit three-point bending run of the short strip gives 0.998. The highest element frequencies agree with those of the stiffness matrix assembled from the element forces within 0.7 % where they govern.</p>
+<p>Reference: R. Rolfes, K. Rohwer, Improved transverse shear stresses in composite finite elements based on first order shear deformation
+theory, International Journal for Numerical Methods in Engineering 40 (1997) 51-60.</p>
 <p>The section reproduces classical lamination theory to round-off on
 distorted meshes. Delamination is modelled with cohesive elements between
 shell layers or cohesive contact (<a class="reference internal" href="cohesive_zone.html"><span class="doc">Cohesive elements and cohesive contact</span></a>).</p>
@@ -1087,6 +1160,7 @@ anisotropic materials. Journal of Composite Materials, 5(1), 58-80.
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#layered-composite-shells">Layered composite shells</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#transverse-shear-stiffness-of-a-section">Transverse shear stiffness of a section</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#ply-failure-criteria-and-progressive-damage">Ply failure criteria and progressive damage</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#references">References</a></li>
 </ul>

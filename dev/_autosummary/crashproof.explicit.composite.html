@@ -833,6 +833,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rbe.html">crashproof.explicit.rbe</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied.html">crashproof.explicit.tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tie_groups.html">crashproof.explicit.tie_groups</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
@@ -849,6 +850,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_line.html">crashproof.explicit.fused_line</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_audit.html">crashproof.explicit.contact_audit</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
@@ -863,6 +865,8 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.vtk_out.html">crashproof.explicit.vtk_out</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.agent_output.html">crashproof.explicit.agent_output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1224,7 +1228,14 @@ the thickness-weighted density.</p>
 <a class="reference internal" href="#crashproof.explicit.composite.LayeredSection.bind" title="crashproof.explicit.composite.LayeredSection.bind"><code class="xref py py-meth docutils literal notranslate"><span class="pre">bind()</span></code></a>).</p>
 </dd>
 <dt><strong>Gts</strong><span class="classifier">(ne, 2, 2) tensor or None</span></dt><dd><p>Transverse shear stiffness of the section in the element axes, MPa, acting on the
-transverse shear strains 13, 23 (after <a class="reference internal" href="#crashproof.explicit.composite.LayeredSection.bind" title="crashproof.explicit.composite.LayeredSection.bind"><code class="xref py py-meth docutils literal notranslate"><span class="pre">bind()</span></code></a>).</p>
+transverse shear strains 13, 23 (after <a class="reference internal" href="#crashproof.explicit.composite.LayeredSection.bind" title="crashproof.explicit.composite.LayeredSection.bind"><code class="xref py py-meth docutils literal notranslate"><span class="pre">bind()</span></code></a>): the mean of the moduli of the plies, or
+<code class="docutils literal notranslate"><span class="pre">shear_stiffness</span></code> in the element axes.</p>
+</dd>
+<dt><strong>given_shear</strong><span class="classifier">(2, 2) array_like or None</span></dt><dd><p>Transverse shear stiffness per unit thickness given by the user, axes of the section, MPa; default <code class="docutils literal notranslate"><span class="pre">None</span></code>. With
+<code class="docutils literal notranslate"><span class="pre">shear_factor='section'</span></code> it is used in place of the one computed from the plies.</p>
+</dd>
+<dt><strong>shear_stiffness</strong><span class="classifier">(2, 2) ndarray or None</span></dt><dd><p>Set by the shells with <code class="docutils literal notranslate"><span class="pre">shear_factor='section'</span></code>
+(<a class="reference internal" href="crashproof.explicit.section_shear.html#crashproof.explicit.section_shear.section_factor" title="crashproof.explicit.section_shear.section_factor"><code class="xref py py-func docutils literal notranslate"><span class="pre">section_factor()</span></code></a>), axes of the section, MPa.</p>
 </dd>
 </dl>
 </dd>

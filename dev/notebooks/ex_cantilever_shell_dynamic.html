@@ -794,6 +794,7 @@
 <li class="toctree-l1"><a class="reference internal" href="ex_radioss_deck_tube_crush.html">A crash tube from an OpenRadioss deck, with output for agents</a></li>
 <li class="toctree-l1"><a class="reference internal" href="ex_abaqus_deck.html">An Abaqus/Explicit deck: rigid cap on a steel plate</a></li>
 <li class="toctree-l1"><a class="reference internal" href="ex_design_checks.html">Design checks of a composite cantilever panel</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ex_sandwich_fasteners.html">Design check of a bolted sandwich panel</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tut_composite_coupon_failure.html">Tutorial: tension failure of a laminated coupon with progressive ply damage</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tut_cohesive_dcb.html">Tutorial: double cantilever beam with cohesive elements</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tut_contact_and_ties.html">Tutorial: impact on a plate with contact and a tied doubler</a></li>
@@ -864,7 +865,7 @@
 <p>A strip of steel, 100 x 10 x 2 mm, is clamped at one end and loaded at the other by a
 constant transverse force applied at t = 0. The strip then vibrates about its static deflection.
 The analysis checks the bending stiffness, the lumped mass and the time integration
-of the shells <a class="reference internal" href="../explicit_elements.html"><span class="std std-doc">Shell4 and ShellQEPH</span></a> against beam theory:</p>
+of the shells <a class="reference internal" href="../explicit_elements.html"><span class="std std-doc">Shell4, ShellQEPH</span></a> and the fully integrated <a class="reference internal" href="../shells.html"><span class="std std-doc">Shell4FI</span></a> against beam theory:</p>
 <ul class="simple">
 <li><p>static deflection (Timoshenko), <span class="math notranslate nohighlight">\(w_s = \dfrac{P L^3}{3EI} + \dfrac{P L}{\kappa G A}\)</span>, <span class="math notranslate nohighlight">\(\kappa = 5/6\)</span>;</p></li>
 <li><p>first period (Euler-Bernoulli), <span class="math notranslate nohighlight">\(T_1 = \dfrac{2\pi L^2}{\beta_1^2}\sqrt{\dfrac{\rho A}{EI}}\)</span>, <span class="math notranslate nohighlight">\(\beta_1\)</span> = 1.8751;</p></li>
@@ -878,7 +879,7 @@ where the mass-normalised modes have the tip value <span class="math notranslate
 </ul>
 <p>Poisson’s ratio is zero, so that the shell strip is a beam. The load is small: the
 deflection is about 1 % of the length. Units: mm, tonne, s, N, MPa.</p>
-<p>Run time: about three minutes with 4 threads.</p>
+<p>Run time: about five minutes with 4 threads.</p>
 <div class="cell docutils container">
 <div class="cell_input docutils container">
 <div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="o">%</span><span class="k">matplotlib</span> inline
@@ -895,6 +896,7 @@ deflection is about 1 % of the length. Units: mm, tonne, s, N, MPa.</p>
 <span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.model</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrashModel</span><span class="p">,</span> <span class="n">Load</span><span class="p">,</span> <span class="n">Prescribed</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.plane_stress</span><span class="w"> </span><span class="kn">import</span> <span class="n">ElasticPlaneStress</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.shell4</span><span class="w"> </span><span class="kn">import</span> <span class="n">Shell4</span><span class="p">,</span> <span class="n">ShellQEPH</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.shell4fi</span><span class="w"> </span><span class="kn">import</span> <span class="n">Shell4FI</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.solver</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrashSolver</span>
 
 <span class="n">L</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">h</span> <span class="o">=</span> <span class="mf">100.</span><span class="p">,</span> <span class="mf">10.</span><span class="p">,</span> <span class="mf">2.</span>
@@ -970,7 +972,7 @@ over the nodes of the end by their tributary width. The run lasts three periods.
 
 
 <span class="n">runs</span><span class="p">,</span> <span class="n">summary</span> <span class="o">=</span> <span class="p">{},</span> <span class="p">[]</span>
-<span class="k">for</span> <span class="bp">cls</span> <span class="ow">in</span> <span class="p">(</span><span class="n">Shell4</span><span class="p">,</span> <span class="n">ShellQEPH</span><span class="p">):</span>
+<span class="k">for</span> <span class="bp">cls</span> <span class="ow">in</span> <span class="p">(</span><span class="n">Shell4</span><span class="p">,</span> <span class="n">ShellQEPH</span><span class="p">,</span> <span class="n">Shell4FI</span><span class="p">):</span>
     <span class="k">for</span> <span class="n">nx</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">5</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">20</span><span class="p">,</span> <span class="mi">40</span><span class="p">):</span>
         <span class="n">t0</span> <span class="o">=</span> <span class="n">time</span><span class="o">.</span><span class="n">perf_counter</span><span class="p">()</span>
         <span class="n">H</span><span class="p">,</span> <span class="n">inc</span> <span class="o">=</span> <span class="n">cantilever</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">nx</span><span class="p">)</span>
@@ -987,14 +989,18 @@ over the nodes of the end by their tributary width. The run lasts three periods.
 <div class="cell_output docutils container">
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>element      nx     inc     w_s (mm)     diff      T1 (ms)     diff   time
 beam                         0.95261               5.98432
-Shell4        5   20635      0.94278   -1.03%      6.06529   +1.35%  17.1s
-Shell4       10   20635      0.95015   -0.26%      6.00913   +0.41%  17.2s
-Shell4       20   20635      0.95204   -0.06%      5.99330   +0.15%  17.9s
-Shell4       40   41270      0.95249   -0.01%      5.98842   +0.07%  39.2s
-ShellQEPH     5   20904      0.94282   -1.03%      6.06137   +1.29%  17.8s
-ShellQEPH    10   20698      0.95019   -0.25%      6.00718   +0.38%  17.9s
-ShellQEPH    20   23417      0.95204   -0.06%      5.99234   +0.13%  21.7s
-ShellQEPH    40   41395      0.95249   -0.01%      5.98794   +0.06%  41.1s
+Shell4        5   20635      0.94278   -1.03%      6.06529   +1.35%  20.4s
+Shell4       10   20635      0.95015   -0.26%      6.00913   +0.41%  20.4s
+Shell4       20   20635      0.95204   -0.06%      5.99330   +0.15%  21.5s
+Shell4       40   41270      0.95249   -0.01%      5.98842   +0.07%  46.4s
+ShellQEPH     5   20904      0.94282   -1.03%      6.06137   +1.29%  19.9s
+ShellQEPH    10   20698      0.95019   -0.25%      6.00718   +0.38%  19.5s
+ShellQEPH    20   23417      0.95204   -0.06%      5.99234   +0.13%  23.3s
+ShellQEPH    40   41395      0.95249   -0.01%      5.98794   +0.06%  43.9s
+Shell4FI      5   21289      0.94282   -1.03%      6.06137   +1.29%  20.3s
+Shell4FI     10   21079      0.95019   -0.25%      6.00718   +0.38%  20.2s
+Shell4FI     20   23849      0.95204   -0.06%      5.99234   +0.13%  23.8s
+Shell4FI     40   42158      0.95249   -0.01%      5.98794   +0.06%  45.2s
 </pre></div>
 </div>
 </div>
@@ -1007,7 +1013,7 @@ ShellQEPH    40   41395      0.95249   -0.01%      5.98794   +0.06%  41.1s
 <div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="n">fig</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mf">9.5</span><span class="p">,</span> <span class="mf">3.5</span><span class="p">))</span>
 <span class="n">t</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">3</span> <span class="o">*</span> <span class="n">T1</span><span class="p">,</span> <span class="mi">1500</span><span class="p">)</span>
 <span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">t</span> <span class="o">*</span> <span class="mf">1e3</span><span class="p">,</span> <span class="n">beam</span><span class="p">(</span><span class="n">t</span><span class="p">),</span> <span class="s1">'k-'</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'beam, 8 modes'</span><span class="p">)</span>
-<span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">sty</span> <span class="ow">in</span> <span class="p">((</span><span class="s1">'Shell4'</span><span class="p">,</span> <span class="s1">'C0--'</span><span class="p">),</span> <span class="p">(</span><span class="s1">'ShellQEPH'</span><span class="p">,</span> <span class="s1">'C1:'</span><span class="p">)):</span>
+<span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">sty</span> <span class="ow">in</span> <span class="p">((</span><span class="s1">'Shell4'</span><span class="p">,</span> <span class="s1">'C0--'</span><span class="p">),</span> <span class="p">(</span><span class="s1">'ShellQEPH'</span><span class="p">,</span> <span class="s1">'C1:'</span><span class="p">),</span> <span class="p">(</span><span class="s1">'Shell4FI'</span><span class="p">,</span> <span class="s1">'C2-.'</span><span class="p">)):</span>
     <span class="n">H</span> <span class="o">=</span> <span class="n">runs</span><span class="p">[</span><span class="n">name</span><span class="p">,</span> <span class="mi">20</span><span class="p">]</span>
     <span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">H</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="mf">1e3</span><span class="p">,</span> <span class="n">H</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">sty</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">'</span><span class="si">%s</span><span class="s1">, 20 x 2'</span> <span class="o">%</span> <span class="n">name</span><span class="p">)</span>
 <span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">axhline</span><span class="p">(</span><span class="n">w_static</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s1">'0.6'</span><span class="p">,</span> <span class="n">lw</span><span class="o">=</span><span class="mf">0.8</span><span class="p">)</span>
@@ -1028,10 +1034,10 @@ ShellQEPH    40   41395      0.95249   -0.01%      5.98794   +0.06%  41.1s
 <div class="cell_output docutils container">
 <div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>Shell4     20 x 2: largest difference to the beam history 2.24 % of the peak; energy balance 4.3e-07 of the peak work
 ShellQEPH  20 x 2: largest difference to the beam history 2.08 % of the peak; energy balance 3.3e-07 of the peak work
-run time of the notebook: 190 s
+run time of the notebook: 325 s
 </pre></div>
 </div>
-<img alt="../_images/602b08e3d1359bce39c1d4157eb217b6cc557bc71d00ec4c18f8dc2ad8cd7765.png" src="../_images/602b08e3d1359bce39c1d4157eb217b6cc557bc71d00ec4c18f8dc2ad8cd7765.png" />
+<img alt="../_images/b7d29b717fe72d48c6aa3a02ad64d963b2d8542255871a2ad1701a4c2643c4e3.png" src="../_images/b7d29b717fe72d48c6aa3a02ad64d963b2d8542255871a2ad1701a4c2643c4e3.png" />
 </div>
 </div>
 <p>The deflection and the period approach the beam values as the mesh is refined. The elements have one

@@ -833,6 +833,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rbe.html">crashproof.explicit.rbe</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied.html">crashproof.explicit.tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tie_groups.html">crashproof.explicit.tie_groups</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
@@ -849,6 +850,7 @@
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">crashproof.explicit.fused_line</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_audit.html">crashproof.explicit.contact_audit</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
@@ -863,6 +865,8 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.vtk_out.html">crashproof.explicit.vtk_out</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.agent_output.html">crashproof.explicit.agent_output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1021,6 +1025,30 @@ from device memory and replaces no tensor.</p>
 <p class="rubric">Notes</p>
 <p>Parameters, state and results are those of the torch block; see the module notes. Released ends of a
 linear beam are solved in closed form, as in the torch block.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_line.FusedBeam.stable_dt_current">
+<span class="sig-name descname"><span class="pre">stable_dt_current</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_line.FusedBeam.stable_dt_current" title="Link to this definition">#</a></dt>
+<dd><p>Element time steps on the current length (removed elements: infinite)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver (reads <code class="docutils literal notranslate"><span class="pre">X0</span></code>, <code class="docutils literal notranslate"><span class="pre">u</span></code>).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(ne,) tensor</dt><dd><p>Before the safety factor, in the time unit of the model. The values of the last
+<code class="xref py py-meth docutils literal notranslate"><span class="pre">forces()</span></code> call if <code class="docutils literal notranslate"><span class="pre">s.u</span></code> is unchanged since.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>The method <code class="docutils literal notranslate"><span class="pre">stable_dt_current</span></code> of the classes whose torch block has one. <code class="docutils literal notranslate"><span class="pre">Spring4</span></code> with a mass has none, because its step is constant:
+with it, <a class="reference internal" href="crashproof.explicit.failure.html#crashproof.explicit.failure.TimeStepErosion" title="crashproof.explicit.failure.TimeStepErosion"><code class="xref py py-class docutils literal notranslate"><span class="pre">TimeStepErosion</span></code></a> would delete compiled springs and leave those in torch.</p>
+</dd></dl>
+
 </dd></dl>
 
 <dl class="py class">
@@ -1031,6 +1059,30 @@ linear beam are solved in closed form, as in the torch block.</p>
 <p class="rubric">Notes</p>
 <p>Parameters, state and results are those of the torch block; see the module notes. The kernel passes
 once over the points of an element.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_line.FusedFibreBeam.stable_dt_current">
+<span class="sig-name descname"><span class="pre">stable_dt_current</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_line.FusedFibreBeam.stable_dt_current" title="Link to this definition">#</a></dt>
+<dd><p>Element time steps on the current length (removed elements: infinite)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver (reads <code class="docutils literal notranslate"><span class="pre">X0</span></code>, <code class="docutils literal notranslate"><span class="pre">u</span></code>).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(ne,) tensor</dt><dd><p>Before the safety factor, in the time unit of the model. The values of the last
+<code class="xref py py-meth docutils literal notranslate"><span class="pre">forces()</span></code> call if <code class="docutils literal notranslate"><span class="pre">s.u</span></code> is unchanged since.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>The method <code class="docutils literal notranslate"><span class="pre">stable_dt_current</span></code> of the classes whose torch block has one. <code class="docutils literal notranslate"><span class="pre">Spring4</span></code> with a mass has none, because its step is constant:
+with it, <a class="reference internal" href="crashproof.explicit.failure.html#crashproof.explicit.failure.TimeStepErosion" title="crashproof.explicit.failure.TimeStepErosion"><code class="xref py py-class docutils literal notranslate"><span class="pre">TimeStepErosion</span></code></a> would delete compiled springs and leave those in torch.</p>
+</dd></dl>
+
 </dd></dl>
 
 <dl class="py class">
@@ -1040,6 +1092,30 @@ once over the points of an element.</p>
 <p><a class="reference internal" href="crashproof.explicit.spring.html#crashproof.explicit.spring.Spring13" title="crashproof.explicit.spring.Spring13"><code class="xref py py-class docutils literal notranslate"><span class="pre">Spring13</span></code></a> with compiled forces and time steps</p>
 <p class="rubric">Notes</p>
 <p>Parameters, state and results are those of the torch block; see the module notes.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_line.FusedSpring13.stable_dt_current">
+<span class="sig-name descname"><span class="pre">stable_dt_current</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_line.FusedSpring13.stable_dt_current" title="Link to this definition">#</a></dt>
+<dd><p>Element time steps on the current length (removed elements: infinite)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver (reads <code class="docutils literal notranslate"><span class="pre">X0</span></code>, <code class="docutils literal notranslate"><span class="pre">u</span></code>).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(ne,) tensor</dt><dd><p>Before the safety factor, in the time unit of the model. The values of the last
+<code class="xref py py-meth docutils literal notranslate"><span class="pre">forces()</span></code> call if <code class="docutils literal notranslate"><span class="pre">s.u</span></code> is unchanged since.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>The method <code class="docutils literal notranslate"><span class="pre">stable_dt_current</span></code> of the classes whose torch block has one. <code class="docutils literal notranslate"><span class="pre">Spring4</span></code> with a mass has none, because its step is constant:
+with it, <a class="reference internal" href="crashproof.explicit.failure.html#crashproof.explicit.failure.TimeStepErosion" title="crashproof.explicit.failure.TimeStepErosion"><code class="xref py py-class docutils literal notranslate"><span class="pre">TimeStepErosion</span></code></a> would delete compiled springs and leave those in torch.</p>
+</dd></dl>
+
 </dd></dl>
 
 <dl class="py class">
@@ -1058,6 +1134,30 @@ once over the points of an element.</p>
 <p><a class="reference internal" href="crashproof.explicit.truss.html#crashproof.explicit.truss.Truss" title="crashproof.explicit.truss.Truss"><code class="xref py py-class docutils literal notranslate"><span class="pre">Truss</span></code></a> with compiled forces and time steps</p>
 <p class="rubric">Notes</p>
 <p>Parameters, state and results are those of the torch block; see the module notes.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_line.FusedTruss.stable_dt_current">
+<span class="sig-name descname"><span class="pre">stable_dt_current</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_line.FusedTruss.stable_dt_current" title="Link to this definition">#</a></dt>
+<dd><p>Element time steps on the current length (removed elements: infinite)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>s</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver (reads <code class="docutils literal notranslate"><span class="pre">X0</span></code>, <code class="docutils literal notranslate"><span class="pre">u</span></code>).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(ne,) tensor</dt><dd><p>Before the safety factor, in the time unit of the model. The values of the last
+<code class="xref py py-meth docutils literal notranslate"><span class="pre">forces()</span></code> call if <code class="docutils literal notranslate"><span class="pre">s.u</span></code> is unchanged since.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>The method <code class="docutils literal notranslate"><span class="pre">stable_dt_current</span></code> of the classes whose torch block has one. <code class="docutils literal notranslate"><span class="pre">Spring4</span></code> with a mass has none, because its step is constant:
+with it, <a class="reference internal" href="crashproof.explicit.failure.html#crashproof.explicit.failure.TimeStepErosion" title="crashproof.explicit.failure.TimeStepErosion"><code class="xref py py-class docutils literal notranslate"><span class="pre">TimeStepErosion</span></code></a> would delete compiled springs and leave those in torch.</p>
+</dd></dl>
+
 </dd></dl>
 
 <dl class="py function">
@@ -1179,11 +1279,23 @@ once over the points of an element.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#references">References</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_line.FusedBeam"><code class="docutils literal notranslate"><span class="pre">FusedBeam</span></code></a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_line.FusedFibreBeam"><code class="docutils literal notranslate"><span class="pre">FusedFibreBeam</span></code></a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_line.FusedSpring13"><code class="docutils literal notranslate"><span class="pre">FusedSpring13</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_line.FusedBeam"><code class="docutils literal notranslate"><span class="pre">FusedBeam</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_line.FusedBeam.stable_dt_current"><code class="docutils literal notranslate"><span class="pre">FusedBeam.stable_dt_current()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_line.FusedFibreBeam"><code class="docutils literal notranslate"><span class="pre">FusedFibreBeam</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_line.FusedFibreBeam.stable_dt_current"><code class="docutils literal notranslate"><span class="pre">FusedFibreBeam.stable_dt_current()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_line.FusedSpring13"><code class="docutils literal notranslate"><span class="pre">FusedSpring13</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_line.FusedSpring13.stable_dt_current"><code class="docutils literal notranslate"><span class="pre">FusedSpring13.stable_dt_current()</span></code></a></li>
+</ul>
+</li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_line.FusedSpring4"><code class="docutils literal notranslate"><span class="pre">FusedSpring4</span></code></a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_line.FusedTruss"><code class="docutils literal notranslate"><span class="pre">FusedTruss</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_line.FusedTruss"><code class="docutils literal notranslate"><span class="pre">FusedTruss</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_line.FusedTruss.stable_dt_current"><code class="docutils literal notranslate"><span class="pre">FusedTruss.stable_dt_current()</span></code></a></li>
+</ul>
+</li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_line.fuse_lines"><code class="docutils literal notranslate"><span class="pre">fuse_lines()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_line.supported"><code class="docutils literal notranslate"><span class="pre">supported()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_line.why_not"><code class="docutils literal notranslate"><span class="pre">why_not()</span></code></a></li>

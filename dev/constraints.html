@@ -906,8 +906,8 @@ the deck: a node may not be tied to a segment whose nodes are secondary nodes
 of another tie. Each tie hands the forces of its secondary nodes to its main
 nodes once per increment, so the force that arrives at a node tied itself
 would be lost. Tie both to the same main surface, or exchange the main and
-the secondary side of one tie. This holds for <code class="docutils literal notranslate"><span class="pre">*TIE</span></code> and <code class="docutils literal notranslate"><span class="pre">/INTER/TYPE2</span></code>
-of the readers and for the compiled ties.</p>
+the secondary side of one tie. This holds for <code class="docutils literal notranslate"><span class="pre">/INTER/TYPE2</span></code> and for the
+compiled ties; the Abaqus reader puts chained <code class="docutils literal notranslate"><span class="pre">*TIE</span></code> in order (below).</p>
 <p>Several ties may have main nodes in common. Their forces, moments, masses and
 inertias add up, as with one tie that has all the secondary nodes. (Before
 2026-12-24 the last tie overwrote the angular acceleration and the inertia of the
@@ -927,6 +927,13 @@ transfers the ties before the elements, whatever their order in
 <code class="docutils literal notranslate"><span class="pre">model.rigid</span></code>, so that the elements also include the tied masses. The tied
 (secondary) nodes themselves may not be nodes of such an element. (Before
 2026-12-24 the force of such a tie was lost at the dependent nodes.)</p>
+<p><strong>Free rotations and chains.</strong> Sheets that are riveted or glued often lie at the distance of their middle surfaces, and their
+nodes keep their own rotations (Abaqus <code class="docutils literal notranslate"><span class="pre">*TIE,</span> <span class="pre">NO</span> <span class="pre">ROTATION</span></code>). With <code class="docutils literal notranslate"><span class="pre">free_rotation=True</span></code> the offset turns with the main segment and its
+moment acts on it, while the rotation of the secondary node stays free; <code class="docutils literal notranslate"><span class="pre">Spotflag</span></code> 4 instead holds the offset fixed in space, so two tied sheets
+that turn together are strained. In built-up structures the ties also meet: a frame is tied to a clip and the clip to the skin.
+<a class="reference internal" href="_autosummary/crashproof.explicit.tie_groups.html#crashproof.explicit.tie_groups.group_ties" title="crashproof.explicit.tie_groups.group_ties"><code class="xref py py-func docutils literal notranslate"><span class="pre">group_ties()</span></code></a> orders such ties in levels (<code class="docutils literal notranslate"><span class="pre">chain=True</span></code>: the refusal above is for ties that stand in the model
+without it), holds a node that is tied twice by <a class="reference internal" href="_autosummary/crashproof.explicit.tie_groups.html#crashproof.explicit.tie_groups.TiePenalty" title="crashproof.explicit.tie_groups.TiePenalty"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiePenalty</span></code></a> at its second main surface, and
+<a class="reference internal" href="_autosummary/crashproof.explicit.tie_groups.html#crashproof.explicit.tie_groups.TiedPairs" title="crashproof.explicit.tie_groups.TiedPairs"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedPairs</span></code></a> leaves the joined nodes and segments out of a general contact. The Abaqus reader uses all three.</p>
 <p><strong>TYPE2 with rupture</strong> (<code class="docutils literal notranslate"><span class="pre">Spotflag</span></code> 20-22, glue and spot welds with
 failure): <a class="reference internal" href="_autosummary/crashproof.explicit.tied_rupture.html#crashproof.explicit.tied_rupture.TiedType2Rupture" title="crashproof.explicit.tied_rupture.TiedType2Rupture"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedType2Rupture</span></code></a>, a block
 of penalty ties between each secondary node and its projection, with the law

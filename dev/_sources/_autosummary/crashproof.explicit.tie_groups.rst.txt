@@ -1,0 +1,6 @@
+﻿crashproof.explicit.tie\_groups
+===============================
+
+.. automodule:: crashproof.explicit.tie_groups
+    :members:
+    :show-inheritance:

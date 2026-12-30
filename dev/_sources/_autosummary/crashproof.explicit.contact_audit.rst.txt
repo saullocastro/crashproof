@@ -1,0 +1,6 @@
+﻿crashproof.explicit.contact\_audit
+==================================
+
+.. automodule:: crashproof.explicit.contact_audit
+    :members:
+    :show-inheritance:

@@ -55,9 +55,9 @@ Built from scratch on two CPU cores of a DelftBlue GPU node, the solid
 module takes 44 s instead of 455 s (job ``g3_gpu_2207896``).
 
 The shell, contact and rigid modules are split in the same way: bindings
-``fex_shell_cuda.cpp``, ``fex_contact_cuda.cpp`` and ``fex_rigid_cuda.cpp``;
+``fex_shell_cuda.cpp``, ``fex_shell4fi_cuda.cpp``, ``fex_contact_cuda.cpp`` and ``fex_rigid_cuda.cpp``;
 kernels ``fex_shell_k0.cu`` to ``fex_shell_k3.cu`` (one per section kind,
-from ``fex_shell_k.cuh``), ``fex_contact_k.cu`` and ``fex_rigid_k.cu``
+from ``fex_shell_k.cuh``), ``fex_shell_fi_k.cu``, ``fex_contact_k.cu`` and ``fex_rigid_k.cu``
 (added later: ``fex_line_cuda.cpp`` and ``fex_line_k.cu`` for the line elements, ``fex_contact7_k.cu`` for the pair
 kernels of TYPE7, which belong to the contact module and are not in the times below);
 launch functions in ``fex_*_launch.h``. Built from scratch on two CPU cores of

@@ -1,0 +1,346 @@
+{
+ "cells": [
+  {
+   "cell_type": "markdown",
+   "id": "cell-0",
+   "metadata": {},
+   "source": [
+    "# Design check of a bolted sandwich panel\n",
+    "\n",
+    "A sandwich panel, 400 x 200 mm, with carbon/epoxy faces [0/90/90/0] of 1 mm and a foam core of 12 mm, is bolted along its short edges to two aluminium\n",
+    "rails and carries a pressure. Two questions of a designer: what is its lowest natural frequency with the bolts, and what fails first, a ply, the\n",
+    "core or an interface between plies? The methods are described in [Design checks](../design_checks.rst).\n",
+    "\n",
+    "References: a sandwich beam with shear deformation for the frequency and the deflection; the shear stress $V/d$ in the core. The strengths are input;\n",
+    "the values here are examples and not data of a product. Units: mm, tonne, s, N, MPa.\n",
+    "\n",
+    "Run time: about a minute with 4 threads."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 1,
+   "id": "cell-1",
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "%matplotlib inline\n",
+    "import os\n",
+    "import sys\n",
+    "import tempfile\n",
+    "import time\n",
+    "\n",
+    "import numpy as np\n",
+    "import matplotlib.pyplot as plt\n",
+    "\n",
+    "sys.path.insert(0, os.path.abspath('..'))  # the repository root\n",
+    "from crashproof.explicit.agent_output import AgentOutput, node_probe\n",
+    "from crashproof.explicit.composite import LayeredSection, OrthotropicPlaneStress, Ply\n",
+    "from crashproof.explicit.failure_index import Rule, StrengthAssessment\n",
+    "from crashproof.explicit.fastener import FastenerLaw, Fasteners\n",
+    "from crashproof.explicit.fused_shell import fuse_model\n",
+    "from crashproof.explicit.interlaminar import TransverseShear\n",
+    "from crashproof.explicit.model import Amplitude, CrashModel, Prescribed\n",
+    "from crashproof.explicit.modes import lowest_modes\n",
+    "from crashproof.explicit.plane_stress import ElasticPlaneStress\n",
+    "from crashproof.explicit.pressure import Pressure\n",
+    "from crashproof.explicit.shell4 import ShellQEPH\n",
+    "from crashproof.explicit.solver import CrashSolver\n",
+    "\n",
+    "wall0 = time.perf_counter()\n",
+    "A, B, TC, TP, TR = 400., 200., 12., 0.25, 4.   # panel, core, ply and rail thickness\n",
+    "Q = 0.05                                       # pressure, MPa\n",
+    "skin = OrthotropicPlaneStress(135e3, 9e3, 0.3, 5e3, 1.6e-9, G13=5e3, G23=3e3)\n",
+    "foam = ElasticPlaneStress(70., 0.3, 8e-11)\n",
+    "FACE = [Ply(TP, a, skin) for a in (0., 90., 90., 0.)]\n",
+    "H = 8 * TP + TC\n",
+    "\n",
+    "\n",
+    "def section():\n",
+    "    return LayeredSection(FACE + [Ply(TC, 0., foam, 2)] + FACE)\n",
+    "\n",
+    "\n",
+    "def grid(x0, x1, nx, ny, z, n0):\n",
+    "    x, y = np.meshgrid(np.linspace(x0, x1, nx + 1), np.linspace(0, B, ny + 1), indexing='ij')\n",
+    "    i = np.arange((nx + 1) * (ny + 1)).reshape(nx + 1, ny + 1) + n0\n",
+    "    return np.stack([x.ravel(), y.ravel(), 0 * x.ravel() + z], 1), np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1).reshape(-1, 4)\n",
+    "\n",
+    "\n",
+    "def panel(T=1., shear_factor=5 / 6, bolts=True):\n",
+    "    X, c = grid(0., A, 20, 10, 0., 0)\n",
+    "    blocks = [ShellQEPH(c, H, section(), shear_factor=shear_factor)]\n",
+    "    if bolts:                                  # rails under the short edges, held at their outer edge\n",
+    "        z = -(H + TR) / 2\n",
+    "        X1, c1 = grid(-20., 30., 3, 10, z, len(X))\n",
+    "        X2, c2 = grid(A - 30., A + 20., 3, 10, z, len(X) + len(X1))\n",
+    "        blocks.append(ShellQEPH(np.concatenate((c1, c2)), TR, ElasticPlaneStress(70e3, 0.3, 2.7e-9)))\n",
+    "        pts = [(x, y, -H / 2) for x in (15., A - 15.) for y in (20., 60., 100., 140., 180.)]\n",
+    "        blocks.append(Fasteners(pts, [c, np.concatenate((c1, c2))], FastenerLaw(1e5, 3e4, evolution='none'), radius=12.))\n",
+    "        X = np.concatenate((X, X1, X2))\n",
+    "        fix = [Prescribed(np.flatnonzero((X[:, 0] == -20.) | (X[:, 0] == A + 20.)), range(6))]\n",
+    "    else:                                      # ideal: simple supports along the two bolt lines (moved to the next nodes)\n",
+    "        fix = [Prescribed(np.flatnonzero((X[:, 0] == 20.) | (X[:, 0] == A - 20.)), (2,)), Prescribed([0], (0, 1, 5))]\n",
+    "    load = Pressure(c, Q, Amplitude('smooth', T=T))\n",
+    "    m = CrashModel(X0=X, rot=np.ones(len(X), bool), blocks=blocks, prescribed=fix, loads=[load], T=1.05 * T)\n",
+    "    fuse_model(m, strict=True)\n",
+    "    return CrashSolver(m)"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "id": "cell-2",
+   "metadata": {},
+   "source": [
+    "## Shear stiffness of the section\n",
+    "\n",
+    "The shell multiplies the mean transverse shear modulus of the plies by its `shear_factor`. For a sandwich the default 5/6 is far too stiff, because the\n",
+    "faces dominate the mean while the core carries the shear force. The solver warns about it at the set-up. With `shear_factor='section'` the shells\n",
+    "take the stiffness from the distribution of the shear stress, which `TransverseShear` computes, separately in two directions."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 2,
+   "id": "cell-3",
+   "metadata": {},
+   "outputs": [
+    {
+     "name": "stdout",
+     "output_type": "stream",
+     "text": [
+      "shear factor in x and y: 0.0458, 0.0456 instead of 0.8333\n",
+      "shear stiffness in x: 381 N/mm, thin faces G d^2/t_c = 379 N/mm\n",
+      "shear stress in the middle of the core for V = 1 N/mm: 0.0768 MPa, 1/d = 0.0769\n"
+     ]
+    }
+   ],
+   "source": [
+    "sec = section()\n",
+    "ts = TransverseShear(sec)\n",
+    "k = ts.shear_factor(sec)\n",
+    "d = TC + 4 * TP                                # distance of the middle planes of the faces\n",
+    "print('shear factor in x and y: %.4f, %.4f instead of 0.8333' % tuple(k))\n",
+    "print('shear stiffness in x: %.0f N/mm, thin faces G d^2/t_c = %.0f N/mm' % (ts.stiffness(H)[0, 0], 70 / 2.6 * d ** 2 / TC))\n",
+    "print('shear stress in the middle of the core for V = 1 N/mm: %.4f MPa, 1/d = %.4f' % (ts.stress([1., 0.], H, 0.)[0], 1 / d))"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "id": "cell-4",
+   "metadata": {},
+   "source": [
+    "## Natural frequencies with the bolts\n",
+    "\n",
+    "`lowest_modes` takes the stiffness of the fasteners into account. The reference is a simply supported sandwich beam with the span between the supports,\n",
+    "$f = \\frac{\\pi}{2 l^2}\\sqrt{D/m}\\,/\\sqrt{1 + \\pi^2 D/(l^2 S)}$."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 3,
+   "id": "cell-5",
+   "metadata": {},
+   "outputs": [
+    {
+     "name": "stderr",
+     "output_type": "stream",
+     "text": [
+      "UserWarning: block 0 (FusedShellQEPH): shear_factor = 0.8333 makes the shell 18.3 times as stiff in transverse shear as its layered section, whose factor is 0.0457; deflections and frequencies are affected. Use shear_factor='section'.\n",
+      "  return CrashSolver(m)\n"
+     ]
+    },
+    {
+     "name": "stdout",
+     "output_type": "stream",
+     "text": [
+      "simple supports, span 360 mm: 312 Hz, sandwich beam 312 Hz; with the default shear factor 450 Hz\n",
+      "bolted: [301. 412. 690. 860.] Hz (785 evaluations of the forces, 0.6 s)\n"
+     ]
+    }
+   ],
+   "source": [
+    "Qf = 135e3 / (1 - 0.3 ** 2 * 9e3 / 135e3), 9e3 / (1 - 0.3 ** 2 * 9e3 / 135e3)\n",
+    "zc = np.r_[np.arange(4), np.arange(4)] * TP + np.r_[np.full(4, -H / 2), np.full(4, TC / 2)] + TP / 2\n",
+    "D = sum((Qf[0] if a == 0. else Qf[1]) * (TP * z ** 2 + TP ** 3 / 12) for a, z in zip([p.angle for p in FACE] * 2, zc))\n",
+    "S, mass = ts.stiffness(H)[0, 0], 8 * TP * 1.6e-9 + TC * 8e-11\n",
+    "\n",
+    "\n",
+    "def beam(l):\n",
+    "    return np.pi / (2 * l ** 2) * np.sqrt(D / mass) / np.sqrt(1 + np.pi ** 2 * D / (l ** 2 * S))\n",
+    "\n",
+    "\n",
+    "ideal = lowest_modes(panel(shear_factor='section', bolts=False), 1).frequency[0]\n",
+    "stiff = lowest_modes(panel(bolts=False), 1).frequency[0]\n",
+    "m = lowest_modes(panel(shear_factor='section'), 4)\n",
+    "print('simple supports, span %.0f mm: %.0f Hz, sandwich beam %.0f Hz; with the default shear factor %.0f Hz' % (A - 40, ideal, beam(A - 40), stiff))\n",
+    "print('bolted: %s Hz (%d evaluations of the forces, %.1f s)' % (np.round(m.frequency, 0), m.n_forces, m.wall_s))\n",
+    "T = 11 * m.period[0]"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "id": "cell-6",
+   "metadata": {},
+   "source": [
+    "## What fails first\n",
+    "\n",
+    "Three rules: Hashin for the plies, `'interlaminar'` for the interfaces and the interior of the plies, `'core_shear'` for the foam. The pressure is applied as a\n",
+    "smooth curve over eleven periods."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 4,
+   "id": "cell-7",
+   "metadata": {},
+   "outputs": [
+    {
+     "name": "stdout",
+     "output_type": "stream",
+     "text": [
+      "hashin       RF   6.79  ply 7, element at x = 190, y = 130 mm\n",
+      "interlaminar RF 171.96  ply 2, interface 2, element at x = 350, y = 10 mm\n",
+      "core_shear   RF   2.30  ply 4, element at x = 350, y = 10 mm\n",
+      "together: RF 2.30, core_shear; quasi-static; required 1.5: passed\n",
+      "not assessed: ElasticPlaneStress, no rule with strengths for this material\n",
+      "not assessed: ElasticPlaneStress, no rule with strengths for this material\n",
+      "not assessed: FastenerLaw, the element has no stress tensor\n"
+     ]
+    }
+   ],
+   "source": [
+    "rules = [Rule('hashin', dict(XT=2200., XC=1200., YT=60., YC=150., SL=80.), material=skin),\n",
+    "         Rule('interlaminar', dict(S13=80., S23=50.)),\n",
+    "         Rule('core_shear', dict(S=1.2), material=foam)]\n",
+    "\n",
+    "\n",
+    "s = panel(T, 'section')\n",
+    "mid = np.flatnonzero((np.abs(s.model.X0[:, 0] - A / 2) < 1) & (np.abs(s.model.X0[:, 1] - B / 2) < 1))\n",
+    "out = AgentOutput(s, os.path.join(tempfile.mkdtemp(), 'panel'), quasi_static=True, probes=[node_probe('w', mid, comp=2)],\n",
+    "                  strength=StrengthAssessment(rules, required_rf=1.5), fields_dt=T)\n",
+    "alone = [StrengthAssessment(r, dt=T / 100) for r in rules]          # also each rule on its own, in the same run\n",
+    "for a in alone:\n",
+    "    a.setup(s)\n",
+    "    s.model.monitors.append(a)\n",
+    "sm = out.run()\n",
+    "for r, a in zip(rules, alone):\n",
+    "    p = a.summary()['parts'][0]\n",
+    "    at = 'interface %s, ' % p['interface'] if p['interface'] is not None else ''\n",
+    "    print('%-12s RF %6.2f  ply %d, %selement at x = %.0f, y = %.0f mm' % (\n",
+    "        r.name, p['min_rf'], p['ply'], at, *s.model.X0[s.model.blocks[0].conn[p['element']]].mean(0)[:2]))\n",
+    "q = sm['strength']\n",
+    "print('together: RF %.2f, %s; %s; required %.1f: %s' % (q['min_rf'], q['parts'][0]['criterion'], sm['quasi_static']['verdict'], q['required_rf'],\n",
+    "                                                     'passed' if q['passed'] else 'NOT PASSED'))\n",
+    "for x in q['not_assessed']:\n",
+    "    print('not assessed: %s, %s' % (x['material'], x['reason']))"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "id": "cell-8",
+   "metadata": {},
+   "source": [
+    "## Comparison by hand\n",
+    "\n",
+    "The load to the right of a cut at $x$ gives the transverse force per unit width $q\\,(A/2 - x)$. The bolts also hold the panel in its plane: as it bends,\n",
+    "a membrane tension $N$ builds up, and its component $N\\,w'$ carries a part of this force. The core carries the rest, $V = q\\,(A/2 - x) - N\\,w'$, with\n",
+    "the shear stress $V/d$."
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": 5,
+   "id": "cell-9",
+   "metadata": {},
+   "outputs": [
+    {
+     "name": "stdout",
+     "output_type": "stream",
+     "text": [
+      "at x = 110 mm: load to the right 4.50 N/mm, membrane force 24.4 N/mm times slope 0.51 N/mm\n",
+      "core shear stress: 0.307 MPa (mean over the width), V/d = 0.307 MPa, without the membrane force 0.346 MPa\n",
+      "largest in the panel: 0.522 MPa at the bolts; V/d at the bolt line 0.712 MPa\n",
+      "deflection of the middle: 3.68 mm; beam between the bolt lines, without membrane force, 4.23 mm\n",
+      "run time of the notebook: 94 s\n"
+     ]
+    },
+    {
+     "data": {
+      "image/png": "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",
+      "text/plain": [
+       "<Figure size 700x300 with 2 Axes>"
+      ]
+     },
+     "metadata": {},
+     "output_type": "display_data"
+    }
+   ],
+   "source": [
+    "b = s.model.blocks[0]\n",
+    "tau = s.model.blocks[0].tau.cpu().numpy()[:, 0].reshape(20, 10) * H * ts.stress([1., 0.], H, 0.)[0]\n",
+    "x = (np.arange(20) + 0.5) * A / 20\n",
+    "i = 5\n",
+    "P = Q * (A / 2 - x[i])\n",
+    "N = b.Nres.cpu().numpy()[:, 0].reshape(20, 10)[i].mean()\n",
+    "w = s.u.cpu().numpy()[:21 * 11, 2].reshape(21, 11)\n",
+    "Nw = N * abs(w[i + 1] - w[i]).mean() / (A / 20)\n",
+    "print('at x = %.0f mm: load to the right %.2f N/mm, membrane force %.1f N/mm times slope %.2f N/mm' % (x[i], P, N, Nw))\n",
+    "print('core shear stress: %.3f MPa (mean over the width), V/d = %.3f MPa, without the membrane force %.3f MPa' % (\n",
+    "    abs(tau[i].mean()), (P - Nw) / d, P / d))\n",
+    "print('largest in the panel: %.3f MPa at the bolts; V/d at the bolt line %.3f MPa' % (np.abs(tau).max(), Q * (A / 2 - 15) / d))\n",
+    "l = A - 30\n",
+    "print('deflection of the middle: %.2f mm; beam between the bolt lines, without membrane force, %.2f mm' % (\n",
+    "    sm['metrics']['w']['final'], 5 * Q * l ** 4 / (384 * D) + Q * l ** 2 / (8 * S)))\n",
+    "fig, ax = plt.subplots(figsize=(7, 3))\n",
+    "pc = ax.imshow(np.abs(tau).T / 1.2, origin='lower', extent=[0, A, 0, B], cmap='viridis')\n",
+    "fig.colorbar(pc, ax=ax, label='core shear stress / strength', shrink=0.8)\n",
+    "ax.set_xlabel('x (mm)'); ax.set_ylabel('y (mm)')\n",
+    "fig.tight_layout()\n",
+    "print('run time of the notebook: %.0f s' % (time.perf_counter() - wall0))"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "id": "cell-10",
+   "metadata": {},
+   "source": [
+    "Reading the results:\n",
+    "\n",
+    "* The core governs, next to the bolt lines, with a reserve factor of 2.3. The plies have a factor of 6.8 and the interfaces in the faces of more than 100, because the\n",
+    "  thin faces carry little of the shear force. Without the rule `'core_shear'` the panel would have been judged by the 6.8 of the plies.\n",
+    "* The shear factor matters for the frequency: with the default value the panel on simple supports has 450 Hz instead of 312 Hz (sandwich beam 312 Hz).\n",
+    "* The bolted panel has 300 Hz. The bolts and rails are a support that turns and moves a little.\n",
+    "* The core stress away from the bolts is that of the equilibrium by hand. The membrane tension takes 11 % of it, which a linear calculation would not show.\n",
+    "* The stresses at the bolts are those of a shell model with elements of 20 mm. A real panel has inserts there, which this model does not\n",
+    "  contain: the local strength of the inserts needs a test or a solid model.\n",
+    "\n",
+    "## References\n",
+    "\n",
+    "* R. Rolfes, K. Rohwer, Improved transverse shear stresses in composite finite elements based on first order shear deformation theory, International\n",
+    "  Journal for Numerical Methods in Engineering 40 (1997) 51-60.\n",
+    "* Z. Hashin, Failure criteria for unidirectional fiber composites, Journal of Applied Mechanics 47 (1980) 329-334.\n"
+   ]
+  }
+ ],
+ "metadata": {
+  "kernelspec": {
+   "display_name": "Python 3",
+   "language": "python",
+   "name": "python3"
+  },
+  "language_info": {
+   "codemirror_mode": {
+    "name": "ipython",
+    "version": 3
+   },
+   "file_extension": ".py",
+   "mimetype": "text/x-python",
+   "name": "python",
+   "nbconvert_exporter": "python",
+   "pygments_lexer": "ipython3",
+   "version": "3.11.13"
+  }
+ },
+ "nbformat": 4,
+ "nbformat_minor": 5
+}

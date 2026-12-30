@@ -833,6 +833,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rbe.html">crashproof.explicit.rbe</a></li>
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">crashproof.explicit.tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tie_groups.html">crashproof.explicit.tie_groups</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
@@ -849,6 +850,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_line.html">crashproof.explicit.fused_line</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_audit.html">crashproof.explicit.contact_audit</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
@@ -863,6 +865,8 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.vtk_out.html">crashproof.explicit.vtk_out</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.agent_output.html">crashproof.explicit.agent_output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1026,7 +1030,7 @@ welds, there with stress criteria and softening in penalty formulations).</p>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="crashproof.explicit.tied.TiedType2">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.tied.</span></span><span class="sig-name descname"><span class="pre">TiedType2</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">secondary</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">main</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">spotflag</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dsearch</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t_main</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t_sec</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ignore</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">iproj</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'TYPE2'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rupture</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tied.TiedType2" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.tied.</span></span><span class="sig-name descname"><span class="pre">TiedType2</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">secondary</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">main</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">spotflag</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dsearch</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t_main</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t_sec</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ignore</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">iproj</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'TYPE2'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rupture</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">free_rotation</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">chain</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">paired</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tied.TiedType2" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
 <p>Kinematic tied interface (OpenRadioss <code class="docutils literal notranslate"><span class="pre">/INTER/TYPE2</span></code>, <code class="docutils literal notranslate"><span class="pre">Spotflag</span></code> 0, 2, 4, 5)</p>
 <dl class="field-list simple">
@@ -1057,6 +1061,16 @@ shape functions.</p>
 <dt><strong>name</strong><span class="classifier">str, optional</span></dt><dd><p>Label used in messages.</p>
 </dd>
 <dt><strong>rupture</strong><span class="classifier">TieRupture, optional</span></dt><dd><p>Force-based rupture of the ties (default <code class="docutils literal notranslate"><span class="pre">None</span></code>: no rupture).</p>
+</dd>
+<dt><strong>free_rotation</strong><span class="classifier">bool, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">True</span></code>: the offsets turn with the main segments and their moments act on them, as in the
+standard formulation, but the rotations of the secondary nodes stay free with their own
+inertia (Abaqus <code class="docutils literal notranslate"><span class="pre">*TIE,</span> <span class="pre">NO</span> <span class="pre">ROTATION</span></code>). Default <code class="docutils literal notranslate"><span class="pre">False</span></code>.</p>
+</dd>
+<dt><strong>chain</strong><span class="classifier">bool, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">True</span></code>: secondary nodes of this interface may be main nodes of ties that stand before it in
+<code class="docutils literal notranslate"><span class="pre">model.rigid</span></code>. Default <code class="docutils literal notranslate"><span class="pre">False</span></code>: such chains raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
+</dd>
+<dt><strong>paired</strong><span class="classifier">bool, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">True</span></code>: <code class="docutils literal notranslate"><span class="pre">main</span></code> has one segment for each secondary node, already chosen (see
+<a class="reference internal" href="crashproof.explicit.tie_groups.html#module-crashproof.explicit.tie_groups" title="crashproof.explicit.tie_groups"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.tie_groups</span></code></a>); no search. Default <code class="docutils literal notranslate"><span class="pre">False</span></code>.</p>
 </dd>
 </dl>
 </dd>
@@ -1120,6 +1134,16 @@ secondary node’s power <span class="math notranslate nohighlight">\(f_s \cdot 
 transferred forces and moments on the main nodes, so the interface does no work and momentum
 is transferred exactly. With <code class="docutils literal notranslate"><span class="pre">spotflag</span></code> 4 or without rotations at the main nodes the
 <span class="math notranslate nohighlight">\(\omega\)</span> terms vanish; with <code class="docutils literal notranslate"><span class="pre">spotflag</span></code> 4 the secondary rotations keep their own inertia.</p>
+<p><strong>Free rotations</strong> (<code class="docutils literal notranslate"><span class="pre">free_rotation</span></code>). <code class="docutils literal notranslate"><span class="pre">spotflag</span></code> 4 keeps the offset <span class="math notranslate nohighlight">\(d\)</span> fixed in space: two
+tied sheets that turn together as one body are then strained, and the moment <span class="math notranslate nohighlight">\(d \times f_s\)</span> is
+lost. With <code class="docutils literal notranslate"><span class="pre">free_rotation</span></code> the terms with <span class="math notranslate nohighlight">\(d\)</span> are those of the standard formulation, <span class="math notranslate nohighlight">\(m_s\)</span> is not
+transferred, <span class="math notranslate nohighlight">\(I_s\)</span> stays at the secondary node and <span class="math notranslate nohighlight">\(\omega_s\)</span> follows from its own moment. The power
+balance is <span class="math notranslate nohighlight">\(f_s \cdot v_s = \sum_j H_j f_s \cdot v_j + (d \times f_s) \cdot \bar\omega\)</span>. This is what
+Abaqus/Explicit does under <code class="docutils literal notranslate"><span class="pre">NO</span> <span class="pre">ROTATION</span></code> (<code class="docutils literal notranslate"><span class="pre">verif/crash/fuselage_drop</span></code>, case <code class="docutils literal notranslate"><span class="pre">tie_spin</span></code>).</p>
+<p><strong>Chains</strong> (<code class="docutils literal notranslate"><span class="pre">chain</span></code>). Let the nodes <span class="math notranslate nohighlight">\(s\)</span> of a tie U hang on nodes <span class="math notranslate nohighlight">\(j\)</span> that are secondary nodes
+of a tie T. With U before T in <code class="docutils literal notranslate"><span class="pre">model.rigid</span></code>, U moves its masses and forces to <span class="math notranslate nohighlight">\(j\)</span> first, and T
+takes them from there with those of <span class="math notranslate nohighlight">\(j\)</span> itself; for the velocities T is evaluated first and U
+again after it. Every force then arrives at nodes that carry their own motion.</p>
 <p>The tie is set in <a class="reference internal" href="#crashproof.explicit.tied.TiedType2.setup" title="crashproof.explicit.tied.TiedType2.setup"><code class="xref py py-meth docutils literal notranslate"><span class="pre">setup()</span></code></a>, after the element masses, by moving the secondary masses to
 the main nodes in <code class="docutils literal notranslate"><span class="pre">solver.mass</span></code> and <code class="docutils literal notranslate"><span class="pre">solver.Ir</span></code>; the kinetic energy of the secondary nodes
 is therefore carried by the main nodes (<code class="docutils literal notranslate"><span class="pre">solver.ke_mask</span></code> is False at the secondary nodes).
@@ -1386,6 +1410,30 @@ selected; equal distances go to the segment with the smaller <code class="docuti
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.tied.project_pairs">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.tied.</span></span><span class="sig-name descname"><span class="pre">project_pairs</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">Xs</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">P</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tri</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tied.project_pairs" title="Link to this definition">#</a></dt>
+<dd><p>Projection of each point on its own segment, as <a class="reference internal" href="#crashproof.explicit.tied.project_nodes" title="crashproof.explicit.tied.project_nodes"><code class="xref py py-func docutils literal notranslate"><span class="pre">project_nodes()</span></code></a> without the search</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>Xs</strong><span class="classifier">(ns, 3) array</span></dt><dd><p>Points.</p>
+</dd>
+<dt><strong>P</strong><span class="classifier">(ns, 4, 3) array</span></dt><dd><p>Corners of the segment of each point.</p>
+</dd>
+<dt><strong>tri</strong><span class="classifier">(ns,) bool array</span></dt><dd><p>Triangles (the third corner repeated).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>iseg, H, st, dist</strong><span class="classifier">arrays</span></dt><dd><p>As <a class="reference internal" href="#crashproof.explicit.tied.project_nodes" title="crashproof.explicit.tied.project_nodes"><code class="xref py py-func docutils literal notranslate"><span class="pre">project_nodes()</span></code></a>; <code class="docutils literal notranslate"><span class="pre">iseg</span></code> counts the points.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="crashproof.explicit.tied.shape4">
 <span class="sig-prename descclassname"><span class="pre">crashproof.explicit.tied.</span></span><span class="sig-name descname"><span class="pre">shape4</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tied.shape4" title="Link to this definition">#</a></dt>
 <dd><p>Bilinear shape functions of a 4-node segment</p>
@@ -1471,6 +1519,7 @@ extrapolate).</p>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tied.check_rigid_ties"><code class="docutils literal notranslate"><span class="pre">check_rigid_ties()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tied.project_nodes"><code class="docutils literal notranslate"><span class="pre">project_nodes()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tied.project_pairs"><code class="docutils literal notranslate"><span class="pre">project_pairs()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tied.shape4"><code class="docutils literal notranslate"><span class="pre">shape4()</span></code></a></li>
 </ul>
   </nav></div>

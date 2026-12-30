@@ -243,6 +243,22 @@ Shell elements
         perturbation 3e-10 (1,400): round-off that reaches the hourglass
         control of ShellQEPH, whose reduction in the plastic range switches
         on and off; with Barlat 1989 the strip stays at 5e-16
+    * - compiled ``Shell4FI`` (:class:`~crashproof.explicit.fused_shell.FusedShell4FI`)
+      - the pulled plate of ``check_shell_fail.py``, 64 cases, 300 increments (``verif/crash/fused/check_shell4fi.py``):
+        elastic, Johnson-Cook, tabulated and heated J2, tension failure, all failure criteria, ductile damage; 1, 3, 4, 5, 11 and
+        15 points, Simpson's rule, every option of the block, time-step deletion
+      - CPU against torch: same deleted elements, 1.3e-12 in the worst case, displacements 5e-14 or less. CUDA (A100): the 69 tests
+        of ``test_fused_shell4fi.py`` pass
+    * -
+      - square tube crushed by 19 mm between its ends, 640 elements, 3,000 increments, plastic strain up to 0.92 (``check_shell4fi.py
+        --tube 3000``)
+      - one increment from the same state 3.5e-15 or less (every 250 increments). Over the run the displacements separate from
+        torch by 9e-12 before the first fold and 2e-5 after it, the internal energy by 2e-6; two compiled runs whose
+        start differs by 1e-15 separate by 1e-11, 4e-5 and 1e-6: the folding amplifies round-off
+    * -
+      - blocks of 1 to 21 elements with SSE2, AVX2 and AVX-512 and 1, 3 and 4 threads; every element alone; increment as a tensor;
+        restart (``tests/test_fused_shell4fi.py``)
+      - the same bits
     * - compiled foams and honeycombs on ``Hex8R``, ``Hex8RAxes`` and ``Tet4``
         (:mod:`~crashproof.explicit.fused_solid`)
       - 38 cases (``verif/crash/fused/check_foam.py``): a distorted element and
@@ -292,6 +308,17 @@ Shell elements
       - ALLCT = stored energy to 5e-3 of the peak at every increment, initial
         kinetic energy given back (the default law: error > 0.1 of the peak);
         compiled = torch < 1e-12 CPU, 2.7e-12 CUDA
+    * - TYPE25 with shells that start inside each other's thickness, both laws for jumps, torch and compiled
+      - web in the thickness of a plate, moving together, without and with a small random motion
+        (``tests/test_contact_jump_shift.py``)
+      - no force without relative motion; with it the energy given out stays below the kinetic energy of the random motion (``'shift'``
+        gave out 1.2e8 there until 2026-12)
+    * - TYPE25 ``crossing='passage'`` (nodes at folds), torch and compiled, and
+        :class:`~crashproof.explicit.contact_audit.ContactAudit`
+      - node that passes the fold line of two plates (60, 120, 150 degrees) within the gap, outside of both; node that does pass a
+        mid-surface (``tests/test_contact_crossing.py``)
+      - kinetic energy kept to 1e-3 (default rule: changes of 4 to 6 % and a penetration of twice the gap at 120 and 150 degrees);
+        pushed back with its velocity to 5e-3; compiled = torch < 1e-11; sum of the audit = contact energy to 1e-9
     * - contact masses of massless tied secondary nodes
         (:func:`~crashproof.explicit.rigid.contact_masses`)
       - Shell4 skin tied (TiedType2) to a Hex8R block with massless skin
@@ -1309,6 +1336,10 @@ Constraints, walls, loads and contact
         (``tests/test_restart_compiled.py``)
       - same elements deleted, no force or energy in them afterwards, time step of the elements left;
         displacements 1e-10 (CPU), 1e-9 (CUDA)
+    * - increment after a deletion by :class:`~crashproof.explicit.failure.TimeStepErosion`
+      - every shell, solid, line and joint, a third of the elements deleted, compiled against torch and a batch against the single
+        run (``tests/test_matrix.py``)
+      - same elements left, time steps and increments 1e-9 (compiled), 1e-12 (batch); CPU only
     * - viscous hourglass work of the shells (``hg_visc_energy``)
       - Shell4 and ShellQEPH, torch and compiled: one element with a constant hourglass velocity and
         a free one (``tests/test_hg_visc_energy.py``); bolted lap
@@ -1546,10 +1577,12 @@ difference over the history divided by the largest absolute Abaqus value.
     * - ``plate_hashin``: [0/90/90/0] composite plate, Hashin with energy
         evolution, struck by a rigid cap
       - impactor displacement, velocity; ALLIE, ALLKE; ALLDMD (end 258
-        and 263 mJ)
-      - 5.9e-2, 5.5e-2 (rebound velocity 1.8 % higher); 6.0e-2, 6.7e-2;
-        9.9e-2 (1.7 % at the end); unchanged with the cap mass on its
-        reference node instead of spread over the cap's nodes
+        and 267 mJ)
+      - 4.7e-2, 5.3e-2 (rebound velocity 0.9 % higher); 4.8e-2, 5.4e-2;
+        0.23 (3.3 % at the end): the damage energy rises from 29 to 222 mJ
+        in 50 us, and the rise comes 2 to 8 us later than in Abaqus. With 5/6
+        in place of the transverse shear stiffness of the plies 5.9e-2, 5.5e-2;
+        6.0e-2, 6.7e-2; 9.9e-2 (1.7 % at the end)
     * - ``mixed_tet``: three steel columns (C3D4, C3D10M, C3D6; 96, 96, 32
         elements, tabular J2), each struck by a rigid plate whose mass is
         all on its reference node, general contact
@@ -1664,11 +1697,26 @@ Checks of :doc:`design_checks` (``tests/test_failure_index.py``, ``tests/test_qu
     * - damaged ply
       - transverse tension to three times the initiation strain, torch and compiled
       - 1/3 within 2 %, although the nominal stress has dropped
+    * - transverse shear through a section
+      - parabola, sandwich `V/d`, equilibrium of unsymmetric layups; exact solution of Pagano (1969), 7 sections, spans 10 and 50
+      - round-off; error at the interfaces up to 4.3 % and 0.2 % (``tests/test_interlaminar.py``)
+    * - transverse shear stiffness of the section
+      - sandwich strips in three-point bending and free vibration, core with two moduli, four shells, against the beam with shear;
+        element frequencies against the matrix from the forces (``tests/test_section_shear.py``, ``verif/crash/section_shear``)
+      - deflection 0.2 %, frequency 0.05 %; time step within the stability limit of each element
+    * - interlaminar and core shear in shells
+      - given shear strain, four shells, three orientations, torch and compiled, device time, batch; strip under a sine load
+      - reserve factor to 1e-4, the same interface; strip within 6 % of the exact solution
     * - natural frequencies
       - cantilever strip, simply supported plate, axial stress up to beyond the Euler load, tip mass on a
         rigid body and on an RBE2, tied strips, resultant beams
       - 0.05 % to 0.5 % on 20 to 40 elements, second order in the element size on the plate; negative eigenvalue
         beyond the Euler load
+    * - frequencies with joints
+      - shells with springs, fasteners, ties with rupture, cohesive contact, one kind and several, torch and compiled, against the matrix
+        assembled one degree of freedom at a time; two masses and a joint, RBE3 with an arm, closed pretension section
+        (``tests/test_modes_joints.py``)
+      - six frequencies to 1e-5; closed forms to 1e-6
     * - axial chain of hexahedra
       - exact frequencies of the lumped chain
       - equal to 1e-6
@@ -1718,7 +1766,7 @@ increments, all element states at the end, the time increments.
       - bit for bit
       - bit for bit
     * - Shell3, Shell4FI and Shell4 sheets, plastic (144; 10 and 22)
-      - no compiled version
+      - bit for bit
       - at most 6e-15
     * - TShell8, Penta6 and Tet4 boxes, plastic (324; 30 and 63)
       - bit for bit
@@ -1820,6 +1868,35 @@ Runs in one process are unchanged by the hooks added to the solver: 0 of the
 arrays saved by ``bitwise_build.py`` (7,648: contact, rigid bodies, ties, mixed model),
 ``bitwise_solid.py`` and ``bitwise_shell.py`` differ from the version before in any
 bit (CPU).
+
+Fuselage drop tests: small decks
+--------------------------------
+
+The decks of ``verif/crash/fuselage_drop`` have one feature each of the drop-test decks of the public F-28 data set (doi 10.5281/zenodo.7724227).
+Abaqus/Explicit 2021 in double precision against ``compare.py``, largest difference over the run in parts of the largest value:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 22 48 30
+
+    * - Case
+      - Compared
+      - Difference
+    * - ``gravity``
+      - free fall, displacement and velocity; deflection of a clamped plate, work
+      - 4e-4; 1.4e-2
+    * - ``tie_spin``
+      - two plates 5 mm apart that turn as one body: velocity of the upper one; kinetic energies of the plates, constant in both
+      - 1.4e-3; 2.2e-2 (rotary inertia of the nodes)
+    * - ``tie_push_nodes``, ``tie_chain_nodes``
+      - one tie and a chain of two, node to surface: velocities; work
+      - 8e-4; 3e-6
+    * - ``tie_push``, ``tie_chain``, ``tie_double``
+      - the same surface to surface, and nodes tied twice: velocity against impulse over mass
+      - crashproof 3e-4, 4e-4, 4e-3; Abaqus 3.1e-2, 0.26, 0.71
+    * - ``thick``
+      - fall of a plate 104.5 thick with elements of 40 x 38: path of its corners, with the first contact and the rebound
+      - 3e-3
 
 A full-scale crash model
 ------------------------

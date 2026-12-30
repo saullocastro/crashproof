@@ -833,6 +833,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rbe.html">crashproof.explicit.rbe</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied.html">crashproof.explicit.tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tie_groups.html">crashproof.explicit.tie_groups</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
@@ -849,6 +850,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_line.html">crashproof.explicit.fused_line</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_audit.html">crashproof.explicit.contact_audit</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
@@ -863,6 +865,8 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.vtk_out.html">crashproof.explicit.vtk_out</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.agent_output.html">crashproof.explicit.agent_output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1103,7 +1107,7 @@ per node; the sum is the force of a loaded edge or reference point).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd></dd>
+<dt><strong>solver</strong><span class="classifier">CrashSolver or DistributedSolver</span></dt><dd></dd>
 <dt><strong>run_dir</strong><span class="classifier">str</span></dt><dd></dd>
 <dt><strong>**kw</strong></dt><dd><p>Passed to <a class="reference internal" href="crashproof.explicit.agent_output.html#crashproof.explicit.agent_output.AgentOutput" title="crashproof.explicit.agent_output.AgentOutput"><code class="xref py py-class docutils literal notranslate"><span class="pre">AgentOutput</span></code></a> (override the deck).</p>
 </dd>
@@ -1111,7 +1115,14 @@ per node; the sum is the force of a loaded edge or reference point).</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
-<dt>AgentOutput</dt><dd></dd>
+<dt>AgentOutput or DistributedOutput</dt><dd><p>The second for a <a class="reference internal" href="crashproof.explicit.distributed.html#crashproof.explicit.distributed.DistributedSolver" title="crashproof.explicit.distributed.DistributedSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">DistributedSolver</span></code></a>; all processes call this function.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>NotImplementedError</dt><dd><p>For the contact forces <code class="docutils literal notranslate"><span class="pre">CFT</span></code> in a decomposed run, which does not gather them.</p>
+</dd>
 </dl>
 </dd>
 </dl>
@@ -1143,7 +1154,7 @@ per node; the sum is the force of a loaded edge or reference point).</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="crashproof.explicit.from_abaqus.model_from_abaqus">
-<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.from_abaqus.</span></span><span class="sig-name descname"><span class="pre">model_from_abaqus</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">strict</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell_ithick</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">c3d8</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'hex8r'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">c3d10</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'error'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">thickness_rule</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'simpson'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hg_visc_energy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'end'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.from_abaqus.model_from_abaqus" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.from_abaqus.</span></span><span class="sig-name descname"><span class="pre">model_from_abaqus</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">strict</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell_ithick</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">c3d8</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'hex8r'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">c3d10</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'error'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">thickness_rule</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'simpson'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hg_visc_energy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'end'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">s4</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'shell4fi'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.from_abaqus.model_from_abaqus" title="Link to this definition">#</a></dt>
 <dd><p>Build a <a class="reference internal" href="crashproof.explicit.model.html#crashproof.explicit.model.CrashModel" title="crashproof.explicit.model.CrashModel"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrashModel</span></code></a> from an Abaqus/Explicit deck</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -1177,6 +1188,11 @@ default of the blocks, the rule of this reader before 2026-12-22; approximated).
 (<a class="reference internal" href="crashproof.explicit.shell4.html#crashproof.explicit.shell4.Shell4" title="crashproof.explicit.shell4.Shell4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4</span></code></a>): with the viscous forces at the end of the
 increment (default) or with their mean over it, the work they do in the discrete energy
 balance. The motion is the same.</p>
+</dd>
+<dt><strong>s4</strong><span class="classifier">{‘shell4fi’, ‘qeph’, ‘shell4’}</span></dt><dd><p>Block of the <code class="docutils literal notranslate"><span class="pre">S4</span></code> shells: <code class="docutils literal notranslate"><span class="pre">'shell4fi'</span></code> (default) <a class="reference internal" href="crashproof.explicit.shell4fi.html#crashproof.explicit.shell4fi.Shell4FI" title="crashproof.explicit.shell4fi.Shell4FI"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4FI</span></code></a>, fully integrated as
+S4; <code class="docutils literal notranslate"><span class="pre">'qeph'</span></code> <a class="reference internal" href="crashproof.explicit.shell4.html#crashproof.explicit.shell4.ShellQEPH" title="crashproof.explicit.shell4.ShellQEPH"><code class="xref py py-class docutils literal notranslate"><span class="pre">ShellQEPH</span></code></a>, one point with physical stabilisation, and <code class="docutils literal notranslate"><span class="pre">'shell4'</span></code>
+<a class="reference internal" href="crashproof.explicit.shell4.html#crashproof.explicit.shell4.Shell4" title="crashproof.explicit.shell4.Shell4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4</span></code></a>, one point with viscous-elastic hourglass control as for S4R: cheaper, and reported as
+approximated.</p>
 </dd>
 </dl>
 </dd>
@@ -1277,7 +1293,9 @@ rigid body a share of its mass, <a class="reference internal" href="crashproof.e
 behavior -&gt; <a class="reference internal" href="crashproof.explicit.fastener.html#crashproof.explicit.fastener.Fasteners" title="crashproof.explicit.fastener.Fasteners"><code class="xref py py-class docutils literal notranslate"><span class="pre">Fasteners</span></code></a> (<code class="docutils literal notranslate"><span class="pre">model.abaqus.fasteners</span></code>).</p>
 <p><strong>Contact.</strong> <code class="docutils literal notranslate"><span class="pre">*CONTACT</span></code> (general contact) with <code class="docutils literal notranslate"><span class="pre">*CONTACT</span> <span class="pre">INCLUSIONS,</span> <span class="pre">ALL</span> <span class="pre">EXTERIOR</span></code>
 -&gt; one self-contact <a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.Type25" title="crashproof.explicit.contact.Type25"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type25</span></code></a> over all shell, rigid and
-exterior brick faces; <code class="docutils literal notranslate"><span class="pre">*CONTACT</span> <span class="pre">PROPERTY</span> <span class="pre">ASSIGNMENT</span></code> (global) -&gt; friction.
+exterior brick faces, with <code class="docutils literal notranslate"><span class="pre">penetration_jump='shift'</span></code> and <code class="docutils literal notranslate"><span class="pre">crossing='passage'</span></code>, which keep the energy in folding shells
+(set both attributes of the contact before the solver is made for the laws of TYPE25: <code class="docutils literal notranslate"><span class="pre">jump_shift</span> <span class="pre">=</span> <span class="pre">False</span></code>,
+<code class="docutils literal notranslate"><span class="pre">crossing</span> <span class="pre">=</span> <span class="pre">'normal'</span></code>); <code class="docutils literal notranslate"><span class="pre">*CONTACT</span> <span class="pre">PROPERTY</span> <span class="pre">ASSIGNMENT</span></code> (global) -&gt; friction.
 <code class="docutils literal notranslate"><span class="pre">*CONTACT</span> <span class="pre">PAIR</span></code> -&gt; <a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.Type7" title="crashproof.explicit.contact.Type7"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type7</span></code></a> (nodes of the first
 surface on the segments of the second), or with <code class="docutils literal notranslate"><span class="pre">*COHESIVE</span> <span class="pre">BEHAVIOR</span></code> -&gt;
 <a class="reference internal" href="crashproof.explicit.cohesive_contact.html#crashproof.explicit.cohesive_contact.CohesiveContact" title="crashproof.explicit.cohesive_contact.CohesiveContact"><code class="xref py py-class docutils literal notranslate"><span class="pre">CohesiveContact</span></code></a>. <code class="docutils literal notranslate"><span class="pre">*FRICTION</span></code> (Coulomb

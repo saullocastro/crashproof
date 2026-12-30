@@ -833,6 +833,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rbe.html">crashproof.explicit.rbe</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied.html">crashproof.explicit.tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tie_groups.html">crashproof.explicit.tie_groups</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
@@ -849,6 +850,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_line.html">crashproof.explicit.fused_line</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_audit.html">crashproof.explicit.contact_audit</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
@@ -863,6 +865,8 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.vtk_out.html">crashproof.explicit.vtk_out</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.agent_output.html">crashproof.explicit.agent_output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1133,7 +1137,9 @@ transverse shear stiffness <code class="docutils literal notranslate"><span clas
 triangle) or 2 (C0 triangle with the correction for large in-plane rotations, the
 OpenRadioss default). Default 2. <code class="docutils literal notranslate"><span class="pre">Ish3n</span> <span class="pre">=</span> <span class="pre">30,</span> <span class="pre">31</span></code> (DKT18, DKT-S3) are not implemented.</p>
 </dd>
-<dt><strong>shear_factor</strong><span class="classifier">float</span></dt><dd><p>Transverse shear factor, default 5/6.</p>
+<dt><strong>shear_factor</strong><span class="classifier">float or ‘section’</span></dt><dd><p>Transverse shear factor, default 5/6, of the mean transverse shear moduli of the plies. <code class="docutils literal notranslate"><span class="pre">'section'</span></code>: the stiffness
+of the layered section from the equilibrium of the plies, in two directions (<a class="reference internal" href="crashproof.explicit.section_shear.html#module-crashproof.explicit.section_shear" title="crashproof.explicit.section_shear"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.section_shear</span></code></a>);
+needed for a sandwich. 5/6 for a single material.</p>
 </dd>
 <dt><strong>ithick</strong><span class="classifier">bool</span></dt><dd><p>Update the thickness from the thickness strain of the points (<code class="docutils literal notranslate"><span class="pre">Ithick</span> <span class="pre">=</span> <span class="pre">1</span></code>). Default
 <code class="docutils literal notranslate"><span class="pre">False</span></code> (constant thickness).</p>
@@ -1314,6 +1320,26 @@ Manual, Stability Time Step).</p>
 <dd><p>Time-step deletion threshold <span class="math notranslate nohighlight">\(\Delta t_{del}\)</span> of the block (0: off); see the Notes.
 With <code class="xref py py-attr docutils literal notranslate"><span class="pre">dt_delete_per_element</span></code> the absolute part only (the ratio applies per
 element)</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.shell3.Shell3.dt_of_deleted">
+<span class="sig-name descname"><span class="pre">dt_of_deleted</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.shell3.Shell3.dt_of_deleted" title="Link to this definition">#</a></dt>
+<dd><p>Time steps of deleted elements: the first ones, or infinite with a time-step option</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver (not used).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(ne,) tensor</dt><dd><p>The value of the time steps on the current geometry for an element that is not active, in the time unit of the model.</p>
+</dd>
+</dl>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py method">
@@ -1601,6 +1627,7 @@ the step has not fallen.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell3.Shell3"><code class="docutils literal notranslate"><span class="pre">Shell3</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell3.Shell3.char_length"><code class="docutils literal notranslate"><span class="pre">Shell3.char_length()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell3.Shell3.dt_delete_threshold"><code class="docutils literal notranslate"><span class="pre">Shell3.dt_delete_threshold()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell3.Shell3.dt_of_deleted"><code class="docutils literal notranslate"><span class="pre">Shell3.dt_of_deleted()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell3.Shell3.forces"><code class="docutils literal notranslate"><span class="pre">Shell3.forces()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell3.Shell3.frequency_ratio"><code class="docutils literal notranslate"><span class="pre">Shell3.frequency_ratio()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell3.Shell3.geometry"><code class="docutils literal notranslate"><span class="pre">Shell3.geometry()</span></code></a></li>

@@ -833,6 +833,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rbe.html">crashproof.explicit.rbe</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied.html">crashproof.explicit.tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tie_groups.html">crashproof.explicit.tie_groups</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
@@ -849,6 +850,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_line.html">crashproof.explicit.fused_line</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_audit.html">crashproof.explicit.contact_audit</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
@@ -863,6 +865,8 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.vtk_out.html">crashproof.explicit.vtk_out</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.agent_output.html">crashproof.explicit.agent_output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1020,7 +1024,8 @@ limited to the number of unknowns.</p>
 <dt><strong>res_floor</strong><span class="classifier">float, optional</span></dt><dd><p>No iteration when <span class="math notranslate nohighlight">\(\|r_0\|^2\)</span> is below this value, in force squared units of the model
 (OpenRadioss: 1e-10). Default 1e-10.</p>
 </dd>
-<dt><strong>blocks</strong><span class="classifier">sequence of int, optional</span></dt><dd><p>Indices into <code class="docutils literal notranslate"><span class="pre">model.blocks</span></code> of the scaled blocks. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: all blocks.</p>
+<dt><strong>blocks</strong><span class="classifier">sequence of int, optional</span></dt><dd><p>Indices into <code class="docutils literal notranslate"><span class="pre">model.blocks</span></code> of the scaled blocks. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: all blocks
+with elements (gravity is a block without).</p>
 </dd>
 <dt><strong>elements</strong><span class="classifier">dict, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">{block</span> <span class="pre">index:</span> <span class="pre">(ne,)</span> <span class="pre">bool</span> <span class="pre">array}</span></code>: the scaled elements of a block (a part selection,
 as the part group of <code class="docutils literal notranslate"><span class="pre">/AMS</span></code>). Default: all elements of the scaled blocks.</p>
@@ -1447,6 +1452,26 @@ dofs, zero elsewhere (<span class="math notranslate nohighlight">\(\Delta\mathbf
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.ams.AMS.scaled_ids">
+<span class="sig-name descname"><span class="pre">scaled_ids</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">blocks</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ams.AMS.scaled_ids" title="Link to this definition">#</a></dt>
+<dd><p>Indices of the scaled blocks</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>blocks</strong><span class="classifier">list</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">model.blocks</span></code>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>list of int</dt><dd><p><code class="docutils literal notranslate"><span class="pre">blocks</span></code> of the class, or by default all but those without elements (<code class="docutils literal notranslate"><span class="pre">no_elements</span></code>: gravity, a fixed time step).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.ams.AMS.setup">
 <span class="sig-name descname"><span class="pre">setup</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ams.AMS.setup" title="Link to this definition">#</a></dt>
 <dd><p>Element data, initial added masses and rotary inertias, time step</p>
@@ -1618,6 +1643,7 @@ nodes of the wall that belong to a rigid body keep the rule of the lumped mass.<
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ams.AMS.next_dt"><code class="docutils literal notranslate"><span class="pre">AMS.next_dt()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ams.AMS.overwrite_work"><code class="docutils literal notranslate"><span class="pre">AMS.overwrite_work()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ams.AMS.reactions"><code class="docutils literal notranslate"><span class="pre">AMS.reactions()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ams.AMS.scaled_ids"><code class="docutils literal notranslate"><span class="pre">AMS.scaled_ids()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ams.AMS.setup"><code class="docutils literal notranslate"><span class="pre">AMS.setup()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ams.AMS.total_mass"><code class="docutils literal notranslate"><span class="pre">AMS.total_mass()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ams.AMS.touch_dt"><code class="docutils literal notranslate"><span class="pre">AMS.touch_dt()</span></code></a></li>

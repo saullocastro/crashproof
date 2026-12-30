@@ -833,6 +833,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rbe.html">crashproof.explicit.rbe</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied.html">crashproof.explicit.tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tie_groups.html">crashproof.explicit.tie_groups</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
@@ -849,6 +850,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_line.html">crashproof.explicit.fused_line</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_audit.html">crashproof.explicit.contact_audit</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
@@ -863,6 +865,8 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.vtk_out.html">crashproof.explicit.vtk_out</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.agent_output.html">crashproof.explicit.agent_output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1049,104 +1053,111 @@ the normal is within 0.1 degree of X)</p></td>
 control of one-point quadrilaterals (<code class="docutils literal notranslate"><span class="pre">hgf</span></code> of
 Shell4; optional, crashproof only)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements/beam/id</span></code> (ne,)</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements/shell/stabilisation</span></code></p></td>
+<td><p>(ne, 12) stresses of the physical stabilisation of ShellQEPH (<code class="docutils literal notranslate"><span class="pre">hgs</span></code>), with
+<code class="docutils literal notranslate"><span class="pre">stabilisation_energy</span></code> (ne,), their part of the internal energy, and
+<code class="docutils literal notranslate"><span class="pre">drilling</span></code> (ne, 7), the stresses of its drilling model <code class="docutils literal notranslate"><span class="pre">'zhu'</span></code>;
+<code class="docutils literal notranslate"><span class="pre">drilling_moment</span></code> (ne, 4), those of the drilling stiffness (<code class="docutils literal notranslate"><span class="pre">mdr</span></code>)
+(optional, crashproof only)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements/beam/id</span></code> (ne,)</p></td>
 <td><p>beam element identifiers</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements/beam/force_local</span></code> (ne, 3)</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements/beam/force_local</span></code> (ne, 3)</p></td>
 <td><p>axial force and shears <code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">V2</span> <span class="pre">V3</span></code> in the beam
 local axes (Abaqus <code class="docutils literal notranslate"><span class="pre">SF1</span> <span class="pre">SF2</span> <span class="pre">SF3</span></code>)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements/beam/moment_local</span></code> (ne, 3)</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements/beam/moment_local</span></code> (ne, 3)</p></td>
 <td><p>bending moments about the local 2 and 3 axes and
 the torque, <code class="docutils literal notranslate"><span class="pre">M2</span> <span class="pre">M3</span> <span class="pre">T</span></code> (Abaqus <code class="docutils literal notranslate"><span class="pre">SM1</span> <span class="pre">SM2</span> <span class="pre">SM3</span></code>)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements/beam/epsp</span></code> (ne,)</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements/beam/epsp</span></code> (ne,)</p></td>
 <td><p>equivalent plastic strain of the section (optional; without
 it a plastic beam starts with its first yield stress)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements/beam/axes</span></code> (ne, 3, 3)</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements/beam/axes</span></code> (ne, 3, 3)</p></td>
 <td><p>local axes, rows <code class="docutils literal notranslate"><span class="pre">x</span> <span class="pre">y</span> <span class="pre">z</span></code>, global components (optional;
 without them the axes of the block on the deformed beam)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements/beam/twist</span></code> (ne,)</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements/beam/twist</span></code> (ne,)</p></td>
 <td><p>twist per length of the finite-twist term (optional)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements/beam/shear_strain</span></code> (ne, 2)</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements/beam/shear_strain</span></code> (ne, 2)</p></td>
 <td><p>shear strains of the section axes along <code class="docutils literal notranslate"><span class="pre">y</span></code> and <code class="docutils literal notranslate"><span class="pre">z</span></code>, blocks with
 <code class="docutils literal notranslate"><span class="pre">shear_axes='section'</span></code> (optional: from the shear forces)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements/beam/active</span></code> (ne,)</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements/beam/active</span></code> (ne,)</p></td>
 <td><p>0 for removed elements (optional)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements/beam/removal</span></code> (ne,)</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements/beam/removal</span></code> (ne,)</p></td>
 <td><p>factor of the resultants of an element that is being removed,
 1 to 0 (optional, crashproof only)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements/fibre_beam/id</span></code> (ne,)</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements/fibre_beam/id</span></code> (ne,)</p></td>
 <td><p>beams integrated over their section</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements/fibre_beam/npoints</span></code> (ne,)</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements/fibre_beam/npoints</span></code> (ne,)</p></td>
 <td><p>section points of each element (np below: the largest)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements/fibre_beam/stress</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements/fibre_beam/stress</span></code></p></td>
 <td><p>(ne, np, 3) <code class="docutils literal notranslate"><span class="pre">xx</span> <span class="pre">xy</span> <span class="pre">xz</span></code> at the points, local axes</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements/fibre_beam/epsp</span></code>, <code class="docutils literal notranslate"><span class="pre">rate</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements/fibre_beam/epsp</span></code>, <code class="docutils literal notranslate"><span class="pre">rate</span></code></p></td>
 <td><p>(ne, np) equivalent plastic strain, filtered strain rate
 (optional)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements/fibre_beam/temperature</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements/fibre_beam/temperature</span></code></p></td>
 <td><p>(ne, np) temperature of the points (optional)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements/fibre_beam/failed</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements/fibre_beam/failed</span></code></p></td>
 <td><p>(ne, np) 1 for failed points (optional)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements/fibre_beam/shear_elastic</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements/fibre_beam/shear_elastic</span></code></p></td>
 <td><p>(ne, 2) section shears that the points do not carry
 (<code class="docutils literal notranslate"><span class="pre">shear='elastic'</span></code>; optional)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements/fibre_beam/torque_elastic</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements/fibre_beam/torque_elastic</span></code></p></td>
 <td><p>(ne,) torque that the points do not carry (optional)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements/fibre_beam/twist</span></code> (ne,)</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements/fibre_beam/twist</span></code> (ne,)</p></td>
 <td><p>twist per length of the finite-twist term (optional)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements/fibre_beam/shear_strain</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements/fibre_beam/shear_strain</span></code></p></td>
 <td><p>(ne, 2) as for <code class="docutils literal notranslate"><span class="pre">beam</span></code> (optional)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements/fibre_beam/axes</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements/fibre_beam/axes</span></code></p></td>
 <td><p>(ne, 3, 3) local axes, rows <code class="docutils literal notranslate"><span class="pre">x</span> <span class="pre">y</span> <span class="pre">z</span></code>, global components (optional)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements/fibre_beam/active</span></code> (ne,)</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements/fibre_beam/active</span></code> (ne,)</p></td>
 <td><p>0 for removed elements (optional)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">.../force_local</span></code>, <code class="docutils literal notranslate"><span class="pre">moment_local</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">.../force_local</span></code>, <code class="docutils literal notranslate"><span class="pre">moment_local</span></code></p></td>
 <td><p>as for <code class="docutils literal notranslate"><span class="pre">beam</span></code> (information: they follow from the points)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements/quadratic_beam/...</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements/quadratic_beam/...</span></code></p></td>
 <td><p>as <code class="docutils literal notranslate"><span class="pre">fibre_beam</span></code> with the two integration points of the length
 after <code class="docutils literal notranslate"><span class="pre">ne</span></code>: <code class="docutils literal notranslate"><span class="pre">stress</span></code> (ne, 2, np, 3), <code class="docutils literal notranslate"><span class="pre">epsp</span></code> (ne, 2, np),
 <code class="docutils literal notranslate"><span class="pre">force_local</span></code> (ne, 2, 3), …; <code class="docutils literal notranslate"><span class="pre">id</span></code>, <code class="docutils literal notranslate"><span class="pre">npoints</span></code>, <code class="docutils literal notranslate"><span class="pre">active</span></code> (ne,)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements/truss/id</span></code> (ne,)</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements/truss/id</span></code> (ne,)</p></td>
 <td><p>truss identifiers</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements/truss/force</span></code> (ne,)</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements/truss/force</span></code> (ne,)</p></td>
 <td><p>axial force, tension positive (Abaqus <code class="docutils literal notranslate"><span class="pre">SF1</span></code>)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements/truss/area</span></code> (ne,)</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements/truss/area</span></code> (ne,)</p></td>
 <td><p>current area (optional: from the length and the area rule)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">elements/truss/epsp</span></code>, <code class="docutils literal notranslate"><span class="pre">rate</span></code>,</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">elements/truss/epsp</span></code>, <code class="docutils literal notranslate"><span class="pre">rate</span></code>,</p></td>
 <td><p>(ne,) as for <code class="docutils literal notranslate"><span class="pre">fibre_beam</span></code> (optional)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">temperature</span></code>, <code class="docutils literal notranslate"><span class="pre">active</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">temperature</span></code>, <code class="docutils literal notranslate"><span class="pre">active</span></code></p></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">pretension/&lt;name&gt;/delta</span></code> (k,)</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">pretension/&lt;name&gt;/delta</span></code> (k,)</p></td>
 <td><p>tightening adjustment of a pretension section</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">pretension/&lt;name&gt;/force</span></code> (k,)</p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">pretension/&lt;name&gt;/force</span></code> (k,)</p></td>
 <td><p>force across it</p></td>
 </tr>
 </tbody>
@@ -1540,7 +1551,9 @@ without the nodes whose <code class="docutils literal notranslate"><span class="
 <dt class="sig sig-object py" id="crashproof.explicit.handover.state_from_solver">
 <span class="sig-prename descclassname"><span class="pre">crashproof.explicit.handover.</span></span><span class="sig-name descname"><span class="pre">state_from_solver</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">source</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'crashproof'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">contact</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">missing</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'error'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.handover.state_from_solver" title="Link to this definition">#</a></dt>
 <dd><p>The current state of a solver as a <a class="reference internal" href="#crashproof.explicit.handover.PreloadState" title="crashproof.explicit.handover.PreloadState"><code class="xref py py-class docutils literal notranslate"><span class="pre">PreloadState</span></code></a></p>
-<p>Displacements include <code class="docutils literal notranslate"><span class="pre">model.u_offset</span></code> (a run started by <a class="reference internal" href="#crashproof.explicit.handover.apply_state" title="crashproof.explicit.handover.apply_state"><code class="xref py py-func docutils literal notranslate"><span class="pre">apply_state()</span></code></a>); shell
+<p>The velocities are those of the current time, <span class="math notranslate nohighlight">\(v^n = v^{n-1/2} + \tfrac12\Delta t\,a^n\)</span>: the run that starts from the state takes them so
+and its first half-step velocity is that of the run that goes on.
+Displacements include <code class="docutils literal notranslate"><span class="pre">model.u_offset</span></code> (a run started by <a class="reference internal" href="#crashproof.explicit.handover.apply_state" title="crashproof.explicit.handover.apply_state"><code class="xref py py-func docutils literal notranslate"><span class="pre">apply_state()</span></code></a>); shell
 stresses in global axes at the section points; beam resultants in the beam local axes, with the axes and the
 plastic strain of the section, fibre and quadratic beams with the
 stresses and state of their points, trusses with their force and area;

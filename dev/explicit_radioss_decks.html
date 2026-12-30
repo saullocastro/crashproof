@@ -972,20 +972,25 @@ displacement</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">penetration_jump</span></code> (<code class="docutils literal notranslate"><span class="pre">True</span></code>); <code class="docutils literal notranslate"><span class="pre">'shift'</span></code>: energy-conserving
 shift of the penetration reference instead</p></td>
 </tr>
-<tr class="row-odd"><td><p>start of the run</p></td>
+<tr class="row-odd"><td><p>TYPE25 side of a node</p></td>
+<td><p>carried to the next segment by the sign of the product of the normals</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">crossing</span></code> (<code class="docutils literal notranslate"><span class="pre">'normal'</span></code>); <code class="docutils literal notranslate"><span class="pre">'passage'</span></code>: behind a segment only after passing it, right also at
+folds of more than 90 degrees (<a class="reference internal" href="contact.html"><span class="doc">Penalty contact</span></a>)</p></td>
+</tr>
+<tr class="row-even"><td><p>start of the run</p></td>
 <td><p>a cycle 0 with a zero increment gives the viscous forces of the
 initial velocities</p></td>
 <td><p>built in</p></td>
 </tr>
-<tr class="row-even"><td><p>rigid-wall output</p></td>
+<tr class="row-odd"><td><p>rigid-wall output</p></td>
 <td><p>impulses that lag one increment</p></td>
 <td><p>in the time-history writer</p></td>
 </tr>
-<tr class="row-odd"><td><p>conventional mass scaling</p></td>
+<tr class="row-even"><td><p>conventional mass scaling</p></td>
 <td><p>added per node from a nodal time step</p></td>
 <td><p>added per element (same increment)</p></td>
 </tr>
-<tr class="row-even"><td><p>strain-rate filter</p></td>
+<tr class="row-odd"><td><p>strain-rate filter</p></td>
 <td><p>10 kHz cut-off by default, in deck time units</p></td>
 <td><p>built in</p></td>
 </tr>

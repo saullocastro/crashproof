@@ -79,6 +79,7 @@ Constraints, walls, loads and contact
     crashproof.explicit.rbe
     crashproof.explicit.tied
     crashproof.explicit.tied_rupture
+    crashproof.explicit.tie_groups
     crashproof.explicit.fastener
     crashproof.explicit.pretension
     crashproof.explicit.rwall
@@ -100,6 +101,7 @@ Compiled code
     crashproof.explicit.fused_line
     crashproof.explicit.fused_joint
     crashproof.explicit.fused_contact
+    crashproof.explicit.contact_audit
     crashproof.explicit.fused_rigid
     crashproof.explicit.fused_tied
     crashproof.explicit.step_graph
@@ -119,6 +121,8 @@ Initial state, control and output
     crashproof.explicit.vtk_out
     crashproof.explicit.agent_output
     crashproof.explicit.failure_index
+    crashproof.explicit.interlaminar
+    crashproof.explicit.section_shear
     crashproof.explicit.quasi_static
     crashproof.explicit.modes
 

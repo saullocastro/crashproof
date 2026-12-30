@@ -60,8 +60,8 @@ the deck: a node may not be tied to a segment whose nodes are secondary nodes
 of another tie. Each tie hands the forces of its secondary nodes to its main
 nodes once per increment, so the force that arrives at a node tied itself
 would be lost. Tie both to the same main surface, or exchange the main and
-the secondary side of one tie. This holds for ``*TIE`` and ``/INTER/TYPE2``
-of the readers and for the compiled ties.
+the secondary side of one tie. This holds for ``/INTER/TYPE2`` and for the
+compiled ties; the Abaqus reader puts chained ``*TIE`` in order (below).
 
 Several ties may have main nodes in common. Their forces, moments, masses and
 inertias add up, as with one tie that has all the secondary nodes. (Before
@@ -84,6 +84,14 @@ transfers the ties before the elements, whatever their order in
 ``model.rigid``, so that the elements also include the tied masses. The tied
 (secondary) nodes themselves may not be nodes of such an element. (Before
 2026-12-24 the force of such a tie was lost at the dependent nodes.)
+
+**Free rotations and chains.** Sheets that are riveted or glued often lie at the distance of their middle surfaces, and their
+nodes keep their own rotations (Abaqus ``*TIE, NO ROTATION``). With ``free_rotation=True`` the offset turns with the main segment and its
+moment acts on it, while the rotation of the secondary node stays free; ``Spotflag`` 4 instead holds the offset fixed in space, so two tied sheets
+that turn together are strained. In built-up structures the ties also meet: a frame is tied to a clip and the clip to the skin.
+:func:`~crashproof.explicit.tie_groups.group_ties` orders such ties in levels (``chain=True``: the refusal above is for ties that stand in the model
+without it), holds a node that is tied twice by :class:`~crashproof.explicit.tie_groups.TiePenalty` at its second main surface, and
+:class:`~crashproof.explicit.tie_groups.TiedPairs` leaves the joined nodes and segments out of a general contact. The Abaqus reader uses all three.
 
 **TYPE2 with rupture** (``Spotflag`` 20-22, glue and spot welds with
 failure): :class:`~crashproof.explicit.tied_rupture.TiedType2Rupture`, a block

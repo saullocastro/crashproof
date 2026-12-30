@@ -1,0 +1,6 @@
+﻿crashproof.explicit.section\_shear
+==================================
+
+.. automodule:: crashproof.explicit.section_shear
+    :members:
+    :show-inheritance:

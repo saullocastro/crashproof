@@ -869,7 +869,8 @@ run folder (<a class="reference internal" href="explicit_agent_output.html"><spa
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">crashproof.results</span> <span class="pre">runs/panel</span></code> prints the same results, and <code class="docutils literal notranslate"><span class="pre">checks_passed</span></code> of the
-summary includes them. <a class="reference internal" href="notebooks/ex_design_checks.html"><span class="doc">Design checks of a composite cantilever panel</span></a> is a complete example.</p>
+summary includes them. <a class="reference internal" href="notebooks/ex_design_checks.html"><span class="doc">Design checks of a composite cantilever panel</span></a> is a complete example, <a class="reference internal" href="notebooks/ex_sandwich_fasteners.html"><span class="doc">Design check of a bolted sandwich panel</span></a>
+one with a sandwich and bolts.</p>
 <section id="strength-assessment">
 <h2>Strength assessment<a class="headerlink" href="#strength-assessment" title="Link to this heading">#</a></h2>
 <section id="reserve-factor">
@@ -884,8 +885,8 @@ terms in the stress,</p>
 RF = \frac{-b + \sqrt{b^2 + 4a}}{2a},\]</div>
 <p>and <span class="math notranslate nohighlight">\(1/F\)</span> is another number: it is too high for <span class="math notranslate nohighlight">\(F &lt; 1\)</span> and too low for <span class="math notranslate nohighlight">\(F &gt; 1\)</span>. All the criteria here
 are evaluated as a stress exposure <span class="math notranslate nohighlight">\(f\)</span>, homogeneous of degree one in the stress, so that <span class="math notranslate nohighlight">\(RF = 1/f\)</span> exactly.</p>
-<div class="pst-scrollable-table-container"><table class="table" id="id3">
-<caption><span class="caption-text">Criteria</span><a class="headerlink" href="#id3" title="Link to this table">#</a></caption>
+<div class="pst-scrollable-table-container"><table class="table" id="id6">
+<caption><span class="caption-text">Criteria</span><a class="headerlink" href="#id6" title="Link to this table">#</a></caption>
 <colgroup>
 <col style="width: 18.0%" />
 <col style="width: 42.0%" />
@@ -923,6 +924,14 @@ are evaluated as a stress exposure <span class="math notranslate nohighlight">\(
 <td><p><code class="docutils literal notranslate"><span class="pre">yield</span></code>, <code class="docutils literal notranslate"><span class="pre">ultimate</span></code> (one or both)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">yield</span></code>, <code class="docutils literal notranslate"><span class="pre">ultimate</span></code></p></td>
 </tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">'interlaminar'</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">S13</span></code>, <code class="docutils literal notranslate"><span class="pre">S23</span></code> or <code class="docutils literal notranslate"><span class="pre">S</span></code>; <code class="docutils literal notranslate"><span class="pre">ZT</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">shear</span></code>, <code class="docutils literal notranslate"><span class="pre">tension</span></code> (<a class="reference internal" href="_autosummary/crashproof.explicit.interlaminar.html#crashproof.explicit.interlaminar.Interlaminar" title="crashproof.explicit.interlaminar.Interlaminar"><code class="xref py py-class docutils literal notranslate"><span class="pre">Interlaminar</span></code></a>), see <a class="reference internal" href="#design-checks-interlaminar"><span class="std std-ref">Delamination and core shear</span></a></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">'core_shear'</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">S13</span></code>, <code class="docutils literal notranslate"><span class="pre">S23</span></code> or <code class="docutils literal notranslate"><span class="pre">S</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">shear</span></code> (<a class="reference internal" href="_autosummary/crashproof.explicit.interlaminar.html#crashproof.explicit.interlaminar.CoreShear" title="crashproof.explicit.interlaminar.CoreShear"><code class="xref py py-class docutils literal notranslate"><span class="pre">CoreShear</span></code></a>)</p></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -950,9 +959,108 @@ yielding, buckling or a change of contact it only describes the local stress sta
 <code class="docutils literal notranslate"><span class="pre">'von_mises'</span></code> with an ultimate stress the stress of a yielded point stays near the flow stress: judge
 yielded parts by their plastic strain.</p></li>
 </ul>
-<p>Transverse shear stresses and the stresses between plies are not checked. Resultant beams
-(<a class="reference internal" href="_autosummary/crashproof.explicit.beam.html#crashproof.explicit.beam.Beam" title="crashproof.explicit.beam.Beam"><code class="xref py py-class docutils literal notranslate"><span class="pre">Beam</span></code></a>), springs and cohesive elements have no stress tensor and are listed
-in <code class="docutils literal notranslate"><span class="pre">not_assessed</span></code>.</p>
+<p>Resultant beams (<a class="reference internal" href="_autosummary/crashproof.explicit.beam.html#crashproof.explicit.beam.Beam" title="crashproof.explicit.beam.Beam"><code class="xref py py-class docutils literal notranslate"><span class="pre">Beam</span></code></a>) and springs have no stress tensor and are listed in <code class="docutils literal notranslate"><span class="pre">not_assessed</span></code>.</p>
+</section>
+<section id="delamination-and-core-shear">
+<span id="design-checks-interlaminar"></span><h3>Delamination and core shear<a class="headerlink" href="#delamination-and-core-shear" title="Link to this heading">#</a></h3>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">rules</span> <span class="o">=</span> <span class="p">[</span><span class="n">Rule</span><span class="p">(</span><span class="s1">'puck'</span><span class="p">,</span> <span class="n">skin_strengths</span><span class="p">,</span> <span class="n">material</span><span class="o">=</span><span class="n">skin</span><span class="p">),</span>
+         <span class="n">Rule</span><span class="p">(</span><span class="s1">'interlaminar'</span><span class="p">,</span> <span class="nb">dict</span><span class="p">(</span><span class="n">S13</span><span class="o">=</span><span class="mf">90.</span><span class="p">,</span> <span class="n">S23</span><span class="o">=</span><span class="mf">50.</span><span class="p">)),</span>
+         <span class="n">Rule</span><span class="p">(</span><span class="s1">'core_shear'</span><span class="p">,</span> <span class="nb">dict</span><span class="p">(</span><span class="n">S</span><span class="o">=</span><span class="mf">1.2</span><span class="p">),</span> <span class="n">material</span><span class="o">=</span><span class="n">foam</span><span class="p">)]</span>        <span class="c1"># or plies=[2]</span>
+</pre></div>
+</div>
+<p>The strengths are input. Without them the check is not made, and <code class="docutils literal notranslate"><span class="pre">not_assessed</span></code> has an entry for the laminate with <code class="docutils literal notranslate"><span class="pre">check</span></code>
+<code class="docutils literal notranslate"><span class="pre">'interlaminar'</span></code> or <code class="docutils literal notranslate"><span class="pre">'core_shear'</span></code>.</p>
+<p><strong>Stresses in shells.</strong> A shell element has one transverse shear force per direction. <a class="reference internal" href="_autosummary/crashproof.explicit.interlaminar.html#crashproof.explicit.interlaminar.TransverseShear" title="crashproof.explicit.interlaminar.TransverseShear"><code class="xref py py-class docutils literal notranslate"><span class="pre">TransverseShear</span></code></a>
+distributes it through the plies from equilibrium, with the method of Rolfes and Rohwer <a class="reference internal" href="#rr97" id="id1"><span>[RR97]</span></a>: the stresses in the plane follow
+lamination theory, their gradients follow from the shear forces for two cylindrical bending modes in the 0 and 90 directions of the
+section, and the gradients of the membrane forces are neglected. The coupling of an unsymmetric layup is included. A homogeneous
+section gives the parabola with <span class="math notranslate nohighlight">\(1.5\,V/h\)</span>, a sandwich with thin faces <span class="math notranslate nohighlight">\(V/d\)</span> in the core, <span class="math notranslate nohighlight">\(d\)</span> the distance of the middle planes of the
+faces.</p>
+<p><strong>Where it is checked.</strong> <code class="docutils literal notranslate"><span class="pre">'interlaminar'</span></code> checks every interface between plies with two moduli, in the fibre axes of both plies, and
+inside the plies: in [90/0/90] the largest stress is in the middle of the 0 ply. <code class="docutils literal notranslate"><span class="pre">'core_shear'</span></code> checks the layer that the rule names at both
+surfaces and inside. The criterion is quadratic, <span class="math notranslate nohighlight">\((\tau_{13}/S_{13})^2 + (\tau_{23}/S_{23})^2 \le 1\)</span>. The results name the
+<code class="docutils literal notranslate"><span class="pre">interface</span></code> <span class="math notranslate nohighlight">\(k\)</span> (between the plies <span class="math notranslate nohighlight">\(k\)</span> and <span class="math notranslate nohighlight">\(k + 1\)</span>), the <code class="docutils literal notranslate"><span class="pre">ply</span></code> whose axes govern, and the position <code class="docutils literal notranslate"><span class="pre">zeta</span></code>.</p>
+<p><strong>Tension through the thickness.</strong> A shell has no such stress. The term <span class="math notranslate nohighlight">\((\langle\sigma_{33}\rangle/Z_T)^2\)</span> of Brewer and Lagace <a class="reference internal" href="#bl88" id="id2"><span>[BL88]</span></a> is
+used in solid elements (<a class="reference internal" href="_autosummary/crashproof.explicit.hex8r.html#crashproof.explicit.hex8r.Hex8R" title="crashproof.explicit.hex8r.Hex8R"><code class="xref py py-class docutils literal notranslate"><span class="pre">Hex8R</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.tshell.html#crashproof.explicit.tshell.TShell8" title="crashproof.explicit.tshell.TShell8"><code class="xref py py-class docutils literal notranslate"><span class="pre">TShell8</span></code></a>,
+<a class="reference internal" href="_autosummary/crashproof.explicit.tetpenta.html#crashproof.explicit.tetpenta.Penta6" title="crashproof.explicit.tetpenta.Penta6"><code class="xref py py-class docutils literal notranslate"><span class="pre">Penta6</span></code></a>; the plane of the layer is that of the nodes 1-4) and in cohesive elements, when the rule names
+their part, block or material. <code class="docutils literal notranslate"><span class="pre">Rule('interlaminar')</span></code> without strengths takes those of the cohesive law.</p>
+<div class="pst-scrollable-table-container"><table class="table" id="id7">
+<caption><span class="caption-text">Largest shear stress and stress at the interfaces, in units of <span class="math notranslate nohighlight">\(V/h\)</span>: recovered / exact solution of Pagano <a class="reference internal" href="#pag69" id="id3"><span>[PAG69]</span></a> - 1</span><a class="headerlink" href="#id7" title="Link to this table">#</a></caption>
+<colgroup>
+<col style="width: 28.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Section</p></th>
+<th class="head"><p>span/thickness 4</p></th>
+<th class="head"><p>10</p></th>
+<th class="head"><p>20</p></th>
+<th class="head"><p>50</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>homogeneous, maximum (1.5)</p></td>
+<td><p>+0.5 %</p></td>
+<td><p>+0.1 %</p></td>
+<td><p>0.0 %</p></td>
+<td><p>0.0 %</p></td>
+</tr>
+<tr class="row-odd"><td><p>[0/90/0], maximum</p></td>
+<td><p>+12 %</p></td>
+<td><p>+4.3 %</p></td>
+<td><p>+1.1 %</p></td>
+<td><p>+0.2 %</p></td>
+</tr>
+<tr class="row-even"><td><p>[0/90], maximum</p></td>
+<td><p>+8.4 %</p></td>
+<td><p>+1.5 %</p></td>
+<td><p>+0.4 %</p></td>
+<td><p>+0.1 %</p></td>
+</tr>
+<tr class="row-odd"><td><p>[0/90], interface</p></td>
+<td><p>-14 %</p></td>
+<td><p>-3.2 %</p></td>
+<td><p>-0.8 %</p></td>
+<td><p>-0.1 %</p></td>
+</tr>
+<tr class="row-even"><td><p>[0/90/90/0], maximum</p></td>
+<td><p>+9.5 %</p></td>
+<td><p>+2.3 %</p></td>
+<td><p>+0.6 %</p></td>
+<td><p>+0.1 %</p></td>
+</tr>
+<tr class="row-odd"><td><p>[90/0/90], maximum</p></td>
+<td><p>+5.6 %</p></td>
+<td><p>+1.0 %</p></td>
+<td><p>+0.3 %</p></td>
+<td><p>+0.1 %</p></td>
+</tr>
+<tr class="row-even"><td><p>sandwich 1/20/1, core interfaces, largest difference</p></td>
+<td><p>9 %</p></td>
+<td><p>1.6 %</p></td>
+<td><p>0.4 %</p></td>
+<td><p>0.1 %</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The strip is simply supported under a sine pressure, plane strain; the laminates have the material of the paper (<span class="math notranslate nohighlight">\(E_L/E_T = 25\)</span>), the sandwich
+isotropic faces and a core with a thousandth of their modulus (<code class="docutils literal notranslate"><span class="pre">verif/crash/interlaminar/pagano.py</span></code>). The error is that of lamination
+theory and falls with the square of the span. The recovery is on the safe side for the largest stress of these laminates, but not at each
+interface: near a loaded or supported edge of a thick part leave a margin, or use solid elements. In a very short sandwich
+(span 4) with unequal faces the faces bend on their own: the largest shear stress is then in a face, and twice the value of the recovery.</p>
+<p><strong>What is not covered.</strong> Free edges, holes, ply drops, inserts and concentrated loads: their stresses are three-dimensional. The
+distribution uses the elastic stiffnesses of the start, also after damage. A one-point element has the shear force of its centre.</p>
+<p><strong>Stiffness of a sandwich in shear.</strong> The shells take the mean of the transverse shear moduli of the plies times <code class="docutils literal notranslate"><span class="pre">shear_factor</span></code> (5/6). In a
+sandwich the faces dominate this mean, and the shell is far too stiff in shear. The shear force of a statically determinate part is
+right all the same; deflections and natural frequencies are not. The assessment then gives a note with the factor to use. The right stiffness is
+computed by the shells with <code class="docutils literal notranslate"><span class="pre">shear_factor='section'</span></code> (<a class="reference internal" href="composites.html#section-shear"><span class="std std-ref">Transverse shear stiffness of a section</span></a>):</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">ShellQEPH</span><span class="p">(</span><span class="n">conn</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">section</span><span class="p">,</span> <span class="n">shear_factor</span><span class="o">=</span><span class="s1">'section'</span><span class="p">)</span>
+</pre></div>
+</div>
 </section>
 <section id="envelope-and-output">
 <h3>Envelope and output<a class="headerlink" href="#envelope-and-output" title="Link to this heading">#</a></h3>
@@ -975,10 +1083,13 @@ vibrations that matter.</p>
 <td><p>envelope up to the time of the frame; <code class="docutils literal notranslate"><span class="pre">RF</span></code> at most 1000, <code class="docutils literal notranslate"><span class="pre">nan</span></code> where nothing is checked;
 <code class="docutils literal notranslate"><span class="pre">RF_mode</span></code> is an index in <code class="docutils literal notranslate"><span class="pre">strength.labels</span></code> of the summary</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">summary.json</span></code>: <code class="docutils literal notranslate"><span class="pre">strength</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">fields.h5</span></code>: <code class="docutils literal notranslate"><span class="pre">element/RF_interface</span></code></p></td>
+<td><p>with a rule for the transverse shear of a section: the governing interface, -1 where another check governs</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">summary.json</span></code>: <code class="docutils literal notranslate"><span class="pre">strength</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">min_rf</span></code>, <code class="docutils literal notranslate"><span class="pre">required_rf</span></code>, <code class="docutils literal notranslate"><span class="pre">passed</span></code> and one row per block, the worst first</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">summary.json</span></code>: check <code class="docutils literal notranslate"><span class="pre">reserve_factor</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">summary.json</span></code>: check <code class="docutils literal notranslate"><span class="pre">reserve_factor</span></code></p></td>
 <td><p>fails (severity error) below <code class="docutils literal notranslate"><span class="pre">required_rf</span></code>, and also when an element was eroded or had a stress
 that is not finite</p></td>
 </tr>
@@ -988,10 +1099,11 @@ that is not finite</p></td>
 <p><strong>Cost.</strong> One evaluation of 10 000 layered shells with 8 plies (80 000 points) takes 10 ms with Hashin,
 13 ms with Puck and 24 ms with five criteria, against 7.5 ms for one increment of the compiled solver (4
 threads): 1.4, 1.7 and 3.3 increments. With 200 history rows in a run of 20 000 increments that is 1.4 % to
-3.3 %. Metal shells cost 0.2 increments. All tensors stay on the device of the solver.</p>
+3.3 %. Metal shells cost 0.2 increments. <code class="docutils literal notranslate"><span class="pre">'interlaminar'</span></code> on the same laminate (15 points) takes 9.8 ms, in the same run where Hashin takes 5.9 ms and
+an increment 8.4 ms. All tensors stay on the device of the solver.</p>
 <p>On one slice of an A100 (MIG 1g.10gb; job 2329042, one series, not repeated) an evaluation costs about as much as an increment:</p>
-<div class="pst-scrollable-table-container"><table class="table" id="id4">
-<caption><span class="caption-text">One evaluation on a GPU, layered shells with 8 plies, time increment on the host</span><a class="headerlink" href="#id4" title="Link to this table">#</a></caption>
+<div class="pst-scrollable-table-container"><table class="table" id="id8">
+<caption><span class="caption-text">One evaluation on a GPU, layered shells with 8 plies, time increment on the host</span><a class="headerlink" href="#id8" title="Link to this table">#</a></caption>
 <thead>
 <tr class="row-odd"><th class="head"><p>Shells</p></th>
 <th class="head"><p>Increment</p></th>
@@ -1044,12 +1156,12 @@ gives one verdict. The criteria and default limits (<a class="reference internal
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">kinetic_ratio</span></code></p></td>
 <td><p>largest kinetic / internal energy after the first 20 % of the loading time, without rigid bodies</p></td>
 <td><p>5 %</p></td>
-<td><p>5 % to 10 % during most of the process, <a class="reference internal" href="#abq" id="id1"><span>[ABQ]</span></a> section 13.4</p></td>
+<td><p>5 % to 10 % during most of the process, <a class="reference internal" href="#abq" id="id4"><span>[ABQ]</span></a> section 13.4</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">loading_time</span></code></p></td>
 <td><p>loading time / period of the lowest mode</p></td>
 <td><p>10</p></td>
-<td><p><a class="reference internal" href="#abq" id="id2"><span>[ABQ]</span></a> section 13.2.2</p></td>
+<td><p><a class="reference internal" href="#abq" id="id5"><span>[ABQ]</span></a> section 13.2.2</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">load_curve</span></code></p></td>
 <td><p>expected vibration of the lowest mode / static response, from the load curve</p></td>
@@ -1078,8 +1190,8 @@ follows from the scaling laws (kinetic energy <span class="math notranslate nohi
 10 % margin. When all criteria pass with room to spare, <code class="docutils literal notranslate"><span class="pre">faster_factor</span></code> says how much shorter the loading could be.</p>
 <p><strong>Smooth amplitude.</strong> <code class="docutils literal notranslate"><span class="pre">Amplitude(kind='smooth',</span> <span class="pre">T=...)</span></code> starts and ends without a jump of velocity or
 acceleration. It excites less vibration than a linear ramp only from about two periods of the lowest mode on:</p>
-<div class="pst-scrollable-table-container"><table class="table" id="id5">
-<caption><span class="caption-text">Vibration of an undamped mode / static response</span><a class="headerlink" href="#id5" title="Link to this table">#</a></caption>
+<div class="pst-scrollable-table-container"><table class="table" id="id9">
+<caption><span class="caption-text">Vibration of an undamped mode / static response</span><a class="headerlink" href="#id9" title="Link to this table">#</a></caption>
 <thead>
 <tr class="row-odd"><th class="head"><p>Loading time / period</p></th>
 <th class="head"><p>1</p></th>
@@ -1164,10 +1276,10 @@ lumped masses of the solver, mass scaling included, and the tangent stiffness wi
 current stresses. It can be called before the run or between two increments; the run afterwards is bitwise the same.</p>
 <p><strong>How.</strong> The stiffness comes from central differences of the internal forces of the element blocks, so every element
 and material works without its own stiffness routine. Nodes without a common neighbour are perturbed together; 56
-products give the matrix of any mesh of quadrilaterals. The lowest modes then follow from shift-invert Lanczos
+products give the matrix of any mesh of quadrilaterals. Fasteners need more, in proportion to the number of nodes in their clouds. The lowest modes then follow from shift-invert Lanczos
 iterations.</p>
-<div class="pst-scrollable-table-container"><table class="table" id="id6">
-<caption><span class="caption-text">Accuracy: computed / exact frequency, ShellQEPH</span><a class="headerlink" href="#id6" title="Link to this table">#</a></caption>
+<div class="pst-scrollable-table-container"><table class="table" id="id10">
+<caption><span class="caption-text">Accuracy: computed / exact frequency, ShellQEPH</span><a class="headerlink" href="#id10" title="Link to this table">#</a></caption>
 <colgroup>
 <col style="width: 60.0%" />
 <col style="width: 40.0%" />
@@ -1190,14 +1302,17 @@ iterations.</p>
 <tr class="row-odd"><td><p>free strip, first bending mode, 20 elements</p></td>
 <td><p>0.987</p></td>
 </tr>
+<tr class="row-even"><td><p>two rigid plates and one joint (spring, fastener, tie with rupture, cohesive contact), <span class="math notranslate nohighlight">\(\sqrt{k(1/m_1 + 1/m_2)}/2\pi\)</span></p></td>
+<td><p>1 to 1e-6</p></td>
+</tr>
 </tbody>
 </table>
 </div>
 <p>The error is that of the elements and of the lumped masses. On the plate it falls with the
 square of the element size. The strips also contain the shear deformation and rotary inertia that the Euler-Bernoulli
 reference leaves out.</p>
-<div class="pst-scrollable-table-container"><table class="table" id="id7">
-<caption><span class="caption-text">Cost, plate of ShellQEPH elements, compiled blocks, 4 threads, 3 modes</span><a class="headerlink" href="#id7" title="Link to this table">#</a></caption>
+<div class="pst-scrollable-table-container"><table class="table" id="id11">
+<caption><span class="caption-text">Cost, plate of ShellQEPH elements, compiled blocks, 4 threads, 3 modes</span><a class="headerlink" href="#id11" title="Link to this table">#</a></caption>
 <thead>
 <tr class="row-odd"><th class="head"><p>Nodes</p></th>
 <th class="head"><p>Force evaluations</p></th>
@@ -1233,17 +1348,38 @@ reference leaves out.</p>
 CPU. The first call in the process, for 4 900 shells, took 26 s; the cause was not examined.</p>
 <p>The iteration without a matrix was tried first (Lanczos on the products): the first mode of a plate of 40 x 40 elements
 needs 2341 products at a side of 100 thicknesses and 20971 at 400 thicknesses, against 56 for the matrix.</p>
-<p><strong>What is included.</strong> Prescribed degrees of freedom are held, driven ones too. Rigid bodies, RBE2 and TYPE2 ties are
-respected. RBE3, joints, pretension sections, fasteners, cohesive contact and distributed runs are refused with an error.
-Contacts, rigid walls, damping, follower pressures and selective mass scaling are left out, and <code class="docutils literal notranslate"><span class="pre">notes</span></code> names them: a structure held
+<p><strong>What is included.</strong> Prescribed degrees of freedom are held, driven ones too. Rigid bodies, RBE2, RBE3 and TYPE2 ties are
+respected. Joints have their stiffness: springs, spring joints, fasteners, ties with rupture, cohesive elements, cohesive contact. A pretension
+section counts as closed once it is locked: compute the modes after <code class="docutils literal notranslate"><span class="pre">t_lock</span></code>, so that they contain the stress of the preload.</p>
+<p><strong>What is refused, and what to do.</strong> A pretension section that is still being tightened (its force is given and its length is free: wait for
+<code class="docutils literal notranslate"><span class="pre">t_lock</span></code>, or use <code class="docutils literal notranslate"><span class="pre">mode='locked'</span></code>); a decomposed run or a batch of models (use a solver of the whole model, or of the design alone); a hook of
+<code class="docutils literal notranslate"><span class="pre">model.walls</span></code> that the function does not know (leave it out of the model for the modes); a state in which points yield or joints are at their limit
+(compute the modes before the load or after unloading).</p>
+<p><strong>What is left out.</strong> Contacts, rigid walls, damping, follower pressures and selective mass scaling are left out, and <code class="docutils literal notranslate"><span class="pre">notes</span></code> names them: a structure held
 by contact alone has lower computed frequencies than the real one.</p>
 <p><strong>What to look at.</strong> <code class="docutils literal notranslate"><span class="pre">n_negative</span> <span class="pre">&gt;</span> <span class="pre">0</span></code>: the state is unstable (buckled). <code class="docutils literal notranslate"><span class="pre">n_zero</span> <span class="pre">&gt;</span> <span class="pre">6</span></code>: mechanisms, loose parts, or the
 hourglass modes of a viscous hourglass control. <code class="docutils literal notranslate"><span class="pre">rotation_fraction</span></code> near 1: a local vibration of nodal rotations;
 <code class="docutils literal notranslate"><span class="pre">structural()</span></code> gives the first mode without them.</p>
 <div role="list" class="citation-list">
+<div class="citation" id="rr97" role="doc-biblioentry">
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id1">RR97</a><span class="fn-bracket">]</span></span>
+<p>R. Rolfes, K. Rohwer, Improved transverse shear stresses in composite finite elements based on first order shear
+deformation theory, International Journal for Numerical Methods in Engineering 40 (1997) 51-60.
+<a class="reference external" href="https://doi.org/10.1002/(SICI)1097-0207(19970115)40">https://doi.org/10.1002/(SICI)1097-0207(19970115)40</a>:1&lt;51::AID-NME49&gt;3.0.CO;2-3</p>
+</div>
+<div class="citation" id="bl88" role="doc-biblioentry">
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id2">BL88</a><span class="fn-bracket">]</span></span>
+<p>J. C. Brewer, P. A. Lagace, Quadratic stress criterion for initiation of delamination, Journal of Composite Materials 22
+(1988) 1141-1155. <a class="reference external" href="https://doi.org/10.1177/002199838802201205">https://doi.org/10.1177/002199838802201205</a></p>
+</div>
+<div class="citation" id="pag69" role="doc-biblioentry">
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id3">PAG69</a><span class="fn-bracket">]</span></span>
+<p>N. J. Pagano, Exact solutions for composite laminates in cylindrical bending, Journal of Composite Materials 3 (1969)
+398-411. <a class="reference external" href="https://doi.org/10.1177/002199836900300304">https://doi.org/10.1177/002199836900300304</a></p>
+</div>
 <div class="citation" id="abq" role="doc-biblioentry">
 <span class="label"><span class="fn-bracket">[</span>ABQ<span class="fn-bracket">]</span></span>
-<span class="backrefs">(<a role="doc-backlink" href="#id1">1</a>,<a role="doc-backlink" href="#id2">2</a>)</span>
+<span class="backrefs">(<a role="doc-backlink" href="#id4">1</a>,<a role="doc-backlink" href="#id5">2</a>)</span>
 <p>Dassault Systemes, Getting Started with Abaqus/CAE, version 2016, chapter 13, Quasi-static analysis with
 Abaqus/Explicit.</p>
 </div>
@@ -1301,6 +1437,7 @@ Abaqus/Explicit.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#strength-assessment">Strength assessment</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#reserve-factor">Reserve factor</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#which-stress-is-used">Which stress is used</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#delamination-and-core-shear">Delamination and core shear</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#envelope-and-output">Envelope and output</a></li>
 </ul>
 </li>

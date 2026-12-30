@@ -80,16 +80,61 @@ cancel (contact residual ALLCT minus stored, damping and friction energy
 about -1.7e4 mJ at 1 ms). ``penetration_jump='shift'`` (off by default,
 torch and compiled) moves the part of a jump or drop that is not normal
 motion into a shift ``s`` of the penetration reference: the force acts on
-``e = p - s``, which changes only with the normal motion, and the stiffness
-keeps its value, so a jump neither stores nor loses energy (to an error of
-order `F v_n \Delta t` at the increment of the switch). After a drop the
+``e = p - s``, and the stiffness keeps its value. ``e`` follows from the energy
+balance of the increment: the change of the stored energy equals the work
+of the nodal forces, with the closing displacement `c_0` along the pair of the
+previous increment and `c_1` along the present one,
+
+.. math::
+    \tfrac12 k\,(e_1^2 - e_0^2) = \tfrac12 k\,(e_0 c_0 + e_1 c_1)
+    \quad\Rightarrow\quad
+    e_1 = \tfrac12 c_1 + \sqrt{\tfrac14 c_1^2 + e_0\,(e_0 + c_0)} .
+
+For a constant normal this is `e_0 + c_1`; when the normal turns or jumps (a node
+between the walls of a fold, near an edge or near a mid-surface) it still
+neither creates nor loses energy. Losses remain where a pair ends with `e > 0`. After a drop the
 gap of the node is extended by the drop (at most by the largest gap of the
-interface, which the candidate search adds to its reach) so that the pair
+interface and by twice the typical one, since the candidate search adds this to its reach for all nodes) so that the pair
 is kept until ``e`` returns to zero by normal motion; a pair without force
 keeps no side memory
 (``penetration_jump='shift'`` of
 :class:`~crashproof.explicit.contact.Type25`, ``tests/test_contact_jump_shift.py``). This rule was derived for this
 solver; OpenRadioss has no such option.
+
+A pair without history, a node found inside the thickness of another shell,
+starts with the force of its closing displacement alone in both laws: shells
+that start inside each other's thickness keep this overlap without force, and
+only a further approach is resisted.
+
+**Two sources of energy in folding shells.** Both come from the default laws of
+TYPE25 and both can be switched off
+(``penetration_jump='shift', crossing='passage'``).
+
+* *False crossings.* A node in contact remembers the side of its segment, and
+  the sign of the product of two segment normals carries the side to the next
+  segment. At a fold of more than 90 degrees this product is negative for the
+  two walls of one fold, so a node that only moves from one wall to the other
+  counts as one that passed the mid-surface: its penetration becomes gap plus
+  distance, and the force points the wrong way. ``crossing='passage'`` asks for
+  the passage itself, a change of the side within the relative displacement of the
+  increment (``tests/test_contact_crossing.py``).
+* *A ratchet.* A pair found at a depth `p` has a stiffness below `k` in the
+  default law. Closing by `\delta` adds the force `k\,\delta`, and opening
+  by `\delta` takes only the reduced stiffness times `\delta` away. The stiffness
+  grows from `k_0` to `k_1` with every small vibration, and the stored energy
+  by `\tfrac12 p^2 (k_1 - k_0)` without work. ``'shift'`` has one stiffness.
+
+In a drop test of a fuselage section (152,000 shells, energy of the impact 5.0e10 in the unit of the deck) both runs were continued from
+the same state at 42 ms, when the frames begin to fold. To 57 ms the default laws gave out 5.4e8, 1.1 % of the energy of the impact, and
+the other two took up 1.2e7. The pairs of the default laws also fed stiff vibrations of single nodes at the joints of
+the struts; the elements book such vibrations with a second-order error, so the energy balance drifted too. The two laws cost 1 to 2 ms
+of the 74 ms of an increment (8 threads).
+
+**Where does the contact energy come from?**
+:class:`~crashproof.explicit.contact_audit.ContactAudit` answers this for a run:
+the energy created and given out by cause (false crossings appear as *jump* or
+*other segment*, the ratchet as *stiffer*), by pairs of parts, and the largest single
+events with node, segment, penetrations and stiffness.
 
 Which interface: TYPE25 for self-contact of folding thin walls (it handles
 edges and nodes that pass a mid-surface); TYPE7 for an impactor or a

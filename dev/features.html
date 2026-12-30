@@ -1527,6 +1527,22 @@ beam, tabulated hardening.</p>
 <td><p>no (refused)</p></td>
 <td><p>Design checks; <code class="docutils literal notranslate"><span class="pre">test_failure_index</span></code></p></td>
 </tr>
+<tr class="row-even"><td><p>Transverse shear stiffness of a layered shell from its plies</p></td>
+<td><p>–</p></td>
+<td><p>composite shell sections, <code class="docutils literal notranslate"><span class="pre">*TRANSVERSE</span> <span class="pre">SHEAR</span> <span class="pre">STIFFNESS</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">shear_factor='section'</span></code>; <a class="reference internal" href="_autosummary/crashproof.explicit.section_shear.html#module-crashproof.explicit.section_shear" title="crashproof.explicit.section_shear"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.section_shear</span></code></a></p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>sandwich beam with shear; <code class="docutils literal notranslate"><span class="pre">test_section_shear</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Delamination and core shear in the strength assessment</p></td>
+<td><p>–</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">TSHR13</span></code>, <code class="docutils literal notranslate"><span class="pre">TSHR23</span></code> (stresses)</p></td>
+<td><p>rules <code class="docutils literal notranslate"><span class="pre">'interlaminar'</span></code>, <code class="docutils literal notranslate"><span class="pre">'core_shear'</span></code>; <a class="reference internal" href="_autosummary/crashproof.explicit.interlaminar.html#crashproof.explicit.interlaminar.TransverseShear" title="crashproof.explicit.interlaminar.TransverseShear"><code class="xref py py-class docutils literal notranslate"><span class="pre">TransverseShear</span></code></a></p></td>
+<td><p>yes</p></td>
+<td><p>no (refused)</p></td>
+<td><p>Pagano (1969); <code class="docutils literal notranslate"><span class="pre">test_interlaminar</span></code></p></td>
+</tr>
 <tr class="row-even"><td><p>Quasi-static assessment</p></td>
 <td><p>–</p></td>
 <td><p>–</p></td>

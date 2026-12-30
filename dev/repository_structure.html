@@ -884,8 +884,8 @@ the verification scripts and this documentation.</p>
 ├── csrc/                    # compiled code (C++ for host and device)
 │   ├── fex_core.h           #   increment of the coupon solver
 │   ├── ccf3d.cuh            #   ccf3d material point (C++ port of the Fortran)
-│   ├── fex_shell.h, fex_solid.h ...     # element blocks (fex_shell_fm.h, _tri.h, _an.h,
-│   │                        #     fex_solid_pt.h, _foam.h)
+│   ├── fex_shell.h, fex_solid.h ...     # element blocks (fex_shell_fm.h, _tri.h, _an.h, _fi.h,
+│   │                        #     fex_solid_pt.h, _foam.h; fex_simd.h: vector lanes)
 │   ├── fex_contact.h, fex_rigid.h, fex_tied.h  # contact, rigid bodies, ties
 │   ├── fex_*_cpu.cpp, fex_*_loops*.cpp  # CPU bindings and loops
 │   ├── fex_*_cuda.cpp, fex_*_k*.cu      # CUDA bindings and kernels

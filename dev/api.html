@@ -831,6 +831,7 @@
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.rbe.html">crashproof.explicit.rbe</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.tied.html">crashproof.explicit.tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.tie_groups.html">crashproof.explicit.tie_groups</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
@@ -847,6 +848,7 @@
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.fused_line.html">crashproof.explicit.fused_line</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.contact_audit.html">crashproof.explicit.contact_audit</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
@@ -861,6 +863,8 @@
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.vtk_out.html">crashproof.explicit.vtk_out</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.agent_output.html">crashproof.explicit.agent_output</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
+<li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
+<li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1117,31 +1121,34 @@ through the <code class="docutils literal notranslate"><span class="pre">fused</
 <tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.tied_rupture.html#module-crashproof.explicit.tied_rupture" title="crashproof.explicit.tied_rupture"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.tied_rupture</span></code></a></p></td>
 <td><p>Tied interface with rupture (crashproof.explicit.tied_rupture)</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.fastener.html#module-crashproof.explicit.fastener" title="crashproof.explicit.fastener"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.fastener</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.tie_groups.html#module-crashproof.explicit.tie_groups" title="crashproof.explicit.tie_groups"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.tie_groups</span></code></a></p></td>
+<td><p>Ties that act together (crashproof.explicit.tie_groups)</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.fastener.html#module-crashproof.explicit.fastener" title="crashproof.explicit.fastener"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.fastener</span></code></a></p></td>
 <td><p>Mesh-independent point fasteners with failure (crashproof.explicit.fastener)</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.pretension.html#module-crashproof.explicit.pretension" title="crashproof.explicit.pretension"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.pretension</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.pretension.html#module-crashproof.explicit.pretension" title="crashproof.explicit.pretension"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.pretension</span></code></a></p></td>
 <td><p>Bolt pretension sections (crashproof.explicit.pretension)</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.rwall.html#module-crashproof.explicit.rwall" title="crashproof.explicit.rwall"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.rwall</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.rwall.html#module-crashproof.explicit.rwall" title="crashproof.explicit.rwall"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.rwall</span></code></a></p></td>
 <td><p>Planar rigid walls (crashproof.explicit.rwall)</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.rwall_shapes.html#module-crashproof.explicit.rwall_shapes" title="crashproof.explicit.rwall_shapes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.rwall_shapes</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.rwall_shapes.html#module-crashproof.explicit.rwall_shapes" title="crashproof.explicit.rwall_shapes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.rwall_shapes</span></code></a></p></td>
 <td><p>Cylindrical, spherical and finite planar rigid walls (crashproof.explicit.rwall_shapes)</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.contact.html#module-crashproof.explicit.contact" title="crashproof.explicit.contact"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.contact</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.contact.html#module-crashproof.explicit.contact" title="crashproof.explicit.contact"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.contact</span></code></a></p></td>
 <td><p>Penalty contact of the general explicit solver (crashproof.explicit.contact)</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.contact_extra.html#module-crashproof.explicit.contact_extra" title="crashproof.explicit.contact_extra"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.contact_extra</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.contact_extra.html#module-crashproof.explicit.contact_extra" title="crashproof.explicit.contact_extra"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.contact_extra</span></code></a></p></td>
 <td><p>Edge-to-edge and general penalty contact (crashproof.explicit.contact_extra)</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.cohesive_contact.html#module-crashproof.explicit.cohesive_contact" title="crashproof.explicit.cohesive_contact"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.cohesive_contact</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.cohesive_contact.html#module-crashproof.explicit.cohesive_contact" title="crashproof.explicit.cohesive_contact"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.cohesive_contact</span></code></a></p></td>
 <td><p>Cohesive (tiebreak) contact between stacked shell layers (crashproof.explicit.cohesive_contact)</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.pressure.html#module-crashproof.explicit.pressure" title="crashproof.explicit.pressure"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.pressure</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.pressure.html#module-crashproof.explicit.pressure" title="crashproof.explicit.pressure"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.pressure</span></code></a></p></td>
 <td><p>Follower pressure loads (crashproof.explicit.pressure)</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.damping.html#module-crashproof.explicit.damping" title="crashproof.explicit.damping"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.damping</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.damping.html#module-crashproof.explicit.damping" title="crashproof.explicit.damping"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.damping</span></code></a></p></td>
 <td><p>Nodal damping and relaxation (crashproof.explicit.damping)</p></td>
 </tr>
 </tbody>
@@ -1167,13 +1174,16 @@ through the <code class="docutils literal notranslate"><span class="pre">fused</
 <tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.fused_contact.html#module-crashproof.explicit.fused_contact" title="crashproof.explicit.fused_contact"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.fused_contact</span></code></a></p></td>
 <td><p>Compiled contacts TYPE7, TYPE24 and TYPE25 (crashproof.explicit.fused_contact)</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.fused_rigid.html#module-crashproof.explicit.fused_rigid" title="crashproof.explicit.fused_rigid"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.fused_rigid</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.contact_audit.html#module-crashproof.explicit.contact_audit" title="crashproof.explicit.contact_audit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.contact_audit</span></code></a></p></td>
+<td><p>Energy audit of the penalty contact (crashproof.explicit.contact_audit)</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.fused_rigid.html#module-crashproof.explicit.fused_rigid" title="crashproof.explicit.fused_rigid"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.fused_rigid</span></code></a></p></td>
 <td><p>Compiled rigid bodies (crashproof.explicit.fused_rigid)</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.fused_tied.html#module-crashproof.explicit.fused_tied" title="crashproof.explicit.fused_tied"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.fused_tied</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.fused_tied.html#module-crashproof.explicit.fused_tied" title="crashproof.explicit.fused_tied"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.fused_tied</span></code></a></p></td>
 <td><p>Compiled tied interface (crashproof.explicit.fused_tied)</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.step_graph.html#module-crashproof.explicit.step_graph" title="crashproof.explicit.step_graph"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.step_graph</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.step_graph.html#module-crashproof.explicit.step_graph" title="crashproof.explicit.step_graph"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.step_graph</span></code></a></p></td>
 <td><p>CUDA graphs of the crash-solver increment (crashproof.explicit.step_graph)</p></td>
 </tr>
 </tbody>
@@ -1210,6 +1220,12 @@ through the <code class="docutils literal notranslate"><span class="pre">fused</
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.failure_index.html#module-crashproof.explicit.failure_index" title="crashproof.explicit.failure_index"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.failure_index</span></code></a></p></td>
 <td><p>Strength assessment: failure indices and reserve factors (crashproof.explicit.failure_index)</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.interlaminar.html#module-crashproof.explicit.interlaminar" title="crashproof.explicit.interlaminar"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.interlaminar</span></code></a></p></td>
+<td><p>Transverse shear through laminates and sandwich sections (crashproof.explicit.interlaminar)</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.section_shear.html#module-crashproof.explicit.section_shear" title="crashproof.explicit.section_shear"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.section_shear</span></code></a></p></td>
+<td><p>Transverse shear stiffness of layered shells (crashproof.explicit.section_shear)</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.quasi_static.html#module-crashproof.explicit.quasi_static" title="crashproof.explicit.quasi_static"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.quasi_static</span></code></a></p></td>
 <td><p>Quasi-static assessment of an explicit run (crashproof.explicit.quasi_static)</p></td>
