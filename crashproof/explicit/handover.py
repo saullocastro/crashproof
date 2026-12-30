@@ -672,7 +672,7 @@ def apply_state(model, state, velocities=True, missing='error', contact=True):
       largest force is kept (warning, ``lost_force``);
     - a Type25 that no group of a file with contact data matches keeps its ``inacti`` rule, with
       a warning when that removes a penetration;
-    - ``istf = 7`` with contact data raises ``NotImplementedError`` (its stiffness follows the
+    - ``istf`` 7 or 8 with contact data raises ``NotImplementedError`` (its stiffness follows the
       time step, so the force of the file cannot be set beforehand).
 
     **Type24** has the force law and the history of Type25, so with contact data all of the above holds
@@ -1847,8 +1847,8 @@ def _apply_contact(model, state, pos, missing, report):
         items.setdefault(id(c), (c, []))[1].append((pair, idx, F, gap, attrs, Ft))
     for c, lst in items.values():
         if _is_type25(c):
-            if c.istf == 7:
-                raise NotImplementedError('hand-over: contact %s (Type25) with istf = 7: the stiffness follows '
+            if c.istf in (7, 8):
+                raise NotImplementedError('hand-over: contact %s (Type25) with istf = 7 or 8: the stiffness follows '
                                           'the time step, the contact forces of the file cannot be set '
                                           '(use another istf, or contact=False)' % c.name)
             c._import_state = _Type25Init('file', lst, None, report)

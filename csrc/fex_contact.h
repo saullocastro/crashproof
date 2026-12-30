@@ -83,7 +83,8 @@ constexpr int O_SEL = 21;    // 1 if the secondary entity is in contact
 constexpr int NOUT = 22;
 
 // Interface settings (constant over a run), Type25 attributes of the same names.
-//   istf 0/1000 main stiffness, 1 Stfac, 2 mean, 3 max, 4 min, 5 series, 7 stability based
+//   istf 0/1000 main stiffness, 1 Stfac, 2 mean, 3 max, 4 min, 5 series, 7 stability based,
+//   8 min of km, ks that the caller keeps up to date with the increment (increment_penalty.py)
 //   ifric 0 Coulomb, 1 generalised viscous, 4 exponential decay; has_fric: fric > 0 or ifric != 0
 //   inacti 0 or 5; ishape 1 square, 2 round; pen_jump: penetration_jump (0 off, 1 the stiffness
 //   law, 2 'shift': energy-conserving shift of the penetration reference, Type25._jump_shift)
@@ -608,7 +609,7 @@ FEX_HD inline double combine_K(const T25Params& P, double km, double ks) {
     double k;
     if (P.istf == 2) k = 0.5 * (km + ks);
     else if (P.istf == 3) k = dmax(km, ks);
-    else if (P.istf == 4) k = dmin(km, ks);
+    else if (P.istf == 4 || P.istf == 8) k = dmin(km, ks);
     else k = km * ks / dmax(km + ks, TINY);
     return clampd(k, P.stmin, P.stmax);
 }
@@ -944,7 +945,7 @@ FEX_HD inline void ee_pair(const T25Params& P, const PassArrays& A, const NodeAr
 //   dtK      time step of the stability-based stiffness [time]
 // Notes:
 //   Normal force Fn = k p - c vn along n, with k = K / 2 (pair_K), vn = vrel . n,
-//   c = vis_s sqrt(2 k mh) and mh = ms mm / (ms + mm).
+//   c = vis_s sqrt(2 k mh) and mh = ms mm / (ms + mm); istf 8: min(ms, mm) in place of mh in c.
 //   pen_jump 1: k is kept from the previous increment (a new pair takes K / 2, at most kimp);
 //   if p grew by more than the closing motion dp = max(-vn dt, 0), k = (k_old p_old + k dp) / p,
 //   so a jump of p adds no force.
@@ -1056,7 +1057,7 @@ FEX_HD inline void pair_forces(const T25Params& P, const PassArrays& A, const No
         A.hseg[i] = j;
     }
     double mh = ms * mm / dmax(ms + mm, TINY);
-    double c = P.vis_s * sqrt(2. * k * mh);
+    double c = P.vis_s * sqrt(2. * k * (P.istf == 8 ? dmin(ms, mm) : mh));
     double Fn = k * pen - c * vn;
     double Ft[3] = {0., 0., 0.};
     double diss = 0., ftv = 0.;

@@ -13,6 +13,7 @@ import numpy as np
 import torch
 
 from .contact import _TINY, _Interface, _Pass, box_candidates, segment_normal, segmented_sum
+from .increment_penalty import IncrementPenalty
 from .rigid import contact_masses
 
 __all__ = ['EdgeContact']
@@ -58,6 +59,9 @@ class EdgeContact(_Interface):
     stfac_mdt : float or (float, float)
         Largest `\omega^2\Delta t^2` of a single pair, to which the stiffness of a new pair is limited: that of two free borders and that of all
         other pairs; one number for both. Default (0.3, 0.1): six and ten increments from touch to release.
+    increment_penalty : bool
+        The stiffness and the damping of a pair follow the increment and the elements, as in the general contact of Abaqus/Explicit
+        (:mod:`~crashproof.explicit.increment_penalty`), in place of `E t` and ``stfac_mdt``. Default False.
     idel : int
         1 (default): edges of deleted elements leave the contact. 0: no.
     new_borders : bool
@@ -138,7 +142,7 @@ class EdgeContact(_Interface):
     device_time = 'contact edge to edge (EdgeContact): its deletions and its search need numbers on the host'
 
     def __init__(self, surface=None, lines=None, angle=None, angle2=None, borders=True, evolving=False, fric=0., vis_s=None, stfac=1., stfac_mdt=(0.3, 0.1),
-                 idel=1, new_borders=True, tstart=0., tstop=0., rebuild_every=20, margin=None, name='edges'):
+                 idel=1, new_borders=True, tstart=0., tstop=0., rebuild_every=20, margin=None, name='edges', increment_penalty=False):
         self._common(fric, 0, (), 0, 0., 0.05 if vis_s is None else vis_s, stfac, 4, 0., 0., rebuild_every, margin, tstart, tstop, name, idel)
         if surface is None and lines is None:
             raise ValueError('%s: a surface or lines expected' % name)
@@ -153,6 +157,7 @@ class EdgeContact(_Interface):
             raise ValueError('%s: stfac_mdt %s, positive numbers expected' % (name, self.stfac_mdt))
         self.angle, self.angle2, self.borders, self.evolving = angle, angle2, bool(borders), bool(evolving)
         self.new_borders = bool(new_borders)
+        self.increment_penalty, self._penalty = bool(increment_penalty), None
         self.lost, self.npassed = 0., 0
 
     # --- set-up ---
@@ -495,14 +500,16 @@ class EdgeContact(_Interface):
         old = on & (e0 > 0) & geo
         take = D != 0
         act = geo & (on | take | (pen > 0))
-        k = self.stfac * p.ks[i] * p.km[j] / (p.ks[i] + p.km[j]).clamp_min(_TINY)
+        inc = self.increment_penalty
+        k = self.stfac * (torch.minimum(p.ks[i], p.ks[j]) if inc else p.ks[i] * p.km[j] / (p.ks[i] + p.km[j]).clamp_min(_TINY))
         m, s, t = contact_masses(solver), g['s'], g['t']
         w2 = (1. - s) ** 2 / m[p.sec[i, 0]].clamp_min(_TINY) + s ** 2 / m[p.sec[i, 1]].clamp_min(_TINY) + \
             (1. - t) ** 2 / m[p.main[j, 0]].clamp_min(_TINY) + t ** 2 / m[p.main[j, 1]].clamp_min(_TINY)
         # at a node all its edges touch, and the stiffnesses of their pairs add up
         at = lambda q, c: torch.where(q <= LATERAL, c[:, 0], torch.where(q >= 1. - LATERAL, c[:, 1], 1))
         mu = k.new_tensor(self.stfac_mdt)[((p.round[i] != SEGMENT) | (p.round[j] != SEGMENT)).long()]
-        k = torch.minimum(k, mu / (w2 * dt * dt * at(s, p.count[i]) * at(t, p.count[j])))
+        share = at(s, p.count[i]) * at(t, p.count[j])
+        k = k / share if inc else torch.minimum(k, mu / (w2 * dt * dt * share))
         k = torch.where(old, k0, k)
         c1 = -_dot(dl, n)
         rad = 0.25 * c1 * c1 + 2. * (torch.where(old, own, 0. * own) + D) / k.clamp_min(_TINY)
@@ -518,7 +525,7 @@ class EdgeContact(_Interface):
         # normal force, damping, friction
         ms = (1. - s) * m[p.sec[i, 0]] + s * m[p.sec[i, 1]]
         mm = (1. - t) * m[p.main[j, 0]] + t * m[p.main[j, 1]]
-        c = self.vis_s * (2. * k * (ms * mm / (ms + mm).clamp_min(_TINY))).sqrt()
+        c = self.vis_s * (2. * k * (torch.minimum(ms, mm) if inc else ms * mm / (ms + mm).clamp_min(_TINY))).sqrt()
         vn = _dot(dl, n) / dt
         fn = k * e - c * vn
         FT = torch.zeros_like(n)
@@ -587,6 +594,10 @@ class EdgeContact(_Interface):
                 self._update_deleted(solver)
             if self._need_rebuild(solver):
                 self._rebuild(solver, dt)
+            if self.increment_penalty:
+                if self._penalty is None:
+                    self._penalty = IncrementPenalty(solver, self.passes)
+                self._penalty.update(solver, self.passes)
             if len(p.cand[0]):
                 new, o = self._pair_forces(solver, dt)
                 p.old, p.out, p.state = p.state, o, new
