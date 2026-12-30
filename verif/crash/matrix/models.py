@@ -58,6 +58,7 @@ from crashproof.explicit.sections import Section, attach_sections  # noqa: E402
 from crashproof.explicit.shell3 import Shell3  # noqa: E402
 from crashproof.explicit.shell4 import Shell4, ShellQEPH, set_dt_damaged, set_dt_delete  # noqa: E402
 from crashproof.explicit.shell4fi import Shell4FI  # noqa: E402
+from crashproof.explicit.shell_viscosity import set_shell_viscosity  # noqa: E402
 from crashproof.explicit.solid_materials import J2JohnsonCookSolid  # noqa: E402
 from crashproof.explicit.spring import Spring4, Spring13, SpringLaw  # noqa: E402
 from crashproof.explicit.tetpenta import Penta6, Tet4, Tet10M, box_mesh  # noqa: E402
@@ -441,6 +442,8 @@ def _hook(s, k):
         s.after.append(lambda m: dp.add_damping(m, dp.DynamicRelaxation(2e-3, nodes=np.arange(m.nn // 3, m.nn), tstart=2e-5, tstop=8e-5)))
     elif k == 'kinetic':
         s.after.append(lambda m: dp.add_damping(m, dp.KineticRelaxation()))
+    elif k == 'shell-viscosity':
+        s.after.append(lambda m: set_shell_viscosity(m, 0.06))
     elif k == 'pretension-solid':
         n = s.c[np.abs(s.X[s.c, 0] - 25.) < 1e-6]
         s.after.append(lambda m: pt.add_pretension(m, pt.PretensionSection(pt.SurfaceCut(n, (1., 0., 0.)), 3e3, t_lock=4e-5, damping_ratio=0.2)))
@@ -534,7 +537,7 @@ FACTORS = {
     'contact': (None, 'type7', 'type11', 'type24', 'type25', 'general', 'edges'),
     'load': (None, 'force', 'force-smooth', 'pressure', 'velocity', 'displacement', 'gravity'),
     'wall': (None, 'plane', 'plane-moving', 'sphere', 'cylinder', 'parallelogram', 'mass-scaling-contact'),
-    'hook': (None, 'rayleigh', 'dynamic', 'kinetic', 'pretension-solid', 'pretension-line'),
+    'hook': (None, 'rayleigh', 'dynamic', 'kinetic', 'pretension-solid', 'pretension-line', 'shell-viscosity'),
     'delete': (None, 'eps_max', 'dt-delete', 'dt-damaged', 'dt-erosion'),
     'sensor': (None, 'gate-contact', 'gate-load', 'stop'),
     'dt': (None, 'nodal', 'mass-scaling', 'ams'),

@@ -6,10 +6,10 @@ slope is the viscous power. Units kg, mm, ms (GPa, kN, J).
 Usage::
 
     python single.py deck NAME OUT.inp          # NAME: a key of DECKS
-    python single.py read NAME OUT.json         # OUT.json of ../fuselage_drop/read_odb.py: powers, and lengths that follow from them
+    python single.py read FOLDER                # measured.json from the files NAME.json of ../fuselage_drop/read_odb.py in the folder
+    python single.py compare [compiled]         # the powers of the blocks of crashproof against measured.json
 """
 import json
-import math
 import os
 import sys
 
@@ -141,7 +141,101 @@ def deck(name):
     return L
 
 
+def read(names, folder):
+    r"""``[case, ...]`` of the decks ``names`` with ``power``, the mean slope of ALLVD without the first increments, ``sth``, the thickness
+    there, ``edt``, the stable increment, and ``b``; from the files of ../fuselage_drop/read_odb.py in ``folder``"""
+    out = []
+    for name in names:
+        make, o = DECKS[name]
+        with open(os.path.join(folder, name + '.json')) as f:
+            r = {k.upper(): v for k, v in list(json.load(f).values())[0].items()}
+        n = o['n'] + 1
+        for i, c in enumerate(make()):
+            h = np.array(r[[k for k in r if k.endswith('.E%d' % i)][0]]['ALLVD'])
+            e = [v for k, v in r.items() if k.startswith('ELEMENT ') and k.split('.')[-1].split()[0] == str(i + 1)]
+            j = 1 if 'then' in c else 0                          # the step that counts
+            a = h[j * n + 4:(j + 1) * n - 1]
+            if j and abs(c['rate']) < 1.:                        # without a stretch: before the thickness changes
+                a = a[:20]
+            q = dict(c, deck=name, power=float('%.8g' % np.polyfit(a[:, 0] - a[0, 0], a[:, 1], 1)[0]), b=o['steps'][j][0], dt=o['dt'], n=o['n'])
+            for v in e:
+                for k in ('STH', 'EDT'):
+                    if k in v:
+                        q[k.lower()] = v[k][j * n + 8][1]
+            out.append(q)
+    return out
+
+
+BLOCKS = dict(S4=('Shell4FI',), S4R=('Shell4', 'ShellQEPH'), S3R=('Shell3',), S3=('Shell3',))
+
+
+def power(c, block, compiled=False):
+    r"""Viscous power and time step of one element of crashproof in the state of the case ``c`` of :func:`read`"""
+    import types
+
+    import torch
+
+    from crashproof.explicit import shell3, shell4, shell4fi, shell_viscosity
+    from crashproof.explicit.composite import LayeredSection, OrthotropicPlaneStress, Ply
+    from crashproof.explicit.fused_shell import fuse_model
+    from crashproof.explicit.plane_stress import ElasticPlaneStress
+    (e, nu, rho), X = c['mat'], nodes(c)
+    m = ElasticPlaneStress(e, nu, rho) if nu is not None else LayeredSection(
+        [Ply(c['t'], 0., OrthotropicPlaneStress(*e[:4], rho, *e[4:]), npt=5)])
+    cls = {k: getattr(q, k) for q, k in ((shell4, 'Shell4'), (shell4, 'ShellQEPH'), (shell4fi, 'Shell4FI'), (shell3, 'Shell3'))}[block]
+    k = dict(dn=0.) if block in ('Shell4FI', 'ShellQEPH') else {}
+    b = cls(np.arange(len(X))[None], c['t'], m, N=5, thickness_rule='simpson', **k)
+    model = types.SimpleNamespace(blocks=[b])
+    shell_viscosity.set_shell_viscosity(model, c['b'] * float(((c['controls'] or '') + ',,,').split(',')[3] or 1.))
+    if compiled:
+        fuse_model(model)
+    T = lambda a: torch.as_tensor(np.array(a, float))
+    field = lambda q, r: r * np.array([MODES[q](*x) for x in X - X.mean(0)], float)
+    s = types.SimpleNamespace(dev=torch.device('cpu'), dtype=torch.float64, nn=len(X), X0=T(np.c_[X, 0. * X[:, 0]]))
+    s.fint, s.mint = torch.zeros_like(s.X0), torch.zeros_like(s.X0)
+    b.setup(s)
+    shell_viscosity.scale_mass(b, torch.full((1,), float(c.get('scale', 1.)), dtype=torch.float64))
+    v, dt = field(c['mode'], c['rate']), 1e-6
+    s.u = T(0. * v[:, :3])
+    if 'then' in c:
+        s.u, v = T(v[:, :3] * c['dt'] * c['n']), field(*c['then'])
+        b.thk[:] = c['sth']
+    s.v, s.w = T(v[:, :3]), T(v[:, 3:])
+    b.forces(s, dt), b.forces(s, dt)
+    e0 = float(b.evd[0])
+    b.forces(s, dt)
+    return (float(b.evd[0]) - e0) / dt, float(b.stable_dt()[0])
+
+
+def compare(cases, compiled=False):
+    r"""Largest relative difference of the powers ``{(kind, block, group): (difference, cases)}``; the group is ``rest`` for what is
+    documented as different"""
+    out = {}
+    for c in cases:
+        if c['b'] == 0.:
+            continue
+        skewed = c['mode'] in ('hgx', 'hgy') and c['shape'] in ('skew', 'trap', 'quad')
+        for block in BLOCKS[c['kind']]:
+            p, scale = power(c, block, compiled)[0], abs(c['rate'] if 'then' not in c else c['then'][1]) ** 2
+            none = c['power'] < 1e-6 * scale and abs(p) < 1e-6 * scale
+            g = 'zero' if none else 'in-plane bending, not rectangular' if skewed else 'lamina' if c['mat'][1] is None else 'stretched' if 'scale' not in c \
+                and 'then' in c else 'membrane' if (c.get('then') or [c['mode']])[0][0] != 'k' else 'bending'
+            d, n = out.get((c['kind'], block, g), (0., 0))
+            out[c['kind'], block, g] = max(d, 0. if none else abs(p / c['power'] - 1.)), n + 1
+    return out
+
+
+MEASURED = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'measured.json')
+
 if __name__ == '__main__':
     if sys.argv[1] == 'deck':
         with open(sys.argv[3], 'w') as f:
             f.write('\n'.join(deck(sys.argv[2])) + '\n')
+    elif sys.argv[1] == 'read':
+        with open(MEASURED, 'w') as f:
+            f.write('[' + ',\n'.join(json.dumps(q, sort_keys=True) for q in read(('first', 'poisson', 'after'), sys.argv[2])) + ']\n')
+    else:
+        sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
+        with open(MEASURED) as f:
+            for k, (d, n) in sorted(compare(json.load(f), 'compiled' in sys.argv).items()):
+                print('%-4s %-10s %-36s %3d cases, largest difference %.2g' % (*k, n, d))
