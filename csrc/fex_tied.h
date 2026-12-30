@@ -310,4 +310,40 @@ FEX_HD inline void tie_reaction_node(const TieArrays& T, const TieNodes& N, int 
     }
 }
 
+// tie_turn_arm: the arm of secondary node i turns with the node over the increment, its velocity gets the part of the arm.
+// Parameters:
+//   T, N  interface and solver arrays (N.w read, N.v changed)
+//   i     secondary node (row of sec)
+//   dt    time increment [time], > 0
+//   next  out, (3,) arm at the end of the increment [length]
+// Notes: Rodrigues formula r + sinc(phi) th x r + 1/2 sinc^2(phi / 2) th x (th x r), th = dt w, sinc(x) = sin(x) / x.
+// References:
+//   tied.py, TiedType2._turn_arm (torch reference).
+FEX_HD inline void tie_turn_arm(const TieArrays& T, const TieNodes& N, int i, double dt, double* next) {
+    const int s = T.sec[i];
+    const double* r = T.arm + 3 * i;
+    double th[3], t1[3], t2[3];
+    for (int c = 0; c < 3; c++) th[c] = dt * N.w[3 * s + c];
+    const double phi = sqrt(th[0] * th[0] + th[1] * th[1] + th[2] * th[2]), h = 0.5 * phi;
+    const double c1 = phi > 0. ? sin(phi) / phi : 1., q = h > 0. ? sin(h) / h : 1.;
+    tcross(th, r, t1);
+    tcross(th, t1, t2);
+    for (int c = 0; c < 3; c++) {
+        const double dr = c1 * t1[c] + 0.5 * (q * q) * t2[c];
+        N.v[3 * s + c] += dr / dt;
+        next[c] = r[c] + dr;
+    }
+}
+
+// tie_bend: moment of the arm on secondary node i, wd += arm x fs / I at the nodes with rotations.
+// References:
+//   tied.py, TiedType2._bend (torch reference).
+FEX_HD inline void tie_bend(const TieArrays& T, const TieNodes& N, int i) {
+    const int s = T.sec[i];
+    double m[3];
+    tcross(T.arm + 3 * i, T.fsec + 3 * i, m);
+    const double I = T.Ir[s] > 0. ? T.Ir[s] : 1.;
+    for (int c = 0; c < 3; c++) N.wd[3 * s + c] += N.rot[s] ? m[c] / I : 0.;
+}
+
 }  // namespace fext

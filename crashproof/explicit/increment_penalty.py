@@ -36,6 +36,7 @@ With a fixed increment of the user Abaqus has other numbers (0.55 in place of 0.
 """
 import torch
 
+from .near_contact import kept_masses
 from .rigid import contact_masses
 
 KAPPA, A, FLOOR = 0.37879, 1.4235, 0.09885
@@ -171,7 +172,8 @@ class IncrementPenalty:
 
     def update(self, solver, passes):
         r"""Take the capacities again if the increment or the masses have changed; returns whether they have"""
-        dt, m = nominal_increment(solver), contact_masses(solver)
+        dt = nominal_increment(solver)
+        m = (kept_masses if solver.dev.type == 'cpu' else contact_masses)(solver)
         if not len(self.w2):
             self.w2 = node_frequency(solver)
         if self.dt and abs(dt - self.dt) <= TOL * self.dt and torch.equal(m, self.mass):
@@ -189,22 +191,23 @@ class IncrementPenalty:
         r"""Lower the stiffness of the pairs of overloaded nodes; the stored energy of each pair stays
 
         ``total``: function that adds the nodal loads of all processes, for a contact whose pairs are divided among them; every process calls it."""
-        act, load = [], torch.zeros_like(self.cap)
+        act = []
         for p in passes:
             i = torch.nonzero((p.pold > 0) & (p.hseg >= 0)).reshape(-1)
             if len(i):
                 j = p.hseg[i]
-                k, w, sec, main = torch.minimum(p.ks[i], p.km[j]) / self.factor, p.last[i, 5:9].abs(), p.sec[i].reshape(-1), p.main[j]
-                load.index_add_(0, sec, k)
-                load.index_add_(0, main.reshape(-1), (w * k[:, None]).reshape(-1))
-                act.append((p, i, k, w, sec, main))
+                act.append((p, i, torch.minimum(p.ks[i], p.km[j]) / self.factor, p.last[i, 5:9].abs(), p.sec[i].reshape(-1), p.main[j]))
+        if not act and total is None:
+            return
+        load = torch.zeros_like(self.cap)
+        for p, i, k, w, sec, main in act:
+            load.index_add_(0, sec, k)
+            load.index_add_(0, main.reshape(-1), (w * k[:, None]).reshape(-1))
         if total is not None:
             load = total(load)
-        if not act:
-            return
-        load = load / self.cap.clamp_min(1e-300)
+        over = lambda n: load[n] / self.cap[n].clamp_min(1e-300)                       # only at the nodes in contact
         for p, i, k, w, sec, main in act:
-            S = torch.maximum(load[sec], (w * load[main]).sum(1) / w.sum(1).clamp_min(1e-300))
+            S = torch.maximum(over(sec), (w * over(main)).sum(1) / w.sum(1).clamp_min(1e-300))
             k, k0 = k / S.clamp_min(1.), p.kold[i]
             low = k < k0 * (1. - 1e-3)
             f = torch.where(low, k / k0.clamp_min(1e-300), torch.ones_like(k))
