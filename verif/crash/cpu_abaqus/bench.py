@@ -2,6 +2,7 @@ r"""Time per increment of crashproof and of Abaqus/Explicit on the same cores of
 
     python bench.py OUT.jsonl [--cases ...] [--threads 1 2 4 8] [--repeat 3] [--cores 17,19,...] [--codes abaqus-single abaqus-double crashproof]
                     [--root before=FOLDER after=FOLDER] [--deck f28=PATH] [--restart f28=PATH]
+    python bench.py OUT.jsonl --codes crashproof --bound                (with the closer bound of the time step)
     python bench.py --table OUT.jsonl
 
 Runs one process at a time, pinned with ``taskset`` to the first ``threads`` of ``--cores`` (one hardware thread per core of one socket, which nobody
@@ -67,7 +68,7 @@ def abaqus(deck, threads, cores, double, T):
     return dict(ms=1e3 * (b[0] - a[0]) / (b[1] - a[1]), n=b[1] - a[1], dt=(b[2] - a[2]) / (b[1] - a[1]))
 
 
-def crashproof(deck, threads, T, restart=None, margin=1.):
+def crashproof(deck, threads, T, restart=None, margin=1., bound='standard'):
     r"""In a process of its own (``--one``): the interval in as many parts as there are numbers of threads, twice over"""
     import warnings
     import torch
@@ -79,6 +80,9 @@ def crashproof(deck, threads, T, restart=None, margin=1.):
     warnings.simplefilter('ignore')
     torch.set_num_threads(max(threads))
     m = model_from_abaqus(deck)
+    if bound != 'standard':
+        from crashproof.explicit.step_bound import set_step_bound
+        set_step_bound(m, bound)
     fuse_model(m)
     fuse_ties(m)
     fuse_contacts(m)
@@ -134,6 +138,7 @@ def main(argv=None):
     p.add_argument('--deck', nargs='+', help='case=path of another deck')
     p.add_argument('--restart', nargs='+', help='case=restart file: time from there (crashproof only)')
     p.add_argument('--margin', type=float, help='margin of the contact search, length (default 1)')
+    p.add_argument('--bound', nargs='?', const='element', help='closer bound of the element time steps (set_step_bound)')
     p.add_argument('--until', type=float, default=None, help='end time of the decks of --deck')
     a = p.parse_args(argv)
     if a.table:
@@ -141,7 +146,7 @@ def main(argv=None):
     decks, starts = pairs(a.deck), pairs(a.restart)
     if a.one:
         a.margin = a.margin or 1.
-        print('RESULT ' + json.dumps(crashproof(decks[a.one], a.threads, a.until, starts.get(a.one), a.margin)))
+        print('RESULT ' + json.dumps(crashproof(decks[a.one], a.threads, a.until, starts.get(a.one), a.margin, a.bound or 'standard')))
         return
     sys.path.insert(0, HERE)
     import decks as own
@@ -169,7 +174,7 @@ def main(argv=None):
                         continue
                     for name, root in roots.items():
                         cmd = ['taskset', '-c', ','.join(cores[:k]), sys.executable, os.path.abspath(__file__), a.out, '--one', case, '--deck', case + '=' + deck,
-                               '--threads', *map(str, a.threads)] + (['--until', repr(T)] if T else []) + (['--margin', repr(a.margin)] if a.margin else [])
+                               '--threads', *map(str, a.threads)] + (['--until', repr(T)] if T else []) + (['--margin', repr(a.margin)] if a.margin else []) + (['--bound', a.bound] if a.bound else [])
                         cmd += ['--restart', case + '=' + starts[case]] if case in starts else []
                         env = dict(os.environ, PYTHONPATH=root, **build(name), OMP_NUM_THREADS=str(k), KMP_AFFINITY='none')
                         r = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, cwd=root)
@@ -177,7 +182,7 @@ def main(argv=None):
                             print('%-9s crashproof %s FAILED: %s' % (case, name, r.stderr.strip().splitlines()[-1]), flush=True)
                             continue
                         for q in json.loads(r.stdout.split('RESULT ')[1]):
-                            note(q, code='crashproof' + (' ' + name if name else ''))
+                            note(q, code='crashproof' + (' ' + name if name else '') + (' ' + a.bound if a.bound else ''))
     shutil.rmtree(tmp)
 
 

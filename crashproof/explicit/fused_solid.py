@@ -809,7 +809,7 @@ def _bound(b):
     return [1. if b.dt_bound == 'element' else 0.]
 
 
-class _Loops:
+class _FusedLoops:
     r"""Choice of the loops of a compiled block and the time steps that the vector loops write with the forces"""
     _dt_of = None
 
@@ -834,7 +834,7 @@ class _Loops:
         self._dt_of = self._dt_state(s) if self.isa not in ('scalar', 'cuda') else None
 
 
-class FusedHex8R(_Loops, Hex8R):
+class FusedHex8R(_FusedLoops, Hex8R):
     r""":class:`~crashproof.explicit.hex8r.Hex8R` with compiled ``forces`` (same parameters)"""
 
     def setup(self, solver):
@@ -1136,7 +1136,7 @@ class FusedTShell8(TShell8):
         return self.dte
 
 
-class FusedTet4(_Loops, Tet4):
+class FusedTet4(_FusedLoops, Tet4):
     r""":class:`~crashproof.explicit.tetpenta.Tet4` with compiled ``forces`` and ``stable_dt_current``
 
     The parameters are those of the torch block. ``pressure = 'element'`` runs the Tet4 kernel,
@@ -1259,7 +1259,7 @@ class FusedTet4(_Loops, Tet4):
         return self.dte
 
 
-class _FusedPoint(_Loops):
+class _FusedPoint(_FusedLoops):
     r"""Compiled ``forces`` and ``stable_dt_current`` of the point solids of
     :mod:`crashproof.explicit.tetpenta` (``PtBlock`` of ``csrc/fex_solid_pt.h``): Tet4 with
     ``pressure = 'nodal'``, Tet10M, Penta6"""

@@ -604,5 +604,11 @@
 {"shell": "shell4", "mat": "j2", "solid": "penta6", "smat": "viscoelastic", "line": "spring13-massless", "joint": "tie-penalty", "kin": "tie-twice", "contact": "type24", "load": "force", "wall": "mass-scaling-contact", "hook": "shell-viscosity", "delete": "eps_max", "sensor": "gate-load", "output": "sets"},
 {"shell": "shell4", "mat": "jcfail", "solid": "tet4-nodal", "smat": "mullins", "line": "truss", "joint": "cohesive-contact", "contact": "type25", "load": "force", "wall": "parallelogram", "hook": "shell-viscosity", "delete": "dt-delete", "dt": "nodal", "output": "sets"},
 {"shell": "shell4", "mat": "elastic", "solid": "cohesive8", "smat": "elastic", "line": "spring13", "joint": "tie-rupture", "kin": "rigid", "contact": "general", "load": "displacement", "wall": "plane", "hook": "shell-viscosity", "dt": "nodal"},
-{"shell": "qeph", "mat": "j2", "solid": "tet4", "smat": "j2", "line": "fibre", "contact": "general", "wall": "plane-moving", "hook": "shell-viscosity", "sensor": "stop", "output": "sets"}
+{"shell": "qeph", "mat": "j2", "solid": "tet4", "smat": "j2", "line": "fibre", "contact": "general", "wall": "plane-moving", "hook": "shell-viscosity", "sensor": "stop", "output": "sets"},
+ {"shell": "shell4", "mat": "laminate", "solid": "hex-physical", "smat": "j2", "dt": "element-bound"},
+ {"shell": "shell4", "mat": "j2", "solid": "tet4-nodal", "smat": "j2", "dt": "element-bound", "load": "force", "delete": "eps_max"},
+ {"shell": "shell3", "mat": "j2", "solid": "tet10", "smat": "j2", "dt": "element-bound", "contact": "type24"},
+ {"shell": "shell4", "mat": "j2", "solid": "hex", "smat": "j2", "dt": "element-bound", "contact": "type7", "kin": "tied"},
+ {"shell": "shell4", "mat": "j2", "solid": "tet4", "smat": "elastic", "dt": "element-bound", "free": 1},
+ {"shell": "shell4", "mat": "j2", "solid": "penta6", "smat": "j2", "dt": "element-bound", "hook": "shell-viscosity"}
 ]

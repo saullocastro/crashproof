@@ -59,6 +59,7 @@ from crashproof.explicit.shell3 import Shell3  # noqa: E402
 from crashproof.explicit.shell4 import Shell4, ShellQEPH, set_dt_damaged, set_dt_delete  # noqa: E402
 from crashproof.explicit.shell4fi import Shell4FI  # noqa: E402
 from crashproof.explicit.shell_viscosity import set_shell_viscosity  # noqa: E402
+from crashproof.explicit.step_bound import set_step_bound  # noqa: E402
 from crashproof.explicit.solid_materials import J2JohnsonCookSolid  # noqa: E402
 from crashproof.explicit.spring import Spring4, Spring13, SpringLaw  # noqa: E402
 from crashproof.explicit.tetpenta import Penta6, Tet4, Tet10M, box_mesh  # noqa: E402
@@ -458,6 +459,8 @@ def _dt(s, k):
         s.kw['dt_nodal'] = 'interface'
     elif k == 'mass-scaling':
         s.kw['dt_min_target'] = 8e-7
+    elif k == 'element-bound':
+        s.after.append(set_step_bound)
     elif k == 'ams':
         ok = [i for i, b in enumerate(s.blocks) if isinstance(b, (Shell4, Shell3, Hex8R))]
         # free: the residual of the solve is a resultant, sqrt(tol) of the largest impulse (Notes of AMS); round-off for the closed forms
@@ -541,7 +544,7 @@ FACTORS = {
     'hook': (None, 'rayleigh', 'dynamic', 'kinetic', 'pretension-solid', 'pretension-line', 'shell-viscosity'),
     'delete': (None, 'eps_max', 'dt-delete', 'dt-damaged', 'dt-erosion'),
     'sensor': (None, 'gate-contact', 'gate-load', 'stop'),
-    'dt': (None, 'nodal', 'mass-scaling', 'ams'),
+    'dt': (None, 'nodal', 'mass-scaling', 'ams', 'element-bound'),
     'output': (None, 'section', 'strength', 'agent', 'sets'),
 }
 

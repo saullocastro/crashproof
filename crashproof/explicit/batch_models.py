@@ -141,6 +141,8 @@ def why_not(models, device_time=False):
         w = 'design %d: ' % k
         if m.ams is not None:
             out.append(w + 'selective mass scaling (model.ams), whose equations join all nodes')
+        if m.contacts and any(getattr(b, 'dt_bound', 'standard') == 'element' for b in m.blocks):
+            out.append(w + "dt_bound = 'element' with contacts, whose stiffness is not added to that of the elements")
         if m.dt_nodal and m.dt_min_target:
             out.append(w + 'nodal time step together with conventional mass scaling')
         if getattr(getattr(m, 'radioss', None), 'initial_state', None) is not None:
@@ -965,8 +967,6 @@ class BatchSolver(CrashSolver):
                 from .nodal_dt import NodalTimeStep
                 v.nodal_dt = NodalTimeStep(v)
         self._ready = True
-        if self._sum_dt and self.model.contacts:
-            raise NotImplementedError("a batch of models with contacts takes dt_bound = 'standard' only")
         self.dt = self.dt_prev = self._next_dt_raw(initial=True)
         self._short.limit = 0.                                 # the designs report
         self.dt_const = self.dt if model.dt_min_target else None
