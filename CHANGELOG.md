@@ -52,6 +52,10 @@ take the section "Unreleased".
   a corotational update and the coupon solver no longer meet a slow path of `pow` (`Tet4` 10 times, coupons 1.8 times faster; `precision='mixed'` is no longer faster than `fp64` on the CPU). A comparison with Abaqus/Explicit on the same cores is in `doc/source/performance.rst`.
 - **Decomposed runs on the CPU could hang at their end**, mostly when the processes share cores: destroying the gloo process group in `distributed.spawn` could
   wait for ever for a thread of gloo that waited for the interpreter lock. The processes now leave that thread time to finish.
+- **Contacts and ties are much faster on the CPU, same results**: on the F-28 fuselage section an increment takes 31 instead of 57 ms with 8 threads (Abaqus/Explicit 43 in single, 66 in double precision), on two sheets in contact 6 instead of 26 ms (10 and 13).
+  TYPE25, TYPE24 and the contact between edges look only at the pairs that can touch, the search of TYPE25, TYPE24 and
+  TYPE7 starts from the faces, and the ties are compiled throughout. Motion, forces and history are the same bit for bit; reported energies and tie forces differ by round-off and no longer depend on the number of
+  threads. A program that writes to the arrays of a contact past torch must call `contact._kz.near_reset()`. GPU, batches and decomposed runs look at all pairs as before.
 - **`TimeStepErosion` with compiled blocks: the increment after a deletion of triangles was too long, and springs were deleted that torch leaves.**
   Deleted `Shell3` elements keep their first time step (since 27 December 2026, commit 330be50), but with compiled blocks they had
   an infinite one in the first increment after the deletion, so this increment was longer than with torch blocks when the

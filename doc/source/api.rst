@@ -105,6 +105,7 @@ Compiled code
     crashproof.explicit.increment_penalty
     crashproof.explicit.edge_contact
     crashproof.explicit.fused_edge
+    crashproof.explicit.near_contact
     crashproof.explicit.fused_rigid
     crashproof.explicit.fused_step
     crashproof.explicit.fused_tied

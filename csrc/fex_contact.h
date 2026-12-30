@@ -1118,21 +1118,27 @@ FEX_HD inline void no_contact(const PassArrays& A, int i) {
     for (int q = 0; q < 3; q++) A.ft[3 * i + q] = 0.;
 }
 
+// AllPairs: the filter of t25_secondary that leaves out no candidate.
+struct AllPairs {
+    FEX_HD bool operator()(int) const { return true; }
+};
+
 // t25_secondary: narrow phase over the candidates of secondary entity i, selection of the
 // closest valid pair, history update and pair force.
 // Parameters:
 //   P, A, N         interface settings, pass and solver arrays
 //   i               secondary entity
 //   dt, alpha, dtK  see pair_forces
+//   near            near(k): false for a candidate k that is known to be too far away (fex_contact_near.h)
 // Notes:
 //   Every candidate goes through ns_pair or ee_pair and finish_pen; the valid pair of smallest
 //   g.d is kept, the first one on ties. For shells the side and the segment of the previous
 //   contact are read first. Without a valid pair no_contact resets the history.
 // References:
 //   contact.py, Type25._pass_forces (torch reference).
-template <bool KEEP = false>
+template <bool KEEP = false, class Near = AllPairs>
 FEX_HD inline void t25_secondary(const T25Params& P, const PassArrays& A, const NodeArrays& N, int i, double dt,
-                                 double alpha, double dtK) {
+                                 double alpha, double dtK, Near&& near = Near()) {
     int k0 = A.cptr[i], k1 = A.cptr[i + 1];
     double p0 = A.p0[i];
     PairGeo best, g;
@@ -1150,6 +1156,7 @@ FEX_HD inline void t25_secondary(const T25Params& P, const PassArrays& A, const 
             seg_normal(xs, nh);
         }
         for (int k = k0; k < k1; k++) {
+            if (!near(k)) continue;
             ns_pair<KEEP>(P, A, N, i, A.cj[k], xp, has, side_i, nh, dt, g);
             finish_pen(P, p0, g);
             if (g.valid && (kbest < 0 || g.d < best.d)) {
@@ -1161,6 +1168,7 @@ FEX_HD inline void t25_secondary(const T25Params& P, const PassArrays& A, const 
         xnode(N, A.sec[2 * i], a);
         xnode(N, A.sec[2 * i + 1], b);
         for (int k = k0; k < k1; k++) {
+            if (!near(k)) continue;
             ee_pair(P, A, N, i, A.cj[k], a, b, g);
             finish_pen(P, p0, g);
             if (g.valid && (kbest < 0 || g.d < best.d)) {

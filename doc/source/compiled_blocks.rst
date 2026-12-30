@@ -349,12 +349,53 @@ On the CPU five parts of the increment have loops of their own besides the kerne
   their law together, bit for bit as one after the other. The law has some forty divisions, which take as long in a vector as one by one, so modes that have
   not started are left out. The other ply materials run one ply at a time.
 
+- **Contacts** (:mod:`~crashproof.explicit.near_contact`). TYPE25, TYPE24 and the contact between edges look only at the pairs that can touch: :ref:`compiled-near-pairs`.
+
 The instruction set is chosen at run time, the best of AVX-512, AVX2 and the basic one of the processor; the attribute ``isa`` of a block shows and sets it. All give
 the same bits, and the loops for one element (``isa = 'scalar'``, what CUDA compiles) the same to round-off (``tests/test_vector_loops.py``).
 
 Part of the gain comes from the powers: ``pow`` of glibc 2.17 takes a multi-precision path for some arguments, those next to one among them, which the
 scaling factor of a converged polar decomposition is. The vector functions of ``csrc/fex_simd.h`` have no such path, and the scalar loops of the solids and of
 the coupon solver take a series there on the CPU. Times: :ref:`performance-cpu-abaqus`.
+
+
+.. _compiled-near-pairs:
+
+Contact pairs that can touch
+----------------------------
+
+The search of a contact keeps all pairs within the gap plus a margin, so that it need not run in every increment. Few of them touch: on the F-28 section of
+:ref:`performance-cpu-abaqus` 200 to 400 nodes of 176,000 carry a contact force, and 14,000 to 23,000 pairs are candidates. On the CPU
+the compiled :class:`~crashproof.explicit.contact.Type25`, :class:`~crashproof.explicit.contact_extra.Type24` and
+:class:`~crashproof.explicit.edge_contact.EdgeContact` leave out what cannot change the result.
+
+**Bound of the motion.** Let `\Delta_n` be the diagonal of the box that holds the displacement increments of all nodes of the contact in increment `n`. No two
+nodes move further than `\Delta_n` relative to each other. A motion of all nodes together does not count. The *path* is `P = \sum_n \Delta_n` since the last search.
+
+**Sleeping pairs.** The closest points of a pair are convex combinations of its nodes, so its distance `d` falls by `\Delta_n` per increment at most. A pair acts
+only within its reach `r` (the gap; for a solid face also its depth). When a pair is found at `d > r` at the path `P_0`, it cannot act while
+`P < P_0 + d - r`, and it is not looked at before. The evaluation of a pair that does not act changes nothing, so the forces and the history are the same bit for
+bit. A node all of whose pairs sleep has no contact history, and it sleeps with them. With the jump law ``shift`` the gap of a node in contact may grow by an extension; when
+the extension changes, the paths at which its pairs wake change by the same amount. A pair of edges can also begin with a passage in one increment,
+so it wakes one `\Delta_n` earlier. A pair of edges with a side never sleeps, and when one hands its energy over, all pairs are evaluated in that increment, because the
+receiver is the nearest pair whatever its distance.
+
+**When to search.** The displacements since the search are measured only when the last measurement plus the path since then reaches half of the margin. The searches come
+in the same increments as before.
+
+**Search.** On the CPU the nodes and edges that are compared with the faces lie in the cells of a uniform grid, whose size is that of a mean face with its reach, and each
+face looks at the cells that its own box, its own reach and the margin cover (``csrc/fex_contact_search.h``; TYPE7 too). On a GPU it is the other way round: the faces lie in cells as large as the
+largest of them plus the largest reach, and each node looks at 27 cells and at a list of the faces that are too large. That is slow for one thread per core when a few faces are large or a few
+solid faces deep. The F-28 section has 2,320 large faces of 152,161 and a deepest solid face of 25 mm, for a margin of 4 mm: 2,500 comparisons per node. The test of a pair and
+the order of the list are the same, so the candidates are too. The search of the edges stays in torch.
+
+**Sums.** Forces and stiffnesses are added at the nodes of the pairs that act, in the order of the torch sum, and the energies over these pairs and nodes in fixed blocks. So
+nothing depends on the number of threads, and the energies differ from the torch sums by round-off.
+
+Whoever changes the history of a contact, its gaps or the displacements between two increments (a hand-over, a restart, a script) wakes all pairs: every operation of torch gives
+a tensor a new version, which the contact compares. A program that writes to this memory past torch has to call ``contact._kz.near_reset()``. Nodes within the depth of a solid face do
+not sleep, so this contact gains less. CUDA, the device-time mode, batches, decomposed runs, TYPE7 and ``solver.compiled_step = False`` look at all pairs.
+``tests/test_contact_near.py`` compares both ways bit for bit on sheets, solids and chains of edges that fly through each other.
 
 
 Compiled shell blocks

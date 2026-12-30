@@ -648,19 +648,19 @@ Abaqus, and the time for the same model time over that of Abaqus in single preci
       - 0.47
       - 7.01
     * - two sheets of S4R in contact
-      - 9.46 (9.29-9.75)
-      - 12.7 (12.1-13.3)
+      - 10.4 (10.2-10.4)
+      - 13.2 (13.2-13.2)
       - 34.3 (33.6-36.8)
-      - 25.5 (24.9-25.6)
-      - 1.14
-      - 2.37
+      - 6 (5.85-6.25)
+      - 1.07
+      - 0.54
     * - F-28 section, early flight
-      - 41 (40.8-41.9)
-      - 61.8 (60.9-67.5)
+      - 42.7 (42.5-43.5)
+      - 66.4 (66.3-66.4)
       - 52 (51.8-53.8)
-      - 42 (40.5-42.8)
-      - 0.99
-      - 1.03
+      - 30.5 (30.1-32.3)
+      - 0.94
+      - 0.76
     * - two tied sheets of S4
       - 21.3 (21.2-21.4)
       - 25.8 (25.6-26.9)
@@ -672,7 +672,7 @@ Abaqus, and the time for the same model time over that of Abaqus in single preci
       - -
       - -
       - 53.1 (52.8-54.5)
-      - 42.7 (42.5-44)
+      - 32.2 (31.9-130)
       - -
       - -
 
@@ -738,12 +738,12 @@ Abaqus, and the time for the same model time over that of Abaqus in single preci
       - 50 / 29.3 / 15.6 / 9.46
       - 64.3 / 37.2 / 19.6 / 12.7
       - 163 / 86.6 / 47.7 / 34.3
-      - 122 / 66.5 / 36.4 / 25.5
+      - 33.4 / 18 / 10.5 / 6
     * - F-28 section, early flight
       - 263 / 137 / 74.2 / 41
       - 409 / 217 / 114 / 61.8
       - 242 / 141 / 80.7 / 52
-      - 191 / 109 / 65.5 / 42
+      - 165 / 97.4 / 48.9 / 30.5
     * - two tied sheets of S4
       - 95.7 / 59.5 / 32.3 / 21.3
       - 144 / 84.3 / 43.6 / 25.8
@@ -753,9 +753,11 @@ Abaqus, and the time for the same model time over that of Abaqus in single preci
       - - / - / - / -
       - - / - / - / -
       - 246 / 142 / 82.2 / 53.1
-      - 194 / 113 / 65.4 / 42.7
+      - 173 / 93.8 / 51.9 / 32.2
 
-Three repetitions, all codes in turn within each; the tetrahedra of the last column were timed again on their own after a later change. A few of the single runs were disturbed by the other jobs (the large upper ends), so the table gives medians.
+Three repetitions, all codes in turn within each; the tetrahedra of the last column were timed again on their own after a later change. The sheets in contact and the
+F-28 section were timed again on another day, with Abaqus on 8 threads beside them (first table; its times on 1 to 4 threads are the older ones), after the loops of
+:ref:`compiled-near-pairs`. crashproof then also had the contact between the free edges and the bulk viscosity of the shells, which "Before" had not; the table below compares equal models. A few of the single runs were disturbed by the other jobs (the large upper ends), so the table gives medians.
 
 **Tetrahedra in vector loops and the closer time step**, measured later on 1 and 4 threads (four cores of the same kind of node, three repetitions, the hexahedra five; other jobs kept the load of the node at 20 to 25,
 so compare within this table only). "Before" is the state of the tables above, "option" is :func:`~crashproof.explicit.step_bound.set_step_bound` (:ref:`closer-time-step`).
@@ -844,16 +846,48 @@ from its documentation, and the reasons on its side are inferred.
   for the quasi-isotropic layup of the test 1.5 times the wave speed of the section. A factor of 1.48 and of 1.60 stayed stable on the flat sheet (displacements within 9e-4).
 - **Tetrahedra** (since then in vector loops, see above). Per increment 1.6 (``C3D4``) and 3.3 times (``C3D10M``) Abaqus. ``Tet4`` and ``Tet10M`` update one element and one point at a time. In a profile of one thread (some 20 samples
   each, before the second power of the hardening law was removed) half of ``Tet4`` was powers and more than half of ``Tet10M`` the geometry of its points. The vector loop of ``Hex8R`` shows what is possible: 5 times less for the flowing hexahedron.
-- **Contact** (two sheets of 200 x 100 elements over one another): the pairs (``_kernels``) take 15 ms of 22 to 26 on 8 threads. On the F-28 section the contact takes 14.6 of 42 ms
-  and scales only 2.9 times from 1 to 8 threads: the check whether a new search is due (4.3 ms) and the sums over the
-  secondary nodes (4.6 ms) are torch operations over all nodes in every increment.
 - **Small models.** 0.12 ms per increment more than Abaqus with 1,000 elements: the calls from Python, 0.13 of 0.30 ms outside the element loop.
 - **Precision.** The blocks of the crash solver exist in double precision only, and the default of Abaqus is single, which gives Abaqus a factor of 1.4 to 1.7 per increment for
   elastic shells and solids and for the F-28 section, 1.0 to 1.1 for flowing shells. Against its double precision crashproof needs 0.3 to 1.06 of the time per increment for all shells and hexahedra without contact, from 10,000
   elements on; in single precision Abaqus is ahead by 1.2 (``S4R`` elastic, laminate) to 1.4 (``C3D8R``).
 
-Abaqus is not faster for fully integrated shells (``S4`` against ``Shell4FI``), flat, tied or in the F-28 section: with 8 threads its default precision needs
-as much per increment as crashproof in double precision on the F-28 section, its double precision 1.5 times more.
+Abaqus is not faster for fully integrated shells (``S4`` against ``Shell4FI``), flat, tied or in the F-28 section, nor for the sheets in contact: with 8 threads its default precision needs
+1.4 times as much per increment as crashproof in double precision on the F-28 section, its double precision 2.2 times.
+
+**Contacts and ties** no longer count among the causes. Milliseconds per increment before and after the loops of :ref:`compiled-near-pairs`, the same model and the same bits of the
+motion:
+
+.. list-table:: Contacts and ties on 1, 2, 4 and 8 threads
+    :header-rows: 1
+
+    * - Case
+      - Before
+      - After
+    * - two sheets of S4R in contact, whole increment
+      - 138 / 73.5 / 40.5 / 25.7
+      - 33.4 / 18 / 10.5 / 6
+    * - F-28 section, early flight, whole increment
+      - 245 / 248 / 81.4 / 56.9
+      - 165 / 97.4 / 48.9 / 30.5
+    * - F-28 section, crush, whole increment
+      - 241 / 138 / 81.1 / 55.4
+      - 173 / 93.8 / 51.9 / 32.2
+    * - TYPE25 of the crush alone
+      - 46 / - / 22.4 / 23.8
+      - 3.1 / - / 1.4 / 1.2
+    * - contact between edges of the crush alone
+      - 17.8 / - / 8.4 / 8.7
+      - 1.5 / - / 0.7 / 0.7
+    * - ties of the crush alone
+      - 17.6 / - / 7.3 / 5.2
+      - 13.8 / - / 5.2 / 3.4
+
+The times of the crush and of the parts leave out the search; it fell into the flight on 2 threads before the change (248 ms). With a margin of 4 mm a search comes about every 205 increments in the crush and every 550 in the flight. That of TYPE25 took 1.6 s and takes
+46 ms, 0.2 instead of 7.9 ms per increment of the crush; that of the edges takes 90 ms, 0.45 ms per increment, as before. Larger margins (tried up to 16 mm) save up to 0.3 ms per increment more, smaller ones cost: with 1 mm
+the edges alone need 1.6 ms.
+
+What is left on the F-28 section in flight, 30.5 ms on 8 threads and 161 ms on one: the shells 20.4 (124), the motion of the nodes and the sum of the element forces 4.3 (17), the ties
+3.0 (14), most of it access to the nodes of 56,000 segments in memory, the contacts with their edges 1.3 (4), penalty ties and gravity in torch 1.1 (1.9). The shells are now two thirds.
 
 **Reduced precision** exists only in the coupon solver (:class:`~crashproof.fused.FusedSolver`, ``precision``; ``verif/crash/cpu_abaqus/precision.py``), and on the CPU it gains
 nothing. 21,952 fully integrated hexahedra, half ccf3d and half J2, 8 threads: ``fp64`` 21-24 ms per increment, ``mixed`` 29-32 ms, ``fp32`` 30-33 ms, displacements off by

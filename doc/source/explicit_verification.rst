@@ -264,6 +264,15 @@ Shell elements
         1, 3 and 4 threads; restart (``tests/test_fused_step.py``)
       - motion, reactions and time increments of torch bit for bit; ``ALLKE`` and ``ALLWK`` within 1e-13 of the energies, equal for any number of
         threads; element energies equal
+    * - contact pairs that can touch (:mod:`~crashproof.explicit.near_contact`; TYPE25, TYPE24, edges)
+      - 147 free squares and 60 chains or strips that fly through each other, 500 and 600 increments, with friction, both jump laws, both crossing rules, solid
+        faces, hand-overs between edges, a history changed from outside; the models of ``tests/test_fused_contact.py``; 1 and 3 threads (``tests/test_contact_near.py``)
+      - motion, forces, stiffnesses and history of all pairs bit for bit; energies within 1e-11, equal for any number of threads. With the bound of the motion cut
+        to a fifth, 23 of the 28 comparisons fail
+    * - search of the contact pairs on the CPU (``csrc/fex_contact_search.h``)
+      - all models of ``tests/test_fused_contact.py`` and ``tests/test_fused_contact7.py`` (TYPE25, TYPE24, TYPE7) at two times and three margins; 300 faces from 0.03 to 30 in size,
+        solid and shell (``tests/test_contact_near.py``)
+      - the lists of the grid search of the GPU, pair for pair
     * - vector loops of ``Hex8R`` and of the points of ``Shell4``, ``ShellQEPH``, ``Shell3``; damaged plies
       - distorted blocks that flow, 60 increments, five settings of ``Hex8R``, three hardening laws with 3 and 9 points, 13 plies with Hashin and Puck damage through all modes; each instruction set and the
         loop for one element (``tests/test_vector_loops.py``); against torch ``test_fused_solid.py``, ``test_fused_shell.py``, ``test_fused_shell3.py``
@@ -2074,7 +2083,7 @@ Linear bulk viscosity of the shells (:ref:`shell-bulk-viscosity`; ``tests/test_s
       - ``small_crush.py ring`` and ``ringdeck``: energy left, viscous energy, over that of the start
       - 0.143 against 0.146; 0.857 against 0.839
     * - the same clip without viscosity in both codes
-      - the Abaqus reader sets the membrane damping ``dn`` of the shells to 0 (:ref:`abaqus-dn`)
+      - the Abaqus reader sets the membrane damping ``dn`` of the shells to 0 (:ref:`the damping dn <abaqus-dn>`)
       - 1.02 against 1.09 (0.41 with ``dn = 0.001``)
     * - column folded by 27 mm, no contact
       - ``column.py``: viscous energy, plastic work

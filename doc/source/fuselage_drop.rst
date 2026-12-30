@@ -664,7 +664,7 @@ of the clips (12 mm) in 8 ms at 5 kHz and in 0.2 s at 1 kHz. ``small_crush.py ri
 
 With the viscosity the clip in crashproof keeps 0.14 of the energy after 48 ms, that in Abaqus 0.15; the viscosity has taken 0.86 and 0.84. Without it Abaqus loses nothing, and
 neither does crashproof as the reader builds the model now. With ``dn``, as in the runs of this page, it loses its fast membrane waves and then keeps 0.41 of the energy, the plateau of
-the fuselage (:ref:`abaqus-dn`).
+the fuselage (:ref:`the damping dn <abaqus-dn>`).
 
 The second is the rotation about the normal of the shell (drilling). It has inertia but no stiffness in the shell of this run, so once a node spins, nothing
 stops it. The free clip does not show this, as nothing makes its nodes spin; folding does. The small crush model of ``small_crush.py run`` (two columns on clips between sheets, a plate of 106 kg, contact and ties as

@@ -266,6 +266,20 @@ class FusedTiedType2(TiedType2):
         for t in reversed(self._up):
             t.follow_acceleration(solver, a, wd)
 
+    def follow_acceleration(self, solver, a, wd):
+        r"""As :meth:`TiedType2.follow_acceleration`; compiled on the CPU, in torch on a GPU
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        a, wd : (nn, 3) tensors
+            Accelerations and angular accelerations of all nodes, in the units of the model, changed in place.
+        """
+        if solver.dev.type != 'cpu' or not (a.is_contiguous() and wd.is_contiguous()):
+            return super().follow_acceleration(solver, a, wd)
+        _ext(solver.dev).tie_follow(self._tie(solver), self._node(solver, a, wd), self._rotc)
+
     def reactions(self, solver):
         r"""As :meth:`TiedType2.reactions`, compiled (reactions of prescribed main dofs in
         ``solver.rf``, ``solver.rm``, in place; impulses)

@@ -121,6 +121,8 @@ def ordered_sum(idx, val, n):
 class _Divided:
     r"""Mixin of a divided interface: its own secondary entities only, exchange of the pair forces"""
 
+    _LOOPS = ''             # the rows of all candidates are exchanged
+
     def _need_rebuild(self, solver):
         return self._flag
 
@@ -267,6 +269,11 @@ class _DividedCompiled(_Divided):
             super().pre_dev(solver)
         finally:
             self.nodes = nodes
+
+    def _reduce(self, dt):
+        if self.dev.type != 'cpu' or not hasattr(self._kz, 'sums'):        # TYPE7 adds up in torch
+            return super()._reduce(dt)
+        self._book_all(self._kz.sums(), dt)                    # the order of one process
 
     def _assemble_fused(self, solver, f):
         if self._on:

@@ -151,6 +151,22 @@ def test_lap_joint_lockstep(spotflag):
     _check_outputs(st, sf)
 
 
+@pytest.mark.parametrize('spotflag', [0, 4])
+def test_follow_acceleration(spotflag):
+    r"""The compiled second interpolation of the accelerations against the torch one, for random accelerations of the main nodes"""
+    s = _solver(_fuse_tie(_lap(spotflag)))
+    for _ in range(20):
+        s.step()
+    r = _ties(s)[0]
+    g = torch.Generator().manual_seed(1)
+    a, wd = (torch.randn(s.nn, 3, generator=g, dtype=torch.float64) for _ in range(2))
+    b, wb = a.clone(), wd.clone()
+    r.follow_acceleration(s, a, wd)
+    TiedType2.follow_acceleration(r, s, b, wb)
+    assert _close(a, b, 1e-14, 'a') < 1e-14 and _close(wd, wb, 1e-14, 'wdot') < 1e-14
+    assert not torch.equal(b, torch.randn(s.nn, 3, generator=torch.Generator().manual_seed(1), dtype=torch.float64))
+
+
 def _spin():
     Xn = np.array([[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0], [0.5, 1.5, 0.4], [3, 1, 0], [3, 1, 0.]])
     Xn[6] = [2.3, 1.1, -0.3]
