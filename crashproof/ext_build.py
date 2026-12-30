@@ -85,6 +85,7 @@ MODULES = {
     'contact_cpu': (['fex_contact_cpu.cpp', 'fex_contact_loops.cpp', 'fex_contact7_loops.cpp'], [], True),
     'contact_cuda': (['fex_contact_cuda.cpp', 'fex_contact_k.cu', 'fex_contact7_k.cu'], [], False),
     'rigid_cpu': (['fex_rigid_cpu.cpp'], [], True),
+    'step_cpu': (['fex_step_cpu.cpp'], ['-ffp-contract=off'], True),
     'rigid_cuda': (['fex_rigid_cuda.cpp', 'fex_rigid_k.cu'], [], False),
     'line_cpu': (['fex_line_cpu.cpp', 'fex_line_loops.cpp', 'fex_joint_loops.cpp'], [], True),
     'line_cuda': (['fex_line_cuda.cpp', 'fex_line_k.cu', 'fex_joint_k.cu'], [], False),
@@ -402,7 +403,7 @@ def main(argv=None):
     argv : list of str, optional
         Arguments. Default ``None``: those of the process.
     """
-    cpu = ['solid_cpu', 'shell_cpu', 'shell4fi_cpu', 'contact_cpu', 'cpu', 'cpu_fp32', 'cpu_mixed', 'rigid_cpu', 'line_cpu']
+    cpu = ['solid_cpu', 'shell_cpu', 'shell4fi_cpu', 'contact_cpu', 'cpu', 'cpu_fp32', 'cpu_mixed', 'rigid_cpu', 'line_cpu', 'step_cpu']
     cuda = ['cuda', 'cuda_fp32', 'cuda_mixed', 'shell_cuda', 'shell4fi_cuda', 'solid_cuda', 'contact_cuda', 'rigid_cuda',
             'line_cuda']
     ap = argparse.ArgumentParser(prog='python -m crashproof.ext_build',

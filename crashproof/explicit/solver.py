@@ -38,6 +38,7 @@ import torch
 
 from crashproof.explicit.determinism import set_deterministic
 from crashproof.explicit.device_loads import DeviceLoads, hook_why_not, hostprop, load_why_not
+from crashproof.explicit.fused_step import LAZY, LazyEnergies
 from crashproof.explicit.joint_sum import start_joints
 from crashproof.explicit.rbe import link_ties
 from crashproof.explicit.section_shear import warn_shear_factor
@@ -256,6 +257,9 @@ class CrashSolver:
     all kinds of :class:`~crashproof.explicit.model.Amplitude`, also switched by a sensor
     (:mod:`crashproof.explicit.device_loads`). Sensors and stop criteria are evaluated on the device; the host looks at them
     when it is time to (:class:`~crashproof.explicit.sensors.DeviceMonitors`). ``nodal_dt.dt_node`` and ``nodal_dt.node`` are not updated in this mode.
+
+    **Compiled nodal loops** (``compiled_step``). On the CPU a model with compiled parts also moves its nodes with compiled loops
+    (:mod:`crashproof.explicit.fused_step`): the same motion bit for bit, and energies that are evaluated when they are read. ``False`` keeps torch.
     """
 
     t = hostprop('_t', 'Time (float; a device scalar in the device-time mode)')
@@ -314,6 +318,7 @@ class CrashSolver:
         self.fadd = z()
         self.t, self.inc = 0., 0
         self.stop = False                       # set by monitors (sensors.py) to end run()
+        self.compiled_step = None               # nodal loops compiled; None: decided at the first increment
         self.ke_mask = torch.ones(nn, dtype=torch.bool, device=self.dev)
         # blocks, masses
         m = torch.zeros(nn, dtype=dtype, device=self.dev)
@@ -612,31 +617,38 @@ class CrashSolver:
         if not dt > 0.:
             return
         dtavg = 0.5 * dt if self.inc == 0 else 0.5 * (dt + self.dt_prev)   # v^{1/2} = v^0 + dt/2 a^0
-        self.v = self.v + dtavg * self.a
-        self.w = (self.w + dtavg * self.wdot) * self.rot[:, None]
-        vp, wp = self.v.clone(), self.w.clone()
-        self._apply_prescribed(self.t, dt)
+        ck = self._compiled_loops()                # the nodal loops compiled (fused_step.py), or None: torch
         # work of the velocity overwrite at prescribed dofs (the impulse of a step in a prescribed
         # velocity, which the finite-difference reaction misses; ~0 for smooth amplitudes)
-        pt, pr = self.presc[:, :3], self.presc[:, 3:]
-        self._wk += float(self._own(0.5 * self.mass[:, None] * (self.v ** 2 - vp ** 2))[pt].sum()
-                          + self._own(0.5 * self.Ir[:, None] * (self.w ** 2 - wp ** 2))[pr].sum())
+        if ck is not None:
+            self._wk += ck.start(self, dtavg, dt)
+        else:
+            self.v = self.v + dtavg * self.a
+            self.w = (self.w + dtavg * self.wdot) * self.rot[:, None]
+            vp, wp = self.v.clone(), self.w.clone()
+            self._apply_prescribed(self.t, dt)
+            pt, pr = self.presc[:, :3], self.presc[:, 3:]
+            self._wk += float(self._own(0.5 * self.mass[:, None] * (self.v ** 2 - vp ** 2))[pt].sum()
+                              + self._own(0.5 * self.Ir[:, None] * (self.w ** 2 - wp ** 2))[pr].sum())
         if self.model.ams is not None:
             self.model.ams.overwrite_work(self, vp, dt)
         for w in self.model.walls:
             w.update_velocity(self, dtavg, dt)
         for r in self.model.rigid:
             r.update_velocity(self, dtavg, dt)
-        du = dt * self.v
-        self.u = self.u + du
-        self.th = self.th + dt * self.w
         # forces at n + 1
         rf_old, rm_old = self.rf, self.rm
         f_old, m_old = self.fext, self.mext
-        for x in (self.fint, self.mint, self.fcont, self.mcont):
-            x.zero_()
-        self.fext = torch.zeros_like(self.u)
-        self.mext = torch.zeros_like(self.u)
+        if ck is not None:
+            ck.move(self, dt)
+        else:
+            du = dt * self.v
+            self.u = self.u + du
+            self.th = self.th + dt * self.w
+            for x in (self.fint, self.mint, self.fcont, self.mcont):
+                x.zero_()
+            self.fext = torch.zeros_like(self.u)
+            self.mext = torch.zeros_like(self.u)
         for ld in self.model.loads:
             if hasattr(ld, 'add_fext'):                # follower loads (/PLOAD) on the current geometry
                 ld.add_fext(self, self.t + dt)
@@ -650,12 +662,15 @@ class CrashSolver:
         self._share_forces()
         for c in self.model.contacts:
             c.forces(self, dt)
-        fnet = self.fext + self.fcont - self.fint
-        mnet = self.mext + self.mcont - self.mint
         t1 = self.t + dt
-        acc = self._presc_accel(t1, dt)
         ams = self.model.ams
-        if ams is not None:
+        if ck is None:
+            fnet = self.fext + self.fcont - self.fint
+            mnet = self.mext + self.mcont - self.mint
+            acc = self._presc_accel(t1, dt)
+        if ck is not None:
+            a, wd = ck.accelerations(self)
+        elif ams is not None:
             # selective mass scaling: solve the non-diagonal mass system for the accelerations
             a, wd = ams.accelerations(self, fnet, mnet, dt, acc)
             self.fadd = ams.coupling_force()
@@ -671,40 +686,70 @@ class CrashSolver:
         for w in self.model.walls:
             if hasattr(w, 'after_kinematics'):     # damping at the nodes of ties and RBE2/RBE3
                 w.after_kinematics(self, a, wd)
-        a = torch.where(self.presc[:, :3], acc[:, :3], a)
-        wd = torch.where(self.presc[:, 3:], acc[:, 3:], wd)
-        if ams is not None:
-            self.rf = ams.reactions(self, a, fnet)
+        if ck is not None:
+            ck.overwrite(self, a, wd, dt)
         else:
-            self.rf = torch.where(self.presc[:, :3], self.mass[:, None] * a - fnet, torch.zeros_like(a))
-        self.rm = torch.where(self.presc[:, 3:], self.Ir[:, None] * wd - mnet, torch.zeros_like(wd))
+            a = torch.where(self.presc[:, :3], acc[:, :3], a)
+            wd = torch.where(self.presc[:, 3:], acc[:, 3:], wd)
+            if ams is not None:
+                self.rf = ams.reactions(self, a, fnet)
+            else:
+                self.rf = torch.where(self.presc[:, :3], self.mass[:, None] * a - fnet, torch.zeros_like(a))
+            self.rm = torch.where(self.presc[:, 3:], self.Ir[:, None] * wd - mnet, torch.zeros_like(wd))
         for r in self.model.rigid:
             if hasattr(r, 'reactions'):
                 r.reactions(self)                  # reactions of a master with prescribed motion (whole body)
         self.a, self.wdot = a, wd
-        # kinetic energy at n + 1 with the full-step velocity v^{n+1/2} + dt/2 a^{n+1}
-        self._E_ke(self.v + 0.5 * dt * a, self.w + 0.5 * dt * wd)
-        # energies
-        dth = dt * self.w
-        self._wk += float(self._own(0.5 * (rf_old + self.rf + f_old + self.fext) * du).sum()
-                                 + self._own(0.5 * (rm_old + self.rm + m_old + self.mext) * dth).sum())
+        # kinetic energy at n + 1 with the full-step velocity v^{n+1/2} + dt/2 a^{n+1}, and the work of the external forces
+        if ck is not None:
+            ke, wk = ck.sums(self, a, wd, dt, (rf_old, f_old), (rm_old, m_old))
+            self.E['ALLKE'] = ke + sum(r.kinetic_energy() for r in self.model.rigid)
+            self._wk += wk
+        else:
+            self._E_ke(self.v + 0.5 * dt * a, self.w + 0.5 * dt * wd)
+            dth = dt * self.w
+            self._wk += float(self._own(0.5 * (rf_old + self.rf + f_old + self.fext) * du).sum()
+                                     + self._own(0.5 * (rm_old + self.rm + m_old + self.mext) * dth).sum())
         # external work: loads, reactions and rigid walls (OpenRadioss counts the wall work there)
         self.E['ALLWK'] = self._wk + float(sum(w.work for w in self.model.walls))
         if ams is not None:
             self.E['ALLWK'] += ams.work
-        self.E['ALLIE'] = float(sum(b.eint.sum() for b in self.model.blocks)) if self.model.blocks else 0.
-        self.E['ALLHG'] = float(sum(getattr(b, 'ehg', torch.zeros(1)).sum() for b in self.model.blocks)) \
-            if self.model.blocks else 0.
-        self.E['ALLCT'] = float(sum(c.energy for c in self.model.contacts)) if self.model.contacts else 0.
-        self.E['ALLDMD'] = float(_dissipated(self.model.blocks, 'damage', 0.))
-        self.E['ALLPD'] = float(_dissipated(self.model.blocks, 'plastic', 0.))
-        self.E['ALLCD'] = float(_dissipated(self.model.blocks, 'creep', 0.))
+        if ck is not None:
+            self.E._stale.update(LAZY)            # evaluated when they are read
+        else:
+            for k, x in self._element_energies().items():
+                self.E[k] = x
         self.dt_prev = dt
         self.t = t1
         self.inc += 1
         for x in self.model.monitors:              # sensors, stop criteria, output (sensors.py)
             x.after_step(self)
             self.stop |= bool(getattr(x, 'stop', False))
+
+    def _element_energies(self):
+        r"""Energies that are sums over the elements and the contacts, at the end of the last increment"""
+        B = self.model.blocks
+        return {'ALLIE': float(sum(b.eint.sum() for b in B)) if B else 0.,
+                'ALLHG': float(sum(getattr(b, 'ehg', torch.zeros(1)).sum() for b in B)) if B else 0.,
+                'ALLCT': float(sum(c.energy for c in self.model.contacts)) if self.model.contacts else 0.,
+                'ALLDMD': float(_dissipated(B, 'damage', 0.)),
+                'ALLPD': float(_dissipated(B, 'plastic', 0.)),
+                'ALLCD': float(_dissipated(B, 'creep', 0.))}
+
+    def _compiled_loops(self):
+        r"""The compiled nodal loops (:class:`~crashproof.explicit.fused_step.CompiledStep`), or ``None``: torch"""
+        if self.compiled_step is None:             # not yet decided
+            from crashproof.explicit.fused_step import why_not
+            self.compiled_step = why_not(self) is None
+        if not self.compiled_step:
+            return None
+        ck = self.__dict__.get('_ck')
+        if ck is None:
+            from crashproof.explicit.fused_step import CompiledStep
+            ck = self._ck = CompiledStep(self)
+        if type(self.__dict__['_E']) is not LazyEnergies:
+            self.__dict__['_E'] = LazyEnergies(self, self.__dict__['_E'])
+        return ck
 
     def _check_sensors(self):
         r"""Refuse sensors that are used and never evaluated (:func:`~crashproof.explicit.sensors.check_sensors`), once"""
