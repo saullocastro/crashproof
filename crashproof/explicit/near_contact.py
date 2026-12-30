@@ -4,7 +4,7 @@ Motion of the nodes of a contact (:mod:`crashproof.explicit.near_contact`)
 
 On the CPU the compiled contacts look only at the pairs that can touch. :class:`Motion` holds what this needs between two increments: how
 far the nodes of a contact may have moved relative to each other since the last look, and whether somebody else has changed the arrays.
-The rules are in ``csrc/fex_contact_near.h`` and in :doc:`compiled_blocks`; the results are those of all pairs, bit for bit.
+The rules are in ``csrc/fex_contact_near.h`` and in :doc:`/compiled_blocks`; the results are those of all pairs, bit for bit.
 """
 import torch
 

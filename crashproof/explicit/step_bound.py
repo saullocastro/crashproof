@@ -1,6 +1,6 @@
 r"""
 Closer bound of the element time step (:mod:`crashproof.explicit.step_bound`)
-============================================================================
+=============================================================================
 
 The time steps of the solid blocks come from simple bounds of the largest element frequency, and that of a layered shell from the moduli of its plies
 without their angles. With ``dt_bound = 'element'`` a block takes the frequency of its own element, exactly or from a bound a few percent

@@ -47,7 +47,7 @@ or depth plus the margin) also contains every pair that can be valid, so both li
 cheap: on the crash tube it holds the pairs within ``g + m`` of each other instead of ~20 segments per node.
 
 **On the CPU** TYPE25 and TYPE24 evaluate only the pairs that can touch, by a bound of the motion of the nodes, and add up only where there is a force
-(``csrc/fex_contact_near.h``, :mod:`crashproof.explicit.near_contact`, theory in :doc:`compiled_blocks`). TYPE7 looks at all its pairs; its search test and assembly are
+(``csrc/fex_contact_near.h``, :mod:`crashproof.explicit.near_contact`, theory in :doc:`/compiled_blocks`). TYPE7 looks at all its pairs; its search test and assembly are
 compiled loops too. The search sorts the secondary entities into the grid and starts from the main ones (``csrc/fex_contact_search.h``), with the same candidates.
 Forces and history are the same bit for bit.
 
