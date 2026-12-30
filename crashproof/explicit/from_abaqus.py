@@ -1268,8 +1268,8 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
         for k in step['keywords']:
             if k.name == 'BULK VISCOSITY':
                 rep.params(k, ())
-                b = k.floats() + [0.06, 1.2][len(k.floats()):]
-                bulk = (b[0], b[1])
+                if k.data:                                     # an entry left out is 0; without a data line the defaults hold
+                    bulk = tuple((k.floats() + [0., 0.])[:2])
                 rep.mapped(k, 'solid and thick-shell blocks (shells have none)')
             elif k.name in ('FIXED MASS SCALING', 'VARIABLE MASS SCALING'):
                 rep.params(k, ('DT', 'TYPE', 'FREQUENCY', 'NUMBER INTERVAL'))

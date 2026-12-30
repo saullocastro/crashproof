@@ -732,3 +732,23 @@ def test_drill_stiffness_of_the_shells(tmp_path, kind):
         text = ' '.join(r['message'] for r in m.abaqus.report if r['keyword'].lstrip('*').upper() == 'SECTION CONTROLS')
         assert 'hourglass scale factors' not in text
         assert ('no such choice' in text) == (extra.endswith('OFF') and kind != 'S4RS')
+
+
+@pytest.mark.parametrize('line, want', [('0.1, 1.\n', (0.1, 1.)), ('0.1\n', (0.1, 0.)), (', 1.\n', (0., 1.)), ('', (0.06, 1.2))])
+def test_bulk_viscosity_entries_left_out(tmp_path, line, want):
+    r"""An entry left out of the data line is zero, without a data line the defaults hold (Abaqus 2021, Keywords Guide, *BULK VISCOSITY)"""
+    m = build(tmp_path, """*Node
+1, 0., 0., 0.
+2, 1., 0., 0.
+3, 1., 1., 0.
+4, 0., 1., 0.
+5, 0., 0., 1.
+6, 1., 0., 1.
+7, 1., 1., 1.
+8, 0., 1., 1.
+*Element, type=C3D8R, elset=E
+1, 1, 2, 3, 4, 5, 6, 7, 8
+*Solid Section, elset=E, material=STEEL
+,
+""" + STEEL.strip() + '\n*Step\n*Dynamic, Explicit\n, 1e-5\n*Bulk Viscosity\n' + line + '*End Step\n')
+    assert (m.blocks[0].b_lin, m.blocks[0].b_quad) == want
