@@ -377,8 +377,14 @@ the extension changes, the paths at which its pairs wake change by the same amou
 so it wakes one `\Delta_n` earlier. A pair of edges with a side never sleeps, and when one hands its energy over, all pairs are evaluated in that increment, because the
 receiver is the nearest pair whatever its distance.
 
-**Search.** The displacements since the search are measured only when the last measurement plus the path since then reaches half of the margin. The searches come
+**When to search.** The displacements since the search are measured only when the last measurement plus the path since then reaches half of the margin. The searches come
 in the same increments as before.
+
+**Search.** On the CPU the nodes and edges that are compared with the faces lie in the cells of a uniform grid, whose size is that of a mean face with its reach, and each
+face looks at the cells that its own box, its own reach and the margin cover (``csrc/fex_contact_search.h``; TYPE7 too). On a GPU it is the other way round: the faces lie in cells as large as the
+largest of them plus the largest reach, and each node looks at 27 cells and at a list of the faces that are too large. That is slow for one thread per core when a few faces are large or a few
+solid faces deep. The F-28 section has 2,320 large faces of 152,161 and a deepest solid face of 25 mm, for a margin of 4 mm: 2,500 comparisons per node. The test of a pair and
+the order of the list are the same, so the candidates are too. The search of the edges stays in torch.
 
 **Sums.** Forces and stiffnesses are added at the nodes of the pairs that act, in the order of the torch sum, and the energies over these pairs and nodes in fixed blocks. So
 nothing depends on the number of threads, and the energies differ from the torch sums by round-off.

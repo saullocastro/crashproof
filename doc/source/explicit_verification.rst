@@ -269,6 +269,10 @@ Shell elements
         faces, hand-overs between edges, a history changed from outside; the models of ``tests/test_fused_contact.py``; 1 and 3 threads (``tests/test_contact_near.py``)
       - motion, forces, stiffnesses and history of all pairs bit for bit; energies within 1e-11, equal for any number of threads. With the bound of the motion cut
         to a fifth, 23 of the 28 comparisons fail
+    * - search of the contact pairs on the CPU (``csrc/fex_contact_search.h``)
+      - all models of ``tests/test_fused_contact.py`` and ``tests/test_fused_contact7.py`` (TYPE25, TYPE24, TYPE7) at two times and three margins; 300 faces from 0.03 to 30 in size,
+        solid and shell (``tests/test_contact_near.py``)
+      - the lists of the grid search of the GPU, pair for pair
     * - vector loops of ``Hex8R`` and of the points of ``Shell4``, ``ShellQEPH``, ``Shell3``; damaged plies
       - distorted blocks that flow, 60 increments, five settings of ``Hex8R``, three hardening laws with 3 and 9 points, 13 plies with Hashin and Puck damage through all modes; each instruction set and the
         loop for one element (``tests/test_vector_loops.py``); against torch ``test_fused_solid.py``, ``test_fused_shell.py``, ``test_fused_shell3.py``

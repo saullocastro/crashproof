@@ -138,7 +138,7 @@ class Clock:
         for c in m.contacts:
             self.wrap(c, 'forces', 'contact, with search')
             self.wrap(c, '_rebuild', '   search of candidates')
-            for k in ('_need_rebuild', '_kernels', '_reduce', '_assemble_fused'):
+            for k in ('_need_rebuild', '_update_deleted', '_kernels', '_reduce', '_assemble_fused'):
                 if hasattr(c, k):
                     self.wrap(c, k, '   ' + k)
 
