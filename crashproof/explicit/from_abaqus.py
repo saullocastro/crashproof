@@ -1170,7 +1170,9 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
 
     **Contact.** ``*CONTACT`` (general contact) with ``*CONTACT INCLUSIONS, ALL EXTERIOR``
     -> one self-contact :class:`~crashproof.explicit.contact.Type25` over all shell, rigid and
-    exterior brick faces; ``*CONTACT PROPERTY ASSIGNMENT`` (global) -> friction.
+    exterior brick faces, with ``penetration_jump='shift'`` and ``crossing='passage'``, which keep the energy in folding shells
+    (set both attributes of the contact before the solver is made for the laws of TYPE25: ``jump_shift = False``,
+    ``crossing = 'normal'``); ``*CONTACT PROPERTY ASSIGNMENT`` (global) -> friction.
     ``*CONTACT PAIR`` -> :class:`~crashproof.explicit.contact.Type7` (nodes of the first
     surface on the segments of the second), or with ``*COHESIVE BEHAVIOR`` ->
     :class:`~crashproof.explicit.cohesive_contact.CohesiveContact`. ``*FRICTION`` (Coulomb
@@ -3062,12 +3064,14 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
                            % (nm, gcs[0]))
         if surfs is None:
             continue
-        ct = Type25(surfs[0], surfs[1], fric=fric)
+        # the laws that keep the energy in folding shells (contact.rst), not those of a Radioss deck
+        ct = Type25(surfs[0], surfs[1], fric=fric, penetration_jump='shift', crossing='passage')
         ct.name = 'general contact %s/%s' % (s1, s2 or s1)
         contacts.append(ct)
         made.append(ct)
         rep.approx(kw, 'general contact %s/%s -> Type25 (penalty stiffness of crashproof, gap '
-                   'from the shell thicknesses)' % (s1, s2 or '(self)'))
+                   'from the shell thicknesses; energy-keeping laws penetration_jump = shift, crossing = passage; no contact edge to '
+                   'edge)' % (s1, s2 or '(self)'))
     for s1, s2, law in cohesive:
         try:
             a, ae = inp.surface_segments(s1)

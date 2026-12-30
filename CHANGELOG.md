@@ -8,6 +8,13 @@ take the section "Unreleased".
 
 ### Notes for users of earlier versions of `main`
 
+- **General contact of Abaqus decks no longer creates energy when shells fold**: it now uses the laws `penetration_jump='shift'` and the new
+  `crossing='passage'` of `Type25`. Results of Abaqus decks with general contact change. The default laws of `Type25`, and with them Radioss decks, stay
+  as they were. To get the old laws, set `contact.jump_shift = False` and `contact.crossing = 'normal'` before the solver is made.
+- **`Type25(penetration_jump='shift')` gave out the elastic energy of initial penetrations in the first increments** and created a little energy
+  when the normal of a pair turned. The first is repaired; the penetration now follows from the energy balance of the increment, so pairs in contact keep the energy to
+  round-off. Results with `'shift'` change.
+- **New: `ContactAudit`** splits the energy that a TYPE25 contact creates by cause and by pairs of parts and lists the largest events.
 - **`*TIE, NO ROTATION` of Abaqus decks: the offset of the tied nodes now turns with the main surface**, as in Abaqus/Explicit. Before, it stayed fixed in space, so
   tied sheets that turn were strained, and the moment of the offset was lost. Results of such decks change.
 - **Abaqus decks with chained ties or nodes tied twice now run**; the solver refused them before. Tied nodes and segments have no contact with each other any more.

@@ -295,6 +295,10 @@ penalty stiffness `K S^2/V` of the face and its element; each of the four
 triangles of a ten-node face has `K S^2/(V/8)`, the volume of its
 sub-tetrahedron (:func:`~crashproof.explicit.tetpenta.face_stiffness`).
 
+General contact uses :class:`~crashproof.explicit.contact.Type25` with ``penetration_jump='shift'`` and
+``crossing='passage'``, which keep the energy when shells fold (:doc:`contact`), and nodes against surfaces only: the edge-to-edge
+contact of Abaqus has no counterpart in the reader.
+
 Approximations to keep in mind when comparing with Abaqus: the hourglass
 controls of S4R and C3D8R other than ``ENHANCED`` (crashproof's own
 coefficients), Gauss integration through the thickness of homogeneous
