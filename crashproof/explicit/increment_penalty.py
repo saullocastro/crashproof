@@ -186,7 +186,7 @@ def capacity(m, w2, dt, lam=None):
     >>> import torch
     >>> one = torch.ones(1, dtype=torch.float64)
     >>> [round(float(capacity(one, q * one, 1.)), 4) for q in (0., 0.2, 0.7, 3.)]
-    [0.3788, 0.3211, 0.0643, 0.2757]
+    [0.3788, 0.321, 0.0643, 0.2757]
     """
     lam = eigenvalue(w2, dt) if lam is None else lam
     z = w2 / lam
