@@ -206,6 +206,72 @@ def test_stiffness_that_follows_the_increment(kind):
     assert lowered[0] > 50 or kind != 'faces', lowered
 
 
+class Both(edge.Points):
+    r"""Points under the faces and the borders of one surface, as the deck reader makes the general contact: contact points inside the borders, capacity of the nodes shared"""
+
+    def __init__(self, loops, seed=3, **kw):
+        X, V, ce = soup('borders', seed, increment_penalty=True, vis_s=VIS_S, partner='faces', margin=0.3)
+        ct = FusedType25(ce.surface, None, fric=0.2, margin=0.3, rebuild_every=0, border='inside', name='faces', **LAW)
+        super().__init__(X * [.6, .6, 1.], ct, v=V, **kw)
+        self.model.contacts.append(ce)
+        ce.setup(self)
+        for c in self.model.contacts:
+            c._LOOPS = loops
+
+    def step(self):
+        self.v = self.v + self.dt * self.a
+        self.u = self.u + self.dt * self.v
+        self.fcont = torch.zeros_like(self.X0)
+        for c in self.model.contacts:
+            c.forces(self, self.dt)
+        self.a = self.fcont / self.mass[:, None]
+        self.t += self.dt
+        self.inc += 1
+
+
+def _lowered(share, low):
+    r"""``share`` of the capacities, which counts the pairs of nodes and of edges that it makes softer"""
+    def counted(passes, total=None, edges=()):
+        old = [p.kold.clone() for p in passes], [c.passes[0].state[:, 2].clone() for c in edges]
+        share(passes, total, edges)
+        low[0] += sum(int((p.kold < q).sum()) for p, q in zip(passes, old[0]))
+        low[1] += sum(int((c.passes[0].state[:, 2] < q).sum()) for c, q in zip(edges, old[1]))
+    return counted
+
+
+def test_faces_and_borders_with_a_shared_capacity():
+    r"""``border='inside'`` and ``partner`` together: overloaded nodes, an increment that drifts and jumps, other masses, a state written by somebody else.
+    The sharing writes to the pairs of edges with a force in every increment, and the others sleep on"""
+    s, t = (Both(q, mass=0.02, dt=2.5e-4) for q in ('near', ''))
+    assert s.model.contacts[0].passes[0].host is not None
+    low, looked, on = [0, 0], [], [0, 0]
+    t.model.contacts[0]._penalty.share = _lowered(t.model.contacts[0]._penalty.share, low)
+    for k in range(500):
+        for x in (s, t):
+            x.dt = 2.5e-4 * (1. + 0.2 * np.sin(0.02 * k)) * (0.7 if 200 <= k < 260 else 1.)
+            if k == 330:
+                x.mass = x.mass * (1. + 0.5 * (torch.arange(x.nn) % 5 == 0))
+            if k == 380:
+                p = x.model.contacts[1].passes[0]
+                p.state[int(torch.nonzero(p.state[:, 1] > 0)[0]), 1] *= 1.5
+        s.step()
+        t.step()
+        c, e = s.model.contacts
+        for a, b in zip(s.model.contacts, t.model.contacts):
+            if k % 5 == 4 or k in (200, 260, 330, 380):
+                same(s, a, t, b, k)
+            for x, y in [(a._penalty.cap, b._penalty.cap)] + [(getattr(a.passes[0], q), getattr(b.passes[0], q)) for q in ('ks', 'km')]:
+                assert torch.equal(x, y), k
+        n = c._kz.near_counts()
+        m = e._near.x.looked if e.__dict__.get('_near') is not None else 0
+        if k == 380:
+            assert m == len(e.passes[0].cand[0])            # a foreign hand wakes all
+        looked.append((n[1] / max(n[0], 1), m / max(1, len(e.passes[0].cand[0]))))
+        on = [i + j.npairs for i, j in zip(on, (c, e))]
+    assert min(on) > 500 and min(low) > 50, (on, low)
+    assert max(np.mean(looked, 0)) < 0.6, np.mean(looked, 0)
+
+
 @pytest.mark.parametrize('kind', ['faces', 'edges'])
 def test_sleeping_pair_wakes_with_the_new_stiffness(kind):
     r"""Two bodies approach each other asleep, the increment halves, then they touch: with four times the stiffness, as with all pairs"""
@@ -240,20 +306,79 @@ def test_sleeping_pair_wakes_with_the_new_stiffness(kind):
     assert float(k4) == pytest.approx(0.37879 * 0.02 / 5e-4 ** 2) and float(c.passes[0].ks[0]) == pytest.approx(float(k4) * c._penalty.factor)
 
 
-@pytest.mark.parametrize('dt', [None, 'nodal'])
-def test_law_of_the_increment_in_the_solver_with_a_restart(dt, tmp_path):
-    r"""Faces and borders of an assembly with the law of the deck reader: near pairs, all pairs, and near pairs that continue from a restart file"""
+def _decomposed(rank, path, inc):
+    r"""The assembly of the next test in one process of two, with the pairs of edges that can touch and with all; process 0 writes the gathered fields"""
+    from crashproof.explicit.distributed import DistributedSolver
+    torch.set_default_dtype(torch.float64)
+    out = {}
+    for loops in ('near', ''):
+        s = DistributedSolver(_assembly(None), fuse='all')
+        ct, ce = s.shared.model.contacts                    # those of the faces are divided and look at all pairs
+        assert ct._load_total is not None and ct.border == 'inside' and ce.partner == ct.name
+        ce._LOOPS = loops
+        low, looked = [0, 0], []
+        ct._penalty.share = _lowered(ct._penalty.share, low)
+        for _ in range(inc):
+            s.step()
+            if ce.__dict__.get('_near') is not None:
+                looked.append(ce._near.x.looked / max(1, len(ce.passes[0].cand[0])))
+        assert min(low) > 0 and bool(looked) == (loops == 'near'), (low, len(looked))
+        q = s.gather_nodal(('u', 'v')) or {}
+        out.update({loops + 'n:' + k: v for k, v in q.items()})
+        p = ce.passes[0]
+        out.update({loops + k: v.numpy() for k, v in dict(state=p.state, ks=p.ks, f=ce.f_prev, cap=ct._penalty.cap).items()})
+        out[loops + 'looked'], out[loops + 'pairs'] = np.mean(looked or [1.]), np.array([ct.npairs, ce.npairs])
+    np.savez('%s.%d.npz' % (path, rank), **out)
+
+
+def test_shared_capacity_in_two_processes(tmp_path):
+    r"""Every process has all pairs of edges and a part of those of the faces: near pairs and all pairs give the same bits in both, and one process the same to round-off"""
+    from crashproof.explicit import distributed as D
+    try:
+        D.spawn(_ping, 2, timeout=600.)
+    except (OSError, RuntimeError, AttributeError) as e:
+        pytest.skip('no processes on this machine: %s' % e)
+    inc = 160
+    D.spawn(_decomposed, 2, (str(tmp_path / 'd'), inc), threads=1)
+    a, b = (dict(np.load(str(tmp_path / ('d.%d.npz' % r)))) for r in (0, 1))
+    for q in (a, b):
+        same_bits = [k for k in q if k.startswith('near') and k != 'nearlooked']
+        assert len(same_bits) >= 5
+        for k in same_bits:
+            assert np.array_equal(q[k], q[k[4:]]), k
+        assert q['nearlooked'] < 0.8, q['nearlooked']
+    assert np.array_equal(a['state'], b['state']) and a['pairs'][1] > 0
+    s = CrashSolver(_assembly('near'), device_time=False)
+    for _ in range(inc):
+        s.step()
+    assert np.abs(s.u.numpy() - a['n:u']).max() < 1e-9 * np.abs(a['n:u']).max()
+
+
+def _ping(rank):
+    torch.distributed.all_reduce(torch.ones(1))
+
+
+def _assembly(loops, dt=None):
+    r"""The assembly of the matrix with the contact of the deck reader; ``loops``: None for blocks and contacts that are not compiled yet"""
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'verif', 'crash', 'matrix'))
     import matrix
     import models
     import ways
+    m = ways.new({**matrix.BASE, 'contact': 'increment', 'load': 'pressure', 'dt': dt}, 'torch' if loops is None else 'compiled', end=2. * models.T)
+    for c in m.contacts if loops is not None else ():
+        c._LOOPS = loops
+    return m
+
+
+@pytest.mark.parametrize('dt', [None, 'nodal'])
+def test_law_of_the_increment_in_the_solver_with_a_restart(dt, tmp_path):
+    r"""Faces and borders of an assembly with the law of the deck reader: near pairs, all pairs, and near pairs that continue from a restart file"""
     from crashproof.explicit.restart import load_restart, save_restart
 
     def new(loops):
-        m = ways.new({**matrix.BASE, 'contact': 'increment', 'load': 'pressure', 'dt': dt}, 'compiled', end=2. * models.T)
+        m = _assembly(loops, dt)
         assert [type(c) for c in m.contacts] == [FusedType25, FusedEdgeContact]
-        for c in m.contacts:
-            c._LOOPS = loops
+        assert m.contacts[0].border == 'inside' and m.contacts[1].partner == m.contacts[0].name
         return CrashSolver(m, device_time=False)
 
     def equal(a, b, k):
@@ -261,7 +386,8 @@ def test_law_of_the_increment_in_the_solver_with_a_restart(dt, tmp_path):
             same(a, c, b, d, k)
             for x, y in [(c._penalty.cap, d._penalty.cap)] + [(getattr(p, q), getattr(o, q)) for p, o in zip(c.passes, d.passes) for q in ('ks', 'km')]:
                 assert torch.equal(x, y), k
-    s, t, r, on, after = new('near'), new(''), None, 0, 0
+    s, t, r, on, after, low = new('near'), new(''), None, 0, 0, [0, 0]
+    t.model.contacts[0]._penalty.share = _lowered(t.model.contacts[0]._penalty.share, low)
     for k in range(270):
         s.step()
         t.step()
@@ -278,7 +404,7 @@ def test_law_of_the_increment_in_the_solver_with_a_restart(dt, tmp_path):
             after += min(n)
         if k % 10 == 9:
             equal(s, t, k)
-    assert after > 50, after
+    assert after > 50 and min(low) > 0, (after, low)
 
 
 @pytest.mark.parametrize('contact', ['type25', 'edges'])

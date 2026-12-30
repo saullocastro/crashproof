@@ -1381,7 +1381,10 @@ class _Interface:
             return
         self._penalty.update(solver, self.passes)
         edges = [c for c in solver.model.contacts if getattr(c, 'partner', None) and c.partner == getattr(self, 'name', None)]
+        asleep = [c._state_kept(solver) for c in edges]
         self._penalty.share(self.passes, self._load_total, edges)
+        for c, kept in zip(edges, asleep):
+            c._state_shared(solver, kept)
 
     def _pair_stiffness(self, p, ip, jm):
         r"""Stiffness `K` of the pairs ``ip``, ``jm`` at a small penetration"""

@@ -65,6 +65,10 @@ class Motion:
         old, self._seen = self._seen, [(t, t._version) for t in tensors]
         return old is not None and len(old) == len(tensors) and all(t is q and v == q._version for (t, v), q in zip(old, tensors))
 
+    def forget(self):
+        r"""Let the next call of :meth:`unchanged` answer no"""
+        self._seen = None
+
     def advance(self, u, u_prev):
         r"""Take the displacements of a new increment
 

@@ -568,6 +568,14 @@ class EdgeContact(_Interface):
         at = lambda q, c: torch.where(q <= LATERAL, c[:, 0], torch.where(q >= 1. - LATERAL, c[:, 1], 1))
         return at(s, p.count[i]) * at(t, p.count[j])
 
+    # --- the node-to-surface contact that shares the capacity of the nodes writes to the state ---
+    def _state_kept(self, solver):
+        r"""Whether nobody but the kernels has written since the last increment; asked before the stiffnesses are shared"""
+        return False
+
+    def _state_shared(self, solver, kept):
+        r"""After the sharing, with the answer of :meth:`_state_kept`"""
+
     def _sums(self, solver, new, o):
         r"""Nodal forces and stiffnesses of the pairs, and the time step"""
         p = self.passes[0]

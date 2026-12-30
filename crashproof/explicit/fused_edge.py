@@ -95,6 +95,18 @@ class FusedEdgeContact(EdgeContact):
         p = self.passes[0]
         return [self.u_prev, self.f_prev, self.stifn, solver.X0, p.state, p.cand[0], p.cand[1], p.gs, p.ks, p.level]
 
+    def _state_kept(self, solver):
+        q = self.__dict__.get('_motion')
+        return q is not None and self.dev.type == 'cpu' and q.unchanged(self._arrays(solver))
+
+    def _state_shared(self, solver, kept):
+        q = self.__dict__.get('_motion')
+        if kept:
+            # written only for pairs with a force, which do not sleep: no reason to wake the others
+            q.unchanged(self._arrays(solver))
+        elif q is not None:
+            q.forget()                                      # somebody else has written before: the next increment looks at all pairs
+
     def _count_alive(self):
         if self.dev.type != 'cpu':
             return super()._count_alive()
