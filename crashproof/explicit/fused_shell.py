@@ -904,7 +904,7 @@ class FusedShell4FI(_FusedShellMixin, Shell4FI):
         r"""Settings 0 to 17: element, options, damping, wave speed (layout in ``csrc/fex_shell_fi.h``)"""
         return [3, self.ne, self.N, int(getattr(self.material, 'nsv', 0)), ('membrane', 'both', 'full').index(self.inplane_shear),
                 0 if self.gauss_axes == 'element' else 1, 1 if self.rotation_correction == 'full' else 0, 0,
-                1 if self.ithick else 0, 0 if self.shear_sampling == 'centre' else 1, 0., 0., 0., self.kshear, self.dn, 0.,
+                1 if self.ithick else 0, 0 if self.shear_sampling == 'centre' else 1, 1. if self.shear_field == 'centre' else 0., 0., 0., self.kshear, self.dn, 0.,
                 self.wave_speed, 0.]
 
 

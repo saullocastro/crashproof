@@ -388,13 +388,13 @@ def _contact(s, k):
             n += b.ne
         seg = np.concatenate(seg)
         inc = k == 'increment'                                 # stiffness of both contacts from the increment, energy-keeping laws: the general contact of the reader
-        c = [Type25(Surface(seg, 1., E, 'all shells', al), iedge=0 if inc else 1, fric=0.2, idel=1, **(dict(istf=8, penetration_jump='shift', crossing='passage') if inc else {}))]
+        c = [Type25(Surface(seg, 1., E, 'all shells', al), iedge=0 if inc else 1, fric=0.2, idel=1, **(dict(istf=8, penetration_jump='shift', crossing='passage', border='inside') if inc else {}))]
         c[0].tied_pairs = TiedPairs(s.links, seg)
         if k != 'general':                                       # as the reader makes it, with all folds so that more pairs act
             from crashproof.explicit.edge_contact import EdgeContact
             c[0].iedge = 0
             c[0].node_erosion = False                                     # deletions as the reader of Abaqus decks
-            c.append(EdgeContact(c[0].surf1, angle=0., fric=0.2, new_borders=False, increment_penalty=inc))
+            c.append(EdgeContact(c[0].surf1, angle=0., fric=0.2, new_borders=False, increment_penalty=inc, partner=c[0].name if inc else None))
             c[1].tied_pairs = c[0].tied_pairs
     s.contacts += c
 

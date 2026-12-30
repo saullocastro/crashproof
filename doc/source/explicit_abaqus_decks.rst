@@ -104,7 +104,8 @@ Supported keywords
         :class:`~crashproof.explicit.shell3.Shell3` (approximated); ``s4='qeph'`` or ``'shell4'`` of the reader takes a shell with one point
         in the plane for ``S4``, :class:`~crashproof.explicit.shell4.ShellQEPH` or :class:`~crashproof.explicit.shell4.Shell4`: cheaper.
         No shell of an Abaqus deck has the membrane damping ``dn`` of Radioss (:ref:`the damping dn <abaqus-dn>`).
-        All have the drill penalty of Abaqus (:ref:`numbers <shell4fi-drill>`)
+        All have the drill penalty of Abaqus (:ref:`numbers <shell4fi-drill>`);
+        ``S4`` has the transverse shear and the rotary inertia of Abaqus (:ref:`numbers <shell4fi-abaqus-shear>`)
     * - ``*SECTION CONTROLS``, eighth entry; ``DRILL STIFFNESS``
       - factor of the drill penalty of ``S4``, ``S4R``, ``S3`` and ``S3R``; ``OFF`` only for ``S3RS`` and ``S4RS``, as in Abaqus
     * - ``*CONTACT CONTROLS ASSIGNMENT, NODAL EROSION``
@@ -317,8 +318,11 @@ edges. A fold that takes part stays as long as one of its flanks. The nodes stay
 Abaqus 2021 Interactions Guide says ("Modeling surface erosion") and what small runs show (:doc:`explicit_verification`). ``EdgeContact(new_borders=True)``, the default of
 the class outside of the reader, does make the new borders. ``ALL EXTERIOR`` takes the outer faces of the undeformed solids only, as in Abaqus; faces that appear inside a solid do not take part.
 
-A node on a free border of a shell acts as a sphere around the node, so a plate that comes with its edge first touches half its thickness too early.
-Abaqus/Explicit moves these spheres inwards (Interactions Guide 2021, thickness reductions of the general contact), and two such plates meet when their borders do.
+The contact points of the nodes on free borders lie half a thickness inside the shell, as in Abaqus/Explicit, and share the capacity of the nodes with the borders (:doc:`contact`). The fraction of ``*CONTACT DAMPING, DEFINITION=CRITICAL DAMPING FRACTION`` is read
+where the interaction is the global property of the general contact; 0.03 without it. Two plates that overlap by less than half a thickness pass each other in Abaqus; here their crossing borders still touch.
+
+A tie whose main shell is thicker than twice the offset (`t/2` of the main shell above the distance of the two surfaces) is pinned outside of the secondary node. Such a tie took 563 J of plastic work in a small run, 164 J in Abaqus, and this is not explained. The nine ties of the F-28 fuselage section
+(DOI 10.5281/zenodo.7724227, CC-BY-4.0) are not of this kind: the offset is larger than `t/2` by 0.05 mm at least.
 
 Approximations to keep in mind when comparing with Abaqus: the hourglass
 controls of S4R and C3D8R other than ``ENHANCED`` (crashproof's own

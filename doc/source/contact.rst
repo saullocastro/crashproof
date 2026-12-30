@@ -173,6 +173,18 @@ Abaqus/Explicit 2021, whose manuals give the idea and the damping but not the nu
 host, so the device-time mode refuses it. The increment that counts is the one that the model would take by itself. An increment that is cut, given in ``solver.step(dt)``, or shared with other designs of
 a batch does not change the stiffness (:func:`~crashproof.explicit.increment_penalty.nominal_increment`); ``istf=7`` follows the same rule.
 
+The formula fits plates without Poisson effect. With `\nu = 0.3`, with rectangles, and most of all with many nodes under one light face it is not that of Abaqus: single plates get
+0.54 to 1.33 times the stiffness of Abaqus, a mesh of nine nodes under one face less than half. A plate then stays longer on an elastic target and leaves it too fast (:doc:`explicit_verification`).
+
+**Border nodes inside the shell.** A node on a free border acts as a ball around the node, so the shell seems half a thickness wider than it is. ``Type25(istf=8, border='inside')`` puts the
+contact point of such a node `t/2` inwards from its borders (:mod:`~crashproof.explicit.border_points`). The point hangs on the four nodes of its facet with their shape functions: on a flat corner of a facet of 10 mm
+with `t = 1` mm the weights are 0.903, 0.047, 0.047 and 0.002. It moves by at most half of the facet, the node keeps its own mass for the stiffness, and it returns to the node when the facet is deleted. The Abaqus 2021
+Interactions Guide documents the shift and its limit ("Contact controls for general contact in Abaqus/Explicit"); the weights, the place at corners and the mass are observed
+(``verif/crash/contact_border/probe.py``, about 40 borders). Not followed: the thickness that Abaqus reduces where the shift is not enough, and nodes with three borders. The reader of Abaqus decks sets it, all others keep the ball around the node.
+
+**One capacity for nodes and borders.** Where two shells overlap, a border node on a face and the two borders beside it are the same touch. ``EdgeContact(partner=NAME)`` shares the capacity
+of the nodes with the :class:`~crashproof.explicit.contact.Type25` of that name, so that the touch does not count twice. The reader sets it.
+
 Which interface: TYPE25 for self-contact of folding thin walls (it handles
 edges and nodes that pass a mid-surface); TYPE7 for an impactor or a
 secondary node set against a surface, and to reproduce decks written with

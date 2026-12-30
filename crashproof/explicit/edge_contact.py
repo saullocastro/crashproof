@@ -62,6 +62,8 @@ class EdgeContact(_Interface):
     increment_penalty : bool
         The stiffness and the damping of a pair follow the increment and the elements, as in the general contact of Abaqus/Explicit
         (:mod:`~crashproof.explicit.increment_penalty`), in place of `E t` and ``stfac_mdt``. Default False.
+    partner : str
+        Name of the :class:`~crashproof.explicit.contact.Type25` with ``istf=8``, before this contact in the model, whose pairs share the capacity of the nodes with the edges. Default none.
     idel : int
         1 (default): edges of deleted elements leave the contact. 0: no.
     new_borders : bool
@@ -142,7 +144,7 @@ class EdgeContact(_Interface):
     device_time = 'contact edge to edge (EdgeContact): its deletions and its search need numbers on the host'
 
     def __init__(self, surface=None, lines=None, angle=None, angle2=None, borders=True, evolving=False, fric=0., vis_s=None, stfac=1., stfac_mdt=(0.3, 0.1),
-                 idel=1, new_borders=True, tstart=0., tstop=0., rebuild_every=20, margin=None, name='edges', increment_penalty=False):
+                 idel=1, new_borders=True, tstart=0., tstop=0., rebuild_every=20, margin=None, name='edges', increment_penalty=False, partner=None):
         self._common(fric, 0, (), 0, 0., 0.05 if vis_s is None else vis_s, stfac, 4, 0., 0., rebuild_every, margin, tstart, tstop, name, idel)
         if surface is None and lines is None:
             raise ValueError('%s: a surface or lines expected' % name)
@@ -158,6 +160,9 @@ class EdgeContact(_Interface):
         self.angle, self.angle2, self.borders, self.evolving = angle, angle2, bool(borders), bool(evolving)
         self.new_borders = bool(new_borders)
         self.increment_penalty, self._penalty = bool(increment_penalty), IncrementPenalty()
+        if partner and not increment_penalty:
+            raise ValueError('partner needs increment_penalty=True')
+        self.partner = partner
         self.lost, self.npassed = 0., 0
 
     @property
@@ -432,8 +437,10 @@ class EdgeContact(_Interface):
         rp = rp / _dot(rp, rp).sqrt().clamp_min(_TINY)[:, None]
         nx = torch.where(par[:, None], torch.where(on[:, None], n0, rp), nx)
         q = _dot(r, nx)
-        up = q >= 0
-        passed = ~on & ~par & (up != (q - _dot(dl, nx) >= 0)) & (d * d <= _dot(dl, dl))
+        d2 = _dot(dl, dl)
+        side = -1e-10 * d2.sqrt()                                  # edges in one plane, or that just meet: the side is not one of round-off
+        up = q >= side
+        passed = ~on & ~par & (up != (q - _dot(dl, nx) >= side)) & (d * d <= d2)
         sg = torch.where(on, torch.where(_dot(n0, nx) >= 0, 1., -1.), torch.where(up != passed, 1., -1.)).to(d.dtype)
         n, sig = nx * sg[:, None], q * sg
         round_ = (p.round[i] == ROUND) & (p.round[j] == ROUND)
@@ -448,7 +455,7 @@ class EdgeContact(_Interface):
         near = torch.where(on, torch.maximum(tol, 0.5 * q.abs()), tol)
         there = (p.level[i] > 0) & (p.level[j] > 0) & ((p.level[i] == 1) | (p.level[j] == 1))
         geo = there & (ball | ((lat <= near) & (on | ~par)))
-        g.update(d=d, n=n, nx=nx, q=q, sig=sig, on=on, geo=geo, there=there, ball=ball, passed=passed, dl=dl)
+        g.update(d=d, n=n, nx=nx, q=q, sig=sig, on=on, geo=geo, there=there, ball=ball, passed=passed, dl=dl, touch=side * passed)
         return g
 
     # --- forces ---
@@ -504,16 +511,15 @@ class EdgeContact(_Interface):
         pen = self._extent(p, i, x, n) + self._extent(p, j, x, n) - g['sig']
         old = on & (e0 > 0) & geo
         take = D != 0
-        act = geo & (on | take | (pen > 0))
+        act = geo & (on | take | (pen > g['touch']))
         inc = self.increment_penalty
         k = self.stfac * (torch.minimum(p.ks[i], p.ks[j]) if inc else p.ks[i] * p.km[j] / (p.ks[i] + p.km[j]).clamp_min(_TINY))
         m, s, t = contact_masses(solver), g['s'], g['t']
         w2 = (1. - s) ** 2 / m[p.sec[i, 0]].clamp_min(_TINY) + s ** 2 / m[p.sec[i, 1]].clamp_min(_TINY) + \
             (1. - t) ** 2 / m[p.main[j, 0]].clamp_min(_TINY) + t ** 2 / m[p.main[j, 1]].clamp_min(_TINY)
         # at a node all its edges touch, and the stiffnesses of their pairs add up
-        at = lambda q, c: torch.where(q <= LATERAL, c[:, 0], torch.where(q >= 1. - LATERAL, c[:, 1], 1))
         mu = k.new_tensor(self.stfac_mdt)[((p.round[i] != SEGMENT) | (p.round[j] != SEGMENT)).long()]
-        share = at(s, p.count[i]) * at(t, p.count[j])
+        share = self.pairs_at(p, i, j, s, t)
         k = k / share if inc else torch.minimum(k, mu / (w2 * dt * dt * share))
         k = torch.where(old, k0, k)
         c1 = -_dot(dl, n)
@@ -525,7 +531,7 @@ class EdgeContact(_Interface):
         e = torch.where(pen - e < -cap, pen + cap, e)       # a force does not reach farther than another gap
         tol = 1e-10 * torch.maximum(cap, 1e-3 * torch.minimum(p.length[i], p.length[j]))
         f = act & (e > tol)
-        track = act & (f | (pen > 0))
+        track = act & (f | (pen > g['touch']))
         e = torch.where(f, e, 0. * e)
         # normal force, damping, friction
         ms = (1. - s) * m[p.sec[i, 0]] + s * m[p.sec[i, 1]]
@@ -555,6 +561,12 @@ class EdgeContact(_Interface):
                          torch.where(f, pen - e, pen)[:, None], n, s[:, None], t[:, None], torch.where(f[:, None], FT, 0. * FT)], 1)
         new[~track] = 0.
         return new, o
+
+    @staticmethod
+    def pairs_at(p, i, j, s, t):
+        r"""Number of pairs that touch at the place ``s``, ``t`` of the edges ``i``, ``j``: more than one where it is a node"""
+        at = lambda q, c: torch.where(q <= LATERAL, c[:, 0], torch.where(q >= 1. - LATERAL, c[:, 1], 1))
+        return at(s, p.count[i]) * at(t, p.count[j])
 
     def _sums(self, solver, new, o):
         r"""Nodal forces and stiffnesses of the pairs, and the time step"""

@@ -20,6 +20,11 @@ two. The place on the face or the edge does not matter.
 of its secondary node and the mean load of its main nodes with the weights `w`. The loads are those of the increment before. The stiffness of a pair changes
 downwards only, and its penetration grows so that the stored energy stays.
 
+**Borders and folds** (:class:`~crashproof.explicit.edge_contact.EdgeContact` with ``partner``) share the capacity of a node with the pairs of nodes and faces: the load
+counts both, and `S` of a pair of edges is the larger of the mean loads of its two edges at the closest points. Where two shells overlap, a border node on a face and the two borders
+beside it are the same touch, and without this it counts twice. Observed in Abaqus: with the contact of edges switched off six of seven pairs of overlapping
+plates leave each other as before (``verif/crash/contact_border/overlap.py``), and more touching nodes at a face do not make the sum stiffer.
+
 **Damping.** `2 \xi \sqrt{k \min(m_s, m_m)}` with `\xi = 0.03`, the default that the manual gives.
 
 What is documented and what is observed. Documented (Abaqus 2021, Interactions Guide, "Contact constraint enforcement methods in Abaqus/Explicit" and "Contact damping"):
@@ -187,17 +192,19 @@ class IncrementPenalty:
                 k.copy_(self.factor * q)
         return True
 
-    def share(self, passes, total=None):
+    def share(self, passes, total=None, edges=()):
         r"""Lower the stiffness of the pairs of overloaded nodes; the stored energy of each pair stays
 
-        ``total``: function that adds the nodal loads of all processes, for a contact whose pairs are divided among them; every process calls it."""
+        ``total``: function that adds the nodal loads of all processes, for a contact whose pairs are divided among them; every process calls it.
+        ``edges``: the edge contacts that share the capacity of the nodes; every process has all their pairs."""
         act = []
         for p in passes:
             i = torch.nonzero((p.pold > 0) & (p.hseg >= 0)).reshape(-1)
             if len(i):
                 j = p.hseg[i]
                 act.append((p, i, torch.minimum(p.ks[i], p.km[j]) / self.factor, p.last[i, 5:9].abs(), p.sec[i].reshape(-1), p.main[j]))
-        if not act and total is None:
+        beside = [q for q in (_edge_pairs(c) for c in edges) if q is not None]
+        if not act and not beside and total is None:
             return
         load = torch.zeros_like(self.cap)
         for p, i, k, w, sec, main in act:
@@ -205,6 +212,8 @@ class IncrementPenalty:
             load.index_add_(0, main.reshape(-1), (w * k[:, None]).reshape(-1))
         if total is not None:
             load = total(load)
+        for _, _, k, nodes, w in beside:
+            load.index_add_(0, nodes.reshape(-1), (w * k[:, None]).reshape(-1))
         over = lambda n: load[n] / self.cap[n].clamp_min(1e-300)                       # only at the nodes in contact
         for p, i, k, w, sec, main in act:
             S = torch.maximum(over(sec), (w * over(main)).sum(1) / w.sum(1).clamp_min(1e-300))
@@ -212,3 +221,22 @@ class IncrementPenalty:
             low = k < k0 * (1. - 1e-3)
             f = torch.where(low, k / k0.clamp_min(1e-300), torch.ones_like(k))
             p.kold[i], p.pold[i] = k0 * f, p.pold[i] / f.sqrt()
+        for state, i, k, nodes, w in beside:
+            q = w * over(nodes)
+            k, k0 = k / torch.maximum(q[:, :2].sum(1), q[:, 2:].sum(1)).clamp_min(1.), state[i, S_K]
+            f = torch.where(k < k0 * (1. - 1e-3), k / k0.clamp_min(1e-300), torch.ones_like(k))
+            state[i, S_K], state[i, S_E] = k0 * f, state[i, S_E] / f.sqrt()
+
+
+#: columns of the state of a pair of edges (:mod:`~crashproof.explicit.edge_contact`)
+S_E, S_K, S_S, S_T = 1, 2, 7, 8
+
+
+def _edge_pairs(contact):
+    r"""Pairs of an edge contact that carry a force: its state, their numbers, stiffness of each alone, the four nodes and their weights; ``None`` without any"""
+    p = contact.passes[0]
+    i = torch.nonzero(p.state[:, S_E] > 0).reshape(-1) if len(p.cand[0]) else p.cand[0]
+    if not len(i):
+        return None
+    a, b, s, t = p.cand[0][i], p.cand[1][i], p.state[i, S_S], p.state[i, S_T]
+    return p.state, i, torch.minimum(p.ks[a], p.ks[b]) / contact.pairs_at(p, a, b, s, t), torch.cat([p.sec[a], p.main[b]], 1), torch.stack([1. - s, s, 1. - t, t], 1)

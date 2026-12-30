@@ -98,6 +98,46 @@ buckling-sensitive walls whose collapse load would otherwise depend on the
 hourglass control, and coarse meshes in bending. With elastic and J2 materials it runs compiled, at 0.3 to 1.5 times
 the cost of ``ShellQEPH`` (:ref:`times of the compiled version <compiled-shell4fi>`).
 
+.. _shell4fi-abaqus-shear:
+
+**Transverse shear and rotary inertia as in Abaqus/Explicit.** :class:`~crashproof.explicit.shell4fi.Shell4FI` interpolates the transverse shear between the sides. The S4 of Abaqus/Explicit takes the value of the centre and
+adds a soft hourglass part, and its nodes have more rotary inertia. ``shear_field='centre'`` and ``rotary='scaled'`` give both; the reader of Abaqus decks sets them for S4, all others keep the old ones. One element of 12 x 12 x 1 mm,
+strain energy for given deformations in microjoule (``verif/crash/shell_s4/element.py``):
+
+.. list-table::
+    :header-rows: 1
+    :widths: 46 18 18 18
+
+    * - Deformation
+      - Abaqus S4
+      - ``'centre'``
+      - ``'assumed'``
+    * - bending; twist
+      - 1384.6; 1940
+      - 1384.6; 1939.9
+      - the same
+    * - constant shear
+      - 4828.7
+      - 4846.2
+      - 4846.2
+    * - hourglass of the deflection
+      - 1609.6
+      - 1615.4
+      - 3230.8
+    * - shear of two sides against each other
+      - 417.5
+      - 418.9
+      - 1628.8
+    * - rotary inertia over the mass, mm\ :sup:`2`
+      - 21.00
+      - 21.00
+      - 12.08
+
+The rest of 0.4 % is a slenderness factor of Abaqus that is left out. The rotary inertia is `m (A/12 + R\,t^2/12)`. The Abaqus 2021 Theory Guide documents the shear field and `R` ("Finite-strain shell element formulation");
+the part `A/12` is only observed, in 13 shapes. A free plate that twists has a half period of 89.5 us in both codes (79.3 before), and the middle node of a clamped plate 6.97 against 6.98 us (6.52). An elastic column that buckles
+follows the kinetic energy of its snaps within 5 % up to 2 ms (20 % before). The element time step does not change. Open: the plastic work of the same column made of aluminium is 1.1 % too high (0.3 % before); no other option of
+the element explains it. S4R has the same rotary inertia in Abaqus, S3R more than ours; :class:`~crashproof.explicit.shell4.Shell4` and :class:`~crashproof.explicit.shell3.Shell3` are not changed.
+
 .. _shell4fi-drill:
 
 **Drill rotations of folding walls.** A shell has no stiffness against a rotation of a node about its normal unless the element adds one.

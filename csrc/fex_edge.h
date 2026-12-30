@@ -105,8 +105,9 @@ FEX_HD inline void e_geometry(const Arrays& A, int k, double dt) {
         for (int q = 0; q < 3; q++) nx[q] /= l;
     }
     const double q = dot3(r, nx);
-    const bool up = q >= 0;
-    const bool passed = !on && !par && (up != (q - dot3(dl, nx) >= 0)) && (d * d <= dot3(dl, dl));
+    const double dl2 = dot3(dl, dl), tie = -1e-10 * sqrt(dl2);   // edges in one plane, or that just meet: the side is not one of round-off
+    const bool up = q >= tie;
+    const bool passed = !on && !par && (up != (q - dot3(dl, nx) >= tie)) && (d * d <= dl2);
     const double sg = on ? (dot3(S + 4, nx) >= 0 ? 1. : -1.) : (up != passed ? 1. : -1.);
     double sig = q * sg;
     const int32_t *oi = A.count + 2 * i, *oj = A.count + 2 * j;    // 1: the free end of a line
@@ -121,7 +122,7 @@ FEX_HD inline void e_geometry(const Arrays& A, int k, double dt) {
     const bool there = li > 0 && lj > 0 && (li == 1 || lj == 1);
     const bool geo = there && (ball || (lat <= near && (on || !par)));
     g[G_SIG] = sig; g[G_D] = d; g[G_S] = s; g[G_T] = t;
-    g[G_GEO] = geo; g[G_BALL] = ball; g[G_PASS] = passed;
+    g[G_GEO] = geo; g[G_BALL] = ball; g[G_PASS] = passed ? -tie : 0.;      // G_PASS: the penetration from which it counts, below zero
     g[G_END] = (on && S[1] > 0 && !geo) ? (there ? 1. : 2.) : 0.;      // 2: an edge has gone
 }
 
@@ -182,7 +183,7 @@ FEX_HD inline void e_force(const Arrays& A, int k, double dt) {
     }
     const double pen = extent(A, i, n) + extent(A, j, n) - sig;
     const bool old = on && S[1] > 0;
-    if (!(on || take || pen > 0)) return;
+    if (!(on || take || pen > -g[G_PASS])) return;
     const bool inc = A.mdt[0] <= 0.;          // ke follows the increment (increment_penalty.py): the smaller one
     double kk = A.stfac * (inc ? dmin(A.ke[i], A.ke[j]) : A.ke[i] * A.ke[j] / dmax(A.ke[i] + A.ke[j], TINY));
     const double s = g[G_S], t = g[G_T];
@@ -205,7 +206,7 @@ FEX_HD inline void e_force(const Arrays& A, int k, double dt) {
     const double cap = A.h[i] + A.h[j];
     if (pen - e < -cap) e = pen + cap;
     const bool f = e > 1e-10 * dmax(cap, 1e-3 * dmin(A.len[i], A.len[j]));
-    if (!(f || pen > 0)) return;
+    if (!(f || pen > -g[G_PASS])) return;
     if (!on && g[G_PASS] > 0) o[17] = 1.;
     w[0] = 1.;
     w[3] = f ? pen - e : pen;

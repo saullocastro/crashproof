@@ -113,6 +113,11 @@ class Shell4FI:
         ``'point'`` (default): the stiffness of Hughes and Brezzi at the Gauss points. ``'nodal'``: the penalty between the rotation of
         each node about the normal and the mean in-plane rotation of the element, as :class:`~crashproof.explicit.shell4.Shell4`
         and as the S4 and S4R of Abaqus/Explicit. The reader of Abaqus decks takes ``'nodal'`` with factor 1.
+    shear_field : str
+        ``'assumed'`` (default): transverse shear strains interpolated between the sides and integrated with four points.
+        ``'centre'``: the value of the centre and a softer hourglass part, as S4 of Abaqus/Explicit. See Notes.
+    rotary : str
+        ``'area'`` (default): `m (A_0/f + t^2/12)`, `f` the ``inertia_factor``. ``'scaled'``: that of Abaqus/Explicit, about `m (A_0/12 + L^2/16)` for thin shells. See Notes.
 
     Attributes
     ----------
@@ -209,6 +214,17 @@ class Shell4FI:
     G^i` the rows of `\boldsymbol F_0^{-1}`. Elastic, `\tau \mathrel{+}= k G \Delta\gamma`
     (or `k\,\boldsymbol G_{ts}` of a layered section), constant through the thickness.
 
+    With ``shear_field = 'centre'`` the variation over the element, `a = \tfrac12(\dot\gamma_\xi^C - \dot\gamma_\xi^A)` and `b = \tfrac12
+    (\dot\gamma_\eta^B - \dot\gamma_\eta^D)`, is replaced by
+
+    .. math::
+        a' = \sqrt{\tfrac18}\,(a + b) + \sqrt{\tfrac{1}{2000}}\,(a - b), \qquad b' = \sqrt{\tfrac18}\,(a + b) - \sqrt{\tfrac{1}{2000}}\,(a - b),
+
+    in the strains and, by the transpose, in the forces. On a parallelogram the energy is then that of the centre plus `\tfrac12 A \bar C/12\,[(a + b)^2 +
+    0.001\,(2a - 2b)^2]`, `\bar C` the mean direct stiffness: the "butterfly" and "crop circle" stabilisation that the Abaqus manual gives for S4R
+    and S4 (2021, Theory Guide, "Finite-strain shell element formulation", "Transverse shear treatment"). A node that moves alone out of a flat square mesh meets 0.875
+    of the stiffness of the interpolated field. The corrections of the manual for sides that are not parallel are left out.
+
     **Through the thickness** as in :class:`Shell4` at each Gauss point: the points of
     :func:`~crashproof.explicit.shell4.thickness_rule` (or of a layered section) with the
     increments `\Delta\varepsilon + \zeta_k t\,\Delta\kappa`, resultants `N = t\sum w^N_k
@@ -244,7 +260,9 @@ class Shell4FI:
 
     **Masses** (:meth:`masses`): `m_I = \rho t A_0/4` and the isotropic rotary inertia `I_I =
     m_I (A_0/f + t^2/12)` with `f = 12` for QBAT (Radioss Theory Manual, Mechanical
-    Properties, Inertia Stability).
+    Properties, Inertia Stability). With ``rotary = 'scaled'`` `I_I = m_I (A_0/12 + R\,t^2/12)`, `R = [16 + (\tfrac34 L^2/t^2)^4]^{1/4}`, `L = 2\,|\boldsymbol x_{,\xi} \times
+    \boldsymbol x_{,\eta}| / \max(|\boldsymbol x_{,\xi}|, |\boldsymbol x_{,\eta}|)` at the centre. The term with `R` is documented (same manual, "Rotary inertia scaling for explicit dynamics"); `A_0/12` is only observed, from the
+    kinetic energy of single S4 and S4R elements that turn (Abaqus 2021, seven shapes, `t/L` from 0.008 to 2, all three axes).
 
     **Time step** (:meth:`stable_dt`): the length of the QEPH time step of
     :class:`~crashproof.explicit.shell4.ShellQEPH` with `4/3` in place of `5/4`, `L =
@@ -308,7 +326,7 @@ class Shell4FI:
     def __init__(self, conn, t, material, N=5, shear_factor=5. / 6., ithick=False,
                  inplane_shear='membrane', rotation_correction='full', drilling=0., dn=0.001,
                  inertia_factor=12., wave_speed=None, shear_sampling='centre', gauss_axes='element',
-                 thickness_rule='trapezoid', drill_model='point'):
+                 thickness_rule='trapezoid', drill_model='point', shear_field='assumed', rotary='area'):
         self.conn = np.asarray(conn, dtype=np.int64)
         self.ne = len(self.conn)
         if self.ne and bool((self.conn[:, 2] == self.conn[:, 3]).any()):
@@ -338,6 +356,11 @@ class Shell4FI:
         if drill_model not in ('point', 'nodal'):
             raise ValueError("drill_model must be 'point' or 'nodal'")
         self.drill_model = drill_model
+        if shear_field not in ('assumed', 'centre'):
+            raise ValueError("shear_field must be 'assumed' or 'centre'")
+        if rotary not in ('area', 'scaled'):
+            raise ValueError("rotary must be 'area' or 'scaled'")
+        self.shear_field, self.rotary = shear_field, rotary
         self.dn = float(dn)
         self.inertia_factor = float(inertia_factor)
         self.frame = 'bisector'
@@ -369,6 +392,7 @@ class Shell4FI:
         It[:, 0], It[:, 1] = 0.5 * (1. - P[:, 1]), 0.5 * (1. + P[:, 1])
         It[:, 2], It[:, 3] = 0.5 * (1. - P[:, 0]), 0.5 * (1. + P[:, 0])
         self._It = T(It)
+        self._Ihg = T(_centre_shear()) if self.shear_field == 'centre' else None
         z, wN, wM = section_points(self.material, N, getattr(self, 'thickness_rule', 'trapezoid'))
         self.zeta, self.wN, self.wM = T(z), T(wN), T(wM)
         self.thk = T(self.t0).clone()
@@ -466,7 +490,7 @@ class Shell4FI:
         """
         t = self.thk
         me = (self.material.rho * t * self.A0 * scale / 4.)[:, None].expand(-1, 4)
-        Ie = me * (self.A0 / self.inertia_factor + t * t / 12.)[:, None]
+        Ie = me * self.gyration2()[:, None]
         m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         Ir = torch.zeros_like(m)
         index_add(m, self.c.flatten(), me.flatten())
@@ -566,6 +590,16 @@ class Shell4FI:
     _delete_small_dt = Shell4._delete_small_dt
     local_frame = Shell4.local_frame
 
+    def gyration2(self):
+        r"""Rotary inertia of a node over its mass, (ne,) tensor, length^2 (``rotary``, ``inertia_factor``; see the Notes, Masses)"""
+        t = self.thk
+        if self.rotary == 'area':
+            return self.A0 / self.inertia_factor + t * t / 12.
+        x = self.X0[self.c]
+        a, b = 0.25 * (x[:, 1] + x[:, 2] - x[:, 0] - x[:, 3]), 0.25 * (x[:, 2] + x[:, 3] - x[:, 0] - x[:, 1])
+        L = 2. * torch.linalg.cross(a, b).norm(dim=1) / torch.maximum(a.norm(dim=1), b.norm(dim=1))
+        return self.A0 / 12. + t * t / 12. * (16. + (0.75 * L * L / (t * t)) ** 4) ** 0.25
+
     def _dmg_factor(self, xe):
         r"""Factor `1/\sqrt{r_e}` of the time step on the damaged moduli (Notes of
         :class:`~crashproof.explicit.shell4.Shell4`): the section stiffness is the mean over the
@@ -574,7 +608,7 @@ class Shell4FI:
         _, bx, by, _, _, _, _ = Shell4.geometry(self, xe)
         G = ((bx * bx).sum(1), (by * by).sum(1), (bx * by).sum(1))
         t = self.thk
-        rot = 1. / (self.A0 / self.inertia_factor + t * t / 12.)
+        rot = 1. / self.gyration2()
         sec, ne, N = self.material, self.ne, self.N
         c, s = sec._angles(ne * 4, self.thk)
         sv = self.sv.reshape(ne, 4 * N, -1)
@@ -640,6 +674,9 @@ class Shell4FI:
         bg2 = torch.einsum('etj,eij->eti', g['gt2'], beta)
         gx = (Nxt[None] * vd + Nt[None] * bg1).sum(2)             # gamma_xi at the 4 tying points
         ge = (Net[None] * vd + Nt[None] * bg2).sum(2)
+        if self._Ihg is not None:
+            q = torch.cat((gx[:, 0:2], ge[:, 2:4]), 1) @ self._Ihg
+            gx, ge = q, q
         gxi = torch.einsum('pt,et->ep', self._It[:, 0:2], gx[:, 0:2])
         get = torch.einsum('pt,et->ep', self._It[:, 2:4], ge[:, 2:4])
         Qg = Q[:, :4]
@@ -684,6 +721,8 @@ class Shell4FI:
         Pet = jw * (Qn * tG2).sum(2) / dn
         PT = torch.cat((torch.einsum('pt,ep->et', self._It[:, 0:2], Pxi),
                         torch.einsum('pt,ep->et', self._It[:, 2:4], Pet)), 1)   # (ne, 4T)
+        if self._Ihg is not None:
+            PT = PT @ self._Ihg                            # symmetric: the transpose of the change of the strains
         Nd = torch.cat((Nxt[0:2], Net[2:4]), 0)            # derivative used at each tying point
         fv = fv + torch.einsum('et,ti,etj->eij', PT, Nd, g['dt'])
         gt = torch.cat((g['gt1'][:, 0:2], g['gt2'][:, 2:4]), 1)
@@ -884,6 +923,14 @@ class Shell4FI:
         self.Mres = (wj[..., None] * self.Mg).sum(1)
         self.Qres = (wj[..., None] * self.Qg).sum(1)
         return Nn, Mn, Qn
+
+
+def _centre_shear():
+    r"""Matrix (4, 4), symmetric, that turns the shear rates of the sides A, C, D, B into those of ``shear_field='centre'``"""
+    s, r = math.sqrt(0.125), math.sqrt(0.0005)
+    mean = np.kron(np.eye(2), np.full((2, 2), 0.5))
+    V = np.array([[-0.5, 0.5, 0., 0.], [0., 0., -0.5, 0.5]])
+    return mean + 2. * V.T @ np.array([[s + r, s - r], [s - r, s + r]]) @ V
 
 
 class _Rep4(object):

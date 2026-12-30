@@ -26,6 +26,7 @@ import warnings
 import numpy as np
 import torch
 
+from .border_points import border_weights
 from .determinism import index_add
 from .increment_penalty import IncrementPenalty, nominal_increment
 from .model import quad_segments
@@ -769,6 +770,7 @@ class _Pass:
     """
 
     excl_pair = False       # exclusion radius from the gaps of the pair (Type25, exclusion='pair')
+    host = hw = hfacet = None       # nodes, weights and facet of the contact points of border nodes (border_points.py)
 
     def __init__(self, kind, sec, main, gs, gm, ks, km, self_contact, excl_dist=None, sec_area=None):
         self.kind = kind            # 'ns' (node-segment) or 'ee' (edge-edge)
@@ -799,6 +801,14 @@ class _Pass:
         # Type25 'shift': normal and weights (n, ws, wm) of the pair of the previous increment
         self.last = torch.zeros(0, 9, dtype=dt, device=dev)
         self.cand = (torch.zeros(0, dtype=torch.long, device=dev),) * 2
+
+
+    def points(self, x, ip=None):
+        r"""Contact points of the secondary nodes ``ip`` (all without it) for nodal vectors ``x``"""
+        if self.host is None:
+            return x[self.sec if ip is None else self.sec[ip]]
+        h, w = (self.host, self.hw) if ip is None else (self.host[ip], self.hw[ip])
+        return (w[:, :, None] * x[h]).sum(1)
 
 
 class _Interface:
@@ -858,9 +868,19 @@ class _Interface:
             if ss is not None and ss.elements and (ks != 'node' or self.node_erosion):
                 a = ss.node_alive() if ks == 'node' else ss.edge_alive()
                 p.dsec = ~a[sidx]
+            if p.host is not None and ss.elements:
+                self._leave_facets(p, ss.seg_alive())
             if mm is not None and mm.elements:
                 a = mm.seg_alive() if km == 'seg' else mm.edge_alive()
                 p.dmain = ~a if midx is None else ~a[midx]
+
+    def _leave_facets(self, p, alive):
+        r"""Put the contact point of a border node back to the node when its facet is deleted; the pairs are then searched again"""
+        gone = (p.hfacet >= 0) & ~alive[p.hfacet.clamp_min(0)]
+        if bool(gone.any()):
+            p.hw[gone] = p.hw.new_tensor([1., 0., 0., 0.])
+            p.hfacet[gone] = -1
+            self.inc_build = -10 ** 9
 
     def _cohesive_excl(self, sec_nodes, main_nodes):
         r"""Pairs bonded by a cohesive interface of :attr:`cohesive_links` (skipped), or ``None``
@@ -927,7 +947,7 @@ class _Interface:
     def _setup_common(self, solver):
         self.dev, self.dtype = solver.dev, solver.dtype
         self.nn = solver.nn
-        nodes = torch.cat([p.sec.reshape(-1) for p in self.passes] +
+        nodes = torch.cat([(p.sec if p.host is None else p.host).reshape(-1) for p in self.passes] +
                           [p.main.reshape(-1) for p in self.passes])
         self.nodes = torch.unique(nodes)
         z = torch.zeros(self.nn, 3, dtype=self.dtype, device=self.dev)
@@ -976,7 +996,7 @@ class _Interface:
             xm = x[p.main]
             blo = xm.min(1).values - inf
             bhi = xm.max(1).values + inf
-            ip, jm = box_candidates(x[p.sec], blo, bhi)
+            ip, jm = box_candidates(p.points(x), blo, bhi)
             own = (p.main[jm] == p.sec[ip][:, None]).any(1)
             ok = ~own
         else:
@@ -1033,7 +1053,7 @@ class _Interface:
             seg = p.main[jm]
             tri = seg[:, 2] == seg[:, 3]
             xs = x[seg]
-            xp = x[p.sec[ip]]
+            xp = p.points(x, ip)
             h, xc, k, B = closest_point_segment(xp, xs, tri, sub=True)
             r = xp - xc
             d = r.norm(dim=-1)
@@ -1056,8 +1076,10 @@ class _Interface:
                 # closest point on the border of the segment, and on a border of the surface
                 # (solid faces, Type25._penetration)
                 lateral, sborder = self._on_edges(B, k, tri, torch.ones_like(seb[jm])), self._on_edges(B, k, tri, seb[jm])
-            ws = torch.ones(len(ip), 1, dtype=x.dtype, device=x.device)
-            sec_nodes = p.sec[ip][:, None]
+            if p.host is None:
+                ws, sec_nodes = torch.ones(len(ip), 1, dtype=x.dtype, device=x.device), p.sec[ip][:, None]
+            else:
+                ws, sec_nodes = p.hw[ip], p.host[ip]
             main_nodes = seg
             wm = h
         else:
@@ -1094,7 +1116,9 @@ class _Interface:
                  sec_nodes=sec_nodes, main_nodes=main_nodes, gap=gap, r=r, xc=xc, nA=nA,
                  border=border, wm_force=wmf)
         valid = (d < gap) & ~p.off[ip] & ~p.moff[jm] & ~p.dsec[ip] & ~p.dmain[jm]
-        cx = self._cohesive_excl(sec_nodes, main_nodes)
+        if p.host is not None:
+            g['owner'] = p.sec[ip]
+        cx = self._cohesive_excl(sec_nodes if p.host is None else p.sec[ip][:, None], main_nodes)
         if cx is not None:
             valid = valid & ~cx
             g['cexcl'] = cx
@@ -1190,7 +1214,7 @@ class _Interface:
         the contact masses of :func:`crashproof.explicit.rigid.contact_masses`: the nodal
         masses, with a share of the body's mass at massless rigid-body nodes)"""
         m = contact_masses(solver)
-        ms = (g['ws'] * m[g['sec_nodes']]).sum(1)
+        ms = m[g['owner']] if 'owner' in g else (g['ws'] * m[g['sec_nodes']]).sum(1)
         mm = (g['wm'] * m[g['main_nodes']]).sum(1)
         return ms, mm
 
@@ -1356,7 +1380,8 @@ class _Interface:
         if getattr(self, 'istf', None) != 8:
             return
         self._penalty.update(solver, self.passes)
-        self._penalty.share(self.passes, self._load_total)
+        edges = [c for c in solver.model.contacts if getattr(c, 'partner', None) and c.partner == getattr(self, 'name', None)]
+        self._penalty.share(self.passes, self._load_total, edges)
 
     def _pair_stiffness(self, p, ip, jm):
         r"""Stiffness `K` of the pairs ``ip``, ``jm`` at a small penetration"""
@@ -2004,6 +2029,10 @@ class Type25(_Interface):
     node_erosion : bool
         ``True`` (default): with ``idel`` a node whose segments are all deleted leaves the contact. ``False``: it stays, as a free mass
         that still hits the segments that are left (default of the general contact of Abaqus/Explicit; not an OpenRadioss option).
+    border : str
+        ``'node'`` (default): the ball of a node on the free border of a shell sits at the node and reaches half a thickness beyond the border.
+        ``'inside'``: it sits half a thickness inside, and its force goes to the nodes of the facet with the weights of this point, as in the general contact of
+        Abaqus/Explicit (:mod:`~crashproof.explicit.border_points`; needs ``istf=8``).
 
     Notes
     -----
@@ -2123,7 +2152,7 @@ class Type25(_Interface):
                  igap=1, gap_scale=1., gap_max_s=0., gap_max_m=0., igap0=1000, iedge=1000,
                  edge_angle=135., fric=0., ifric=0, C=(), ifiltr=0, xfreq=0., inacti=1000,
                  vis_s=None, penetration_jump=True, ishape=1, tstart=0., tstop=0., rebuild_every=20,
-                 margin=None, name='TYPE25', idel=0, one_sided=False, crossing='normal', exclusion='surface', node_erosion=True):
+                 margin=None, name='TYPE25', idel=0, one_sided=False, crossing='normal', exclusion='surface', node_erosion=True, border='node'):
         self._common(fric, ifric, C, ifiltr, xfreq, 0.05 if vis_s is None else vis_s, stfac, istf,
                      stmin, stmax, rebuild_every, margin, tstart, tstop, name, idel)
         self.node_erosion = bool(node_erosion)
@@ -2160,7 +2189,15 @@ class Type25(_Interface):
         if exclusion not in ('surface', 'pair'):
             raise ValueError("exclusion = %r ('surface' or 'pair')" % (exclusion,))
         self.exclusion = exclusion
+        if border not in ('node', 'inside'):
+            raise ValueError("border = %r ('node' or 'inside')" % (border,))
+        if border == 'inside' and (self.istf != 8 or self.iedge):
+            raise NotImplementedError("border = 'inside' needs istf = 8 and no iedge")
+        self.border = border
         self.ishape = int(ishape) if ishape else 1
+
+    #: contact point of the nodes on the free border of a shell
+    border = 'node'
 
     #: gaps of the self-contact exclusion
     exclusion = 'surface'
@@ -2243,6 +2280,10 @@ class Type25(_Interface):
             p = _Pass('ns', ss.nodes, mm.segs, gs, gm, own(ks), own(mm.kseg), self_c, sec_area=ss.area_node)
             p.idel_src = (('node', ss, slice(None)), ('seg', mm, None))
             p.gmax = p.gmax_pair = (float(gs.max()) if len(gs) else 0.) + (float(gm.max()) if len(gm) else 0.)
+            if self.border == 'inside':
+                host, hw, facet = border_weights(X0, ss.segs, gs, ss.nodes)
+                if bool((facet >= 0).any()):
+                    p.host, p.hw, p.hfacet = host, hw, facet
             p.solid = mm.thick <= 0
             # free borders of shell segments (ishape = 1); borders of solid faces (in_front)
             p.seg_edge_free = torch.where(p.solid[:, None], mm.seg_edge_beside, mm.seg_edge_free)
@@ -2462,7 +2503,7 @@ class Type25(_Interface):
         present pair, ``-vn dt``."""
         a, j = p.last[isec], p.hseg[isec].clamp_min(0)
         sec, main = p.sec[isec].reshape(len(isec), -1), p.main[j]
-        slip = (a[:, 3:3 + sec.shape[1], None] * v[sec]).sum(1) - (a[:, 5:5 + main.shape[1], None] * v[main]).sum(1)
+        slip = ((a[:, 3:3 + sec.shape[1], None] * v[sec]).sum(1) if p.host is None else p.points(v, isec)) - (a[:, 5:5 + main.shape[1], None] * v[main]).sum(1)
         known = ((a[:, :3] ** 2).sum(-1) > 0.5) & (p.hseg[isec] >= 0)
         return torch.where(known, -(a[:, :3] * slip).sum(-1) * dt, -vn * dt)
 

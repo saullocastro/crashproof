@@ -308,11 +308,12 @@ def test_reader(controls, step, want, tmp_path):
 
 
 def test_column_that_folds_against_abaqus():
-    r"""A plastic column crushed by 27 mm, through the reader: viscous energy, plastic work and internal energy of Abaqus, and no viscous energy with zero"""
+    r"""A plastic column crushed by 27 mm, through the reader: viscous energy, plastic work and internal energy of Abaqus, and no viscous energy with zero.
+    With the shear field and the rotary inertia of before 2026-12-30; those of the reader are in ``test_shell4fi_abaqus.py``"""
     import column
     with open(os.path.join(os.path.dirname(column.__file__), 'column.json')) as f:
         r = json.load(f)['plastic']
-    q = column.run('plastic')
+    q = column.run('plastic', shear_field='assumed', rotary='area')
     for k, rel in (('ALLVD', 0.06), ('ALLPD', 0.005), ('ALLIE', 0.01)):
         assert np.interp(r['time'][15:], q['time'], q[k]) == pytest.approx(np.array(r[k][15:]), rel=rel), k
     assert column.run('plastic', 0.)['ALLVD'][-1] == 0.

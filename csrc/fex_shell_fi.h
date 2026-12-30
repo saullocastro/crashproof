@@ -14,7 +14,7 @@
 //
 // Settings with another meaning than in the other kinds: ishell inplane_shear (0 'membrane', 1 'both', 2
 // 'full'), frame gauss_axes (0 'element', 1 'g1'), rotcorr 0 'none', 1 'full', proj shear_sampling
-// (0 'centre', 1 'mean'), dn the numerical damping, drill the drilling factor.
+// (0 'centre', 1 'mean'), hm shear_field (0 'assumed', 1 'centre'), dn the numerical damping, drill the drilling factor.
 // Arrays: sig (ne, 4, N, 3), sv (ne, 4, N, nsv), tau (ne, 4, 2), fe (ne, 4, 6), those of FiArrays.
 // MAT: 0 ElasticPlaneStress, 1 J2JohnsonCookPlaneStress, 2 the point materials of LAY 4 (tabulated or
 // heated J2 material, FailureMaterial; fm_point, one point after the other), 3 TabulatedJ2PlaneStress with the
@@ -66,6 +66,18 @@ template <class T> FEX_HD inline void add_modes(const T m[4][3], T a[4][3]) {
         a[0][i] = a[0][i] + (s - d); a[2][i] = a[2][i] + (s + d);
         a[1][i] = a[1][i] + (p + q); a[3][i] = a[3][i] + (p - q);
     }
+}
+
+// fi_centre_shear: transverse shear rates of the sides A, C (gamma_xi), D, B (gamma_eta) for shear_field 'centre', in place.
+// Notes: the means stay; the variations a = (C - A) / 2, b = (B - D) / 2 become s (a + b) +- r (a - b), s^2 = 1/8, r^2 = 1/2000. The matrix is
+//   symmetric, so the same function takes the generalised forces of the sides back.
+// References: shell4fi.py, _centre_shear and Notes of Shell4FI (torch reference).
+template <class T> FEX_HD inline void fi_centre_shear(T g[4]) {
+    constexpr double s = 0.35355339059327376, r = 0.022360679774997897;
+    const T m0 = 0.5 * (g[0] + g[1]), m1 = 0.5 * (g[2] + g[3]), a = 0.5 * (g[1] - g[0]), b = 0.5 * (g[3] - g[2]);
+    const T p = s * (a + b), q = r * (a - b), c = p + q, d = p - q;
+    g[0] = m0 - c; g[1] = m0 + c;
+    g[2] = m1 - d; g[3] = m1 + d;
 }
 
 // fi_frame: element axes R (rows e1, e2, n: Shell4.local_frame, 'bisector') and nodal positions x in them,
@@ -510,6 +522,8 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
             gt[k] = gt[k] + 0.5 * ((vl[j0][i] - vl[i0][i]) * td[k][i] + (be[i0][i] + be[j0][i]) * tg[k][i]);
         }
     }
+    const bool centre = P.hm > 0.;                             // shear_field 'centre', see fi_centre_shear
+    if (centre) fi_centre_shear(gt);
     // strain increments at the Gauss points; the in-plane shear of the centre
     const bool cm = P.ishell <= 1, cb = P.ishell == 1, full = P.rotcorr == 1;
     FiPoint<T> p[5];
@@ -740,6 +754,7 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
     T dfx[4], dfy[4], dmz[4];
     if (nodal) dE = dE + fi_nodal_drill(S, F, e, nl, x, vl, wl, dt, fa, off, dfx, dfy, dmz);
     fi_put(S.eint + e, 1, nl, fi_get<T>(S.eint + e, 1, nl) + dE);
+    if (centre) fi_centre_shear(PT);                           // symmetric: its own transpose
     T fv[4][3], fb[4][3], mo[4][3];
     for (int a = 0; a < 4; a++) for (int i = 0; i < 3; i++) { fv[a][i] = T{}; fb[a][i] = T{}; }
     add_modes(FV, fv); add_modes(FB, fb);

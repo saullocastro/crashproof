@@ -195,7 +195,7 @@ def _operators(block, xe):
         cxx, cxy, cyx, cyy = torch.zeros_like(q), q, -q, torch.zeros_like(q)
         m = (0.25 * t * A)[:, None].expand_as(bx)
         a = getattr(block, 'inertia_factor', 12. if isinstance(block, ShellQEPH) else 9.)
-        Ir = m * (A / a + t * t / 12.)[:, None]
+        Ir = m * (block.gyration2() if getattr(block, 'rotary', 'area') == 'scaled' else A / a + t * t / 12.)[:, None]
     z, h = torch.zeros_like(bx), t[:, None]
     row = lambda *x: torch.cat(x, 1)
     B = torch.stack((row(bx, z, z, z, z), row(z, by, z, z, z), row(by, bx, z, z, z),

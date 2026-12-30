@@ -33,7 +33,7 @@ bool search_pairs(const PassArrays& A, const NodeArrays& N, double rmax, double 
 #pragma omp parallel for schedule(static) reduction(min : lo[:3]) reduction(max : hi[:3], se, gsmax, bad)
     for (int i = 0; i < ns; i++) {
         double* b = box.data() + 6 * (size_t)i;
-        entity_box(N, A.sec + A.nss * i, A.nss, b, b + 3);
+        sec_box(A, N, i, b, b + 3);
         gsmax = std::max(gsmax, A.gs[i]);
         for (int c = 0; c < 3; c++) {
             const double m = 0.5 * (b[c] + b[3 + c]);
