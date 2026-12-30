@@ -141,7 +141,7 @@ rigid motion give nothing. A membrane wave of the angular frequency `\omega` and
       - times `\sqrt{1 + b_1^2} - b_1`
       - confirmed
 
-With these the power of 372 single elements agrees within 1e-5 in bending and 5e-5 in the membrane, 1e-3 after a large stretch and 0.8 % for a unidirectional ply
+With these the power of 412 single elements, less 6 named below, agrees within 1e-5 in bending and 5e-5 in the membrane, 1e-3 after a large stretch and 0.8 % for a unidirectional ply
 (``verif/crash/shell_viscosity/single.py``). Two things are not reproduced. In plastic flow Abaqus takes a lower wave speed, down to 0.76 of the elastic
 one in the cases measured; here it stays elastic. In S4 that are no rectangles the varying part is weaker than with 0.71 (0.43 in a parallelogram with an angle of 53 degrees).
 

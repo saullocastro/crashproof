@@ -8,6 +8,12 @@ take the section "Unreleased".
 
 ### Notes for users of earlier versions of `main`
 
+- **Shells of Abaqus decks now have the linear bulk viscosity of Abaqus/Explicit**, in the membrane and in bending (`crashproof.explicit.shell_viscosity`; coefficient of
+  `*BULK VISCOSITY`, 0.06 without it, times the factor of `*SECTION CONTROLS`). Vibration after an impact dies out as in Abaqus. **Results of all Abaqus decks with shells change**, their
+  increment becomes 6 % shorter, and `ALLIE` contains the viscous energy (`block.evd`), which Abaqus lists apart as `ALLVD`. To get the old model, call
+  `set_shell_viscosity(model, 0.)` before the solver is made and before the blocks are compiled. Radioss decks and models made by hand do not change; `set_shell_viscosity(model)` switches it on.
+- **`*BULK VISCOSITY` with an entry left out**: the entry is now zero, as the manual says, not the default (a line `0.06` alone gave solids the quadratic term 1.2).
+  The factors of `*SECTION CONTROLS` for the bulk viscosity are now used, for solids too. Results of such decks change.
 - **A contact on a node at the end of a chain of ties stopped the run without a message.** The contact masses of tied nodes were found in the wrong order
   when the main nodes are tied themselves, and were zero; the first contact of such a node made the increment zero, and `step()` then does nothing. The masses are now
   found from the end of the chain that has them, with a lower bound where a chain needs one. Models without chains of ties do not change.
@@ -21,8 +27,8 @@ take the section "Unreleased".
   `TimeStepErosion` in a model with `Shell3` without a time-step option, or with `Spring4` or `Spring13` with a mass.** Runs with torch blocks,
   runs without `TimeStepErosion` (the readers of decks do not make one) and the deletion by `set_dt_delete` do not change.
 - **New page: a fuselage drop test of 300 ms against Abaqus/Explicit**, with the scatter by round-off, the differences above it and their causes as far as tested
-  (`doc/source/fuselage_drop.rst`, `verif/crash/fuselage_drop/drop_5fr.py`). Known from it: crashproof has no bulk viscosity for shells, so thin sheets vibrate longer after an
-  impact than in Abaqus; and a first touch on a stiff surface can create energy when all elements of the model are large (`tests/test_contact_first_touch.py`): limit the increment then.
+  (`doc/source/fuselage_drop.rst`, `verif/crash/fuselage_drop/drop_5fr.py`). Known from it: without the bulk viscosity
+  of shells (see above) thin sheets vibrate longer after an impact than in Abaqus; and a first touch on a stiff surface can create energy when all elements of the model are large (`tests/test_contact_first_touch.py`): limit the increment then.
 - **General contact of Abaqus decks no longer creates energy when shells fold**: it now uses the laws `penetration_jump='shift'` and the new
   `crossing='passage'` of `Type25`. Results of Abaqus decks with general contact change. The default laws of `Type25`, and with them Radioss decks, stay
   as they were. To get the old laws, set `contact.jump_shift = False` and `contact.crossing = 'normal'` before the solver is made.

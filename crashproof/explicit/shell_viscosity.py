@@ -90,9 +90,9 @@ def wave_modulus(E, nu, plane=True):
     Notes
     -----
     The Abaqus manuals give `c_d = \sqrt{(\hat\lambda + 2 \hat\mu)/\rho}` with effective Lame constants. Measured on single elements (2021,
-    12 values of `\nu`): the bending of S4R and S3R has the constants of the solid, `M = E (1 - \nu)/((1 + \nu)(1 - 2 \nu))`; all else
+    19 values of `\nu`): the bending of S4R and S3R has the constants of the solid, `M = E (1 - \nu)/((1 + \nu)(1 - 2 \nu))`; all else
     has those of plane stress, `M = E / (1 - \nu^2)`, up to `\nu = 0.4`, and above it that value times
-    `(1 - \nu)(17 - 25 \nu)/(21 (1 - 2 \nu))`. This last factor is a fit: it meets the seven values measured above 0.4 to 1e-4 and is in no manual.
+    `(1 - \nu)(17 - 25 \nu)/(21 (1 - 2 \nu))`. This last factor is a fit: it meets the nine values measured above 0.4 to 1e-4 and is in no manual.
     """
     if not plane:
         return E * (1. - nu) / ((1. + nu) * (1. - 2. * nu))

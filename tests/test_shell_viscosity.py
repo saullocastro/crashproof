@@ -72,7 +72,7 @@ def run(m, n):
 # ---------------------------------------------------------------------------------------------------------- Abaqus
 @pytest.mark.parametrize('compiled', [False, True])
 def test_powers_of_single_elements_of_abaqus(compiled):
-    r"""372 cases of S4, S4R, S3R and S3 moved at given rates: shapes, sizes, thickness, material, mass scaling, after a stretch. The in-plane
+    r"""412 cases of S4, S4R, S3R and S3 moved at given rates: shapes, sizes, thickness, material, mass scaling, after a stretch. The in-plane
     bending of an S4 that is no rectangle is not reproduced; the test holds that this is the only group"""
     with open(bv_single.MEASURED) as f:
         cases = json.load(f)
