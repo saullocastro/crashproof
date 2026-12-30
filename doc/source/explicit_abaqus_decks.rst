@@ -88,7 +88,8 @@ Supported keywords
       - Mapping
     * - ``*SHELL SECTION`` on ``S4R``, ``S4RS``
       - :class:`~crashproof.explicit.shell4.Shell4` (Belytschko-Tsay), drill
-        penalty 1 (S4R), thickness update (``ithick``), booking of the
+        penalty 1 (S4R), thickness update (``ithick``; ``POISSON=0``: constant
+        thickness, another number or ``ELASTIC``: approximated), booking of the
         viscous hourglass work by ``hg_visc_energy`` of the reader; homogeneous: ``n``
         (odd, at most 15) equally spaced points with Simpson weights, as
         Abaqus (``thickness_rule='simpson'``; ``'trapezoid'`` of the reader

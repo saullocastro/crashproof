@@ -1930,9 +1930,15 @@ def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem
                  thickness_rule='simpson', s4='shell4fi'):
     from crashproof.explicit.composite import LayeredSection, Ply
     rep.params(kw, ('ELSET', 'MATERIAL', 'COMPOSITE', 'ORIENTATION', 'SECTION INTEGRATION',
-                    'CONTROLS', 'OFFSET'),
-               harmless=('LAYUP', 'SYMMETRIC', 'NODAL THICKNESS', 'POISSON',
+                    'CONTROLS', 'OFFSET', 'POISSON'),
+               harmless=('LAYUP', 'SYMMETRIC', 'NODAL THICKNESS',
                          'THICKNESS MODULUS', 'DENSITY'))
+    psn = str(kw.p('POISSON')).strip().upper() if kw.has('POISSON') else 'MATERIAL'
+    if psn not in ('MATERIAL', 'ELASTIC') and _float(psn) == 0.:
+        shell_ithick = False
+        rep.mapped(kw, 'POISSON=0: constant thickness')
+    elif psn != 'MATERIAL':
+        rep.approx(kw, 'POISSON=%s: the thickness follows the thickness strain of the material, as without it' % psn)
     if kw.has('OFFSET') and str(kw.p('OFFSET')).upper() not in ('0', '0.', '0.0', 'SMID'):
         rep.error(kw, 'shell offset %s' % kw.p('OFFSET'))
     if kw.has('SYMMETRIC'):
