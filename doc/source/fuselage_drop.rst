@@ -577,35 +577,197 @@ between 58 and 73 J in crashproof for 190 ms.
 
 All six runs of Abaqus lose 173 to 255 J to viscous forces, crashproof 12 J in its contact. The rest of the difference in kinetic energy is work of gravity, since the section of Abaqus rose higher.
 
-**The missing term is most likely the bulk viscosity of shells.** Abaqus gives every shell a linear bulk viscosity in the membrane and in bending, on by default (coefficient 0.06) and
+**Two things that keep vibration alive in crashproof were found in small models.** The first is the missing bulk viscosity of shells. Abaqus gives every shell a linear bulk viscosity in the membrane and in bending, on by default (coefficient 0.06) and
 asked for in our deck; crashproof has none for shells, only the damping ``dn`` of the Radioss shells, 0.001 and in the membrane only. The bending part of Abaqus is a moment
 `m h` with `m = b_1 (h_0^2/12)\, \rho c_d L\, \dot\kappa` [1]_: a bending mode of the angular frequency `\omega` loses its energy at a rate of about `\omega^2 b_1 L / c_d`, for the elements
 of the clips (12 mm) in 8 ms at 5 kHz and in 0.2 s at 1 kHz. ``small_crush.py ring`` lets one free clip vibrate and gives the energy that is left:
 
-.. table ring
+.. table small_ring
 
-.. end ring
+.. list-table::
+    :header-rows: 1
+    :widths: 24 8 8 8 8 8 8 8 8 8
+
+    * - time, ms
+      - 0
+      - 6
+      - 12
+      - 18
+      - 24
+      - 30
+      - 36
+      - 42
+      - 48
+    * - as the reader
+      - 1.00
+      - 0.65
+      - 0.53
+      - 0.47
+      - 0.45
+      - 0.43
+      - 0.42
+      - 0.42
+      - 0.41
+    * - ``bending=0.06``
+      - 1.00
+      - 0.57
+      - 0.41
+      - 0.33
+      - 0.29
+      - 0.25
+      - 0.23
+      - 0.21
+      - 0.19
+    * - ``drilling=1``
+      - 1.00
+      - 0.70
+      - 0.57
+      - 0.50
+      - 0.47
+      - 0.44
+      - 0.43
+      - 0.42
+      - 0.41
+    * - ``viscosity=0.06``
+      - 1.00
+      - 0.35
+      - 0.30
+      - 0.26
+      - 0.24
+      - 0.22
+      - 0.20
+      - 0.19
+      - 0.18
+
+.. end small_ring
 
 As the reader builds it, the clip loses its fast membrane waves to ``dn`` and then keeps 40 % of the energy: the plateau of the fuselage. With the viscosity of Abaqus, added for this test in
-torch, it goes on losing energy, and the bending part alone does nearly as much in the end. A drilling stiffness does not. The same in the small crush model of ``small_crush.py run`` (two columns on clips between sheets, a plate of 106 kg, contact and ties as
-in the fuselage): energy of vibration of its clips in J, in a flight of 120 ms after the impact:
+torch, it goes on losing energy, and the bending part alone does nearly as much in the end.
 
-.. table flight
+The second is the rotation about the normal of the shell (drilling). It has inertia but no stiffness in the shell of this run, so once a node spins, nothing
+stops it. The free clip does not show this, as nothing makes its nodes spin; folding does. The small crush model of ``small_crush.py run`` (two columns on clips between sheets, a plate of 106 kg, contact and ties as
+in the fuselage) shows both. Kinetic energy of its clips and columns in J, without the motion as a whole, in the flight after the impact, one run each:
 
-.. end flight
+.. table small_flight
 
-What this does not show: that the viscosity takes away just the 235 J of the fuselage. That needs a run of the fuselage with it, or one of Abaqus with ``*BULK VISCOSITY`` 0, 0.
+.. list-table::
+    :header-rows: 1
+    :widths: 24 8 8 8 8 8
+
+    * - time, ms
+      - 35
+      - 55
+      - 75
+      - 95
+      - 115
+    * - as the reader, all other vibration
+      - 0.617
+      - 0.397
+      - 0.377
+      - 0.324
+      - 0.300
+    * - as the reader, spin about the normal
+      - 0.391
+      - 0.398
+      - 0.394
+      - 0.381
+      - 0.368
+    * - ``drilling=1``, all other vibration
+      - 0.362
+      - 0.182
+      - 0.178
+      - 0.171
+      - 0.166
+    * - ``drilling=1``, spin about the normal
+      - 0.019
+      - 0.009
+      - 0.005
+      - 0.004
+      - 0.003
+    * - ``viscosity=0.06``, all other vibration
+      - 0.175
+      - 0.096
+      - 0.085
+      - 0.089
+      - 0.068
+    * - ``viscosity=0.06``, spin about the normal
+      - 0.279
+      - 0.269
+      - 0.269
+      - 0.260
+      - 0.247
+
+.. end small_flight
+
+The spin loses 6 % in 80 ms, much like the energy of the clips in the fuselage, which does not fall at all, and is gone with ``drilling=1``. The viscosity leaves the spin and takes most of the rest.
+
+What this does not show: how much of the 235 J of the fuselage belongs to each. The files of the run do not split the kinetic energy. That needs a run of the fuselage with
+the viscosity and one with the drilling stiffness, or one of Abaqus with ``*BULK VISCOSITY`` 0, 0.
 
 **Abaqus creates energy at its ties.** The sum of all energies rises by 313 J in Abaqus and by 6 J in crashproof. In small decks, ties surface to surface lose this balance in Abaqus and ties node
 to surface keep it (:doc:`explicit_abaqus_decks`). The runs agree with this: with the same mesh, the energy created is 380 J with the one kind of tie and 44 J with the other.
 
-**The drilling rotation of the shells has no stiffness here, and it matters for the plastic work.** Abaqus controls this rotation in S4; the reader gives a stiffness (``drilling = 1``) to
+**The drilling rotation matters for the plastic work too.** Abaqus controls this rotation in S4; the reader gives a stiffness (``drilling = 1``) to
 :class:`~crashproof.explicit.shell4.Shell4` and :class:`~crashproof.explicit.shell4.ShellQEPH`, but none to :class:`~crashproof.explicit.shell4fi.Shell4FI`, the shell of this run. In the
 small crush model it changes the plastic work of the columns by more than the seeds do (nodes moved by 1e-6 mm); so does the other shell element:
 
-.. table crush
+.. table small_crush
 
-.. end crush
+.. list-table::
+    :header-rows: 1
+    :widths: 24 8 18 18 16 16 16
+
+    * - 
+      - seeds
+      - plastic work, columns, J
+      - plastic work, clips, J
+      - time of the stop, ms
+      - rebound, m/s
+      - energy to the contact, J
+    * - as the reader
+      - 3
+      - 3591 to 3642
+      - 601 to 653
+      - 25.0 to 26.0
+      - 1.43 to 1.53
+      - 91 to 95
+    * - ``bending=0.06``
+      - 1
+      - 3603
+      - 631
+      - 26.0
+      - 1.52
+      - 90
+    * - ``drilling=1``
+      - 2
+      - 3165 to 3184
+      - 641 to 658
+      - 25.0 to 25.5
+      - 2.06
+      - 85 to 89
+    * - ``s4=qeph``
+      - 2
+      - 3067 to 3092
+      - 546 to 548
+      - 20.0 to 21.0
+      - 0.90 to 1.55
+      - 72 to 77
+    * - ``step=5e-7``
+      - 1
+      - 3540
+      - 719
+      - 29.0
+      - 1.57
+      - 91
+    * - ``viscosity=0.06``
+      - 2
+      - 3521 to 3589
+      - 622 to 675
+      - 25.0 to 25.5
+      - 1.49 to 1.57
+      - 82
+
+.. end small_crush
 
 So the element can move plastic work between parts by 10 % and more. Whether it does so in the direction seen in the fuselage was not tested.
 
@@ -619,8 +781,8 @@ Guesses, not tested
 * *Ground force from 45 to 60 ms.* Both runs of crashproof have a peak at 48 ms (162 and 151 kN; Abaqus 128 to 138) and less at 58 ms (108 and 113 kN; Abaqus 125 to 144). It is
   the time at which the stiffeners begin to differ. The times were chosen after a look at the curves.
 * *Contact thickness.* The reader cuts the thickness of the thick shells as Abaqus does, and the ground is met in the same output interval, at 4.0 ms. For contact between thin parts nothing was tested.
-* *Time increment.* 0.84 microseconds in both programs. In the small crush model half the increment (``step=5e-7``) gives the same plastic work in all, and 1 to 3 % less in the columns: not a
-  likely candidate.
+* *Time increment.* 0.84 microseconds in both programs, so it gives no reason for a difference between them. The result does depend on it: in the small crush model half the increment (one run) leaves the
+  total plastic work as it is, but the clips take 10 % more and the crush stops 3 ms later, more than the seeds change.
 * *Contact damping.* 0.05 of the critical one here, 0.03 in Abaqus: it goes the wrong way to explain more vibration.
 * *33 J of the kinetic energy* of crashproof are in the model, but in none of its parts, constant from 100 ms on. The small model does not show this; the cause is not known.
 

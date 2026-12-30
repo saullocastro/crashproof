@@ -1,6 +1,6 @@
 r"""A drop-test deck of Abaqus/Explicit in crashproof, with the curves of the run in a small ``.json``
 
-    python run_drop.py DECK OUT [--shell shell4fi|qeph|shell4] [--threads N] [--until T] [--device cpu|cuda] [--jumps blend|shift] [--crossing normal|passage] [--audit] [--profile N]
+    python run_drop.py DECK OUT [--shell shell4fi|qeph|shell4] [--drilling 1] [--threads N] [--until T] [--device cpu|cuda] [--jumps blend|shift] [--crossing normal|passage] [--audit] [--profile N]
 
 ``OUT`` is a folder: ``curves.json``, written anew at every field output, ``status.txt``, ``report.json`` of the reader and two restart
 files in turn. A run that finds restart files in ``OUT`` continues from the newer one (``--fresh`` starts again); the options that
@@ -33,6 +33,7 @@ def arguments(argv=None):
     p.add_argument('deck')
     p.add_argument('out')
     p.add_argument('--shell', default='qeph', choices=['shell4fi', 'qeph', 'shell4'])
+    p.add_argument('--drilling', type=float, help='factor of the stiffness of the drilling rotation of all shells (1: as Shell4 for S4R); the value of the reader by default')
     p.add_argument('--threads', type=int, default=int(os.environ.get('NP', 0)) or None)
     p.add_argument('--until', type=float, help='end time; the step time of the deck by default')
     p.add_argument('--device', default='cpu')
@@ -165,6 +166,9 @@ def build(a):
         warnings.simplefilter('ignore', AbaqusWarning)
         m = model_from_abaqus(a.deck, s4=a.shell)
     m.abaqus.to_json(os.path.join(a.out, 'report.json'))
+    if a.drilling is not None:                 # before the kernels are bound
+        for b in m.abaqus.blocks.values():
+            b.drilling = a.drilling
     if not a.torch:
         kept = []
         fuse_model(m, report=kept)

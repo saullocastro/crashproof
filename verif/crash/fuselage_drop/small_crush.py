@@ -350,13 +350,15 @@ def store(paths):
             out['ring'][name] = q['share']
             continue
         t = 1e3 * np.array(q['time'])
-        shake = np.array([sum(v for k, v in x.items() if k != 'rigid') for x in q['kinetic']['clips']])
-        if t[-1] > 1e3 * T + 1.:                                          # a long flight: vibration of the clips, means over 10 ms
-            out['flight'][name] = [[float(a), float('%.4g' % shake[(t >= a - 5.01) & (t <= a + 5.01)].mean())] for a in np.arange(45., t[-1], 10.)]
+        part = lambda p, kinds: np.array([sum(x[k] for k in kinds) for x in q['kinetic'][p]])
+        if t[-1] > 1e3 * T + 1.:                                          # a long flight: vibration of clips and columns, means over 10 ms
+            for kind, kinds in (('spin about the normal', ('drill',)), ('all other vibration', ('shake', 'tilt'))):
+                x = part('clips', kinds) + part('columns', kinds)
+                out['flight'][name + ', ' + kind] = [[float(a), float('%.4g' % x[(t >= a - 5.01) & (t <= a + 5.01)].mean())] for a in np.arange(35., t[-1], 20.)]
             continue
         n = {'plastic_' + p: q['plastic'][p][-1] for p in ('columns', 'clips')}
         n.update(seed=q['seed'], plastic=q['energies']['ALLPD'][-1], contact=q['energies']['ALLCT'][-1], rebound=max(q['velocity']),
-                 stop=float(t[next(i for i, v in enumerate(q['velocity']) if v > 0.)]), clips=float(shake[t >= 26.].mean()))
+                 stop=float(t[next(i for i, v in enumerate(q['velocity']) if v > 0.)]), clips=float(part('clips', ('drill', 'shake', 'tilt'))[t >= 26.].mean()))
         out['crush'].setdefault(name, []).append({k: float('%.4g' % v) for k, v in n.items()})
     with open(os.path.join(HERE, 'small_crush.json'), 'w') as f:
         json.dump(out, f, separators=(',', ':'), sort_keys=True)

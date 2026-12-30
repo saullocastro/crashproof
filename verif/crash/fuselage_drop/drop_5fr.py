@@ -244,17 +244,17 @@ def tables(q):
 
 
 def small():
-    r"""Tables of the small model: ``ring``, ``flight`` and ``crush`` of ``small_crush.json``"""
+    r"""Tables of the small model: ``small_ring``, ``small_flight`` and ``small_crush`` from ``small_crush.json``"""
     with open(SMALL) as f:
         q = json.load(f)
-    order = lambda d: sorted(d, key=lambda n: (n != 'as the reader', n))
-    code = lambda n: n if n == 'as the reader' else '``%s``' % n
+    order = lambda d: sorted(d, key=lambda n: (not n.startswith('as the reader'), n))
+    code = lambda n: n if n.startswith('as the reader') else re.sub('^([^,]*)', r'``\1``', n)
     out = {}
     for k, n in (('ring', 2), ('flight', 3)):
         t = [x[0] for x in next(iter(q[k].values()))]
-        out[k] = rst(['time, ms'] + ['%g' % x for x in t], [[code(o)] + ['%.*f' % (n, x[1]) for x in q[k][o]] for o in order(q[k])], [24] + [8] * len(t))
+        out['small_' + k] = rst(['time, ms'] + ['%g' % x for x in t], [[code(o)] + ['%.*f' % (n, x[1]) for x in q[k][o]] for o in order(q[k])], [24] + [8] * len(t))
     span = lambda L, k, n: ' to '.join(dict.fromkeys('%.*f' % (n, f(x[k] for x in L)) for f in (min, max)))
-    out['crush'] = rst(['', 'seeds', 'plastic work, columns, J', 'plastic work, clips, J', 'time of the stop, ms', 'rebound, m/s', 'energy to the contact, J'],
+    out['small_crush'] = rst(['', 'seeds', 'plastic work, columns, J', 'plastic work, clips, J', 'time of the stop, ms', 'rebound, m/s', 'energy to the contact, J'],
                        [[code(o), str(len(L))] + [span(L, k, n) for k, n in (('plastic_columns', 0), ('plastic_clips', 0), ('stop', 1), ('rebound', 2), ('contact', 0))]
                         for o in order(q['crush']) for L in [q['crush'][o]]], [24, 8, 18, 18, 16, 16, 16])
     return out
