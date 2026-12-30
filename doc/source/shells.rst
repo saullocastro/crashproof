@@ -243,7 +243,7 @@ The term is off unless asked for: :func:`~crashproof.explicit.shell_viscosity.se
       - 1.09
 
 Without viscosity Abaqus loses nothing, and only ``dn = 0`` agrees with that. (The energy left counts the kinetic energy at the half increments, so it can pass 1.) Where shells fold plastically ``dn`` did next to nothing: the small crush model
-changes by less than its own scatter over three starts (internal energy 4336 to 4349 J before, 4337 to 4343 J after, at 36 ms), the folding tube above by 0.1 J of 2612 J. No run became unstable, also not at the
+changes by less than its own scatter over three starts (internal energy 4336 to 4349 J before, 4337 to 4343 J after, at 36 ms, with the ties and the contact law of that time), the folding tube above by 0.1 J of 2612 J. No run became unstable, also not at the
 full increment of the elements.
 
 Cost of the compiled shells: 2 to 8 ms per increment for 150,000 shells on one thread (2 to 7 % of the element loop), the same for elements that have not moved yet
