@@ -19,7 +19,7 @@ FEX_HD inline T sb_root(const T* G, T lam, double mu) {
     const T I3 = G[0] * (G[1] * G[2] - G[4] * G[4]) - G[3] * (G[3] * G[2] - G[4] * G[5]) + G[5] * (G[3] * G[4] - G[1] * G[5]);
     const T a = (lam + 2. * mu) * I1, b = 4. * mu * (lam + mu) * I2, c = 4. * mu * mu * (3. * lam + 2. * mu) * I3;
     T x = a * (1. / 3.) + (2. / 3.) * vsqrt(vmax(a * a - 3. * b, 0. * a));
-    for (int it = 0; it < 6; it++) {
+    for (int it = 0; it < 4; it++) {
         const T p = ((x - a) * x + b) * x - c, d = (3. * x - 2. * a) * x + b;
         x = sel((p > 0. * a) & (d > 1e-12 * a * a), x - p / d, x);
     }
@@ -115,40 +115,56 @@ template <class T>
 FEX_HD inline T sb_hex(const SbHg& P, const T x[8][3], const T v[8][3], const T b[8][3], T V, T V0, const T* a, T lam, double mu, double rho,
                        T kv) {
     const T im = 8. / (rho * V0);                       // 1 / nodal mass
-    T G[6], X2 = 0. * V, S = 0. * V, gam[4][8], qd = 0. * V;
-    for (int k = 0; k < 6; k++) {
-        const int i = k < 3 ? k : (k == 4 ? 1 : 0), j = k < 3 ? k : (k == 3 ? 1 : 2);
-        G[k] = b[0][i] * b[0][j];
-        for (int I = 1; I < 8; I++) G[k] = G[k] + b[I][i] * b[I][j];
-    }
-    const T sc = im / V, t = sb_step(sb_root(G, lam, mu) * sc, kv * (G[0] + G[1] + G[2]) * sc);
+    T G[9], X2 = 0. * V, S = 0. * V, g[4][3], hb[4][3], X[4][3], bv[3][3], qd = 0. * V;
+    for (int i = 0; i < 3; i++)
+        for (int j = i; j < 3; j++) {
+            T s = b[0][i] * b[0][j];
+            for (int I = 1; I < 8; I++) s = s + b[I][i] * b[I][j];
+            G[3 * i + j] = s;
+            G[3 * j + i] = s;
+        }
+    const T sc = im / V, tr = G[0] + G[4] + G[8], G6[6] = {G[0], G[4], G[8], G[1], G[5], G[2]};
+    const T t = sb_step(sb_root(G6, lam, mu) * sc, kv * tr * sc);
     if (P.kind == 3) return t;
+    // gamma_k = h_k - sum_i g_ki b_i with the signs h_k and g_k = h_k . x / V: all products follow from sums with signs
+    const T iV = 1. / V;
+    const bool vis = P.kind <= 1 && P.hq != 0.;
+    if (vis)
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++) {
+                T s = b[0][i] * v[0][j];
+                for (int I = 1; I < 8; I++) s = s + b[I][i] * v[I][j];
+                bv[i][j] = s;
+            }
     for (int k = 0; k < 4; k++) {
-        T g[3], w[3];
-        for (int i = 0; i < 3; i++) { g[i] = 0. * V; w[i] = 0. * V; }
-        // signs of the hourglass vectors eta zeta, xi zeta, xi eta, xi eta zeta
-        for (int I = 0; I < 8; I++) {
+        for (int i = 0; i < 3; i++) { g[k][i] = 0. * V; hb[k][i] = 0. * V; X[k][i] = 0. * V; }
+        for (int I = 0; I < 8; I++) {                   // signs eta zeta, xi zeta, xi eta, xi eta zeta
             const int xi = ((I + 1) >> 1) & 1, eta = (I >> 1) & 1, zeta = I >> 2;
-            const int s = k == 0 ? eta ^ zeta : (k == 1 ? xi ^ zeta : (k == 2 ? xi ^ eta : 1 ^ xi ^ eta ^ zeta));
-            gam[k][I] = 0. * V + (s ? -1. : 1.);
-            for (int i = 0; i < 3; i++) g[i] = g[i] + (s ? -1. : 1.) * (x[I][i] - x[0][i]);
+            const double h = (k == 0 ? eta ^ zeta : (k == 1 ? xi ^ zeta : (k == 2 ? xi ^ eta : 1 ^ xi ^ eta ^ zeta))) ? -1. : 1.;
+            for (int i = 0; i < 3; i++) {
+                g[k][i] = g[k][i] + h * (x[I][i] - x[0][i]);
+                hb[k][i] = hb[k][i] + h * b[I][i];
+                if (vis) X[k][i] = X[k][i] + h * v[I][i];
+            }
         }
-        for (int I = 0; I < 8; I++) {
-            gam[k][I] = gam[k][I] - (g[0] * b[I][0] + g[1] * b[I][1] + g[2] * b[I][2]) / V;
-            for (int i = 0; i < 3; i++) w[i] = w[i] + gam[k][I] * v[I][i];
-        }
-        qd = vmax(qd, w[0] * w[0] + w[1] * w[1] + w[2] * w[2]);
-        for (int i = 0; i < 3; i++) {                   // gamma . b
-            T s = gam[k][0] * b[0][i];
-            for (int I = 1; I < 8; I++) s = s + gam[k][I] * b[I][i];
-            X2 = X2 + s * s;
+        T w = 0. * V;
+        for (int i = 0; i < 3; i++) g[k][i] = g[k][i] * iV;
+        if (vis)                                        // gamma_k . v
+            for (int i = 0; i < 3; i++) {
+                const T q = X[k][i] - (g[k][0] * bv[0][i] + g[k][1] * bv[1][i] + g[k][2] * bv[2][i]);
+                w = w + q * q;
+            }
+        qd = vmax(qd, w);
+        for (int i = 0; i < 3; i++) {                   // gamma_k . b_i
+            X[k][i] = hb[k][i] - (G[3 * i] * g[k][0] + G[3 * i + 1] * g[k][1] + G[3 * i + 2] * g[k][2]);
+            X2 = X2 + X[k][i] * X[k][i];
         }
     }
-    for (int k = 0; k < 4; k++) {                       // largest row sum of gamma gamma^T
+    for (int k = 0; k < 4; k++) {                       // largest row sum of gamma gamma^T = 8 - g_l . hb_k - g_k . (gamma_l . b)
         T r = 0. * V;
         for (int l = 0; l < 4; l++) {
-            T s = gam[k][0] * gam[l][0];
-            for (int I = 1; I < 8; I++) s = s + gam[k][I] * gam[l][I];
+            T s = 0. * V + (k == l ? 8. : 0.);
+            for (int i = 0; i < 3; i++) s = s - g[l][i] * hb[k][i] - g[k][i] * X[l][i];
             r = r + vabs(s);
         }
         S = vmax(S, r);

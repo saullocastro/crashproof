@@ -161,7 +161,7 @@ def test_eigenvalue_bounds():
     for lam, mu in ((0., 1.), (1.5, 1.), (300., 1.)):
         H = lam * g.sqrt()[:, :, None] * g.sqrt()[:, None] + 2. * mu * torch.diag_embed(g)
         x = one_point(G, lam, mu) / torch.linalg.eigvalsh(H)[:, -1]
-        assert 1. - 1e-9 < float(x.min()) and float(x.max()) < 1. + 1e-6
+        assert 1. - 1e-9 < float(x.min()) and float(x.max()) < 1.002             # never below
     x = trace_norm(G) / g[:, -1]
     assert 1. - 1e-12 < float(x.min()) and float(x.max()) <= 3. ** .125
     w2, be = torch.tensor([4.]).double(), torch.tensor([.24]).double()

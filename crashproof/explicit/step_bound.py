@@ -104,7 +104,7 @@ def set_step_bound(model, bound='element', blocks=None):
     return n
 
 
-def one_point(G, lam, mu, iterations=6):
+def one_point(G, lam, mu, iterations=4):
     r"""Largest eigenvalue of `(\lambda \boldsymbol 1\boldsymbol 1^T + 2 \mu \boldsymbol I)\,\mathrm{diag}(g_1, g_2, g_3)`
 
     Parameters
@@ -114,7 +114,7 @@ def one_point(G, lam, mu, iterations=6):
     lam, mu : float or (ne,) tensor
         Lame constants, `\lambda \ge 0`.
     iterations : int
-        Newton steps. Default 6.
+        Newton steps. Default 4: at most 0.2 % above the eigenvalue in the tests, where eigenvalues nearly meet.
 
     Returns
     -------
