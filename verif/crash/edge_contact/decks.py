@@ -182,6 +182,32 @@ def tubes(contact=()):
     return d.text(1.5e-3, contact)
 
 
+def folding(contact=(), size=4., crush=60.):
+    r"""A square tube (T) and an open channel (C) of plastic steel, 50 x 50 x 120, t = 1.2, folded along their axis by 10 m/s
+
+    The lower end is held, the upper one moves down without turning; two shallow waves near the top start the folds. The borders of
+    the channel are free and meet the folds, the tube has free borders at its ends alone."""
+    d = Deck('folding profiles')
+    n, m = int(round(120. / size)), int(round(50. / size))
+    held, moved = [], []
+    U = [(25. - 50. * i / m, 25.) for i in range(m)] + [(-25., 25. - 50. * i / m) for i in range(m)] + [(-25. + 50. * i / m, -25.) for i in range(m + 1)]
+    for i, (name, (X, Q)) in enumerate((('T_A', box(50., 50., 120., n, m)), ('C_A', sheet(U, 120., n)))):
+        z = X[:, 0] + 60.
+        w = np.where(z > 80., 0.4 * np.sin(math.pi * (z - 80.) / 20.), 0.)
+        flat = np.abs(X[:, 1:]) > 25. - 1e-9
+        X = np.stack([X[:, 1] * (1. + w / 25. * (flat[:, 0] & ~flat[:, 1])), X[:, 2] * (1. - w / 25. * (flat[:, 1] & ~flat[:, 0])), z], 1)
+        lab = d.body(name, X, Q, t=1.2, shift=(100. * i, 0., 0.))
+        held += list(lab[z < 1e-6])
+        moved += list(lab[z > 120. - 1e-6])
+    sets = []
+    for name, q in (('HELD', held), ('MOVED', moved)):
+        sets += ['*NSET, NSET=' + name] + [', '.join(map(str, q[k:k + 12])) for k in range(0, len(q), 12)]
+    d.lines += sets
+    d.velocity = ['MOVED, 3, -10000.']
+    text = d.text(crush / 1e4, contact, 0.2, model=['*PLASTIC', '300000., 0.', '400000., 0.1', '500000., 0.5'])
+    return text.replace('*OUTPUT, HISTORY', '*BOUNDARY\nHELD, 1, 6\nMOVED, 1, 2\nMOVED, 4, 6\n*BOUNDARY, TYPE=VELOCITY\nMOVED, 3, 3, -10000.\n*OUTPUT, HISTORY', 1)
+
+
 def cases():
     return {**{'slide': slide, 'slide45': lambda: slide([EDGE, ' , 45.']), 'beams': beams, 'beams45': lambda: beams([EDGE, ' , 45.']), 'tubes': tubes,
                'tubes45': lambda: tubes([EDGE, ' , 45.'])}, **{'angles_' + k: (lambda c=c: angles(c)) for k, c in VARIANTS.items()}}
@@ -189,6 +215,7 @@ def cases():
 
 if __name__ == '__main__':
     os.makedirs(sys.argv[1], exist_ok=True)
-    for k, f in cases().items():
+    driven = {'folding': folding, 'folding45': lambda: folding([EDGE, ' , 45.'])}          # not in the table of compare.py: moved by a given velocity
+    for k, f in {**cases(), **driven}.items():
         with open(os.path.join(sys.argv[1], k + '.inp'), 'w') as g:
             g.write(f())

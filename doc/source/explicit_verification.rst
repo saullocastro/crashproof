@@ -1916,6 +1916,12 @@ Open channels rebound more than in Abaqus (upper body at the end -1139 mm/s, Aba
 decks is within 2 % of the energy of the fall, the same as without edges. Momentum is kept to 3e-16. Known answers without Abaqus are in ``tests/test_edge_contact.py``: a line pushed by a constant force slides over the ends of
 five edges with the penetration `F/k` within 0.1 % and the friction work `\mu F s`; equal bodies exchange their velocities.
 
+Folding profiles (``decks.folding``: a square tube and an open channel 50 x 50 x 120 mm, t = 1.2 mm, elements of 4 mm, crushed by 60 mm at 10 m/s):
+edges hardly matter there. With the default no pair of edges meets and the run equals the one without edges. With folds from 45 degrees the
+strain energy at the end changes by +0.03 % (Abaqus +0.1 %) and the energy balance stays within 3e-5 of the strain energy in all three runs. The
+strain energy itself is 12 % below that of Abaqus at the end and 18 % below at a quarter of the stroke, before any contact: the difference does not come from the contact,
+its reason was not looked for. With elements of 6 and 10 mm no edges meet at all.
+
 Fuselage drop tests: small decks
 --------------------------------
 
