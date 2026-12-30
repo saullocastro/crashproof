@@ -247,7 +247,8 @@ Shell elements
       - the pulled plate of ``check_shell_fail.py``, 64 cases, 300 increments (``verif/crash/fused/check_shell4fi.py``):
         elastic, Johnson-Cook, tabulated and heated J2, tension failure, all failure criteria, ductile damage; 1, 3, 4, 5, 11 and
         15 points, Simpson's rule, every option of the block, time-step deletion
-      - CPU against torch: same deleted elements, 1.3e-12 in the worst case, displacements 5e-14 or less. CUDA: not run yet
+      - CPU against torch: same deleted elements, 1.3e-12 in the worst case, displacements 5e-14 or less. CUDA (A100): the 69 tests
+        of ``test_fused_shell4fi.py`` pass
     * -
       - square tube crushed by 19 mm between its ends, 640 elements, 3,000 increments, plastic strain up to 0.92 (``check_shell4fi.py
         --tube 3000``)
