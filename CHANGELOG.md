@@ -8,6 +8,8 @@ take the section "Unreleased".
 
 ### Notes for users of earlier versions of `main`
 
+- **An `EnergySensor` of the whole model switches in the same increment with any number of processes again.** Since the compiled nodal loops one process added `ALLKE` in another order
+  than several processes repeat (difference in the last bit). The sensor now adds the energies itself in one fixed order, the same with torch, compiled loops, batches and any number of threads. `solver.E` is unchanged, and models without such a sensor pay nothing.
 - **Shells of Abaqus decks now have the linear bulk viscosity of Abaqus/Explicit**, in the membrane and in bending (`crashproof.explicit.shell_viscosity`; coefficient of
   `*BULK VISCOSITY`, 0.06 without it, times the factor of `*SECTION CONTROLS`). Vibration after an impact dies out as in Abaqus. **Results of all Abaqus decks with shells change**, their
   increment becomes 6 % shorter, and `ALLIE` contains the viscous energy (`block.evd`), which Abaqus lists apart as `ALLVD`. To get the old model, call

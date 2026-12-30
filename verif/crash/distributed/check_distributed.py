@@ -548,6 +548,16 @@ def sensors():
     return m
 
 
+def rigidsensor():
+    r"""``hooks`` (rigid bodies, walls) with energy sensors on the whole model, one of which switches a load"""
+    m = hooks()
+    ke = EnergySensor(kemax=1e30, name='energies')
+    drop = EnergySensor(iemax=10., name='IE of the model')
+    m.monitors = [ke, drop]
+    m.loads.append(Load(np.arange(30, 36), 0, 5., SensorAmplitude(Amplitude('const'), drop)))
+    return m
+
+
 def damped():
     m = ties()
     n = len(m.X0)
@@ -664,7 +674,7 @@ def tetnodal():
                               Tet4(c[~low], J(150.), pressure='nodal', stress_update='corotational')])
 
 
-MODELS = {'damped25': (damped25, 300), 'kerel25': (kerel25, 300), 'bolted': (bolted, 500), 'sensors': (sensors, 300), 'damped': (damped, 300), 'dampfree': (dampfree, 300), 'dampscaled': (dampscaled, 200), 'kerel': (kerel, 300), 'pressure': (pressure, 300),
+MODELS = {'damped25': (damped25, 300), 'kerel25': (kerel25, 300), 'bolted': (bolted, 500), 'sensors': (sensors, 300), 'rigidsensor': (rigidsensor, 150), 'damped': (damped, 300), 'dampfree': (dampfree, 300), 'dampscaled': (dampscaled, 200), 'kerel': (kerel, 300), 'pressure': (pressure, 300),
           'pressfree': (pressfree, 300), 'ams': (ams, 200), 'amspart': (amspart, 200), 'pretension': (pretension, 300), 'tetnodal': (tetnodal, 200),
           'bars': (bars, 300), 'quads': (quads, 300), 'tiesdt': (tiesdt, 300), 'ties': (ties, 300), 'contact7': (contact7, 300), 'contact11': (contact11, 300), 'contact24': (contact24, 300),
           'contact25': (contact25, 300), 'tied25': (tied25, 300), 'press25': (press25, 300), 'layers': (layers, 300), 'links': (links, 300),
@@ -687,7 +697,7 @@ ONE_DEV = ('planes', 'hooks', 'press25', 'pretension')
 #: the same on CUDA, where a division by the time increment as a number is rounded in another way
 ONE_DEV_CUDA = ('damped25', 'kerel25', 'bolted')
 #: sensors, damping, follower pressure, selective mass scaling, pretension, nodal pressure
-CASES3 = ['sensors/torch', 'sensors/fused', 'damped/torch', 'damped/fused', 'damped/all', 'dampfree/torch', 'dampfree/fused', 'kerel/torch',
+CASES3 = ['sensors/torch', 'sensors/fused', 'rigidsensor/fused', 'damped/torch', 'damped/fused', 'damped/all', 'dampfree/torch', 'dampfree/fused', 'kerel/torch',
           'kerel/fused', 'pressure/torch', 'pressure/fused', 'pressfree/torch', 'pressfree/fused', 'ams/torch', 'ams/fused', 'ams/all',
           'amspart/torch', 'amspart/fused', 'amspart/all', 'pretension/torch', 'pretension/fused', 'tetnodal/torch', 'tetnodal/fused',
           'tetnodal/dev']

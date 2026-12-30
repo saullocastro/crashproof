@@ -104,7 +104,7 @@ deletion flags of its elements (``idel``) from all processes.
 **Sensors and monitors** (:class:`~crashproof.explicit.distributed_hooks.Monitors`). Every process evaluates them at the end of the
 increment on the state of the whole model (:class:`~crashproof.explicit.distributed_hooks.GlobalState`), of which it gathers only the
 arrays that they read. They so switch in the same increment everywhere. The energies are sums in the order of one process where a
-sensor compares them; the energy error of ``StopCriteria`` is a sum over the processes, equal to that of one process to round-off.
+sensor compares them (:class:`~crashproof.explicit.sensors.EnergySensor` adds them itself); the energy error of ``StopCriteria`` is a sum over the processes, equal to that of one process to round-off.
 
 **Tet4 with nodal pressure** (:class:`~crashproof.explicit.distributed_hooks.NodalPressureSum`). The nodal volumes and pressure terms of
 the interface nodes are exchanged as the forces are, between the two halves of the element kernel: a second exchange per increment.

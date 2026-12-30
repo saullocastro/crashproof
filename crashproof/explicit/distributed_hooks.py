@@ -42,7 +42,7 @@ from .ams import AMS
 from .damping import DynamicRelaxation, KineticRelaxation, RayleighDamping
 from .restart import RestartWriter
 from .sensors import (AndSensor, ArrestSensor, DistanceSensor, EnergySensor, GatedContact, NotSensor, OrSensor,
-                      SensorAmplitude, StopCriteria, TimeSensor, VelocitySensor)
+                      SensorAmplitude, StopCriteria, TimeSensor, VelocitySensor, fixed_sum, nodal_kinetic_energy)
 
 __all__ = ['local_damping', 'restrict_damping', 'SharedAMS', 'ams_block', 'NodalPressureSum', 'Monitors', 'GlobalState',
            'all_reduce', 'ungate', 'sensors_of']
@@ -433,15 +433,13 @@ class _Rows:
 
 
 class _Energies:
-    r"""Energies of the whole model by name; ``ALLIE`` and ``ALLKE`` in the order of one process when ``state.exact``"""
+    r"""Energies of the whole model by name: sums over the processes, equal to those of one process to round-off"""
 
     def __init__(self, state):
         self.state = state
 
     def __getitem__(self, k):
         g = self.state
-        if g.exact and k in ('ALLIE', 'ALLKE'):
-            return g.internal_energy() if k == 'ALLIE' else g.kinetic_energy()
         if g._sums is None:
             g._sums = g.s.energies()
         return g._sums[k]
@@ -480,12 +478,6 @@ class GlobalState:
     ----------
     solver : DistributedSolver
         The solver of the process.
-
-    Attributes
-    ----------
-    exact : bool
-        ``E`` gives ``ALLIE`` and ``ALLKE`` with the additions of one process; needs all element energies and nodal
-        velocities in every process.
     """
     restart_state = False
     _NODAL = ('X0', 'u', 'v', 'a', 'w', 'wdot', 'th', 'fint', 'mint', 'fcont', 'mcont', 'fext', 'mext', 'rf', 'rm', 'mass', 'Ir', 'rot',
@@ -498,7 +490,7 @@ class GlobalState:
         pos = np.full(self.nn, -1, np.int64)
         pos[s.loc.nodes[own]] = own
         self.pos = torch.as_tensor(pos, device=s.dev)
-        self.E, self.exact, self._sums = _Energies(self), False, None
+        self.E, self._sums = _Energies(self), None
 
     t = property(lambda self: self.s.t, doc='Time')
     dt = property(lambda self: self.s.dt, doc='Time increment of the next increment')
@@ -548,17 +540,17 @@ class GlobalState:
         sh = self.s.shared
         return sh.model.blocks[i] if sh is not None and i in sh.replicated else _Elements(self, i)
 
-    def internal_energy(self):
-        r"""``ALLIE``, with the sums of one process (float)"""
-        return float(sum(self.block(i).eint.sum() for i in range(len(self.model.blocks))))
+    def model_energies(self):
+        r"""``ALLIE`` and ``ALLKE`` (floats) of :class:`~crashproof.explicit.sensors.EnergySensor`, with the sums of one process
+
+        Needs all element energies and nodal velocities in every process."""
+        return float(sum(fixed_sum(self.block(i).eint) for i in range(len(self.model.blocks)))), self.kinetic_energy()
 
     def kinetic_energy(self):
         r"""``ALLKE``, with the sums of one process (float)"""
         k = torch.nonzero(self.ke_mask[torch.arange(self.nn, device=self.dev)]).reshape(-1)
         h, sh = 0.5 * self.s.dt_prev, self.s.shared
-        m, Ir = self.mass[k, None], self.Ir[k, None]
-        vb, wb = self.v[k] + h * self.a[k], self.w[k] + h * self.wdot[k]
-        ke = float(0.5 * (m * vb ** 2).sum() + 0.5 * (Ir * wb ** 2).sum())
+        ke = float(nodal_kinetic_energy(self.mass[k, None], self.Ir[k, None], self.v[k] + h * self.a[k], self.w[k] + h * self.wdot[k]))
         if sh is None:
             return ke
         ke += sum(r.kinetic_energy() for r in sh.model.rigid)
@@ -603,8 +595,7 @@ class Monitors:
             if isinstance(x, RestartWriter):                   # a file per process, with its own state
                 x.after_step(solver)
                 continue
-            g.exact = isinstance(x, EnergySensor)
-            blocks = x.blocks if g.exact else None
+            blocks = x.blocks if isinstance(x, EnergySensor) else None
             if blocks is not None:
                 x.blocks = [g.block(g.ids[id(b)]) for b in blocks]
             try:
