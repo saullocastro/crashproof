@@ -240,7 +240,7 @@ class Shell4FI:
     manuals (2021: Theory Guide, "Finite-strain shell element formulation"; Elements Guide, "Section controls") state that S4 has
     the drill constraint of S4R and that it cannot be switched off. Its energy is not small where a shell folds: at a corner the
     rotation of a node about the edge of one wall is a drill rotation of the other wall. The moments are elastic without a limit,
-    so the share grows with the rotation; it belongs to that element, not to the metal. Numbers in :doc:`shells`.
+    so the share grows with the rotation; it belongs to that element, not to the metal. Numbers in :doc:`/shells`.
 
     **Masses** (:meth:`masses`): `m_I = \rho t A_0/4` and the isotropic rotary inertia `I_I =
     m_I (A_0/f + t^2/12)` with `f = 12` for QBAT (Radioss Theory Manual, Mechanical
