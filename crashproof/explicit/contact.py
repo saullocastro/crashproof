@@ -1967,6 +1967,9 @@ class Type25(_Interface):
         gap does not extend beyond the border; only the secondary gap does), 2 round. 0 means 1.
     tstart, tstop, rebuild_every, margin, name, idel : as :class:`Type7` (``idel`` also
         switches off the edges whose two segments are deleted)
+    crossing : str, optional
+        When a node counts as being behind the mid-surface of a shell segment: ``'normal'`` (default), by the sign of the product
+        of the segment normals; ``'passage'``, only after it passed the segment (not an OpenRadioss option). See Notes.
     one_sided : bool
         ``True``: only the first node-to-surface pass, the nodes of ``surf1`` (secondary) against
         the segments of ``surf2`` (main), as :class:`Type7`; needs ``surf2``. Default ``False``:
@@ -1993,7 +1996,18 @@ class Type25(_Interface):
     in contact with; a node that crossed the mid-surface (the side of ``x_s - x_c`` with respect
     to the segment normal differs from the remembered one, transported to a new segment through
     the sign of the product of the two normals) gets the penetration ``g + d`` and the normal of
-    the remembered side, so that it is pushed back instead of through. For solid faces
+    the remembered side, so that it is pushed back instead of through.
+
+    **Folds** (``crossing='passage'``, not an OpenRadioss option). The rule above fails at a fold of more than 90 degrees: the
+    normals of its two walls have a negative product, so a node that changes from one wall to the other, outside of the fold or
+    between the walls, is taken for one that crossed. The same happens on one segment when the closest point lies on an edge and the
+    node passes beside it through the plane of the segment. The node then gets the penetration ``g + d``, up to twice the gap, and a
+    normal that points into the wrong direction. With ``'passage'`` a node in contact is behind a segment only if it passed it: the sign of its
+    signed distance ``s`` changed in the increment and its distance is not larger than the relative displacement of the increment,
+    ``d <= |delta|``. This state (``side`` = +-2) lasts until the node comes back, and the sign of the product of the normals carries only this
+    state to another segment. The penetration is ``g + |s|``.
+
+    **Solid faces**. For solid faces
     (``thick = 0``) the contact is one sided: ``p = g - s`` with the signed distance ``s`` along
     the outward normal, for ``-l/2 < s < g`` (``l`` the square root of the segment area), and a
     node below the plane needs the face in front of it (:func:`in_front`): a node beside the
@@ -2080,7 +2094,7 @@ class Type25(_Interface):
                  igap=1, gap_scale=1., gap_max_s=0., gap_max_m=0., igap0=1000, iedge=1000,
                  edge_angle=135., fric=0., ifric=0, C=(), ifiltr=0, xfreq=0., inacti=1000,
                  vis_s=None, penetration_jump=True, ishape=1, tstart=0., tstop=0., rebuild_every=20,
-                 margin=None, name='TYPE25', idel=0, one_sided=False):
+                 margin=None, name='TYPE25', idel=0, one_sided=False, crossing='normal'):
         self._common(fric, ifric, C, ifiltr, xfreq, 0.05 if vis_s is None else vis_s, stfac, istf,
                      stmin, stmax, rebuild_every, margin, tstart, tstop, name, idel)
         self.surf1, self.surf2 = surf1, surf2
@@ -2105,7 +2119,13 @@ class Type25(_Interface):
             raise ValueError("penetration_jump = %r (True, False, 'stiffness' or 'shift')" % (penetration_jump,))
         self.penetration_jump = bool(penetration_jump)
         self.jump_shift = penetration_jump == 'shift'
+        if crossing not in ('normal', 'passage'):
+            raise ValueError("crossing = %r ('normal' or 'passage')" % (crossing,))
+        self.crossing = crossing
         self.ishape = int(ishape) if ishape else 1
+
+    #: rule for nodes behind a mid-surface
+    crossing = 'normal'
 
     @classmethod
     def from_card(cls, card, surf1, surf2=None, **kw):
@@ -2295,12 +2315,20 @@ class Type25(_Interface):
                 side_ref = torch.where(side_ref == 0, side_now, side_ref)
             else:
                 side_ref = side_now
-            side_ref = torch.where(has, side_ref, side_now)
             border = g['border'] & ~solid if self.ishape == 1 else torch.zeros_like(solid)
-            crossed = (~solid) & (side_ref != side_now) & ~border
-            pen = torch.where(crossed, gap + d, pen)
+            if self.crossing == 'passage':
+                # behind the mid-surface only after a passage; side +-2 marks these nodes
+                behind = p.side[ip].abs() > 1.5
+                side_ref = side_now if 'slip' not in g else torch.where(has & torch.where(behind, side_ref.sign() != side_now, self._passed(g)), -side_now, side_now)
+                crossed = (~solid) & (side_ref != side_now) & ~border
+                pen = torch.where(crossed, gap + sd.abs(), pen)
+                g['side'] = torch.where(solid, torch.ones_like(side_now), torch.where(crossed, 2. * side_ref, side_now))
+            else:
+                side_ref = torch.where(has, side_ref, side_now)
+                crossed = (~solid) & (side_ref != side_now) & ~border
+                pen = torch.where(crossed, gap + d, pen)
+                g['side'] = torch.where(solid, torch.ones_like(side_ref), side_ref)
             n = torch.where(crossed[:, None], side_ref[:, None] * nseg, n)
-            g['side'] = torch.where(solid, torch.ones_like(side_ref), side_ref)
         else:
             border = g['border'] if self.ishape == 1 else torch.zeros_like(valid)
         if bool(border.any()):
@@ -2319,6 +2347,18 @@ class Type25(_Interface):
             n = torch.where(border[:, None], nq, n)
             valid = torch.where(border, valid & (dist < gsec), valid)
         return pen, n, valid
+
+    @staticmethod
+    def _passed(g):
+        r"""Whether the secondary node of each candidate pair passed the mid-surface of the segment in this increment
+        (``crossing='passage'``)
+
+        With the relative displacement `\boldsymbol\delta` of the increment at the closest point, the node was at the signed distance
+        `s - \boldsymbol\delta\cdot\boldsymbol n` before. It has passed when the sign differs from that of `s` and the
+        distance `d \le |\boldsymbol\delta|`: a node beside an edge of the segment may change the side of its plane
+        at any distance, without passing the segment."""
+        dl, sd = g['slip'], g['sdist']
+        return ((sd >= 0) != (sd - (dl * g['nseg']).sum(-1) >= 0)) & (g['d'] <= dl.norm(dim=-1))
 
     diag_energy = False
 
@@ -2445,6 +2485,8 @@ class Type25(_Interface):
 
     def _pass_forces(self, p, g, solver, dt):
         self._x = solver.X0 + solver.u
+        if self.crossing == 'passage' and p.kind == 'ns':
+            g['slip'] = self._rel_velocity(solver, g) * dt
         pen, n, valid = self._penetration(p, g)
         ip = g['isec']
         g['n'] = n

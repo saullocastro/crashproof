@@ -94,6 +94,7 @@ struct T25Params {
     double fric, C1, C2, C3, C4, C5;
     double vis_s;
     int inacti, ishape, pen_jump;
+    int crossing;                      // rule for nodes behind a mid-surface: 0 'normal', 1 'passage'
 };
 
 struct PassArrays : fexb::DesignRows {
@@ -757,12 +758,16 @@ FEX_HD inline bool in_front(double sd, double d, bool lateral, bool border, doub
 //   has      the node remembers a side (side_i, nh)
 //   side_i   remembered side, +-1
 //   nh       (3,) unit normal of the remembered segment
+//   dt       time increment [time], for P.crossing 1
 //   g        out, distance, penetration, gap, normal, weights, side and validity
 // Notes:
 //   With d the distance to the closest point, s the signed distance and g the gap:
 //   shell: p = g - d for d < g. A node on the other side than the remembered one (carried to
 //   this segment by the sign of the product of the two normals) has crossed the mid-surface and
 //   gets p = g + d and the normal of the remembered side, so it is pushed back.
+//   With P.crossing 1 a node counts as crossed only after it passed the segment: it changed the side in
+//   the increment at a distance not above its relative displacement, or was behind before (side_i = +-2);
+//   then p = g + |s|.
 //   solid: one sided, p = g - s for -depth < s < g, if in_front holds. s is +-d, or the distance
 //   to the plane for a node below it beside an edge. The normal is the one of the segment once
 //   s <= 0.
@@ -776,7 +781,7 @@ FEX_HD inline bool in_front(double sd, double d, bool lateral, bool border, doub
 //   contact_extra.py, Type24._penetration (KEEP).
 template <bool KEEP = false>
 FEX_HD inline void ns_pair(const T25Params& P, const PassArrays& A, const NodeArrays& N, int i, int j,
-                           const double* xp, bool has, double side_i, const double* nh, PairGeo& g) {
+                           const double* xp, bool has, double side_i, const double* nh, double dt, PairGeo& g) {
     const int32_t* m = A.main + 4 * j;
     bool tri = m[2] == m[3];
     double xs[4][3], h[4], xc[3], B[3];
@@ -834,12 +839,28 @@ FEX_HD inline void ns_pair(const T25Params& P, const PassArrays& A, const NodeAr
         if (side_ref == 0) side_ref = side_now;
     }
     bool border2 = (P.ishape == 1) && border && !solid;
+    if (P.crossing == 1 && has && !solid) {
+        // Type25._passed: behind the mid-surface only after a passage; side +-2 marks these nodes
+        bool behind;
+        if (fabs(side_i) > 1.5) behind = (side_ref > 0 ? 1. : -1.) != side_now;
+        else {
+            double dl[3];
+            const int32_t is = A.sec[i];
+            for (int c = 0; c < 3; c++) {
+                double vm = h[0] * N.v[3 * m[0] + c];
+                for (int q = 1; q < 4; q++) vm = vm + h[q] * N.v[3 * m[q] + c];
+                dl[c] = (N.v[3 * is + c] - vm) * dt;
+            }
+            behind = ((sd >= 0) != (sd - dot3(dl, nseg) >= 0)) && d <= norm3(dl);
+        }
+        side_ref = behind ? -side_now : side_now;
+    }
     bool crossed = !solid && (side_ref != side_now) && !border2;
     if (crossed) {
-        pen = gap + d;
+        pen = gap + (P.crossing == 1 ? fabs(sd) : d);
         n[0] = side_ref * nseg[0]; n[1] = side_ref * nseg[1]; n[2] = side_ref * nseg[2];
     }
-    g.side = solid ? 1. : side_ref;
+    g.side = solid ? 1. : (P.crossing == 1 ? (crossed ? 2. * side_ref : side_now) : side_ref);
     g.pen = pen;
     g.valid = valid;
     g.n[0] = n[0]; g.n[1] = n[1]; g.n[2] = n[2];
@@ -1110,7 +1131,7 @@ FEX_HD inline void t25_secondary(const T25Params& P, const PassArrays& A, const 
             seg_normal(xs, nh);
         }
         for (int k = k0; k < k1; k++) {
-            ns_pair<KEEP>(P, A, N, i, A.cj[k], xp, has, side_i, nh, g);
+            ns_pair<KEEP>(P, A, N, i, A.cj[k], xp, has, side_i, nh, dt, g);
             finish_pen(P, p0, g);
             if (g.valid && (kbest < 0 || g.d < best.d)) {
                 best = g; kbest = k;

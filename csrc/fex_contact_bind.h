@@ -14,13 +14,13 @@
 
 namespace fexc {
 
-constexpr int NPARAM = 17;
+constexpr int NPARAM = 18;
 constexpr int NPASS_T = 32;
 constexpr int NPARAM7 = 18;
 
 // make_params: T25Params from the flat settings vector of FusedType25._params:
 //   0 istf 1 stfac 2 stmin 3 stmax 4 stfac_mdt 5 ifric 6 has_fric 7 fric 8-12 C1..C5
-//   13 vis_s 14 inacti 15 ishape 16 pen_jump (0 off, 1 stiffness law, 2 shift)
+//   13 vis_s 14 inacti 15 ishape 16 pen_jump (0 off, 1 stiffness law, 2 shift) 17 crossing
 inline T25Params make_params(const std::vector<double>& p) {
     TORCH_CHECK((int)p.size() == NPARAM, "fex_contact: expected ", NPARAM, " settings");
     T25Params P;
@@ -28,6 +28,7 @@ inline T25Params make_params(const std::vector<double>& p) {
     P.ifric = (int)p[5]; P.has_fric = (int)p[6]; P.fric = p[7];
     P.C1 = p[8]; P.C2 = p[9]; P.C3 = p[10]; P.C4 = p[11]; P.C5 = p[12];
     P.vis_s = p[13]; P.inacti = (int)p[14]; P.ishape = (int)p[15]; P.pen_jump = (int)p[16];
+    P.crossing = (int)p[17];
     return P;
 }
 
@@ -42,7 +43,7 @@ inline T7Params make_params7(const std::vector<double>& p) {
     P.C1 = p[7]; P.C2 = p[8]; P.C3 = p[9]; P.C4 = p[10]; P.C5 = p[11];
     P.vis_s = p[12]; P.vis_f = p[13]; P.iform = (int)p[14]; P.inacti = (int)p[15];
     P.blend = (int)p[16]; P.multi = (int)p[17];
-    P.ishape = 2; P.pen_jump = 0;
+    P.ishape = 2; P.pen_jump = 0; P.crossing = 0;
     return P;
 }
 

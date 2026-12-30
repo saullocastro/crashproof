@@ -764,7 +764,8 @@ class FusedType25(CompiledContact, Type25):
         has_fric = 1 if (self.fric > 0 or self.ifric != 0) else 0
         p = [self.istf, self.stfac, self.stmin, self.stmax, self.stfac_mdt, self.ifric, has_fric, self.fric,
              C[0], C[1], C[2], C[3], C[4], self.vis_s, self.inacti, self.ishape,
-             (2 if getattr(self, 'jump_shift', False) else 1) if self.penetration_jump else 0]
+             (2 if getattr(self, 'jump_shift', False) else 1) if self.penetration_jump else 0,
+             self.crossing == 'passage']
         return [float(x) for x in p]
 
 

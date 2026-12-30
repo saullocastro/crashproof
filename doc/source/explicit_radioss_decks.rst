@@ -128,6 +128,10 @@ default of the builder) selects them where a block offers them.
         displacement
       - ``penetration_jump`` (``True``); ``'shift'``: energy-conserving
         shift of the penetration reference instead
+    * - TYPE25 side of a node
+      - carried to the next segment by the sign of the product of the normals
+      - ``crossing`` (``'normal'``); ``'passage'``: behind a segment only after passing it, right also at
+        folds of more than 90 degrees (:doc:`contact`)
     * - start of the run
       - a cycle 0 with a zero increment gives the viscous forces of the
         initial velocities

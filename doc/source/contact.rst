@@ -91,6 +91,35 @@ keeps no side memory
 :class:`~crashproof.explicit.contact.Type25`, ``tests/test_contact_jump_shift.py``). This rule was derived for this
 solver; OpenRadioss has no such option.
 
+A pair without history, a node found inside the thickness of another shell,
+starts with the force of its closing displacement alone in both laws: shells
+that start inside each other's thickness keep this overlap without force, and
+only a further approach is resisted.
+
+**Two sources of energy in folding shells.** Both come from the default laws of
+TYPE25 and both can be switched off
+(``penetration_jump='shift', crossing='passage'``).
+
+* *False crossings.* A node in contact remembers the side of its segment, and
+  the sign of the product of two segment normals carries the side to the next
+  segment. At a fold of more than 90 degrees this product is negative for the
+  two walls of one fold, so a node that only moves from one wall to the other
+  counts as one that passed the mid-surface: its penetration becomes gap plus
+  distance, and the force points the wrong way. ``crossing='passage'`` asks for
+  the passage itself, a change of the side within the relative displacement of the
+  increment (``tests/test_contact_crossing.py``).
+* *A ratchet.* A pair found at a depth `p` has a stiffness below `k` in the
+  default law. Closing by `\delta` adds the force `k\,\delta`, and opening
+  by `\delta` takes only the reduced stiffness times `\delta` away. The stiffness
+  grows from `k_0` to `k_1` with every small vibration, and the stored energy
+  by `\tfrac12 p^2 (k_1 - k_0)` without work. ``'shift'`` has one stiffness.
+
+**Where does the contact energy come from?**
+:class:`~crashproof.explicit.contact_audit.ContactAudit` answers this for a run:
+the energy created and given out by cause (false crossings appear as *jump* or
+*other segment*, the ratchet as *stiffer*), by pairs of parts, and the largest single
+events with node, segment, penetrations and stiffness.
+
 Which interface: TYPE25 for self-contact of folding thin walls (it handles
 edges and nodes that pass a mid-surface); TYPE7 for an impactor or a
 secondary node set against a surface, and to reproduce decks written with
