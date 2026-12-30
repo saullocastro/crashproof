@@ -72,7 +72,7 @@ def set_shell_viscosity(model, b1=0.06, blocks=None):
 
 
 def wave_modulus(E, nu, plane=True):
-    r"""Modulus `M` of the wave speed `c_d = \sqrt{M / \rho}` of the viscosity, for an isotropic material
+    r"""Modulus of the wave speed of the viscosity, for an isotropic material
 
     Parameters
     ----------
@@ -85,7 +85,7 @@ def wave_modulus(E, nu, plane=True):
     Returns
     -------
     float
-        `M`, in the unit of ``E``.
+        `M`, in the unit of ``E``; the wave speed is `c_d = \sqrt{M / \rho}`.
 
     Notes
     -----

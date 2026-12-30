@@ -99,6 +99,86 @@ hourglass control, and coarse meshes in bending. With elastic and J2 materials i
 the cost of ``ShellQEPH`` (:ref:`times of the compiled version <compiled-shell4fi>`).
 
 
+.. _shell-bulk-viscosity:
+
+Linear bulk viscosity
+---------------------
+
+Radioss shells damp their membrane with ``dn``. Abaqus/Explicit has a linear bulk viscosity in its shells, in the membrane and in bending, on by
+default. The four shells here can have it too (:mod:`crashproof.explicit.shell_viscosity`):
+
+.. math::
+    n = b_1\, \rho c_d L_e\, h\, (\dot\varepsilon_{11} + \dot\varepsilon_{22}), \qquad
+    m = b_1\, \frac{h_0^2}{12}\, \rho c_b L\, h\, (\dot\kappa_{11} + \dot\kappa_{22})
+
+`n` is added to both direct membrane forces, `m` to both direct moments, with `b_1 = 0.06` by default. Shear, spin and
+rigid motion give nothing. A membrane wave of the angular frequency `\omega` and the wave number `k = \omega / c_d` loses its energy at the rate
+`b_1 L_e k \omega`: the short waves that a mesh cannot carry well go first, a mode of the whole structure hardly notices.
+
+.. list-table:: What is in the manuals of Abaqus 2021, and what was measured on single elements
+    :header-rows: 1
+    :widths: 30 35 35
+
+    * - Quantity
+      - Documented
+      - Measured
+    * - Form, `b_1 = 0.06`, no quadratic term in shells, not in the section forces, energy ``ALLVD``
+      - yes
+      - confirmed
+    * - Length of the membrane part `L_e`
+      - `A / \sqrt{\sum |\boldsymbol B_I|^2}` for the stable increment; a square of side `a` has `a / \sqrt 2`
+      - the same length in the viscosity; times 0.98 in S4, times `2 / \sqrt 3` in triangles
+    * - Length of the bending part `L`
+      - `2 |\boldsymbol g_1 \times \boldsymbol g_2| / \max(|\boldsymbol g_1|, |\boldsymbol g_2|)`, shortest side in triangles
+      - confirmed
+    * - Modulus `\rho c^2`
+      - that of the current material
+      - membrane, and bending of S4: plane stress; bending of S4R and S3R: three-dimensional
+    * - Points
+      - no
+      - S4: at each of its four points; the part of the area strain rate that varies in the element with the factor 0.71 in the rate and in the force
+    * - Stable increment
+      - times `\sqrt{1 + b_1^2} - b_1`
+      - confirmed
+
+With these the power of 372 single elements agrees within 1e-5 in bending and 5e-5 in the membrane, 1e-3 after a large stretch and 0.8 % for a unidirectional ply
+(``verif/crash/shell_viscosity/single.py``). Two things are not reproduced. In plastic flow Abaqus takes a lower wave speed, down to 0.76 of the elastic
+one in the cases measured; here it stays elastic. In S4 that are no rectangles the varying part is weaker than with 0.71 (0.43 in a parallelogram with an angle of 53 degrees).
+
+The term is off unless asked for: :func:`~crashproof.explicit.shell_viscosity.set_shell_viscosity` before the solver is made, or an Abaqus deck
+(:doc:`explicit_abaqus_decks`). Radioss decks do not get it. The increment becomes 6 % shorter with `b_1 = 0.06`. The energy is in ``block.evd`` and, as in the solid blocks, is part of
+``block.eint`` and ``ALLIE``; subtract it to compare with ``ALLIE`` of Abaqus.
+
+A strip that vibrates along its length in its fourth mode shows the formula at work. After ten periods the energy should be `\exp(-b_1 L_e k \omega T)` of that at the start:
+
+.. code-block:: python
+
+    import numpy as np
+    from crashproof.explicit.model import CrashModel
+    from crashproof.explicit.plane_stress import ElasticPlaneStress
+    from crashproof.explicit.shell4 import Shell4
+    from crashproof.explicit.shell_viscosity import set_shell_viscosity
+    from crashproof.explicit.solver import CrashSolver
+
+    n, a, E, rho = 40, 10., 70000., 2.7e-9                      # a free strip of 40 squares; mm, t, s, MPa
+    X = np.array([(a * i, a * j, 0.) for i in range(n + 1) for j in (0, 1)])
+    c = np.array([(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(n)])
+    k = 4 * np.pi / (n * a)                                     # fourth longitudinal mode, of frequency omega = k sqrt(E / rho)
+    omega = k * (E / rho) ** 0.5
+    m = CrashModel(X0=X, rot=np.ones(len(X), bool), blocks=[Shell4(c, 1., ElasticPlaneStress(E, 0., rho))], T=10 * 2 * np.pi / omega)
+    m.v0 = np.outer(np.cos(k * X[:, 0]), (1., 0., 0.))          # small: 1 mm/s
+    set_shell_viscosity(m, 0.06)
+    s = CrashSolver(m)
+    E0 = s.E['ALLKE']
+    while s.t < m.T * (1 - 1e-9):
+        s.step()
+    b = m.blocks[0]
+    left = (s.E['ALLKE'] + s.E['ALLIE'] - float(b.evd.sum())) / E0
+    print('energy left %.4f, theory %.4f, viscous energy %.4f' % (left, np.exp(-0.06 * a / 2 ** 0.5 * k * omega * m.T), float(b.evd.sum()) / E0))
+
+It prints ``energy left 0.4368, theory 0.4328, viscous energy 0.5631``.
+
+
 Related options
 ---------------
 
@@ -118,6 +198,8 @@ Related options
 References
 ----------
 
+- Dassault Systemes (2021). Abaqus 2021: Theory Guide, *Explicit dynamic analysis* and *Finite-strain shell element formulation*;
+  Analysis Guide, *Explicit dynamic analysis*; Keywords Guide, *BULK VISCOSITY*.
 - Belytschko, T., Lin, J. I. and Tsay, C.-S. (1984). Explicit algorithms
   for the nonlinear dynamics of shells. Computer Methods in Applied
   Mechanics and Engineering, 42(2), 225-251.

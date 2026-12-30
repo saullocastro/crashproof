@@ -125,6 +125,7 @@ Initial state, control and output
     crashproof.explicit.failure_index
     crashproof.explicit.interlaminar
     crashproof.explicit.section_shear
+    crashproof.explicit.shell_viscosity
     crashproof.explicit.quasi_static
     crashproof.explicit.modes
 

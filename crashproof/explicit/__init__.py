@@ -14,6 +14,7 @@ reference of the fused kernels in ``csrc/``. The coupon solver :mod:`crashproof.
     crashproof.explicit.shell4
     crashproof.explicit.shell3
     crashproof.explicit.shell4fi
+    crashproof.explicit.shell_viscosity
     crashproof.explicit.cohesive
     crashproof.explicit.beam
     crashproof.explicit.beam_sections

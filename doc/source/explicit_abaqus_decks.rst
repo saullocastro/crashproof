@@ -188,7 +188,8 @@ Supported keywords
     * - ``*STEP``, ``*DYNAMIC, EXPLICIT``, ``*BULK VISCOSITY``, ``*FIXED MASS
         SCALING`` / ``*VARIABLE MASS SCALING`` (``DT``, ``BELOW MIN``)
       - ``T``, ``dt_factor`` (0.9 times ``SCALE FACTOR``), bulk viscosity of
-        the solids, ``dt_min_target``; ``DIRECT USER CONTROL`` caps the
+        the solids and, its linear part, of the shells (0.06 and 1.2 without the keyword or its data line, times the factors of ``*SECTION
+        CONTROLS``; :ref:`shell-bulk-viscosity`), ``dt_min_target``; ``DIRECT USER CONTROL`` caps the
         increment
     * - ``*BOUNDARY`` (dofs, ``ENCASTRE``, ``PINNED``, ``X/Y/ZSYMM``,
         ``X/Y/ZASYMM``; ``TYPE=DISPLACEMENT``, ``VELOCITY``), ``*AMPLITUDE``
@@ -312,8 +313,8 @@ sections and the Gauss rule of the plies of composite sections, penalty contact
 instead of the kinematic contact pairs and the Abaqus penalty stiffness of
 general contact, the increment (element-by-element estimate times 0.9, not
 Abaqus' estimate), the per-element form of the mass scaling, the rate term
-of Johnson-Cook (previous increment's plastic strain rate), shell bulk
-viscosity (none in crashproof: vibration of thin sheets after an impact dies out more slowly, :doc:`fuselage_drop`), the stiffness of the drilling
+of Johnson-Cook (previous increment's plastic strain rate), the bulk
+viscosity of beams and trusses (none in crashproof) and that of shells in plastic flow (:ref:`shell-bulk-viscosity`), the stiffness of the drilling
 rotation (none in ``Shell4FI``, the default for S4), the contact thickness of shells in general
 contact (Abaqus scales it back where it is large compared with the facet, to
 20-60 % of the facet edge or diagonal lengths depending on the element; the
