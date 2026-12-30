@@ -20,7 +20,7 @@ __all__ = ['EdgeContact']
 # columns of the state of a pair
 S_ON, S_E, S_K, S_SH, S_N, S_S, S_T, S_FT, NSTATE = 0, 1, 2, 3, 4, 7, 8, 9, 12
 # columns of the results of a pair
-R_F, R_KN, R_EEL, R_CVV, R_DISS, R_FTV, R_FN, R_FT, R_K, R_SEL, NRES = 0, 3, 4, 5, 6, 7, 8, 11, 14, 15, 16
+R_F, R_KN, R_EEL, R_CVV, R_DISS, R_FTV, R_FN, R_FT, R_K, R_SEL, R_LOST, R_PASS, R_W2, NRES = 0, 3, 4, 5, 6, 7, 8, 11, 14, 15, 16, 17, 18, 19
 # edge extent: along the normal of the shell only, or the same in all directions
 SEGMENT, ROUND = 0, 1
 LATERAL = 0.01          # distance beyond the end of an edge at which a pair still counts, in edge lengths
@@ -402,8 +402,8 @@ class EdgeContact(_Interface):
         return g
 
     # --- forces ---
-    def _hand_over(self, p, g, ended, own):
-        r"""Give the energy ``own`` of the pairs ``ended`` (indices) to the nearest pair with a node of each edge; returns the energy
+    def _hand_over(self, p, g, ended, own, lost):
+        r"""Give the energy ``own`` of the pairs ``ended`` (indices) to the nearest pair with a node of each edge (or to ``lost``); returns the energy
         taken by every pair, the friction force taken, and the donor that sets the side (-1: none)"""
         m = len(own)
         D, F = torch.zeros_like(own), torch.zeros(m, 3, dtype=own.dtype, device=own.device)
@@ -421,7 +421,7 @@ class EdgeContact(_Interface):
                             best = c
             _, l, sgn = best
             if l < 0:
-                self.lost += max(0., float(own[k]))
+                lost[k] = own[k].clamp_min(0.)
                 continue
             if first[l] < 0:
                 first[l], sign[l] = k, sgn
@@ -439,12 +439,12 @@ class EdgeContact(_Interface):
         e0, k0 = S[:, S_E], S[:, S_K]
         c0 = -_dot(S[:, S_N:S_N + 3], self._slip(v, p.sec[i], p.main[j], S[:, S_S], S[:, S_T], dt))
         own = 0.5 * k0 * e0 * (e0 + c0)             # stored energy with the work that the old force still does
-        D, F0 = torch.zeros_like(e0), S[:, S_FT:S_FT + 3]
+        D, lost, F0 = torch.zeros_like(e0), torch.zeros_like(e0), S[:, S_FT:S_FT + 3]
         ended = torch.nonzero(on & (e0 > 0) & ~geo).reshape(-1)
         if len(ended):
             gone = ~g['there'][ended]
-            self.lost += float((0.5 * k0 * e0 * e0)[ended[gone]].sum())
-            D, F, first, sign = self._hand_over(p, g, ended[~gone], own)
+            lost[ended[gone]] = (0.5 * k0 * e0 * e0)[ended[gone]]
+            D, F, first, sign = self._hand_over(p, g, ended[~gone], own, lost)
             F0 = F0 + F
             # a pair without a side takes that of the pair before it
             new = torch.nonzero((first >= 0) & ~on & ~g['ball']).reshape(-1)
@@ -468,7 +468,6 @@ class EdgeContact(_Interface):
         f = act & (e > tol)
         track = act & (f | (pen > 0))
         e = torch.where(f, e, 0. * e)
-        self.npassed += int((track & ~on & g['passed']).sum())
         # normal force, damping, friction
         m = contact_masses(solver)
         s, t = g['s'], g['t']
@@ -494,6 +493,7 @@ class EdgeContact(_Interface):
         o[:, R_DISS], o[:, R_FTV] = diss, _dot(FT, dl) / dt
         o[:, R_SEL] = 1.
         o[~f] = 0.
+        o[:, R_LOST], o[:, R_PASS] = lost, (track & ~on & g['passed']).to(o.dtype)
         new = torch.cat([torch.ones_like(e)[:, None], e[:, None], torch.where(f, k, 0. * k)[:, None],
                          torch.where(f, pen - e, pen)[:, None], n, s[:, None], t[:, None], torch.where(f[:, None], FT, 0. * FT)], 1)
         new[~track] = 0.
@@ -536,6 +536,8 @@ class EdgeContact(_Interface):
         self.npairs, self.eelastic, self.eelastic_ee, self.dt_contact = 0, 0., 0., math.inf
         F = torch.zeros(self.nn, 3, dtype=self.dtype, device=self.dev)
         self._x = solver.X0 + solver.u
+        if self.inc == 1:                                   # also a contact added to a run that continues
+            self.u_prev = solver.u - solver.v * dt
         if self.tstart <= solver.t + dt <= self.tstop:
             if self.idel:
                 self._update_deleted()
@@ -551,6 +553,8 @@ class EdgeContact(_Interface):
                 self.npairs, self.eelastic = int(round(q[R_SEL])), q[R_EEL]
                 self.edamp += q[R_CVV] * dt
                 self.efric += q[R_DISS]
+                self.lost += q[R_LOST]
+                self.npassed += int(round(q[R_PASS]))
                 self.wfric -= q[R_FTV] * dt
         else:
             p.state = torch.zeros_like(p.state)

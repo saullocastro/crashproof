@@ -117,8 +117,74 @@ VARIANTS = {'default': [], 'perimeter': [EDGE, ' , PERIMETER EDGES'], 'none': [E
             'deg4030': [EDGE, ' , 40., 30.'], 'current': [EDGE, ' , 40., 30., , CURRENT']}
 
 
+def line(length, n):
+    r"""Nodes and elements of a straight line along its axis"""
+    a = np.linspace(-0.5 * length, 0.5 * length, n + 1)
+    return np.stack([a, 0. * a, 0. * a], 1), np.array([(k, k + 1) for k in range(n)])
+
+
+def slide(contact=(), friction=0.2):
+    r"""Edges that slide along each other over many elements, pressed by the fall
+
+    ``S``: the lower edge of a plate slides at 45 degrees over the upper edge of another one, so both partners change. ``F``: the same
+    on a fold, along its ridge."""
+    d = Deck('an edge slides along an edge')
+    for i, (name, low) in enumerate((('S', wall()), ('F', roof(90.)))):
+        Xa, Qa = sheet(low, 60., 12)
+        Xb, Qb = sheet(wall(sign=1.), 60., 10)
+        c = math.sqrt(0.5)
+        Xb = np.stack([c * Xb[:, 0], c * Xb[:, 0], Xb[:, 2]], 1)
+        d.body(name + '_A', Xa, Qa, t=1., shift=(100. * i, 0., 0.))
+        d.body(name + '_B', Xb, Qb, t=1., shift=(100. * i - 9., 0.3, 0.6), v=(20000., 0., -1000.))
+    return d.text(1.2e-3, list(contact), friction)
+
+
+def beams(contact=()):
+    r"""Crossed beams and trusses, a beam on a free edge, a beam along the middle of a ridge, two parallel beams"""
+    d = Deck('beams and trusses')
+    v = (0., 0., -SPEED)
+    for i, (name, kind) in enumerate((('B', 'B31'), ('T', 'T3D2'))):
+        Xa, Qa = line(20., 1)
+        d.body(name + '_A', Xa, Qa, t=1., kind=kind, shift=(100. * i + 0.7, 0., 0.))
+        d.body(name + '_B', Xa, Qa, t=1., kind=kind, shift=(100. * i, 0.7, 3.), turn=True, v=v)
+    Xa, Qa = line(20., 1)
+    for i, (name, low) in enumerate((('W', wall()), ('R', roof(60.)))):
+        Xs, Qs = sheet(low, 20., 1)
+        d.body(name + '_A', Xs, Qs, t=1., shift=(100. * (i + 2) + 0.7, 0., 0.))
+        d.body(name + '_B', Xa, Qa, t=1., kind='B31', shift=(100. * (i + 2), 0.7, 3.), turn=True, v=v)
+    d.body('P_A', Xa, Qa, t=1., kind='B31', shift=(400.7, 0., 0.))
+    d.body('P_B', Xa, Qa, t=1., kind='B31', shift=(400., 0., 3.), v=v)
+    return d.text(2e-3, contact)
+
+
+def box(a, b, length, n, m):
+    r"""A thin square tube a x b along its first axis, n elements along and m on every side; middle at the origin"""
+    c = [(-a / 2, -b / 2), (a / 2, -b / 2), (a / 2, b / 2), (-a / 2, b / 2)]
+    P = [tuple(np.array(c[k]) + (np.array(c[(k + 1) % 4]) - c[k]) * j / m) for k in range(4) for j in range(m)]
+    X, Q = sheet(P + [P[0]], length, n)
+    keep = len(X) - (n + 1)
+    return X[:keep], np.where(Q >= keep, Q - keep, Q)
+
+
+def tubes(contact=()):
+    r"""Two square tubes on their corners (a ridge on a ridge) and open channels with their free edges against each other"""
+    d = Deck('crossing profiles')
+    X, Q = box(20., 20., 80., 8, 2)
+    c = math.sqrt(0.5)
+    X = np.stack([X[:, 0], c * (X[:, 1] - X[:, 2]), c * (X[:, 1] + X[:, 2])], 1)
+    r = 20. * c
+    d.body('T_A', X, Q, shift=(1.3, 0., -r))
+    d.body('T_B', X, Q, shift=(0., 1.3, r + 1.5), turn=True, v=(0., 0., -10000.))
+    U = lambda s: [(-10., 0.), (-10., -10. * s), (-10., -20. * s), (0., -20. * s), (10., -20. * s), (10., -10. * s), (10., 0.)]
+    for name, s, kw in (('U_A', 1., dict(shift=(201.3, 0.4, 0.))), ('U_B', -1., dict(shift=(200., 1.3, 1.5), turn=True, v=(0., 0., -10000.)))):
+        X, Q = sheet(U(s), 80., 8)
+        d.body(name, X, Q, **kw)
+    return d.text(1.5e-3, contact)
+
+
 def cases():
-    return {'angles_' + k: (lambda c=c: angles(c)) for k, c in VARIANTS.items()}
+    return {**{'slide': slide, 'slide45': lambda: slide([EDGE, ' , 45.']), 'beams': beams, 'beams45': lambda: beams([EDGE, ' , 45.']), 'tubes': tubes,
+               'tubes45': lambda: tubes([EDGE, ' , 45.'])}, **{'angles_' + k: (lambda c=c: angles(c)) for k, c in VARIANTS.items()}}
 
 
 if __name__ == '__main__':
