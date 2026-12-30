@@ -1073,6 +1073,7 @@ def _hyper_material(name, mid, lines, issue):
 
 class _FixedStep:
     r"""Pseudo-block without mass or forces whose time step caps the increment (``/DTIX``)"""
+    no_elements = True
 
     def __init__(self, dt_max, factor):
         self.dt_max, self.factor = float(dt_max), float(factor)
@@ -1206,6 +1207,7 @@ class _Gravity:
     weight at the master (its centre) and none at the slaves, so that gravity has no moment
     about the centre, as found on OpenRadioss runs (``verif/crash/rigid``).
     """
+    no_elements = True
 
     def __init__(self, nodes, dof, g, amplitude, rbodies=()):
         self.nodes, self.dof, self.g, self.amplitude = np.asarray(nodes), int(dof), float(g), amplitude

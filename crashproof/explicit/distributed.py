@@ -207,6 +207,12 @@ _MONITOR_WHY = {
     'VTKWriter': 'it writes the solver of one process; use DistributedOutput, which writes the whole model'}
 
 
+#: why a block is refused, where the reason is known
+_BLOCK_WHY = {
+    'TiePenalty': ', whose springs join nodes of several partitions and are not evaluated in every process',
+    'ElementGravity': ', which weighs the elements of the whole model, but the masses of a process are those of its partition'}
+
+
 def _joints_read_elements(blocks):
     r"""Whether joints without mass in ``blocks`` need the time steps of the elements at their nodes"""
     return needs_sum(joint_groups(blocks)) or any(hasattr(b, '_lam_nodes') and getattr(b, 'massless', False) or hasattr(b, '_lam_elements')
@@ -268,9 +274,9 @@ def why_not(model):
         if type(model.ams) is not AMS:
             out.append('mass scaling (%s): only ams.AMS' % type(model.ams).__name__)
         else:
-            ams = model.ams.block_ids
+            ams = model.ams.scaled_ids(model.blocks)
             for i, b in enumerate(model.blocks):
-                if (ams is None or i in ams) and not {'Shell4', 'Shell3', 'Hex8R'} & {k.__name__ for k in type(b).__mro__}:
+                if i in ams and not {'Shell4', 'Shell3', 'Hex8R'} & {k.__name__ for k in type(b).__mro__}:
                     out.append('selective mass scaling of block %d: %s has none (AMS(blocks=...) selects blocks)'
                                % (i, _torch_class(b).__name__))
             if _joints_read_elements(model.blocks):
@@ -288,7 +294,7 @@ def why_not(model):
                 out.append('block %d was already set up by a solver' % i)
             continue
         if nm not in BLOCKS:
-            out.append('block %d: %s' % (i, nm))
+            out.append('block %d: %s%s' % (i, nm, _BLOCK_WHY.get(nm, '')))
             continue
         if 'dev' in b.__dict__:
             out.append('block %d was already set up by a solver' % i)
@@ -1943,7 +1949,7 @@ class DistributedSolver(CrashSolver):
         el, sh = self.loc.elems, self.shared
         ams = self._dt_ams()
         if ams is not None:                                    # every process has the steps of all scaled elements
-            for i, x in zip(range(len(self.global_model.blocks)) if ams.block_ids is None else ams.block_ids, ams.dt_eff):
+            for i, x in zip(ams.scaled_ids(self.global_model.blocks), ams.dt_eff):
                 yield i, self.global_model.blocks[i], None, x / self.model.dt_factor
             return
         for k, i in enumerate(self.loc.blocks):
