@@ -116,6 +116,9 @@ def contact_masses(solver):
     A tied secondary node moves with its main segment, `v_s = \sum_j H_j v_j`, and a force `F`
     on it goes to the main nodes as `H_j F`; with lumped masses its acceleration is
     `F \sum_j H_j^2/m_j`, which gives the effective mass above (exact for the lumped system).
+    In a chain, where main nodes are secondary nodes of another tie, the `v_j` depend on common
+    masses and the sum is too small; there the lower bound of the mass `1/m_s = \sum_j |H_j| \sum_j
+    |H_j|/m_j` is used (Cauchy-Schwarz inequality), with the masses `m_j` of the next tie.
     Without it the massless secondary nodes (the usual case: a skin or a part tied to another,
     then hit) gave a contact time step of zero. Secondary nodes released by a rupture get
     their mass back and keep it here. The tied part has no host synchronisation (the masses
@@ -164,13 +167,20 @@ def contact_masses(solver):
     m = solver.mass.clone()
     if cache:
         m[cache[0]] = cache[1]
-    for t in tied:
+    # chained ties come with the secondary nodes farthest from the masses first (tie_groups): the masses are found the other way round
+    held = torch.zeros(len(m), dtype=torch.bool, device=m.device) if len(tied) > 1 else None
+    for t in reversed(tied):
         mj = m[t.seg]
         H2 = t.H * t.H
         # H_j^2 / m_j; a massless main node with H_j != 0 gives m_s = 0 (as before), H_j = 0 no term
         inv = torch.where(mj > 0., H2 / torch.where(mj > 0., mj, torch.ones_like(mj)),
                           torch.where(H2 > 0., torch.full_like(mj, math.inf), torch.zeros_like(mj))).sum(1)
         own = solver.mass[t.sec]
+        if held is not None:                                        # main nodes that are tied themselves: the bound of the Notes
+            w = t.H.abs()
+            bound = w.sum(1) * torch.where(w > 0., w / mj, torch.zeros_like(mj)).sum(1)
+            inv = torch.where((held[t.seg] & (w > 0.)).any(1), bound, inv)
+            held[t.sec] = own <= 0.
         m[t.sec] = torch.where(own > 0., own, 1. / inv)
     return m
 

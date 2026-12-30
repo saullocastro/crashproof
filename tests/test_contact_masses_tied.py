@@ -263,3 +263,25 @@ def test_contact_mass_of_nodes_between_the_main_nodes(released):
         s.mass[tie.sec[i]] = tie.ms[i]
         mc = contact_masses(s)
         assert float(mc[tie.sec[1]]) == float(tie.ms[1]) > 0.
+
+
+def test_contact_masses_of_chained_ties():
+    r"""A sheet tied to a sheet that is tied to a third one: every contact mass is positive and at most the exact effective mass, `1 / (G M^{-1}
+    G^T)_{ss}` with the weights `G` of the whole chain; the nodes of the first tie keep the formula of a single tie"""
+    from crashproof.explicit.tie_groups import group_ties
+    x = np.array(_grid(4, 4., 0.) + _grid(3, 3.3, 0.1, 0.35) + _grid(2, 1.9, 0.2, 0.8))
+    lab = lambda n, first: np.array([[first + j * (n + 1) + i, first + j * (n + 1) + i + 1, first + (j + 1) * (n + 1) + i + 1, first + (j + 1) * (n + 1) + i]
+                                     for j in range(n) for i in range(n)])
+    low, mid, up = lab(4, 0), lab(3, 25), lab(2, 41)
+    mat = lambda: ElasticPlaneStress(7e4, 0.3, 2.7e-9)
+    ties = [TiedType2(np.unique(mid), low, dsearch=0.5), TiedType2(np.unique(up), mid, dsearch=0.5)]
+    s = CrashSolver(CrashModel(X0=x, rot=np.ones(len(x), bool), blocks=[Shell4(c, 0.1, mat()) for c in (low, mid, up)], rigid=group_ties(ties, x)[0], T=1e-5))
+    m = contact_masses(s)
+    G = torch.eye(s.nn)
+    for t in reversed(s.model.rigid):
+        G[t.sec] = torch.einsum('nj,njk->nk', t.H, G[t.seg])
+    own = s.mass > 0.
+    assert own.sum() == 25
+    exact = 1. / (G[:, own] ** 2 / s.mass[own]).sum(1)
+    assert torch.allclose(m[:41], exact[:41], rtol=1e-12)
+    assert bool((m[41:] > 0.2 * exact[41:]).all()) and bool((m[41:] <= exact[41:] * (1. + 1e-12)).all())

@@ -8,6 +8,9 @@ take the section "Unreleased".
 
 ### Notes for users of earlier versions of `main`
 
+- **A contact on a node at the end of a chain of ties stopped the run without a message.** The contact masses of tied nodes were found in the wrong order
+  when the main nodes are tied themselves, and were zero; the first contact of such a node made the increment zero, and `step()` then does nothing. The masses are now
+  found from the end of the chain that has them, with a lower bound where a chain needs one. Models without chains of ties do not change.
 - **`TimeStepErosion` with compiled blocks: the increment after a deletion of triangles was too long, and springs were deleted that torch leaves.**
   Deleted `Shell3` elements keep their first time step (since 27 December 2026, commit 330be50), but with compiled blocks they had
   an infinite one in the first increment after the deletion, so this increment was longer than with torch blocks when the
