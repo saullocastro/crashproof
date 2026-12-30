@@ -208,6 +208,9 @@ take the section "Unreleased".
 
 ### Fixed
 
+- **Decomposed runs with the contact stiffness that follows the increment (`istf=8`, `increment_penalty`: every Abaqus deck with general contact) were wrong.** A process knew only
+  its own elements and pairs: the frequency of the elements counted as zero, which made the contact up to three times too stiff, and pairs of other processes at a node were not counted in
+  its load. Both now come from all processes, and the result is that of one process. Runs in one process and other contacts do not change.
 - **Contact stiffness that follows the increment (`Type25(istf=7)`, `istf=8`, `EdgeContact(increment_penalty=True)`) with increments given by the caller.** `solver.step(dt)` did not evaluate the
   increment of the model, so these contacts kept the stiffness of the first one. **Wrong before**: runs that call `step(dt)` with their own increments, with a time step that changes (nodal time step, shells on
   the current geometry); up to 16 % in the displacements of a small model. `run()`, `step()` and `step(solver.next_dt())` were right. In a batch with a common increment, `istf=7` took the

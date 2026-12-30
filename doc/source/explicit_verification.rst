@@ -347,6 +347,9 @@ Shell elements
     * - the same stiffness, and ``istf=7``, of a design in a batch
       - two designs with nodal time steps that differ and change, one case with damping, against runs of their own with the increments of the batch (``tests/test_increment_penalty.py``)
       - displacements within 1e-8 (4e-4 to 2e-2 before the repair)
+    * - the same stiffness in a decomposed run
+      - rows of ``verif/crash/matrix`` in two and three processes against one process
+      - below 1e-8 (contact up to three times too stiff before the repair)
     * - pin of ties without rotations at the face of the main shell (``face``), torch and compiled
       - four clips that fold beside their tie against Abaqus/Explicit 2021 (``tests/test_increment_penalty.py``, ``verif/crash/contact_force``)
       - plastic work within 3 % (pin at the secondary node: 35 % too low, or 34 % too high with little offset); energy balance 5e-4; compiled = torch < 1e-9

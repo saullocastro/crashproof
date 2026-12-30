@@ -1348,12 +1348,15 @@ class _Interface:
         r"""Whether the stiffness depends on the nominal increment (``istf`` 7 and 8), which the solver then evaluates in every increment"""
         return getattr(self, 'istf', None) in (7, 8)
 
+    #: sum of a nodal quantity over the processes of a decomposed run
+    _load_total = None
+
     def _follow_increment(self, solver):
         r"""Stiffnesses of ``istf=8`` for this increment (:mod:`~crashproof.explicit.increment_penalty`); nothing for the others"""
         if getattr(self, 'istf', None) != 8:
             return
         self._penalty.update(solver, self.passes)
-        self._penalty.share(self.passes)
+        self._penalty.share(self.passes, self._load_total)
 
     def _pair_stiffness(self, p, ip, jm):
         r"""Stiffness `K` of the pairs ``ip``, ``jm`` at a small penetration"""

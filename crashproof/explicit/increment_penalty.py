@@ -106,9 +106,10 @@ def node_frequency(solver):
     -------
     (nn,) tensor
         `\omega^2`, 1/s^2; 0 for a node without an element. `4/\Delta t_e^2` with the time step of the element, except for isotropic shells: their exact
-        one-point membrane frequency.
+        one-point membrane frequency. In a decomposed run the largest over all processes.
     """
-    w2 = torch.zeros(solver.nn, dtype=solver.dtype, device=solver.dev)
+    w2 = getattr(solver, 'part_frequency', None)                                   # of the elements that the processes of a decomposed run have divided
+    w2 = torch.zeros(solver.nn, dtype=solver.dtype, device=solver.dev) if w2 is None else w2.clone()
     for b in solver.model.blocks:
         c = getattr(b, 'conn', None)
         if c is None or not hasattr(b, 'stable_dt'):
@@ -184,8 +185,10 @@ class IncrementPenalty:
                 k.copy_(self.factor * q)
         return True
 
-    def share(self, passes):
-        r"""Lower the stiffness of the pairs of overloaded nodes; the stored energy of each pair stays"""
+    def share(self, passes, total=None):
+        r"""Lower the stiffness of the pairs of overloaded nodes; the stored energy of each pair stays
+
+        ``total``: function that adds the nodal loads of all processes, for a contact whose pairs are divided among them; every process calls it."""
         act, load = [], torch.zeros_like(self.cap)
         for p in passes:
             i = torch.nonzero((p.pold > 0) & (p.hseg >= 0)).reshape(-1)
@@ -195,6 +198,8 @@ class IncrementPenalty:
                 load.index_add_(0, sec, k)
                 load.index_add_(0, main.reshape(-1), (w * k[:, None]).reshape(-1))
                 act.append((p, i, k, w, sec, main))
+        if total is not None:
+            load = total(load)
         if not act:
             return
         load = load / self.cap.clamp_min(1e-300)
