@@ -1973,9 +1973,6 @@ class Type25(_Interface):
         gap does not extend beyond the border; only the secondary gap does), 2 round. 0 means 1.
     tstart, tstop, rebuild_every, margin, name, idel : as :class:`Type7` (``idel`` also
         switches off the edges whose two segments are deleted)
-    node_erosion : bool
-        ``True`` (default): with ``idel`` a node whose segments are all deleted leaves the contact. ``False``: it stays, as a free mass
-        that still hits the segments that are left (default of the general contact of Abaqus/Explicit; not an OpenRadioss option).
     one_sided : bool
         ``True``: only the first node-to-surface pass, the nodes of ``surf1`` (secondary) against
         the segments of ``surf2`` (main), as :class:`Type7`; needs ``surf2``. Default ``False``:
@@ -1986,6 +1983,9 @@ class Type25(_Interface):
     exclusion : str, optional
         Segments that a node ignores in self-contact, within one connected mesh: ``'surface'`` (default), nearer in the initial configuration than twice the
         sum of its gap and the largest gap of the surface; ``'pair'``, twice the gap of the pair (not an OpenRadioss option).
+    node_erosion : bool
+        ``True`` (default): with ``idel`` a node whose segments are all deleted leaves the contact. ``False``: it stays, as a free mass
+        that still hits the segments that are left (default of the general contact of Abaqus/Explicit; not an OpenRadioss option).
 
     Notes
     -----

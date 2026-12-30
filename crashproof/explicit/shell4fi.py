@@ -90,10 +90,6 @@ class Shell4FI:
         Factor `\alpha_d` of the drilling stiffness `\alpha_d G` (Hughes and Brezzi, 1989),
         default 0 (none, as OpenRadioss with ``Idrill = 0``). With ``drill_model='nodal'`` the scale factor of the drill
         constraint of Abaqus/Explicit, 1 its default. See Notes.
-    drill_model : str
-        ``'point'`` (default): the stiffness of Hughes and Brezzi at the Gauss points. ``'nodal'``: the penalty between the rotation of
-        each node about the normal and the mean in-plane rotation of the element, as :class:`~crashproof.explicit.shell4.Shell4`
-        and as the S4 and S4R of Abaqus/Explicit. The reader of Abaqus decks takes ``'nodal'`` with factor 1.
     dn : float
         Numerical damping coefficient ``dn`` of ``/PROP/SHELL`` (default 0.001, the QBAT
         default of the Radioss Reference Guide): viscous membrane stresses and the time step
@@ -112,6 +108,10 @@ class Shell4FI:
     thickness_rule : {'trapezoid', 'simpson'}
         Weights of the points (:func:`~crashproof.explicit.shell4.thickness_rule`); default
         ``'trapezoid'``, ``'simpson'`` as Abaqus S4. Ignored for a layered section.
+    drill_model : str
+        ``'point'`` (default): the stiffness of Hughes and Brezzi at the Gauss points. ``'nodal'``: the penalty between the rotation of
+        each node about the normal and the mean in-plane rotation of the element, as :class:`~crashproof.explicit.shell4.Shell4`
+        and as the S4 and S4R of Abaqus/Explicit. The reader of Abaqus decks takes ``'nodal'`` with factor 1.
 
     Attributes
     ----------

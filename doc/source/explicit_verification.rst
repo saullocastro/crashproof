@@ -319,6 +319,13 @@ Shell elements
         mid-surface (``tests/test_contact_crossing.py``)
       - kinetic energy kept to 1e-3 (default rule: changes of 4 to 6 % and a penetration of twice the gap at 120 and 150 degrees);
         pushed back with its velocity to 5e-3; compiled = torch < 1e-11; sum of the audit = contact energy to 1e-9
+    * - drill penalty of :class:`~crashproof.explicit.shell4fi.Shell4FI` (``drill_model='nodal'``), torch and compiled
+      - one element with one drill rotation, six shapes; folding tube and channel, both against Abaqus S4 (``tests/test_shell4fi.py``,
+        ``verif/crash/shell4/drill_fold.py``)
+      - moment per radian to 6 digits; strain energy +1.3 % before contact and +2.6 % at the end (without the penalty -20 % and -12 %)
+    * - deleted elements in the general contact of Abaqus decks (``node_erosion``, ``new_borders``)
+      - six scenes against Abaqus (``tests/test_edge_contact.py``)
+      - velocities after the impact within 4 %, plates that pass do so in both; one rebound from an intact plate 20 % faster
     * - contact masses of massless tied secondary nodes
         (:func:`~crashproof.explicit.rigid.contact_masses`)
       - Shell4 skin tied (TiedType2) to a Hex8R block with massless skin
@@ -1885,7 +1892,7 @@ mean vertical displacement in mm at the end, lower body / upper body. The last c
       - no edges
     * - two plates on edge, crossed
       - -8.10 / -1.90
-      - -8.14 / -1.82
+      - -8.12 / -1.83
       - 0 / -9.96
     * - folds of 90 degrees, ridge on ridge, from 40 degrees
       - -7.95 / -2.05
@@ -1893,15 +1900,15 @@ mean vertical displacement in mm at the end, lower body / upper body. The last c
       - 0 / -9.96
     * - free edge on a fold of 45 degrees, from 40 degrees
       - -5.26 / 0.51
-      - -5.16 / 0.36
+      - -5.16 / 0.37
       - -1.14 / -7.66
     * - two open channels on their free edges
       - -9.74 / -5.26
-      - -11.67 / -3.33
+      - -10.06 / -4.95
       - -0.64 / -14.37
     * - two square tubes on their corners, from 45 degrees
       - -12.48 / -2.52
-      - -12.87 / -2.13
+      - -12.86 / -2.14
       - -7.69 / -7.31
     * - crossed beams
       - -8.45 / -1.55
@@ -1909,18 +1916,63 @@ mean vertical displacement in mm at the end, lower body / upper body. The last c
       - 0 / -9.95
     * - beam on the free edge of a plate
       - -3.60 / 1.47
-      - -3.63 / 1.62
+      - -3.64 / 1.62
       - 0 / -9.95
 
-Open channels rebound more than in Abaqus (upper body at the end -1139 mm/s, Abaqus -2348); the reason is not known. The energy balance of the
+With a softer limit of the pair stiffness, 0.1 in place of 0.3 (``stfac_mdt``), the open channels rebound faster: -11.64 / -3.37 mm, because the
+impact then takes 0.1 ms and not 0.04 ms. In Abaqus the damping of the contact, the bulk viscosity and the drill penalty change this case by less than 0.3 mm. The energy balance of the
 decks is within 2 % of the energy of the fall, the same as without edges. Momentum is kept to 3e-16. Known answers without Abaqus are in ``tests/test_edge_contact.py``: a line pushed by a constant force slides over the ends of
 five edges with the penetration `F/k` within 0.1 % and the friction work `\mu F s`; equal bodies exchange their velocities.
 
 Folding profiles (``decks.folding``: a square tube and an open channel 50 x 50 x 120 mm, t = 1.2 mm, elements of 4 mm, crushed by 60 mm at 10 m/s):
 edges hardly matter there. With the default no pair of edges meets and the run equals the one without edges. With folds from 45 degrees the
 strain energy at the end changes by +0.03 % (Abaqus +0.1 %) and the energy balance stays within 3e-5 of the strain energy in all three runs. The
-strain energy itself is 12 % below that of Abaqus at the end and 18 % below at a quarter of the stroke, before any contact: the difference does not come from the contact,
-its reason was not looked for. With elements of 6 and 10 mm no edges meet at all.
+strain energy itself is 2.6 % above that of Abaqus at the end. It was 12 % below, and 20 % below before any contact, as long as the S4 shells of the reader had no
+drill penalty (:ref:`numbers <shell4fi-drill>`). With elements of 6 and 10 mm no edges meet at all.
+
+A border that slides over a border at 45 degrees (``slide45``, scene S) ends at -0.89 / -0.31 mm, in Abaqus at -0.50 / -0.70. The nodes carry it, not
+the edges: ours touch while the borders are still 0.5 mm apart, half the thickness of the upper plate, those of Abaqus when the borders meet. Abaqus 2021
+moves the spheres of border nodes inwards (Interactions Guide, thickness reductions of the general contact). With the thickness of
+the border nodes set to zero our run ends at -0.52 / -0.68. This is a difference of the two contact laws and is not changed; zero thickness would be wrong for a plate that lies on another one.
+
+Contact of deleted elements against Abaqus
+------------------------------------------
+
+``verif/crash/edge_contact/erosion.py``: the weak elements of a target fail within 0.1 ms, then a plate arrives at 5 m/s. Mean displacement (mm) and velocity (mm/s) of
+the plate after 1.6 ms; -8.00 and -5000 mean that it met nothing. The last column comes from the same scenes with the plates 3 mm higher, so it gives the velocity only.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 46 18 18 18
+
+    * - Plate falls
+      - Abaqus
+      - crashproof
+      - before (``idel=0``)
+    * - on a deleted face
+      - -8.00 / -5000
+      - -8.00 / -5000
+      - rebound, +4131
+    * - on the free node between four deleted faces
+      - -2.45 / -1034
+      - -2.51 / -1072
+      - rebound, +3336
+    * - the same with ``NODAL EROSION=YES``
+      - -8.00 / -5000
+      - -8.00 / -5000
+      - not read
+    * - with its edge across a border that the deletion made
+      - -8.00 / -5000
+      - -8.00 / -5000
+      - rebound, +4715
+    * - with its edge on a fold (from 20 degrees) that lost one flank
+      - 4.41 / 4577
+      - 4.58 / 4719
+      - not run
+    * - with its edge on an intact border
+      - 3.42 / 4546
+      - 3.63 / 4741
+      - the same
 
 Fuselage drop tests: small decks
 --------------------------------

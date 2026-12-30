@@ -8,6 +8,13 @@ take the section "Unreleased".
 
 ### Notes for users of earlier versions of `main`
 
+- **The S4 shells of Abaqus decks now have the drill penalty of Abaqus.** The reader gave it to `Shell4` and `ShellQEPH`, but not to `Shell4FI`, its default for S4 shells. A folding tube had
+  12 to 20 % less strain energy than in Abaqus/Explicit; now it is within 3 %. **Results of all Abaqus decks with S4 shells change, most where shells fold.** `Shell4FI(drilling=1.,
+  drill_model='nodal')` gives it to other models; `drilling` keeps its old meaning without `drill_model`. The factor of `*SECTION CONTROLS` is read; `DRILL STIFFNESS=ON` or `OFF` stopped the reader before.
+- **Deleted elements no longer take part in the general contact of Abaqus decks.** Their faces went on pushing. Now faces and edges leave with their element, no new border appears, and the
+  nodes stay unless the deck has `NODAL EROSION=YES`, as in Abaqus/Explicit. **Results of Abaqus decks with failure change.** New options with the old behaviour as default: `Type25(node_erosion=)`, `EdgeContact(new_borders=)`.
+- **`EdgeContact`: two free borders push three times as stiffly** where the time step limits the stiffness (`stfac_mdt`, now one number or two), so impacts of borders last as long as in Abaqus/Explicit. Where edges meet at
+  a node, their pairs share the limit. Results with contact edge to edge change.
 - **`TimeStepErosion` with compiled blocks: the increment after a deletion of triangles was too long, and springs were deleted that torch leaves.**
   Deleted `Shell3` elements keep their first time step (since 27 December 2026, commit 330be50), but with compiled blocks they had
   an infinite one in the first increment after the deletion, so this increment was longer than with torch blocks when the

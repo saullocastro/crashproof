@@ -98,12 +98,49 @@ buckling-sensitive walls whose collapse load would otherwise depend on the
 hourglass control, and coarse meshes in bending. With elastic and J2 materials it runs compiled, at 0.3 to 1.5 times
 the cost of ``ShellQEPH`` (:ref:`times of the compiled version <compiled-shell4fi>`).
 
+.. _shell4fi-drill:
+
+**Drill rotations of folding walls.** A shell has no stiffness against a rotation of a node about its normal unless the element adds one.
+Where a wall folds this choice is not small: at a corner the rotation of a node about the edge of one wall is a drill rotation of the wall
+beside it. ``drilling=1.`` with ``drill_model='nodal'`` adds the penalty that the Abaqus 2021 Theory Guide gives for its shells of finite
+strain (sections on S4 and S4R): an elastic moment at each node against the difference between its rotation and that of the element. The reader of Abaqus
+decks takes it for S4, with the factor of ``*SECTION CONTROLS``. Folding of a square tube and an open channel (50 x 50 x 120 mm, 1.2 mm, elements of 4 mm, crushed by 60 mm at 10 m/s, with
+``verif/crash/shell4/drill_fold.py``; energies in J):
+
+.. list-table::
+    :header-rows: 1
+    :widths: 46 18 18 18
+
+    * - Strain energy
+      - Abaqus S4
+      - with the penalty
+      - without
+    * - 1.8 ms, before any contact
+      - 896
+      - 907 (+1.3 %)
+      - 715 (-20 %)
+    * - of it in the drill penalty
+      - 116
+      - 116
+      - 0
+    * - 6 ms, end
+      - 2544
+      - 2609 (+2.6 %)
+      - 12 % less
+    * - 0.9 ms, elements of 2 mm
+      - 420
+      - 424 (+0.9 %)
+      - 387 (-8 %)
+
+With the factor 0.001 Abaqus itself has 678 J at 1.8 ms. The penalty is a property of the element, not of the metal: it has no yield limit, it holds 13 to
+16 % of the strain energy here and half as much on the finer mesh. Look at ``block.edrill`` (Abaqus: ``ALLAE``) before you trust the crush force of a coarse folding mesh.
+
 
 Related options
 ---------------
 
 * Drilling rotations: none by default, the penalty of Abaqus/Explicit
-  (``drilling``) or, for QEPH, the formulation of Zhu and Zacharia
+  (``drilling``; for ``Shell4FI`` with ``drill_model='nodal'``, :ref:`numbers <shell4fi-drill>`) or, for QEPH, the formulation of Zhu and Zacharia
   (``drilling_model='zhu'``), see :ref:`explicit-qeph-drilling`.
 * Laminates: a :class:`~crashproof.explicit.composite.LayeredSection` as the
   material, see :doc:`composites`.
