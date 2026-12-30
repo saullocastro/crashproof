@@ -84,7 +84,7 @@ MODULES = {
     'shell4fi_cpu': (['fex_shell4fi_cpu.cpp'] + ['fex_shell_fi_loops%s.cpp' % k for k in ('', '_avx2', '_avx512')],
                      ['-ffp-contract=off'], True),
     'shell4fi_cuda': (['fex_shell4fi_cuda.cpp', 'fex_shell_fi_k.cu'], [], False),
-    'contact_cpu': (['fex_contact_cpu.cpp', 'fex_contact_loops.cpp', 'fex_contact7_loops.cpp', 'fex_contact_near.cpp'], [], True),
+    'contact_cpu': (['fex_contact_cpu.cpp', 'fex_contact_loops.cpp', 'fex_contact7_loops.cpp', 'fex_contact_near.cpp', 'fex_contact_search.cpp'], [], True),
     'contact_cuda': (['fex_contact_cuda.cpp', 'fex_contact_k.cu', 'fex_contact7_k.cu'], [], False),
     'edge_cpu': (['fex_edge_cpu.cpp', 'fex_edge_loops.cpp', 'fex_edge_near.cpp'], [], True),
     'edge_cuda': (['fex_edge_cuda.cpp', 'fex_edge_k.cu'], [], False),

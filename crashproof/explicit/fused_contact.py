@@ -46,6 +46,10 @@ or depth plus the margin) also contains every pair that can be valid, so both li
 (secondary, main) order, and the selection, forces and history are the same. The tighter list makes the compiled narrow phase
 cheap: on the crash tube it holds the pairs within ``g + m`` of each other instead of ~20 segments per node.
 
+**On the CPU** TYPE25 and TYPE24 evaluate only the pairs that can touch, by a bound of the motion of the nodes, and add up only where there is a force
+(``csrc/fex_contact_near.h``, :mod:`crashproof.explicit.near_contact`, theory in :doc:`compiled_blocks`). TYPE7 looks at all its pairs; its search test and assembly are
+compiled loops too. Forces and history are the same bit for bit.
+
 **Difference from torch.** The operations of a pair are the same, but torch takes the closest points and the sums of the energies
 with vectorised products, which round in another order. The difference is of the order of 1e-16 per operation. Two segments at
 exactly the same distance of a node can then be chosen differently, with the same force to round-off.
@@ -54,7 +58,7 @@ Supported: all options of the three torch classes, in float64, for exactly these
 together with cohesive interfaces; a TYPE24 that does stays in torch, and so does a TYPE7 with ``igap`` 3 that has neither
 ``percent_mesh_size`` nor ``secondary_surface``. :func:`why_not` gives the reason. The energies (``energy``, ``efric``,
 ``wfric``, ``edamp``, ``eelastic`` and the edge-to-edge parts), ``dt_contact`` and ``npairs`` are kept on the device and read
-back (one synchronisation) only when the attribute is read. The only per-increment host synchronisation inside
+back (one synchronisation) only when the attribute is read. On CUDA the only per-increment host synchronisation inside
 :meth:`~CompiledContact.forces` is the rebuild test of the torch interface (the largest nodal displacement since the last
 rebuild); a rebuild adds a few.
 
@@ -439,6 +443,13 @@ class CompiledContact:
             cj = self._buf(p, 'cj', 0)
             self._set_cand(p, cnt, cj)
             return
+        if dev.type == 'cpu':                      # the same candidates, see csrc/fex_contact_search.h
+            xcap = float(getattr(p, 'xcap', 0.))
+            n = self._kz.search(p._kidx, X0, u, float(p._rmax), self.margin + xcap, SLACK)
+            if n >= 0:                             # otherwise a coordinate is not finite: the grid below reports it
+                cptr, cj = self._buf(p, 'cptr', nsec + 1), self._buf(p, 'cj', n)
+                self._kz.found(cptr, cj)
+                return self._without_tied(p, cptr[1:] - cptr[:-1], cj, cptr)
         xm = x[p.main]
         mlo, mhi = xm.amin(1), xm.amax(1)
         mc = 0.5 * (mlo + mhi)
@@ -487,8 +498,13 @@ class CompiledContact:
         if total:
             self._kz.broad(p._kidx, 1, X0, u, skeys, sidx, lidx, none, cptr, cj, lo_l, h, dims, self.margin + xcap,
                            SLACK)
+        self._without_tied(p, cnt, cj, cptr)
+
+    def _without_tied(self, p, cnt, cj, cptr):
+        r"""Set the candidates of a pass without the partners that a tie joins (tie_groups.TiedPairs)"""
+        dev, nsec, total = self.dev, len(p.sec), len(cj)
         tp = getattr(self, 'tied_pairs', None)
-        if tp is not None and total:           # partners that a tie joins (tie_groups.TiedPairs)
+        if tp is not None and total:
             ip = torch.repeat_interleave(torch.arange(nsec, device=dev), cnt.long())
             keep = ~tp.exclude(p.sec[ip].reshape(total, -1), p.main[cj[:total].long()])
             j = cj[:total][keep]

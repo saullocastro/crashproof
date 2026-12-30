@@ -1,7 +1,8 @@
 r"""The loops of the contacts on the CPU that leave out the pairs that cannot touch (:mod:`crashproof.explicit.near_contact`)
 
 Each case runs twice, with these loops and with all pairs in every increment (``_LOOPS = ''``). The motion, the stiffnesses and the history must
-be the same bit for bit, the sums of the energies to round-off, and most pairs must have been left out.
+be the same bit for bit, the sums of the energies to round-off, and most pairs must have been left out. The search of the CPU must give the
+candidates of the grid search.
 """
 import numpy as np
 import pytest
@@ -9,6 +10,7 @@ import torch
 
 import test_edge_contact as edge
 import test_fused_contact as cases
+import test_fused_contact7 as seven
 from crashproof.explicit.contact import Surface
 from crashproof.explicit.contact_extra import Lines
 from crashproof.explicit.fused_contact import FusedType24, FusedType25, fuse_contacts
@@ -169,3 +171,61 @@ def test_threads(contact):
     finally:
         torch.set_num_threads(n)
     assert all(torch.equal(a, b) for a, b in zip(*out))
+
+
+def _both_searches(c, s, margin):
+    r"""Candidate lists ``(cptr, cj)`` of every pass by the search of the CPU and by the grid search that a GPU uses"""
+    X0, u, out = s.X0.contiguous(), s.u.contiguous(), []
+    c.margin, kz = margin, c._kz
+    for p in c.passes:
+        if len(p.sec) and len(p.main):
+            n = kz.search(p._kidx, X0, u, float(p._rmax), margin + float(getattr(p, 'xcap', 0.)), 1e-9)
+            assert n >= 0
+            a, b = torch.zeros(len(p.sec) + 1, dtype=torch.int32), torch.zeros(n, dtype=torch.int32)
+            kz.found(a, b)
+            c._kz = type('Grid', (), dict(search=lambda self, *q: -1, __getattr__=lambda self, k: getattr(kz, k)))()
+            try:
+                c._broad_fused(p, X0 + u, X0, u)
+            finally:
+                c._kz = kz
+            if getattr(c, 'tied_pairs', None) is None:
+                assert torch.equal(a, p._cand32[0]) and torch.equal(b, p._cand32[1]), (p.kind, margin)
+            out.append(n)
+    return out
+
+
+@pytest.mark.parametrize('name', sorted(cases.CASES) + sorted(seven.CASES))
+def test_search_finds_the_same_pairs(name):
+    r"""The search from the main entities gives the candidates of the grid search, for small and large margins, before and after a motion"""
+    m = (cases.CASES.get(name) or seven.CASES[name])()[0]
+    fuse_contacts(m)
+    s, found = CrashSolver(m), 0
+    for steps in (3, 150):
+        for _ in range(steps):
+            s.step()
+        for c in m.contacts:
+            for margin in (1e-3, 0.3, 30.):
+                found += sum(_both_searches(c, s, margin))
+    assert found
+
+
+@pytest.mark.parametrize('threads', [1, 3])
+def test_search_with_faces_of_many_sizes(threads):
+    r"""Solid faces from 0.03 to 30 in size, with a depth of half their size, and shell faces of the same sizes: the lists of the
+    two searches agree, and a coordinate that is not finite is left to the grid search"""
+    r = np.random.default_rng(5)
+    size = 10. ** r.uniform(-1.5, 1.5, 300)
+    q = np.array([[0., 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]])
+    X = np.concatenate([(q * a) @ np.linalg.qr(r.normal(size=(3, 3)))[0] + r.uniform(-20, 20, 3) for a in size])
+    seg, n = np.arange(len(X)).reshape(-1, 4), torch.get_num_threads()
+    torch.set_num_threads(threads)
+    try:
+        for thick, cls in ((0., FusedType25), (0., FusedType24), (0.1, FusedType25)):
+            c = cls(Surface(seg, thick=thick, kseg=1.), None, margin=0.5, rebuild_every=0)
+            s = edge.Points(X, c)
+            assert sum(_both_searches(c, s, 0.5)) > 200
+            assert min(_both_searches(c, s, 8.)) > 1000
+        s.u[7, 1] = float('nan')
+        assert c._kz.search(0, s.X0, s.u, 1., 0.5, 1e-9) == -1
+    finally:
+        torch.set_num_threads(n)

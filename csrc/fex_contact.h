@@ -1117,22 +1117,24 @@ FEX_HD inline void no_contact(const PassArrays& A, int i) {
     for (int q = 0; q < 3; q++) A.ft[3 * i + q] = 0.;
 }
 
+// AllPairs: the filter of t25_secondary that leaves out no candidate.
+struct AllPairs {
+    FEX_HD bool operator()(int) const { return true; }
+};
+
 // t25_secondary: narrow phase over the candidates of secondary entity i, selection of the
 // closest valid pair, history update and pair force.
 // Parameters:
 //   P, A, N         interface settings, pass and solver arrays
 //   i               secondary entity
 //   dt, alpha, dtK  see pair_forces
+//   near            near(k): false for a candidate k that is known to be too far away (fex_contact_near.h)
 // Notes:
 //   Every candidate goes through ns_pair or ee_pair and finish_pen; the valid pair of smallest
 //   g.d is kept, the first one on ties. For shells the side and the segment of the previous
 //   contact are read first. Without a valid pair no_contact resets the history.
 // References:
 //   contact.py, Type25._pass_forces (torch reference).
-//   near            near(k): false for a candidate k that is known to be too far away (fex_contact_near.h); all by default
-struct AllPairs {
-    FEX_HD bool operator()(int) const { return true; }
-};
 template <bool KEEP = false, class Near = AllPairs>
 FEX_HD inline void t25_secondary(const T25Params& P, const PassArrays& A, const NodeArrays& N, int i, double dt,
                                  double alpha, double dtK, Near&& near = Near()) {

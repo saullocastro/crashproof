@@ -2,7 +2,6 @@
 #include "fex_contact_near.h"
 #include <algorithm>
 #include <cstring>
-#include <omp.h>
 
 namespace fexc {
 namespace {
@@ -43,6 +42,7 @@ struct Filter {
     }
 };
 
+// Entity of the row r: its pairs change their waking path with the gap extension, then the pairs that are awake are evaluated.
 template <bool KEEP>
 void row(const T25Params& P, const PassArrays& A, const NodeArrays& N, NearPass& Z, int r, double path, double dt, double alpha,
          double dtK) {
@@ -58,6 +58,7 @@ void row(const T25Params& P, const PassArrays& A, const NodeArrays& N, NearPass&
     Z.rwake[r] = f.near ? 0. : f.first;
 }
 
+// All rows of a pass that are awake; the list of the entities with a force
 template <bool KEEP>
 void secondary(const T25Params& P, const PassArrays& A, const NodeArrays& N, NearPass& Z, double path, double dt, double alpha, double dtK) {
     if (Z.all) {
@@ -110,6 +111,7 @@ void row_sums(const PassArrays& A, const std::vector<int32_t>& active, double* S
 }
 }  // namespace
 
+// Smallest and largest components of u - w
 void loop_box(const double* u, const double* w, const int32_t* list, int64_t n, double* lo, double* hi) {
     double l0 = INFINITY, l1 = INFINITY, l2 = INFINITY, h0 = -INFINITY, h1 = -INFINITY, h2 = -INFINITY;
 #pragma omp parallel for schedule(static) reduction(min : l0, l1, l2) reduction(max : h0, h1, h2) if (n > NODES_PAR)
@@ -123,6 +125,7 @@ void loop_box(const double* u, const double* w, const int32_t* list, int64_t n, 
     hi[0] = h0; hi[1] = h1; hi[2] = h2;
 }
 
+// Largest length of u - w - c
 double loop_far(const double* u, const double* w, const int32_t* list, int64_t n, const double* c) {
     double m = 0.;
 #pragma omp parallel for schedule(static) reduction(max : m) if (n > NODES_PAR)
@@ -135,11 +138,13 @@ double loop_far(const double* u, const double* w, const int32_t* list, int64_t n
     return sqrt(m);
 }
 
+// Copy in the static schedule of the other loops over the nodes
 void loop_copy(const double* a, double* b, int64_t n) {
 #pragma omp parallel for schedule(static) if (n > 3 * NODES_PAR)
     for (int64_t i = 0; i < n; i++) b[i] = a[i];
 }
 
+// Entities, sums over the rows, nodes: see fex_contact_near.h
 double loop_near(const T25Params& P, const PassArrays* ps, const GatherArrays& G, const NodeArrays& N, const AssemblyArrays& B,
                  NearState& Z, double dt, double alpha, double dtK, bool keep, double* S) {
     const int nn = G.nn;
@@ -192,6 +197,7 @@ double loop_near(const T25Params& P, const PassArrays* ps, const GatherArrays& G
     return w;
 }
 
+// Assembly of given nodal forces, see fex_contact_near.h
 double loop_assemble(int nn, const double* u, const double* f, const AssemblyArrays& B) {
     const int nb = (nn + NBLOCK - 1) / NBLOCK;
     std::vector<double> work(nb, 0.);

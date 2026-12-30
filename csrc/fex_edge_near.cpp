@@ -6,6 +6,7 @@ namespace {
 constexpr int PAIRS_PAR = 512;      // fewer pairs: one thread
 constexpr int NSUM = 18;
 
+// f(k) for the numbers k of a list
 template <class F>
 void loop(const std::vector<int32_t>& list, F f) {
     const int m = (int)list.size();
@@ -22,6 +23,7 @@ double wakes(const Arrays& A, int k, double path) {
 }
 }  // namespace
 
+// The stages of fex_edge.h for the pairs that are awake, see fex_edge_near.h
 int run_edges_near(const Arrays& A, double dt, double step, EdgeNear& Z, const double* u_prev, double* fcont, double* res) {
     for (int c = 0; c < 2 + NSUM; c++) res[c] = 0.;
     if (Z.all) {

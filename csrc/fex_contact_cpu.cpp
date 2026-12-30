@@ -14,6 +14,9 @@
 //   broad(pass, mode, X0, u, skeys, sidx, large, cnt, cptr, cj, lo, h, dims, margin, slack)
 //                                              broad phase of a pass: mode 0 counts into cnt,
 //                                              mode 1 fills cj at cptr
+//   search(pass, X0, u, rmax, margin, slack)   the same candidates found from the main entities (fex_contact_search.h):
+//                                              their number, or -1 if a coordinate is not finite
+//   found(cptr, cj)                            writes the candidates of the last search
 //   forces(X0, u, v, mass, f, stifn, dt, alpha, dtK)
 //                                              narrow phase and pair forces of every pass,
 //                                              then the gather into f (nn, 3), stifn (nn,)
@@ -33,6 +36,8 @@
 #include "fex_contact_bind.h"
 #include "fex_contact_loops.h"
 #include "fex_contact_near.h"
+#include "fex_contact_search.h"
+#include <algorithm>
 #include <cstring>
 
 // motion: diagonal of the box of the displacement increments u - w of the nodes `list` (int32, empty: all) and the largest distance
@@ -83,6 +88,21 @@ static double assemble(torch::Tensor u, torch::Tensor f, torch::Tensor u_prev, t
     return fexc::loop_assemble((int)u.size(0), u.data_ptr<double>(), f.data_ptr<double>(), B);
 }
 
+// Search: search_pairs for the pass A; the number of candidates, or -1 if a coordinate is not finite. `found` writes them into cptr, cj
+struct Search {
+    fexc::Candidates C;
+    int64_t run(const fexc::PassArrays& A, const fexc::NodeArrays& N, double rmax, double margin, double slack, bool keep) {
+        return fexc::search_pairs(A, N, rmax, margin, slack, keep, C) ? (int64_t)C.cj.size() : -1;
+    }
+    void found(torch::Tensor cptr, torch::Tensor cj) {
+        TORCH_CHECK(cptr.is_contiguous() && cj.is_contiguous() && cptr.numel() == (int64_t)C.cptr.size() && cj.numel() == (int64_t)C.cj.size(),
+                    "fex_contact: candidate lists");
+        std::copy(C.cptr.begin(), C.cptr.end(), cptr.data_ptr<int32_t>());
+        std::copy(C.cj.begin(), C.cj.end(), cj.data_ptr<int32_t>());
+        C = fexc::Candidates();
+    }
+};
+
 struct Type25Kernels : fexc::T25Base {
     using fexc::T25Base::T25Base;
     void broad(int p, int mode, torch::Tensor X0, torch::Tensor u, torch::Tensor skeys, torch::Tensor sidx,
@@ -94,6 +114,12 @@ struct Type25Kernels : fexc::T25Base {
         fexc::loop_broad(S.p[p], N, g, mode, fexc::ptr_or_null<int32_t>(cnt), fexc::ptr_or_null<int32_t>(cptr),
                          fexc::ptr_or_null<int32_t>(cj), keep);
     }
+    Search R;
+    int64_t search(int p, torch::Tensor X0, torch::Tensor u, double rmax, double margin, double slack) {
+        TORCH_CHECK(p >= 0 && p < npass, "fex_contact: pass index");
+        return R.run(S.p[p], nodes(X0, u, X0, X0, X0, X0), rmax, margin, slack, keep);
+    }
+    void found(torch::Tensor cptr, torch::Tensor cj) { R.found(cptr, cj); }
     void forces(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor mass, torch::Tensor f,
                 torch::Tensor stifn, double dt, double alpha, double dtK) {
         check_ready();
@@ -160,6 +186,12 @@ struct Type7Kernels : fexc::T7Base {
         fexc::loop_broad(S.p[p], N, g, mode, fexc::ptr_or_null<int32_t>(cnt), fexc::ptr_or_null<int32_t>(cptr),
                          fexc::ptr_or_null<int32_t>(cj), false);
     }
+    Search R;
+    int64_t search(int p, torch::Tensor X0, torch::Tensor u, double rmax, double margin, double slack) {
+        TORCH_CHECK(p >= 0 && p < npass, "fex_contact: pass index");
+        return R.run(S.p[p], nodes(X0, u, X0, X0, X0, X0), rmax, margin, slack, false);
+    }
+    void found(torch::Tensor cptr, torch::Tensor cj) { R.found(cptr, cj); }
     void forces(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor mass, torch::Tensor f,
                 torch::Tensor stifn, double dt, double alpha, double) {
         check_ready7();
@@ -197,6 +229,8 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("set_gather", &Type25Kernels::set_gather)
         .def("gather", &Type25Kernels::gather)
         .def("broad", &Type25Kernels::broad)
+        .def("search", &Type25Kernels::search)
+        .def("found", &Type25Kernels::found)
         .def("forces", &Type25Kernels::forces)
         .def("near_reset", &Type25Kernels::near_reset)
         .def("near_counts", &Type25Kernels::near_counts)
@@ -215,6 +249,8 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("set_gather", &Type7Kernels::set_gather)
         .def("gather", &Type7Kernels::gather)
         .def("broad", &Type7Kernels::broad)
+        .def("search", &Type7Kernels::search)
+        .def("found", &Type7Kernels::found)
         .def("forces", &Type7Kernels::forces)
         .def("forces_dev", &Type7Kernels::forces_dev)
         .def_readwrite("split", &Type7Kernels::split);
