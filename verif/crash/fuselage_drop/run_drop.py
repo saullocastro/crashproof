@@ -247,6 +247,14 @@ def main(argv=None):
                 say('contact law changed at the restart: %s' % values)
             if (changed or a.exclusion == 'pair') and q is not None:
                 q.inc_build = -10 ** 9
+        for q in s.model.contacts:              # the edges of this run, where they are not those of the file
+            angle = float(a.edges) if a.edges not in ('borders', 'none') else None
+            if hasattr(q, 'pair_memory') and q.angle != angle:
+                say('edges changed at the restart: angle %s -> %s' % (q.angle, angle))
+                q.angle = angle
+                q._classify(s.X0 + s.u)
+                q._contact_nodes()
+                q.inc_build = -10 ** 9
         with open(old[-1] + '.json') as f:
             q = json.load(f)
         c.d = q['curves']

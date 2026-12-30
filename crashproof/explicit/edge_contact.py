@@ -187,7 +187,8 @@ class EdgeContact(_Interface):
         p.gmax = p.gmax_pair = 2. * float(h.max()) if len(h) else 0.
         p.state = torch.zeros(0, NSTATE, **f64)
         self.passes = [p]
-        self._nalive = None
+        self._nalive, self._pushed = None, False
+        self._pn = torch.zeros(0, dtype=torch.long, device=dev)      # nodes of the pairs, and those with a force before the last search
         self._classify(solver.X0 + solver.u)
         self._setup_common(solver)
         self._contact_nodes()
@@ -250,12 +251,12 @@ class EdgeContact(_Interface):
                     t = t + act.sum()
         return t
 
-    def _update_deleted(self):
+    def _update_deleted(self, solver):
         r"""Take the edges again after a deletion: edges leave the contact and free borders appear"""
         n = int(self._count_alive())
         if n != self._nalive:
             if self._nalive is not None:
-                self._classify(self._x)
+                self._classify(solver.X0 + solver.u)
                 self._contact_nodes()
                 self.inc_build = -10 ** 9
             self._nalive = n
@@ -291,6 +292,8 @@ class EdgeContact(_Interface):
     def _set_pairs(self, p, i, j, state):
         r"""Take the pairs ``(i, j)`` with their ``state``, and the lists of the pairs that have a node of both edges in common"""
         p.cand, p.state = (i, j), state
+        old = self._pn[(self.f_prev[self._pn] != 0).any(1)]
+        self._pn = torch.unique(torch.cat([p.sec[i].reshape(-1), p.main[j].reshape(-1), old]))
         m, nn = len(i), self.nn
         a, b = p.sec[i], p.main[j]
         q = torch.stack([a[:, [0, 0, 1, 1]], b[:, [0, 1, 0, 1]]], -1)      # (m, 4, 2) node of the first and of the second edge
@@ -447,7 +450,7 @@ class EdgeContact(_Interface):
 
     def _pair_forces(self, solver, dt):
         r"""New state (pairs, 12) and results (pairs, 16) of all pairs"""
-        p, x, v = self.passes[0], self._x, solver.v
+        p, x, v = self.passes[0], solver.X0 + solver.u, solver.v
         i, j = p.cand
         S = p.state
         g = self._pairs(p, x, v, dt)
@@ -553,12 +556,11 @@ class EdgeContact(_Interface):
         self.fn_sum, self.ft_sum = (torch.zeros(3, dtype=self.dtype, device=self.dev) for _ in range(2))
         self.npairs, self.eelastic, self.eelastic_ee, self.dt_contact = 0, 0., 0., math.inf
         F = torch.zeros(self.nn, 3, dtype=self.dtype, device=self.dev)
-        self._x = solver.X0 + solver.u
         if self.inc == 1:                                   # also a contact added to a run that continues
             self.u_prev = solver.u - solver.v * dt
         if self.tstart <= solver.t + dt <= self.tstop:
             if self.idel:
-                self._update_deleted()
+                self._update_deleted(solver)
             if self._need_rebuild(solver):
                 self._rebuild(solver, dt)
             if len(p.cand[0]):
@@ -576,9 +578,13 @@ class EdgeContact(_Interface):
                 self.wfric -= q[R_FTV] * dt
         else:
             p.state = torch.zeros_like(p.state)
-        solver.fcont += F
-        self.energy -= float((0.5 * (self.f_prev + F) * (solver.u - self.u_prev)).sum())
-        self.f_prev, self.u_prev = F, solver.u.clone()
+        if self.npairs or self._pushed:                     # the work at the nodes of the pairs alone: most increments have none
+            n = self._pn
+            solver.fcont += F
+            self.energy -= float((0.5 * (self.f_prev[n] + F[n]) * (solver.u[n] - self.u_prev[n])).sum())
+        self._pushed = self.npairs > 0
+        self.f_prev = F
+        self.u_prev.copy_(solver.u)
         self.impulse_n = self.impulse_n + dt * self.fn_sum
         self.impulse_t = self.impulse_t + dt * self.ft_sum
         if self.audit is not None:
