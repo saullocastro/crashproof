@@ -253,7 +253,8 @@ FEX_HD inline void matmul3(const double* A, const double* B, double* C) {
 //   gamma_k = |det R_k|^(-1/3). The Newton iteration converges quadratically to the
 //   orthogonal polar factor; the scaling reduces the number of iterations for large
 //   stretches. The count is fixed (no convergence test), so every thread takes the same
-//   path.
+//   path. Host build: for ||det R| - 1| < 1e-3 the binomial series of (1 + d)^(-1/3) to d^5 (remainder
+//   0.11 d^6 < 2e-19), because glibc 2.17 evaluates pow next to one in multiple precision.
 // References:
 //   N. J. Higham, Computing the polar decomposition, with applications, SIAM J. Sci. Stat.
 //   Comput. 7(4) (1986) 1160-1174, doi:10.1137/0907079.
@@ -262,7 +263,13 @@ FEX_HD inline void polar_rotation(const double* F, double* R) {
     for (int i = 0; i < 9; i++) R[i] = F[i];
     for (int it = 0; it < 8; it++) {
         double det = inv3(R, Ri);
+#ifndef __CUDA_ARCH__
+        const double d = fabs(det) - 1.;
+        double gam = fabs(d) < 1e-3 ? 1. - d * (1. / 3. - d * (2. / 9. - d * (14. / 81. - d * (35. / 243. - d * (91. / 729.)))))
+                                    : pow(fabs(det), -1.0 / 3.0);
+#else
         double gam = pow(fabs(det), -1.0 / 3.0);
+#endif
         for (int i = 0; i < 3; i++)
             for (int j = 0; j < 3; j++)
                 Rn[3 * i + j] = 0.5 * (gam * R[3 * i + j] + Ri[3 * j + i] / gam);
