@@ -3255,7 +3255,7 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
         opt = dict(dict(angle=None, borders=True), **criteria)
         if ln is None and opt['angle'] is None and not (opt['borders'] and _has_border(surfs[0])):
             continue
-        ce = EdgeContact(surfs[0], ln, fric=fric, name='edges of ' + ct.name, new_borders=False, increment_penalty=True, vis_s=vis_s, **opt)
+        ce = EdgeContact(surfs[0], ln, fric=fric, name='edges of ' + ct.name, new_borders=False, increment_penalty=True, vis_s=vis_s, partner=ct.name, **opt)
         contacts.append(ce)
         rep.approx(kw, 'edges of the general contact -> EdgeContact: %s%s' % (
             'free borders of shells' if opt['borders'] else 'no borders', '' if opt['angle'] is None else ', folds from %g degrees' % opt['angle']))

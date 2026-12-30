@@ -1380,7 +1380,8 @@ class _Interface:
         if getattr(self, 'istf', None) != 8:
             return
         self._penalty.update(solver, self.passes)
-        self._penalty.share(self.passes, self._load_total)
+        edges = [c for c in solver.model.contacts if getattr(c, 'partner', None) and c.partner == getattr(self, 'name', None)]
+        self._penalty.share(self.passes, self._load_total, edges)
 
     def _pair_stiffness(self, p, ip, jm):
         r"""Stiffness `K` of the pairs ``ip``, ``jm`` at a small penetration"""

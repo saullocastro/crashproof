@@ -109,15 +109,15 @@ class Shell4FI:
     thickness_rule : {'trapezoid', 'simpson'}
         Weights of the points (:func:`~crashproof.explicit.shell4.thickness_rule`); default
         ``'trapezoid'``, ``'simpson'`` as Abaqus S4. Ignored for a layered section.
+    drill_model : str
+        ``'point'`` (default): the stiffness of Hughes and Brezzi at the Gauss points. ``'nodal'``: the penalty between the rotation of
+        each node about the normal and the mean in-plane rotation of the element, as :class:`~crashproof.explicit.shell4.Shell4`
+        and as the S4 and S4R of Abaqus/Explicit. The reader of Abaqus decks takes ``'nodal'`` with factor 1.
     shear_field : str
         ``'assumed'`` (default): transverse shear strains interpolated between the sides and integrated with four points.
         ``'centre'``: the value of the centre and a softer hourglass part, as S4 of Abaqus/Explicit. See Notes.
     rotary : str
         ``'area'`` (default): `m (A_0/f + t^2/12)`, `f` the ``inertia_factor``. ``'scaled'``: that of Abaqus/Explicit, about `m (A_0/12 + L^2/16)` for thin shells. See Notes.
-    drill_model : str
-        ``'point'`` (default): the stiffness of Hughes and Brezzi at the Gauss points. ``'nodal'``: the penalty between the rotation of
-        each node about the normal and the mean in-plane rotation of the element, as :class:`~crashproof.explicit.shell4.Shell4`
-        and as the S4 and S4R of Abaqus/Explicit. The reader of Abaqus decks takes ``'nodal'`` with factor 1.
 
     Attributes
     ----------
