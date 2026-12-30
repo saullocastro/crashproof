@@ -528,6 +528,17 @@ class _FusedShellMixin:
         self._blk = _ext(dev).ShellBlock(self._T, self._params(extra))
         self._u_ref, self._u_ver = None, -1
 
+    @property
+    def isa(self):
+        r"""CPU: instruction set of the loop over the points of a Johnson-Cook J2 section (``csrc/fex_shell_pts.h``): ``'avx512'``, ``'avx2'`` or
+        ``'base'``, the best one of the processor, the same bits for each; ``'scalar'``: one point after the other, as CUDA (for tests; equal to
+        round-off). To be set after ``setup``. ``'cuda'`` on the GPU."""
+        return getattr(self._blk, 'isa', 'cuda')
+
+    @isa.setter
+    def isa(self, name):
+        self._blk.isa = name
+
     def restored(self, solver):
         r"""After :func:`~crashproof.explicit.restart.load_restart`: the element time steps of the last
         :meth:`forces` call are evaluated again on the restored geometry"""

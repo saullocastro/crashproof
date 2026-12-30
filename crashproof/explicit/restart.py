@@ -53,7 +53,8 @@ MODEL_KEEP = ('T', 'radioss')
 #: bound tensors, candidate and gather buffers (rebuilt) and their counter, cached references to
 #: blocks and ties, CUDA graphs
 KERNEL_KEEP = frozenset(('_T', '_ftensors', '_kidx', '_bufs', '_gbufs', '_gather', '_alive_idx', '_graph',
-                         'buf_gen', '_contact_mass_tied', 'solver_id', '_envelopes', '_lists'))
+                         'buf_gen', '_contact_mass_tied', 'solver_id', '_envelopes', '_lists', '_ck', 'compiled_step',
+                         '_u_ver', '_dt_of'))                      # versions of tensors: keys of values kept for one increment
 
 
 #: attributes of a decomposed solver that follow from the model and its partition

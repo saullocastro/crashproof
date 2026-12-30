@@ -318,7 +318,8 @@ FEX_HD inline void fi_flow(const PSMat& M, const fexv::SolidMat* C, const double
 //   reference); Simo and Taylor (1986), plane-stress return mapping.
 template <class T, bool TAB>
 FEX_HD inline void fi_j2(const PSMat& M, const fexv::SolidMat* C, const double* tab, const T* d, const T* so, const T* sv,
-                         T idt, const FiRate<T>& h, T rate, T alpha, T* s, T* sv1, T& dener, T& ezz) {
+                         T idt, const FiRate<T>& h, T rate, T alpha, T* s, T* sv1, T& dener, T& ezz,
+                         typename Lanes<T>::Mask* flows = nullptr) {
     typedef typename Lanes<T>::Mask Mask;
     const double E = M.E, nu = M.nu, G = M.G, A11 = M.A11;
     const T st0 = so[0] + A11 * (d[0] + nu * d[1]), st1 = so[1] + A11 * (d[1] + nu * d[0]), tt = so[2] + G * d[2];
@@ -334,6 +335,7 @@ FEX_HD inline void fi_j2(const PSMat& M, const fexv::SolidMat* C, const double* 
         sy0 = vmin((M.a + M.b * pn0) * h.q, smax);
     }
     const Mask yld = (sbt > sy0) & (ep < M.eps_max);
+    if (flows) *flows = yld;
     s[0] = st0; s[1] = st1; s[2] = tt;
     T dep = T{}, syn = sy0;
     ezz = T{};

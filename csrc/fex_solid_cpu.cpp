@@ -18,12 +18,37 @@
 #include "fex_solid_loops.h"
 
 struct HexBlock : fexv::HexBlockBase {
-    using fexv::HexBlockBase::HexBlockBase;
+    // isa: 'avx512', 'avx2' or 'base': vector loops with this instruction set, the best one of the processor at the start (the same
+    // bits for each); 'scalar': one element at a time, the instance that CUDA compiles, which also takes what hex_v_ok refuses
+    std::string isa = "scalar";
+    void (*loop)(const fexv::HexParams&, const fexv::HexArrays&, double, double) = fexv::loop_hex;
+    void (*loop_dt)(const fexv::HexParams&, const fexv::HexArrays&) = fexv::loop_hex_dt;
+    static bool has(const std::string& s) {
+#ifdef __x86_64__
+        if (s == "avx512")
+            return __builtin_cpu_supports("avx512f") && __builtin_cpu_supports("avx512dq") && __builtin_cpu_supports("avx512vl");
+        if (s == "avx2") return __builtin_cpu_supports("avx2");
+#endif
+        return s == "base" || s == "scalar";
+    }
+    void set_isa(const std::string& s) {
+        TORCH_CHECK(has(s) && (s == "scalar" || fexv::hex_v_ok(P)), "fex_solid: loops not available: ", s);
+        isa = s;
+        loop = s == "scalar" ? fexv::loop_hex : fexv::hv_base::loop_hex;
+        loop_dt = s == "scalar" ? fexv::loop_hex_dt : fexv::hv_base::loop_hex_dt;
+#ifdef __x86_64__
+        if (s == "avx512") { loop = fexv::hv_avx512::loop_hex; loop_dt = fexv::hv_avx512::loop_hex_dt; }
+        if (s == "avx2") { loop = fexv::hv_avx2::loop_hex; loop_dt = fexv::hv_avx2::loop_hex_dt; }
+#endif
+    }
+    HexBlock(std::vector<torch::Tensor> T, std::vector<double> p) : fexv::HexBlockBase(T, p) {
+        if (fexv::hex_v_ok(P)) set_isa(has("avx512") ? "avx512" : (has("avx2") ? "avx2" : "base"));
+    }
     void forces(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, double dt, double alpha) {
         fexv::HexArrays S = with_nodes(X0, u, v, fint);
         const fexv::HexParams& P = this->P;
         if (P.m.type >= 4) fexv::loop_hex_foam(P, S, dt, alpha);
-        else fexv::loop_hex(P, S, dt, alpha);
+        else loop(P, S, dt, alpha);
         fexv::loop_gather3(S.nlist, S.nptr, S.nadj, S.fe, S.fint, S.nb);
     }
     void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, torch::Tensor dtv) {
@@ -35,7 +60,7 @@ struct HexBlock : fexv::HexBlockBase {
     void dt(torch::Tensor X0, torch::Tensor u, torch::Tensor v) {
         fexv::HexArrays S = with_nodes(X0, u, v, X0);
         const fexv::HexParams& P = this->P;
-        fexv::loop_hex_dt(P, S);
+        loop_dt(P, S);
     }
 };
 
@@ -141,7 +166,8 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("forces", &HexBlock::forces)
         .def("forces_dev", &HexBlock::forces_dev)
         .def("set_designs", &HexBlock::set_designs)
-        .def("dt", &HexBlock::dt);
+        .def("dt", &HexBlock::dt)
+        .def_property("isa", [](const HexBlock& b) { return b.isa; }, &HexBlock::set_isa);
     pybind11::class_<CohBlock>(m, "CohBlock", pybind11::module_local())
         .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
         .def("forces", &CohBlock::forces)

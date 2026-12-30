@@ -72,11 +72,13 @@ MODULES = {
     'cpu': (['fex_cpu.cpp', 'fex_cpu_loops.cpp'], _CCF, True),
     'cuda': (['fex_cuda.cpp'] + ['fex_cuda_k%s.cu' % k for k in 'ngojcs'], _CCF, False),
     'solid_cpu': (['fex_solid_cpu.cpp', 'fex_solid_loops3d.cpp', 'fex_solid_loops_pt4.cpp', 'fex_solid_loops_pt10.cpp',
-                   'fex_solid_loops_pt6.cpp'], [], True),
+                   'fex_solid_loops_pt6.cpp', 'fex_solid_v_loops.cpp', 'fex_solid_v_loops_avx2.cpp', 'fex_solid_v_loops_avx512.cpp'],
+                  ['-ffp-contract=off'], True),
     'solid_cuda': (['fex_solid_cuda.cpp', 'fex_solid_k3d.cu', 'fex_solid_kpt4.cu', 'fex_solid_kpt10.cu',
                     'fex_solid_kpt6.cu', 'fex_solid_kfoam.cu'], [], False),
     'shell_cpu': (['fex_shell_cpu.cpp'] + ['fex_shell_loops%d.cpp' % k for k in range(6)]
-                  + ['fex_shell_tloops%d.cpp' % k for k in (0, 2, 4, 5)], [], True),
+                  + ['fex_shell_tloops%d.cpp' % k for k in (0, 2, 4, 5)]
+                  + ['fex_shell_pts%s.cpp' % k for k in ('', '_avx2', '_avx512')], ['-ffp-contract=off'], True),
     'shell_cuda': (['fex_shell_cuda.cpp'] + ['fex_shell_k%d.cu' % k for k in range(6)]
                    + ['fex_shell_t%d.cu' % k for k in (0, 2, 4, 5)], [], False),
     'shell4fi_cpu': (['fex_shell4fi_cpu.cpp'] + ['fex_shell_fi_loops%s.cpp' % k for k in ('', '_avx2', '_avx512')],
@@ -87,6 +89,7 @@ MODULES = {
     'edge_cpu': (['fex_edge_cpu.cpp', 'fex_edge_loops.cpp'], [], True),
     'edge_cuda': (['fex_edge_cuda.cpp', 'fex_edge_k.cu'], [], False),
     'rigid_cpu': (['fex_rigid_cpu.cpp'], [], True),
+    'step_cpu': (['fex_step_cpu.cpp'], ['-ffp-contract=off'], True),
     'rigid_cuda': (['fex_rigid_cuda.cpp', 'fex_rigid_k.cu'], [], False),
     'line_cpu': (['fex_line_cpu.cpp', 'fex_line_loops.cpp', 'fex_joint_loops.cpp'], [], True),
     'line_cuda': (['fex_line_cuda.cpp', 'fex_line_k.cu', 'fex_joint_k.cu'], [], False),
@@ -404,7 +407,7 @@ def main(argv=None):
     argv : list of str, optional
         Arguments. Default ``None``: those of the process.
     """
-    cpu = ['solid_cpu', 'shell_cpu', 'shell4fi_cpu', 'contact_cpu', 'edge_cpu', 'cpu', 'cpu_fp32', 'cpu_mixed', 'rigid_cpu', 'line_cpu']
+    cpu = ['solid_cpu', 'shell_cpu', 'shell4fi_cpu', 'contact_cpu', 'edge_cpu', 'cpu', 'cpu_fp32', 'cpu_mixed', 'rigid_cpu', 'line_cpu', 'step_cpu']
     cuda = ['cuda', 'cuda_fp32', 'cuda_mixed', 'shell_cuda', 'shell4fi_cuda', 'solid_cuda', 'contact_cuda', 'edge_cuda', 'rigid_cuda',
             'line_cuda']
     ap = argparse.ArgumentParser(prog='python -m crashproof.ext_build',
