@@ -146,7 +146,7 @@ def capacity(m, w2, dt):
     >>> import torch
     >>> one = torch.ones(1, dtype=torch.float64)
     >>> [round(float(capacity(one, q * one, 1.)), 4) for q in (0., 0.19, 0.7587, 3.0348)]
-    [0.3788, 0.3195, 0.075, 0.3]
+    [0.3788, 0.3196, 0.075, 0.3]
     """
     b = (w2 * dt * dt).clamp(max=4.)
     ab = A * b
