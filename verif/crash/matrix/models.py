@@ -47,6 +47,7 @@ from crashproof.explicit.from_abaqus import ElementGravity  # noqa: E402
 from crashproof.explicit.from_radioss import NodalContactMassScaling  # noqa: E402
 from crashproof.explicit.hex8r import ElasticSolid, Hex8R  # noqa: E402
 from crashproof.explicit.joints import KJoint2  # noqa: E402
+from crashproof.explicit.line_viscosity import set_line_viscosity  # noqa: E402
 from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed, quad_segments  # noqa: E402
 from crashproof.explicit.ply_damage import HashinCriterion, PlyDamage, PuckCriterion  # noqa: E402
 from crashproof.explicit.pressure import Pressure  # noqa: E402
@@ -445,7 +446,7 @@ def _hook(s, k):
     elif k == 'kinetic':
         s.after.append(lambda m: dp.add_damping(m, dp.KineticRelaxation()))
     elif k == 'shell-viscosity':
-        s.after.append(lambda m: set_shell_viscosity(m, 0.06))
+        s.after.append(lambda m: (set_shell_viscosity(m, 0.06), set_line_viscosity(m, 0.06)))
     elif k == 'pretension-solid':
         n = s.c[np.abs(s.X[s.c, 0] - 25.) < 1e-6]
         s.after.append(lambda m: pt.add_pretension(m, pt.PretensionSection(pt.SurfaceCut(n, (1., 0., 0.)), 3e3, t_lock=4e-5, damping_ratio=0.2)))

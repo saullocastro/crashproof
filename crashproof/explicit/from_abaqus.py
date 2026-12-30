@@ -1166,7 +1166,8 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
     INCREMENTATION`` cap the increment (approximated); ``*FIXED MASS SCALING`` or ``*VARIABLE
     MASS SCALING`` with ``DT`` and ``TYPE=BELOW MIN`` (whole model) -> ``dt_min_target``;
     ``*BULK VISCOSITY`` (absent: the defaults 0.06, 1.2 of Abaqus) -> the bulk viscosity of the solid and thick-shell blocks and the
-    linear one of the shells (:mod:`~crashproof.explicit.shell_viscosity`), times the scale factors of ``*SECTION CONTROLS``.
+    linear one of the shells (:mod:`~crashproof.explicit.shell_viscosity`), beams and trusses
+    (:mod:`~crashproof.explicit.line_viscosity`), times the scale factors of ``*SECTION CONTROLS`` (not for beams, as in Abaqus).
 
     **Kinematics and loads.** ``*BOUNDARY`` (model data and step; dofs, ``ENCASTRE``,
     ``PINNED``, ``XSYMM``..., ``TYPE=DISPLACEMENT`` and ``VELOCITY`` with ``AMPLITUDE``; the
@@ -1757,6 +1758,9 @@ def _section_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, bulk, shell_ithi
             rep.approx(ctl, 'hourglass scale factors not used')
         if any(row[3:5]):
             f = [_float(x) if x else 1. for x in row[3:5]]
+            if nm in ('BEAM SECTION', 'BEAM GENERAL SECTION'):           # measured on B31 of Abaqus 2021
+                rep.mapped(ctl, 'factors of the bulk viscosity: without effect on beams, as in Abaqus/Explicit')
+                f = [1., 1.]
             bulk = (bulk[0] * f[0], bulk[1] * f[1])
             rep.mapped(ctl, 'bulk viscosity times %g and %g: %s' % (f[0], f[1], _bulk_text(bulk)))
         if row[7] and et not in _SHELL_TYPES:
@@ -1771,6 +1775,7 @@ def _section_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, bulk, shell_ithi
         from crashproof.explicit.abaqus_beams import line_block
         blk = line_block(inp, sec, kw, et, conn, sel, mats, rep, X)
         if blk is not None:
+            blk.b_lin = bulk[0]
             m = mats.get(sec['material'], 'beam', None, kw) if sec['material'] else None
             blk.abaqus_contact = _line_contact(kw, m[0] if m else None)
         return blk
@@ -2056,8 +2061,8 @@ def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem
 
 def _bulk_text(b):
     r"""What the reader does with the coefficients ``b`` of the bulk viscosity, for the report"""
-    return ('bulk viscosity b1 = %g, b2 = %g: linear part in shells (membrane and bending), both parts in solids and thick shells, '
-            'none in beams and trusses' % tuple(b))
+    return ('bulk viscosity b1 = %g, b2 = %g: linear part in shells (membrane and bending), beams (axial and bending) and trusses, '
+            'both parts in solids and thick shells' % tuple(b))
 
 
 def _controls_row(ctl):

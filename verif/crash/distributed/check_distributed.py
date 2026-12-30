@@ -72,6 +72,7 @@ from crashproof.explicit.damping import DynamicRelaxation, KineticRelaxation, Ra
 from crashproof.explicit.fastener import FastenerLaw, Fasteners  # noqa: E402
 from crashproof.explicit.fibre_beam import FibreBeam  # noqa: E402
 from crashproof.explicit.hex8r import ElasticSolid, Hex8R  # noqa: E402
+from crashproof.explicit.line_viscosity import set_line_viscosity  # noqa: E402
 from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed  # noqa: E402
 from crashproof.explicit.plane_stress import ElasticPlaneStress, J2JohnsonCookPlaneStress, JohnsonCookHardening  # noqa: E402
 from crashproof.explicit.ply_damage import HashinCriterion, PlyDamage  # noqa: E402
@@ -479,7 +480,7 @@ def links():
 
 def bars():
     r"""Two sheets that move apart and together, joined by trusses (three area rules, a gap, tension failure, rate term) and by
-    integrated beams (pipe, I and rectangle; points that fail; elastic shear)"""
+    integrated beams (pipe, I and rectangle; points that fail; elastic shear), some with bulk viscosity"""
     m = links()
     A, B = m.blocks[:2]
     a = len(m.X0) // 2
@@ -495,12 +496,13 @@ def bars():
                 FibreBeam(pair(k[5::9]), abaqus_section('I', (1., 2., 2., 2., 0.3, 0.3, 0.3)), E, NU, RHO, jc(**rate),
                           shear='elastic', scf=0.25, twist_axial=True),
                 FibreBeam(pair(k[7::9]), abaqus_section('RECT', (1.5, 1.)), E, NU, RHO, dm=0.05, df=0.05)]
+    set_line_viscosity(m, 0.06, m.blocks[3:7])
     return m
 
 
 def quads():
     r"""The sheets of ``bars`` joined by quadratic beams: pipes whose points fail, I sections with the rate term and finite twist, some
-    with released ends, and curved rectangles with damping; the middle nodes are free"""
+    with released ends, and curved rectangles with damping, the last two with bulk viscosity; the middle nodes are free"""
     m = bars()
     A, B = m.blocks[:2]
     n = len(m.X0)
@@ -520,6 +522,7 @@ def quads():
                 QuadraticBeam(i, abaqus_section('I', (1., 2., 2., 2., 0.3, 0.3, 0.3)), E, NU, RHO, jc(c=0.02, eps_dot0=1., fcut=2e5),
                               scf=1e-4, twist_axial='average', release=rel),
                 QuadraticBeam(q, abaqus_section('RECT', (1.5, 1.)), E, NU, RHO, dm=0.05, df=0.05)]
+    set_line_viscosity(m, 0.06, m.blocks[3:])
     return m
 
 

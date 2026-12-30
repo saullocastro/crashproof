@@ -703,6 +703,8 @@ shells and solids; ``lines=False`` leaves them in torch.
       - --
       - always
 
+The bulk viscosity (:ref:`line-bulk-viscosity`) is compiled for the first three.
+
 The released ends left in torch are those that need an iteration over the element (Broyden's method,
 :meth:`Beam.set_release <crashproof.explicit.beam.Beam.set_release>`). ``why_not`` and the ``report`` of
 ``fuse_model`` give the reason for each block.

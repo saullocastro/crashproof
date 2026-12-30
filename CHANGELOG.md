@@ -15,6 +15,10 @@ take the section "Unreleased".
   **Results of all Abaqus decks with general contact change.** The device-time mode refuses this contact. Radioss decks and models made by hand keep `E t`.
 - **An `EnergySensor` of the whole model switches in the same increment with any number of processes again.** Since the compiled nodal loops one process added `ALLKE` in another order
   than several processes repeat (difference in the last bit). The sensor now adds the energies itself in one fixed order, the same with torch, compiled loops, batches and any number of threads. `solver.E` is unchanged, and models without such a sensor pay nothing.
+- **Beams and trusses of Abaqus decks now have the linear bulk viscosity of Abaqus/Explicit** (`crashproof.explicit.line_viscosity`): a viscous axial force and bending moments;
+  shear and torsion get nothing. Coefficient of `*BULK VISCOSITY`, 0.06 without it; the factor of `*SECTION CONTROLS` counts for T3D2 only, as in Abaqus. **Results of all Abaqus decks with B31, PIPE31, B32 or T3D2 change**: vibration dies
+  out, the increment is 6 % shorter where such an element governs it (8 to 10 % for an L section), and `ALLIE` contains the viscous energy (`block.evd`). `set_line_viscosity(model, 0.)` before the solver is made gives the old
+  model. Radioss decks and models made by hand do not change; `set_line_viscosity(model)` switches it on.
 - **The triangles S3, S3R and S3RS of Abaqus decks now have the drill penalty of Abaqus**, as S4 and S4R have it: `Shell3(drilling=)`, default 0. **Results of Abaqus decks with triangles change where they fold**: a
   folding tube of S3R has 1034 J strain energy, Abaqus 1016 J; without the penalty it was about a fifth lower. The factor and `DRILL STIFFNESS` of `*SECTION CONTROLS` are read for triangles too. Its energy is in
   `block.edrill` and part of `ALLIE`. Radioss decks and models made by hand do not change.

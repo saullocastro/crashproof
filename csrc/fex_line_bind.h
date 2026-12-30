@@ -18,8 +18,8 @@ namespace fexl {
 // Hardening of the settings vectors, NLMAT entries (fused_line.py, _material_params): the NMATB entries
 // of parse_mat (fex_solid_ext.h; entry 9, rm: 1 without strain-rate filter), then therm tm t_ref t_melt heat
 constexpr int NLMAT = fexv::NMATB + 5;
-constexpr int NTRUSS = 9 + NLMAT, NBEAM = 35, NFIBRE = 37 + NLMAT;
-constexpr int NTRUSS_T = 20, NLINE_T = 22, NBEAM_T = NLINE_T + 5, NFIBRE_T = NLINE_T + 14;
+constexpr int NTRUSS = 9 + NLMAT + 1, NBEAM = 35 + 1, NFIBRE = 37 + NLMAT + 2;     // the last one: b_1
+constexpr int NTRUSS_T = 20 + 3, NLINE_T = 22, NBEAM_T = NLINE_T + 5 + 3, NFIBRE_T = NLINE_T + 14 + 3;
 constexpr int NSPRING = 10, NDOF = 19, NSPRING_T = 17;
 
 // line_material: SolidMat of the NLMAT entries q.
@@ -53,10 +53,23 @@ inline double* node(const torch::Tensor& t) {
     return t.data_ptr<double>();
 }
 
+// viscous_tensors: constants kbv (ne, k), forces qbv (ne, q) and energy evd (ne,) of the bulk viscosity, the last three
+// tensors of a truss or beam block; all empty without viscosity.
+// References:
+//   crashproof/explicit/line_viscosity.py, viscous_constants (torch reference).
+template <class S>
+inline void viscous_tensors(const std::vector<torch::Tensor>& T, int ne, int k, int q, S& A) {
+    const size_t n = T.size();
+    A.kbv = ptr<double>(T[n - 3], (int64_t)k * ne, true);
+    A.qbv = ptr<double>(T[n - 2], (int64_t)q * ne, !A.kbv);
+    A.evd = ptr<double>(T[n - 1], ne, !A.kbv);
+}
+
 // TrussBase: tensors and settings of a Truss block.
 //   T   0 conn 1 nlist 2 nptr 3 nadj (int32) 4 A 5 gap 6 L0 7 tab 8 Lold 9 area_now 10 F 11 stress 12 epsp
 //       13 rate 14 eint 15 edis 16 temp (or empty) 17 active (bool) 18 fe (ne, 2, 3) 19 dte
-//   p   0 ne 1 area 2 plastic 3 E 4 nu 5 G 6 eps_t 7 eps_c 8 cw, then the hardening
+//       20 kbv (ne, 1) 21 qbv (ne, 1) 22 evd (viscous_tensors)
+//   p   0 ne 1 area 2 plastic 3 E 4 nu 5 G 6 eps_t 7 eps_c 8 cw, then the hardening and b_1
 struct TrussBase {
     std::vector<torch::Tensor> T;
     TrussParams P;
@@ -67,6 +80,7 @@ struct TrussBase {
         P.area = (int)p[1]; P.plastic = (int)p[2]; P.E = p[3]; P.nu = p[4]; P.G = p[5]; P.eps_t = p[6];
         P.eps_c = p[7]; P.cw = p[8];
         P.M = line_material(p.data() + 9);
+        P.b1 = p[NTRUSS - 1];
         A.nb = (int)T[1].numel();
         A.conn = ptr<int32_t>(T[0], 2 * ne); A.nlist = ptr<int32_t>(T[1], A.nb);
         A.nptr = ptr<int32_t>(T[2], A.nb + 1); A.nadj = ptr<int32_t>(T[3], 2 * ne);
@@ -77,6 +91,7 @@ struct TrussBase {
         A.eint = ptr<double>(T[14], ne); A.edis = ptr<double>(T[15], ne);
         A.temp = ptr<double>(T[16], ne, !P.M.x.therm);
         A.active = ptr<bool>(T[17], ne); A.fe = ptr<double>(T[18], 6 * ne); A.dte = ptr<double>(T[19], ne);
+        viscous_tensors(T, ne, 1, 1, A);
         TORCH_CHECK(!P.M.htype || A.tab, "fex_line: hardening curves");
     }
     TrussArrays with_nodes(const torch::Tensor& X0, const torch::Tensor& u, const torch::Tensor& fint) const {
@@ -89,8 +104,8 @@ struct TrussBase {
 // LineBase: tensors shared by the two-node beams.
 //   T   0 conn 1 nlist 2 nptr 3 nadj (int32) 4 A 5 Iyy 6 Izz 7 Ixx 8 L0 9 triad (ne, 3, 3) 10 Lold
 //       11 F 12 M 13 Fd 14 Md (ne, 3) 15 eint 16 edis 17 edamp 18 off 19 active (bool) 20 fe (ne, 2, 6) 21 dte;
-//       the last one of the block: gam (ne, 2), empty for shear_axes 'chord'
-//   c   settings 0 ne 1 E 2 G 3 rho 4 dm 5 df 6 sqrt(2 E rho) 7 sqrt(2 G rho)
+//       the last ones of the block: gam (ne, 2), empty for shear_axes 'chord', then kbv (ne, 6) qbv (ne, 3) evd (viscous_tensors)
+//   c   settings 0 ne 1 E 2 G 3 rho 4 dm 5 df 6 sqrt(2 E rho) 7 sqrt(2 G rho); the last one of the block: b_1
 struct LineBase {
     std::vector<torch::Tensor> T;
     BeamCommon C;
@@ -98,7 +113,7 @@ struct LineBase {
     LineBase(const std::vector<torch::Tensor>& t, const std::vector<double>& c, int nt, int np) : T(t) {
         TORCH_CHECK((int)T.size() == nt && (int)c.size() == np, "fex_line: beam tensors or settings");
         const int ne = C.ne = (int)c[0];
-        C.E = c[1]; C.G = c[2]; C.rho = c[3]; C.dm = c[4]; C.df = c[5]; C.sE = c[6]; C.sG = c[7];
+        C.E = c[1]; C.G = c[2]; C.rho = c[3]; C.dm = c[4]; C.df = c[5]; C.sE = c[6]; C.sG = c[7]; C.b1 = c[np - 1];
         A.nb = (int)T[1].numel();
         A.conn = ptr<int32_t>(T[0], 2 * ne); A.nlist = ptr<int32_t>(T[1], A.nb);
         A.nptr = ptr<int32_t>(T[2], A.nb + 1); A.nadj = ptr<int32_t>(T[3], 2 * ne);
@@ -108,7 +123,8 @@ struct LineBase {
         A.Fd = ptr<double>(T[13], 3 * ne); A.Md = ptr<double>(T[14], 3 * ne); A.eint = ptr<double>(T[15], ne);
         A.edis = ptr<double>(T[16], ne); A.edamp = ptr<double>(T[17], ne); A.off = ptr<double>(T[18], ne);
         A.active = ptr<bool>(T[19], ne); A.fe = ptr<double>(T[20], 12 * ne); A.dte = ptr<double>(T[21], ne);
-        A.gam = ptr<double>(T[nt - 1], 2 * ne, true);
+        A.gam = ptr<double>(T[nt - 4], 2 * ne, true);
+        viscous_tensors(T, ne, 6, 3, A);
     }
     BeamArrays with_nodes(const torch::Tensor& X0, const torch::Tensor& u, const torch::Tensor& w,
                           const torch::Tensor& fint, const torch::Tensor& mint) const {
@@ -119,9 +135,9 @@ struct LineBase {
 };
 
 // BeamBase: tensors and settings of a Beam block.
-//   T   those of LineBase, then 22 epsp 23 twist 24 damage 25 on (ne, 6) 26 gam (the last four may be empty)
+//   T   those of LineBase, then 22 epsp 23 twist 24 damage 25 on (ne, 6) 26 gam (the last four may be empty), then those of the viscosity
 //   p   0 to 7 LineBase 8 plastic 9 twist 10 shear 11 icc 12 fail 13 rel 14 ya 15 hb 16 hn 17 eps_max
-//       18 sig_max 19 hc 20 eps_dot0 21 ky 22 kz 23 scf 24 cw 25.. fp (9, jc_fail) 34 secin
+//       18 sig_max 19 hc 20 eps_dot0 21 ky 22 kz 23 scf 24 cw 25.. fp (9, jc_fail) 34 secin 35 b_1
 struct BeamBase : LineBase {
     BeamParams P;
     BeamState Z;
@@ -141,10 +157,11 @@ struct BeamBase : LineBase {
 
 // FibreBase: tensors and settings of a FibreBeam block.
 //   T   those of LineBase, then 22 pts (np, 6) 23 tab 24 m 25 I 26 dtc 27 sigf (ne, np, 3) 28 svf (ne, np, 2)
-//       29 alive (bool) 30 temp 31 damage (ne, np) 32 Fel (ne, 2) 33 Mel 34 twist 35 gam (tab, temp, damage, gam may be empty)
+//       29 alive (bool) 30 temp 31 damage (ne, np) 32 Fel (ne, 2) 33 Mel 34 twist 35 gam (tab, temp, damage, gam may be empty), then
+//       those of the viscosity
 //   p   0 to 7 LineBase 8 np 9 plastic 10 integ 11 radial 12 twist 13 check 14 fail 15 npf 16 rad 17 area
 //       18 J 19 Jel 20 nus 21 ffrac 22 ys 23 zs 24 Imc 25 26 kGA 27 28 rs 29.. fp (8: d1 d2 d3 d4 eps_dot0
-//       epsf_min t_melt t_ref), then the hardening
+//       epsf_min t_melt t_ref), then the hardening, the factor of the viscosity in the time step and b_1
 struct FibreBase : LineBase {
     FibreParams P;
     FibreState Z;
@@ -159,6 +176,7 @@ struct FibreBase : LineBase {
         for (int i = 0; i < 6; i++) P.fp[i] = p[29 + i];
         P.fp[6] = 0.; P.fp[7] = p[35]; P.fp[8] = p[36];
         P.M = line_material(p.data() + 37);
+        P.bvs = p[p.size() - 2];
         Z.pts = ptr<double>(T[22], 6 * np); Z.tab = ptr<double>(T[23], T[23].numel(), true);
         Z.m = ptr<double>(T[24], ne); Z.I = ptr<double>(T[25], ne); Z.dtc = ptr<double>(T[26], ne);
         Z.sigf = ptr<double>(T[27], 3 * ne * np); Z.svf = ptr<double>(T[28], 2 * ne * np);

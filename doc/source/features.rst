@@ -578,6 +578,13 @@ Loads, mass scaling, state and output
       - yes (CUDA not run yet)
       - yes
       - 412 single elements, a folded column; ``test_shell_viscosity``
+    * - Linear bulk viscosity of beams and trusses, axial and bending
+      - --
+      - ``*BULK VISCOSITY``; on by default
+      - :func:`~crashproof.explicit.line_viscosity.set_line_viscosity`
+      - yes, not ``QuadraticBeam`` (CUDA not run yet)
+      - yes
+      - 138 single elements; ``test_line_viscosity``
     * - Transverse shear stiffness of a layered shell from its plies
       - --
       - composite shell sections, ``*TRANSVERSE SHEAR STIFFNESS``
