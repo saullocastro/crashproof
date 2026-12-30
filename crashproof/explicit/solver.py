@@ -870,7 +870,9 @@ class CrashSolver:
 
     @property
     def _sum_dt(self):
-        return any(getattr(b, 'dt_bound', 'standard') == 'element' for b in self.model.blocks)
+        r"""Whether a block of the model, in a decomposed run of the whole one, has ``dt_bound = 'element'``"""
+        m = getattr(self, 'global_model', None) or self.model
+        return any(getattr(b, 'dt_bound', 'standard') == 'element' for b in m.blocks)
 
     def _next_dt_raw(self):
         if self.model.ams is not None:
