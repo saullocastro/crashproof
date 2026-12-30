@@ -148,7 +148,7 @@ class _Divided:
             return ip[k], jm[k]
         o = p._own_idx
         q = copy.copy(p)
-        for k in ('sec', 'sec_key', 'sec_in_main', 'excl_dist', 'gs', 'hseg'):
+        for k in ('sec', 'sec_key', 'sec_in_main', 'excl_dist', 'gs', 'hseg', 'host', 'hw'):
             if isinstance(p.__dict__.get(k), torch.Tensor):
                 setattr(q, k, getattr(p, k)[o])
         ip, jm = super()._broad(q, x, solver)
@@ -392,7 +392,7 @@ class _Rows:
             i = k.stop
             T = list(p._ftensors)
             T[28], T[29] = self.sel[k], self.out[k]
-            self.kz.add_pass(T, [0 if p.kind == 'ns' else 1, 0, 0, 0])
+            c._bind_border(self.kz, self.kz.add_pass(T, [0 if p.kind == 'ns' else 1, 0, 0, 0]), p)
             self.at.append(k)
 
     @property
@@ -417,7 +417,7 @@ class _Rows:
             fi.copy_(ci)
             self.kz.set_candidates(p._kidx, fp, p._bufs['fj'], p._bufs['fi'])
             p._cand32 = (fp, fj, fi)                           # read by CompiledContact._build_gather
-            sec, mn, cl = p.sec.reshape(n, -1), p.main[cj.long()], ci.long()
+            sec, mn, cl = (p.sec.reshape(n, -1) if p.host is None else p.host), p.main[cj.long()], ci.long()
             owner = d.owner[sec[:, 0]]
             for q in range(size):                              # entities of which process q needs the result
                 hit = d.has[q][sec].any(1)
@@ -620,7 +620,7 @@ class DividedContacts:
         for c in self.divided:
             for p in c.passes:
                 ip, jm = p.cand
-                need[p.sec[ip].reshape(-1)] = True
+                need[(p.sec if p.host is None else p.host)[ip].reshape(-1)] = True
                 need[p.main[jm].reshape(-1)] = True
                 if getattr(p, 'main_seg', None) is not None:
                     need[p.main_seg[jm].reshape(-1)] = True

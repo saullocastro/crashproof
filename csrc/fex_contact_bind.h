@@ -65,6 +65,7 @@ struct T25Base {
     std::vector<std::vector<torch::Tensor>> T;   // per pass: static, state and output tensors
     std::vector<std::vector<torch::Tensor>> C;   // per pass: cptr, cj, ci
     std::vector<torch::Tensor> GT;               // gather: nptr, ent_a, ent_b
+    std::vector<torch::Tensor> B[MAXPASS];       // border points (set_border)
     std::vector<torch::Tensor> D;                // designs of the secondary entities (set_designs)
     int nrow = 1;                                // rows of the increment table
     PassSet S;
@@ -121,6 +122,16 @@ struct T25Base {
     void set_xcap(int p, double xcap) {
         TORCH_CHECK(p >= 0 && p < npass, "fex_contact: pass index");
         S.p[p].xcap = xcap;
+    }
+
+    // contact points inside the borders (border_points.py) of node-to-segment pass p: host (nsec, 4) int32, hw (nsec, 4) float64
+    void set_border(int p, torch::Tensor host, torch::Tensor hw) {
+        TORCH_CHECK(p >= 0 && p < npass && S.p[p].kind == 0, "fex_contact: pass index");
+        TORCH_CHECK(host.is_contiguous() && host.scalar_type() == torch::kInt32 && hw.is_contiguous() && hw.scalar_type() == torch::kFloat64 &&
+                        host.numel() == 4 * (int64_t)S.p[p].nsec && hw.numel() == 4 * (int64_t)S.p[p].nsec, "fex_contact: border points");
+        S.p[p].host = ptr_or_null<int32_t>(host);
+        S.p[p].hw = ptr_or_null<double>(hw);
+        B[p] = {host, hw};
     }
 
     // rows of pass p in a contact of several designs: design of each secondary entity (int32), gap extension

@@ -81,10 +81,10 @@ class ContactAudit:
             jm[on] = p._cand32[1][sel[on]].long()
             o = p.out
             w = o[:, 3:9]
-            ws, wm = (w[:, :1], w[:, 2:6]) if p.kind == 'ns' else (w[:, :2], w[:, 2:4])
+            ws, wm = (w[:, :1] if p.host is None else p.hw, w[:, 2:6]) if p.kind == 'ns' else (w[:, :2], w[:, 2:4])
             return dict(j=jm, F=o[:, :3].clone(), ws=ws.clone(), wm=wm.clone(), k=p.kold.clone(), e=p.pold.clone(), cvv=o[:, 11].clone(),
                         diss=o[:, 12].clone())
-        q = dict(j=jm, F=torch.zeros(n, 3, **f), ws=torch.zeros(n, 1 if p.kind == 'ns' else 2, **f),
+        q = dict(j=jm, F=torch.zeros(n, 3, **f), ws=torch.zeros(n, (1 if p.host is None else 4) if p.kind == 'ns' else 2, **f),
                  wm=torch.zeros(n, 4 if p.kind == 'ns' else 2, **f), k=p.kold.clone(), e=p.pold.clone(), cvv=torch.zeros(n, **f),
                  diss=torch.zeros(n, **f))
         r = p.__dict__.pop('record', None)
@@ -120,7 +120,7 @@ class ContactAudit:
     @staticmethod
     def _slip(p, q, x):
         r"""Relative vector of the pairs ``q`` for nodal vectors ``x``: secondary point minus main point"""
-        sec = p.sec.reshape(len(p.sec), -1)
+        sec = p.sec.reshape(len(p.sec), -1) if getattr(p, 'host', None) is None else p.host
         return (q['ws'][..., None] * x[sec]).sum(1) - (q['wm'][..., None] * x[p.main[q['j'].clamp_min(0)]]).sum(1)
 
     def update(self, contact, solver, dt):
@@ -139,7 +139,8 @@ class ContactAudit:
             if not len(i):
                 continue
             # a pair of edges that is tracked without force takes part with zeros
-            q = type('P', (), dict(sec=p.sec[i], main=p.main))
+            h = getattr(p, 'host', None)
+            q = type('P', (), dict(sec=p.sec[i], main=p.main, host=None if h is None else h[i]))
             a, b = ({k: v[i] for k, v in s.items()} for s in (a, b))
             sa, sb = self._slip(q, a, du), self._slip(q, b, du)
             W = 0.5 * ((a['F'] * sa).sum(-1) + (b['F'] * sb).sum(-1))

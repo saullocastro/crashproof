@@ -191,7 +191,7 @@ class JoinedContact:
                               _margin_t=self._margin_t[k])
             c._kz = c._new_kernels()                           # for its searches
             for p in c.passes:
-                c._bind_pass(c._kz, p, p._ftensors, p._kflags)
+                c._bind_border(c._kz, c._bind_pass(c._kz, p, p._ftensors, p._kflags), p)
             c.__class__ = _MEMBER[type(c)]
 
     def _join_pass(self, i):
@@ -219,6 +219,15 @@ class JoinedContact:
         P = SimpleNamespace(kind=ps[0][2].kind, sec=cat([p.sec + v.n0 for _, v, p in ps]), main=cat([p.main + v.n0 for _, v, p in ps]),
                             out=T[29], parts=[p for _, _, p in ps], s0=s0, m0=m0, _ftensors=T)
         P._kidx = self.members[0][2]._bind_pass(self._kz, ps[0][2], T, ps[0][2]._kflags[:3] + [0])
+        P.host = P.hw = None
+        if any(p.host is not None for _, _, p in ps):          # contact points inside the borders; a design without them has its nodes
+            one = torch.tensor([[1., 0., 0., 0.]], dtype=torch.float64, device=dev)
+            P.host = cat([(p.sec[:, None].expand(-1, 4) if p.host is None else p.host) + v.n0 for _, v, p in ps])
+            P.hw = cat([one.expand(len(p.sec), 4) if p.host is None else p.hw for _, _, p in ps])
+            self._type._bind_border(self._kz, P._kidx, P)
+            for a, (_, _, p) in enumerate(ps):
+                if p.host is not None:
+                    p.hw = P.hw[s0[a]:s0[a + 1]]
         des = torch.as_tensor(np.repeat([k for k, _, _ in ps], ns).astype(np.int32), device=dev)
         xcap = torch.zeros(self.K, dtype=torch.float64, device=dev)
         for k, _, p in ps:

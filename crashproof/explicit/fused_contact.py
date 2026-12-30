@@ -243,6 +243,12 @@ class CompiledContact:
         kz.set_xcap(k, float(getattr(p, 'xcap', 0.)))
         return k
 
+    @staticmethod
+    def _bind_border(kz, k, p):
+        r"""Give the kernels ``kz`` the contact points inside the borders (:mod:`~crashproof.explicit.border_points`) of ``p``, their pass ``k``"""
+        if p.host is not None:
+            kz.set_border(k, p.host.to(torch.int32).contiguous(), p.hw)
+
     def _faces(self, p):
         r"""Solid faces, their depths and the borders of the segments of a node-to-surface pass"""
         return p.solid, p.depth, p.seg_edge_free
@@ -291,6 +297,9 @@ class CompiledContact:
             p._ftensors = T
             p._kflags = [0 if ns else 1, (2 if p.excl_pair else 1) if p.excl_dist is not None else 0, 1 if p.piece is not None else 0, 1 if dedupe else 0]
             p._kidx = self._bind_pass(self._kz, p, T, p._kflags)
+            if p.host is not None:
+                p.hw = p.hw.contiguous().clone()
+            self._bind_border(self._kz, p._kidx, p)
             p._rmax = self._reach(p)
         # surfaces of the deletion switches: cached (block, element, segment) index tensors
         self._alive_idx = {}
@@ -333,6 +342,8 @@ class CompiledContact:
         if getattr(self, '_kz', None) is None:
             return
         self._own_state()
+        for p in self.passes:
+            self._bind_border(self._kz, p._kidx, p)
         f64 = dict(dtype=torch.float64, device=self.dev)
         for name in self._DEV:                      # floats in a file of the torch contact
             v = self.__dict__['_dv_' + name]
@@ -401,6 +412,8 @@ class CompiledContact:
                 seg, node, edge = self._alive(ss, cache)
                 a = node if ks == 'node' else edge
                 p.dsec.copy_(~a[sidx])
+            if p.host is not None and ss.elements:
+                self._leave_facets(p, self._alive(ss, cache)[0])
             if mm is not None and mm.elements:
                 seg, node, edge = self._alive(mm, cache)
                 a = seg if km == 'seg' else edge
@@ -456,7 +469,7 @@ class CompiledContact:
         mlo, mhi = xm.amin(1), xm.amax(1)
         mc = 0.5 * (mlo + mhi)
         me = (0.5 * (mhi - mlo)).amax(1)
-        xs = x[p.sec]
+        xs = p.points(x) if p.kind == 'ns' else x[p.sec]
         if p.kind == 'ns':
             sc, se = xs, torch.zeros(nsec, dtype=x.dtype, device=dev)
         else:
@@ -568,6 +581,11 @@ class CompiledContact:
                 keys.append((off + i) * 8 + s)
                 ea.append(i)
                 eb.append(torch.full_like(i, 8 * p._kidx + s))
+            for s in range(1, 4 if p.host is not None else 1):         # the other nodes of the contact points inside a border
+                nodes.append(p.host[:, s])
+                keys.append((off + i) * 8 + 4 + s)
+                ea.append(i)
+                eb.append(torch.full_like(i, 8 * p._kidx + 4 + s))
             k = torch.arange(len(cj), device=dev)
             if len(cj):
                 mn = p.main[cj.long()]

@@ -127,12 +127,32 @@ struct PassArrays : fexb::DesignRows {
     double grule[4] = {0., 1., INFINITY, 0.};      // smallest gap, scale, largest gap, mesh fraction
     const double* gruled = nullptr;   // (n, 4) the same per design of a batch (row des), or null: grule
     const double *lms = nullptr, *lmm = nullptr;   // smallest edges of the secondary and main entities (igap 3)
+    // contact points of the nodes of a shell border (border_points.py), kind 0 only: nodes and weights (nsec, 4), or null: at the node
+    const int32_t* host = nullptr;
+    const double* hw = nullptr;
 };
 
 struct NodeArrays {
     const double *X0, *u, *v, *mass;
     double *f, *stifn;
 };
+
+// sec_point: contact point of the secondary node i of a node-to-segment pass, for a nodal vector a (nn, 3), plus the vector b if given.
+// Notes: the node itself, or sum_q w_q a_q over the nodes of the facet that holds the point (weights >= 0, sum 1).
+// References: contact.py, _Pass.points (torch reference).
+FEX_HD inline void sec_point(const PassArrays& A, const double* a, const double* b, int i, double* p) {
+    if (!A.host) {
+        const int s = A.sec[i];
+        for (int c = 0; c < 3; c++) p[c] = b ? a[3 * s + c] + b[3 * s + c] : a[3 * s + c];
+        return;
+    }
+    const int32_t* h = A.host + 4 * i;
+    const double* w = A.hw + 4 * i;
+    for (int c = 0; c < 3; c++) {
+        p[c] = 0.;
+        for (int q = 0; q < 4; q++) p[c] += w[q] * (b ? a[3 * h[q] + c] + b[3 * h[q] + c] : a[3 * h[q] + c]);
+    }
+}
 
 // xcap_of: largest gap extension of pen_jump 2 for the secondary entity i.
 // Notes: one value per pass, in a batch the value of the design of the entity.
@@ -363,8 +383,11 @@ FEX_HD inline double pair_dist(const PassArrays& A, const NodeArrays& N, int i, 
         double xs[4][3], p[3], h[4], xc[3], B[3];
         const int32_t* m = A.main + 4 * j;
         seg_coords(N, m, xs, init);
-        int s = A.sec[i];
-        for (int c = 0; c < 3; c++) p[c] = init ? N.X0[3 * s + c] : N.X0[3 * s + c] + N.u[3 * s + c];
+        if (init) {                    // the initial distance of an exclusion is that of the node
+            for (int c = 0; c < 3; c++) p[c] = N.X0[3 * A.sec[i] + c];
+        } else {
+            sec_point(A, N.X0, N.u, i, p);
+        }
         int kk;
         cp_segment(p, xs, m[2] == m[3], h, xc, kk, B);
         double r[3];
@@ -415,6 +438,18 @@ FEX_HD inline void entity_box(const NodeArrays& N, const int32_t* nd, int k, dou
             double x = N.X0[3 * nd[q] + c] + N.u[3 * nd[q] + c];
             lo[c] = dmin(lo[c], x); hi[c] = dmax(hi[c], x);
         }
+}
+
+// sec_box: bounding box of secondary entity i in the current configuration, (3,) corners [length].
+// Notes: of the contact point for a node-to-segment pass (sec_point).
+// References: none.
+FEX_HD inline void sec_box(const PassArrays& A, const NodeArrays& N, int i, double* lo, double* hi) {
+    if (!A.host) {
+        entity_box(N, A.sec + A.nss * i, A.nss, lo, hi);
+        return;
+    }
+    sec_point(A, N.X0, N.u, i, lo);
+    for (int c = 0; c < 3; c++) hi[c] = lo[c];
 }
 
 // shift_ext: gap extension of secondary entity i with pen_jump 2 [length].
@@ -539,7 +574,7 @@ template <bool KEEP = false>
 FEX_HD inline void t25_broad(const PassArrays& A, const NodeArrays& N, const Grid& G, int i, int mode,
                              int32_t* cnt, const int32_t* cptr, int32_t* cj) {
     double slo[3], shi[3], ctr[3];
-    entity_box(N, A.sec + A.nss * i, A.nss, slo, shi);
+    sec_box(A, N, i, slo, shi);
     int64_t ic[3];
     for (int c = 0; c < 3; c++) {
         ctr[c] = 0.5 * (slo[c] + shi[c]);
@@ -846,12 +881,12 @@ FEX_HD inline void ns_pair(const T25Params& P, const PassArrays& A, const NodeAr
         bool behind;
         if (fabs(side_i) > 1.5) behind = (side_ref > 0 ? 1. : -1.) != side_now;
         else {
-            double dl[3];
-            const int32_t is = A.sec[i];
+            double dl[3], vs[3];
+            sec_point(A, N.v, nullptr, i, vs);
             for (int c = 0; c < 3; c++) {
                 double vm = h[0] * N.v[3 * m[0] + c];
                 for (int q = 1; q < 4; q++) vm = vm + h[q] * N.v[3 * m[q] + c];
-                dl[c] = (N.v[3 * is + c] - vm) * dt;
+                dl[c] = (vs[c] - vm) * dt;
             }
             behind = ((sd >= 0) != (sd - dot3(dl, nseg) >= 0)) && d <= norm3(dl);
         }
@@ -975,6 +1010,7 @@ FEX_HD inline void pair_forces(const T25Params& P, const PassArrays& A, const No
         ms = (a == 0) ? ws[0] * N.mass[sn[0]] : ms + ws[a] * N.mass[sn[a]];
         for (int c = 0; c < 3; c++) vs[c] = (a == 0) ? ws[0] * N.v[3 * sn[0] + c] : vs[c] + ws[a] * N.v[3 * sn[a] + c];
     }
+    if (A.host) sec_point(A, N.v, nullptr, i, vs);       // the mass stays that of the node
     for (int q = 0; q < A.nms; q++) {
         mm = (q == 0) ? wm[0] * N.mass[mn[0]] : mm + wm[q] * N.mass[mn[q]];
         for (int c = 0; c < 3; c++) vm[c] = (q == 0) ? wm[0] * N.v[3 * mn[0] + c] : vm[c] + wm[q] * N.v[3 * mn[q] + c];
@@ -1004,7 +1040,7 @@ FEX_HD inline void pair_forces(const T25Params& P, const PassArrays& A, const No
                 const int32_t* m0 = A.main + A.nms * j0;
                 double d0[3];
                 for (int c = 0; c < 3; c++) {
-                    double us = a[3] * N.v[3 * sn[0] + c], um = a[5] * N.v[3 * m0[0] + c];
+                    double us = A.host ? vs[c] : a[3] * N.v[3 * sn[0] + c], um = a[5] * N.v[3 * m0[0] + c];
                     for (int q = 1; q < A.nss; q++) us = us + a[3 + q] * N.v[3 * sn[q] + c];
                     for (int q = 1; q < A.nms; q++) um = um + a[5 + q] * N.v[3 * m0[q] + c];
                     d0[c] = us - um;
@@ -1146,7 +1182,7 @@ FEX_HD inline void t25_secondary(const T25Params& P, const PassArrays& A, const 
     best.d = INFINITY;
     if (A.kind == 0) {
         double xp[3], nh[3] = {0., 0., 0.};
-        xnode(N, A.sec[i], xp);
+        sec_point(A, N.X0, N.u, i, xp);
         double side_i = A.side[i];
         int64_t hs = A.hseg[i];
         bool has = (side_i != 0) && (hs >= 0);
@@ -1190,7 +1226,8 @@ FEX_HD inline void t25_secondary(const T25Params& P, const PassArrays& A, const 
 // ------------------------------------------------------------------------------------------
 // Entries acting on node n: ent[nptr[n] .. nptr[n + 1]), ent_a the secondary index (slot <
 // nss) or the candidate index (slot >= nss), ent_b = 8 pass + slot, in the order (pass,
-// secondary, slot) of the torch segmented sum; only the selected pairs contribute.
+// secondary, slot) of the torch segmented sum; only the selected pairs contribute. The nodes 1 to 3 of a
+// contact point inside a border (host) have the slots 5 to 7 and the secondary index.
 struct GatherArrays {
     int nn, npass;
     const int32_t *nptr, *ent_a, *ent_b;
@@ -1216,7 +1253,11 @@ FEX_HD inline void t25_gather(const GatherArrays& G, const PassArrays* passes, c
         int slot = b & 7;
         int i;
         double w;
-        if (slot < A.nss) {
+        if (A.host && (slot == 0 || slot > 4)) {
+            i = a;
+            if (A.sel[i] < 0) continue;
+            w = A.hw[4 * i + (slot ? slot - 4 : 0)];
+        } else if (slot < A.nss) {
             i = a;
             if (A.sel[i] < 0) continue;
             w = A.out[(int64_t)NOUT * i + O_W + slot];

@@ -163,6 +163,7 @@ double loop_near(const T25Params& P, const PassArrays* ps, const GatherArrays& G
         for (int q = 0; q < m; q++) {
             const int i = z.active[q], j = A.cj[A.sel[i]];
             for (int a = 0; a < A.nss; a++) __atomic_fetch_or(mark + A.sec[A.nss * i + a], 1, __ATOMIC_RELAXED);
+            for (int a = 1; A.host && a < 4; a++) __atomic_fetch_or(mark + A.host[4 * i + a], 1, __ATOMIC_RELAXED);
             for (int a = 0; a < A.nms; a++) __atomic_fetch_or(mark + A.main[A.nms * j + a], 1, __ATOMIC_RELAXED);
         }
     }

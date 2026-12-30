@@ -3231,7 +3231,7 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
         if surfs is None:
             continue
         # the laws that keep the energy in folding shells (contact.rst), not those of a Radioss deck
-        ct = Type25(surfs[0], surfs[1], fric=fric, penetration_jump='shift', crossing='passage', idel=1, node_erosion=node_erosion, istf=8, vis_s=VIS_S)
+        ct = Type25(surfs[0], surfs[1], fric=fric, penetration_jump='shift', crossing='passage', idel=1, node_erosion=node_erosion, istf=8, vis_s=VIS_S, border='inside')
         ct.name = 'general contact %s/%s' % (s1, s2 or s1)
         contacts.append(ct)
         made.append(ct)
