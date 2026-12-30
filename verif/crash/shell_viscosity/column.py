@@ -6,9 +6,10 @@ In a crash model ``ALLVD`` of Abaqus also has the damping of the contact; here i
 
 Usage::
 
-    python column.py deck CASE DECK.inp      # CASE: plastic or elastic
+    python column.py deck CASE DECK.inp [VARIANT]      # CASE: plastic or elastic; a variant of VARIANTS
     python column.py store PLASTIC.json ELASTIC.json   # files of read_odb.py of the two runs -> column.json
     python column.py compare                 # crashproof against column.json, some seconds
+    python column.py variants                # plastic work of all variants against Abaqus, 20 seconds
 
 Notes
 -----
@@ -29,10 +30,15 @@ import small_crush  # noqa: E402
 
 T, NAMES = 0.003, ('ALLKE', 'ALLPD', 'ALLVD', 'ALLIE')
 SPEED = dict(plastic=9140., elastic=1000.)
+#: one change of the deck each, to find what the plastic work depends on: text in the deck, its replacement, plastic work of Abaqus after 3 ms (J)
+VARIANTS = {'as it is': ('', '', 1328.8), '3 points': ('1.8, 5', '1.8, 3', 1257.9), '9 points': ('1.8, 5', '1.8, 9', 1323.5),
+            'constant thickness': ('SHELL SECTION, ', 'SHELL SECTION, POISSON=0., ', 1295.4), 'no bulk viscosity': ('0.06, 1.2', '0., 0.', 1332.4),
+            'a tenth of the density': ('2.78e-06', '2.78e-07', 1039.0), 'four times the density': ('2.78e-06', '1.112e-05', 1836.1),
+            'no hardening': ('420000, 683000, 0.73', '420000, 0., 1.', 1187.7), 'no Poisson effect': ('73000000, 0.33', '73000000, 0.', 1419.6)}
 
 
-def deck(case):
-    r"""Lines of the deck of a case"""
+def deck(case, variant='as it is'):
+    r"""Lines of the deck of a case, with the change of one of ``VARIANTS``"""
     P, E = small_crush.parts()[0]['columns']
     E = {k: c for k, c in E.items() if k < 20000}
     P = {i: P[i] for i in sorted({i for c in E.values() for i in c})}
@@ -46,10 +52,13 @@ def deck(case):
     if case == 'plastic':
         L += ['*PLASTIC, HARDENING=JOHNSON COOK', '420000, 683000, 0.73, 0., 0., 0.']
     L += ['*AMPLITUDE, NAME=R, DEFINITION=SMOOTH STEP', '0., 0., 0.0003, 1., 1., 1.']
-    return L + decks.step(T, (), ['*BOUNDARY', 'base, 1, 6', '*BOUNDARY, TYPE=VELOCITY, AMPLITUDE=R', 'top, 1, 2', 'top, 3, 3, %g' % -SPEED[case], 'top, 4, 6'], n=30)
+    L += decks.step(T, (), ['*BOUNDARY', 'base, 1, 6', '*BOUNDARY, TYPE=VELOCITY, AMPLITUDE=R', 'top, 1, 2', 'top, 3, 3, %g' % -SPEED[case], 'top, 4, 6'], n=30)
+    a, b, _ = VARIANTS[variant]
+    assert any(a in x for x in L)
+    return [x.replace(a, b) if a else x for x in L]
 
 
-def run(case, b1=None, **options):
+def run(case, b1=None, variant='as it is', **options):
     r"""The case in crashproof, as an entry of ``column.json``; b1: another coefficient than that of the deck; options: attributes of the shells to change"""
     from crashproof.explicit.from_abaqus import model_from_abaqus
     from crashproof.explicit.fused_shell import fuse_model
@@ -57,7 +66,7 @@ def run(case, b1=None, **options):
     with tempfile.TemporaryDirectory() as d, warnings.catch_warnings():
         warnings.simplefilter('ignore')
         with open(os.path.join(d, 'column.inp'), 'w') as f:
-            f.write('\n'.join(small_crush.coefficient(deck(case), b1)) + '\n')
+            f.write('\n'.join(small_crush.coefficient(deck(case, variant), b1)) + '\n')
         m = model_from_abaqus(f.name)
     for k, v in options.items():
         setattr(m.blocks[0], k, v)
@@ -77,7 +86,11 @@ def run(case, b1=None, **options):
 def main(a):
     if a[:1] == ['deck']:
         with open(a[2], 'w') as f:
-            f.write('\n'.join(deck(a[1])) + '\n')
+            f.write('\n'.join(deck(a[1], *a[3:])) + '\n')
+    elif a == ['variants']:
+        for name, (_, _, r) in VARIANTS.items():
+            q = run('plastic', variant=name)['ALLPD'][-1]
+            print('%-24s %8.1f J, Abaqus %8.1f J, %+.1f %%' % (name, q, r, 100. * (q / r - 1.)), flush=True)
     elif a[:1] == ['store']:
         out = {}
         for case, path in zip(('plastic', 'elastic'), a[1:]):
