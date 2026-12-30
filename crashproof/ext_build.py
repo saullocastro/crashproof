@@ -72,7 +72,8 @@ MODULES = {
     'cpu': (['fex_cpu.cpp', 'fex_cpu_loops.cpp'], _CCF, True),
     'cuda': (['fex_cuda.cpp'] + ['fex_cuda_k%s.cu' % k for k in 'ngojcs'], _CCF, False),
     'solid_cpu': (['fex_solid_cpu.cpp', 'fex_solid_loops3d.cpp', 'fex_solid_loops_pt4.cpp', 'fex_solid_loops_pt10.cpp',
-                   'fex_solid_loops_pt6.cpp'], [], True),
+                   'fex_solid_loops_pt6.cpp', 'fex_solid_v_loops.cpp', 'fex_solid_v_loops_avx2.cpp', 'fex_solid_v_loops_avx512.cpp'],
+                  ['-ffp-contract=off'], True),
     'solid_cuda': (['fex_solid_cuda.cpp', 'fex_solid_k3d.cu', 'fex_solid_kpt4.cu', 'fex_solid_kpt10.cu',
                     'fex_solid_kpt6.cu', 'fex_solid_kfoam.cu'], [], False),
     'shell_cpu': (['fex_shell_cpu.cpp'] + ['fex_shell_loops%d.cpp' % k for k in range(6)]

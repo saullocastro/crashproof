@@ -847,11 +847,16 @@ class FusedHex8R(Hex8R):
                                           self.E0, self.a0, tab, self.fe, self.dte, self.edmd,
                                           _opt(self, '_b0V', dev)]
         self._blk = _ext(dev).HexBlock(self._T, self._params(extra))
+        self._dt_of = None
 
     def _stable_dt_compiled(self, solver):
         r"""Element time steps on the current geometry (``time_step = 'current'``), compiled
         (see :meth:`Hex8R._stable_dt_current <crashproof.explicit.hex8r.Hex8R._stable_dt_current>`:
-        the same expression, one thread per element, no torch gradient evaluation)"""
+        the same expression, one thread per element, no torch gradient evaluation). The vector loops of the CPU write them
+        with the forces: they hold until the positions, the velocities or the active elements change."""
+        if self._dt_of is not None and self._dt_of == self._dt_state(solver):
+            return self.dte
+        self._dt_of = None
         self._blk.dt(solver.X0.contiguous(), solver.u.contiguous(), solver.v.contiguous())
         return self.dte
 
@@ -869,6 +874,22 @@ class FusedHex8R(Hex8R):
     def _alpha(self, dt):
         return _alpha_of(self.material, dt)
 
+    def _dt_state(self, s):
+        r"""What the element time steps depend on: tensors and their versions"""
+        return tuple((id(x), x._version) for x in (s.u, s.v, self.active))
+
+    @property
+    def isa(self):
+        r"""Loops of the block on the CPU: ``'avx512'``, ``'avx2'`` or ``'base'``, vector loops (``csrc/fex_solid_v.h``: elastic and
+        Johnson-Cook J2 points without failure model and heating, mean gradients) with the best instruction set of the processor, the
+        same bits for each; ``'scalar'``, one element at a time, the instance that CUDA compiles, which also takes the other settings. To be
+        set after ``setup``. ``'cuda'`` on the GPU."""
+        return getattr(self._blk, 'isa', 'cuda')
+
+    @isa.setter
+    def isa(self, name):
+        self._blk.isa, self._dt_of = name, None
+
     def forces(self, s, dt):
         r"""Internal forces at the end of the increment, compiled (see
         :meth:`Hex8R.forces <crashproof.explicit.hex8r.Hex8R.forces>`): updates the block state in
@@ -883,6 +904,7 @@ class FusedHex8R(Hex8R):
         """
         self._blk.forces(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, float(dt),
                          float(self._alpha(dt)))
+        self._dt_of = self._dt_state(s) if self.isa not in ('scalar', 'cuda') else None
 
     def forces_dev(self, s, dt):
         r""":meth:`forces` with the increment ``dt`` a device scalar (device-time mode of the
@@ -897,6 +919,7 @@ class FusedHex8R(Hex8R):
         """
         dtv = torch.stack([dt, _alpha_dev(self.material, dt)], -1)
         self._blk.forces_dev(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, dtv)
+        self._dt_of = self._dt_state(s) if self.isa not in ('scalar', 'cuda') else None
 
 
 class FusedHex8RAxes(FusedHex8R, Hex8RAxes):

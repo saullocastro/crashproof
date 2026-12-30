@@ -9,6 +9,17 @@
 
 namespace fexv {
 void loop_hex(const HexParams& P, const HexArrays& S, double dt, double alpha);
+// hex_v_ok: whether the vector loops of fex_solid_v.h (namespaces hv_*: instruction sets) take the block: mean gradients, elastic or
+// Johnson-Cook J2 points without failure model and heating.
+inline bool hex_v_ok(const HexParams& P) {
+    const SolidMat& M = P.m;
+    return P.grad == 0 && !M.x.fm && !M.x.therm && (M.type == 0 || (M.type == 1 && M.htype == 0 && P.nsv >= 4));
+}
+#define FEX_HV_DECL(ns) namespace ns { void loop_hex(const HexParams& P, const HexArrays& S, double dt, double alpha); \
+                                       void loop_hex_dt(const HexParams& P, const HexArrays& S); }
+FEX_HV_DECL(hv_base)
+FEX_HV_DECL(hv_avx2)
+FEX_HV_DECL(hv_avx512)
 // Hex8R and Tet4 with a foam or honeycomb material (P.m.type 4, 5)
 void loop_hex_foam(const HexParams& P, const HexArrays& S, double dt, double alpha);
 void loop_tet_foam(const TetParams& P, const TetArrays& S, double dt, double alpha);
