@@ -402,8 +402,8 @@ def main(argv=None):
     argv : list of str, optional
         Arguments. Default ``None``: those of the process.
     """
-    cpu = ['solid_cpu', 'shell_cpu', 'contact_cpu', 'cpu', 'cpu_fp32', 'cpu_mixed', 'rigid_cpu', 'line_cpu']
-    cuda = ['cuda', 'cuda_fp32', 'cuda_mixed', 'shell_cuda', 'solid_cuda', 'contact_cuda', 'rigid_cuda',
+    cpu = ['solid_cpu', 'shell_cpu', 'shell4fi_cpu', 'contact_cpu', 'cpu', 'cpu_fp32', 'cpu_mixed', 'rigid_cpu', 'line_cpu']
+    cuda = ['cuda', 'cuda_fp32', 'cuda_mixed', 'shell_cuda', 'shell4fi_cuda', 'solid_cuda', 'contact_cuda', 'rigid_cuda',
             'line_cuda']
     ap = argparse.ArgumentParser(prog='python -m crashproof.ext_build',
                                  description='Build the compiled extensions of crashproof into $FEX_BUILD_DIR.')

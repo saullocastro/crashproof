@@ -222,6 +222,7 @@ def test_crushed_tube():
 
 # ------------------------------------------------------------------------------------------------------------------
 def test_fuse_model_takes_it_and_gives_the_reason_when_not():
+    r"""``fuse_model`` switches the block for the materials it has; other blocks stay in torch, ``why_not`` names what is missing"""
     conn = np.array([[0, 1, 2, 3]])
     ortho = OrthotropicPlaneStress(100., 10., .3, 5., 1.6e-6)
     ok = [(jc(), {}), (ElasticPlaneStress(70., .3, 2.7e-6), {}), (jc(), dict(N=15))]

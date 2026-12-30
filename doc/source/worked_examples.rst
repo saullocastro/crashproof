@@ -27,7 +27,7 @@ feature; ``tut_`` are longer tutorials.
         dependence
       - Johnson and Cook (1983), computed and measured shapes
     * - :doc:`notebooks/ex_cantilever_shell_dynamic`
-      - Shell4 and ShellQEPH under a suddenly applied load
+      - Shell4, ShellQEPH and Shell4FI under a suddenly applied load
       - beam theory: deflection, period, tip history
     * - :doc:`notebooks/ex_radioss_deck_tube_crush`
       - reading an OpenRadioss deck; the run folder in JSON and HDF5, for

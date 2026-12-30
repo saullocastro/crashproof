@@ -17,13 +17,37 @@
 
 template <class T> struct Lanes;
 template <> struct Lanes<double> { static constexpr int W = 1; typedef bool Mask; };
+// sel: a where the mask holds, else b.
+// Notes: both values are evaluated.
+// References: none (elementary algebra).
 FEX_HD inline double sel(bool m, double a, double b) { return m ? a : b; }
+// any: 1 if the mask holds in a lane.
+// Notes: ends the iterations of a group of elements.
+// References: none (elementary algebra).
 FEX_HD inline bool any(bool m) { return m; }
+// vsqrt: square root.
+// Notes: correctly rounded, as IEEE 754 requires, in every version.
+// References: none (elementary algebra).
 FEX_HD inline double vsqrt(double a) { return sqrt(a); }
+// vabs: absolute value.
+// Notes: the vector version clears the sign bit.
+// References: none (elementary algebra).
 FEX_HD inline double vabs(double a) { return fabs(a); }
+// vlog: natural logarithm of a positive number (one element: the function of the library).
+// Notes: equal to the vector version to round-off.
+// References: none (elementary algebra).
 FEX_HD inline double vlog(double a) { return log(a); }
+// vpow: a^n, a >= 0 (one element: the function of the library).
+// Notes: equal to the vector version to round-off.
+// References: none (elementary algebra).
 FEX_HD inline double vpow(double a, double n) { return pow(a, n); }
+// lane: value of the lane l.
+// Notes: the number itself for one element.
+// References: none (elementary algebra).
 FEX_HD inline double lane(double a, int) { return a; }
+// set_lane: write the lane l.
+// Notes: for loads of values that are not next to each other.
+// References: none (elementary algebra).
 FEX_HD inline void set_lane(double& a, int, double x) { a = x; }
 
 #ifdef FEX_VL
@@ -31,27 +55,37 @@ typedef double V __attribute__((vector_size(8 * FEX_VL)));
 typedef long long VI __attribute__((vector_size(8 * FEX_VL)));
 typedef unsigned long long VU __attribute__((vector_size(8 * FEX_VL)));
 template <> struct Lanes<V> { static constexpr int W = FEX_VL; typedef VI Mask; };
+// sel (vector): lane by lane
 inline V sel(VI m, V a, V b) { return m ? a : b; }
+// lane (vector): element l of the register
 inline double lane(V a, int l) { return a[l]; }
+// set_lane (vector): element l of the register
 inline void set_lane(V& a, int l, double x) { a[l] = x; }
 #if FEX_VL == 8
+// any (AVX-512): test of the eight lanes
 inline bool any(VI m) { return _mm512_test_epi64_mask((__m512i)m, (__m512i)m) != 0; }
+// vsqrt (AVX-512)
 inline V vsqrt(V a) { return (V)_mm512_sqrt_pd((__m512d)a); }
 #elif FEX_VL == 4
+// any (AVX2): the sign bits of the four lanes
 inline bool any(VI m) { return _mm256_movemask_pd((__m256d)m) != 0; }
+// vsqrt (AVX2)
 inline V vsqrt(V a) { return (V)_mm256_sqrt_pd((__m256d)a); }
 #else
+// any: or of the lanes
 inline bool any(VI m) {
     long long r = 0;
     for (int l = 0; l < FEX_VL; l++) r |= m[l];
     return r != 0;
 }
+// vsqrt: lane by lane
 inline V vsqrt(V a) {
     V r;
     for (int l = 0; l < FEX_VL; l++) r[l] = __builtin_sqrt(a[l]);
     return r;
 }
 #endif
+// vabs (vector): without the sign bit
 inline V vabs(V a) { return (V)((VI)a & 0x7fffffffffffffffLL); }
 
 // vlog: natural logarithm of positive normal numbers.
@@ -97,5 +131,11 @@ inline V vpow(V a, double n) {
 }
 #endif
 
+// vmax: larger of two values, lane by lane.
+// Notes: with a NaN the second argument.
+// References: none (elementary algebra).
 template <class T> FEX_HD inline T vmax(T a, T b) { return sel(a > b, a, b); }
+// vmin: smaller of two values, lane by lane.
+// Notes: with a NaN the second argument.
+// References: none (elementary algebra).
 template <class T> FEX_HD inline T vmin(T a, T b) { return sel(a < b, a, b); }

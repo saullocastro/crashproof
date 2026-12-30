@@ -23,24 +23,42 @@
 
 constexpr double FI_G = 0.57735026918962576;                    // 1 / sqrt(3)
 // coordinates of the point g: the Gauss points 0 to 3, the centre 4 (no arrays: they are not visible in device code)
+// fi_xi: first coordinate of the point g.
+// Notes: order of the Gauss points as _PTS of shell4fi.py.
+// References:
+//   shell4fi.py, _PTS (torch reference).
 FEX_HD inline double fi_xi(int g) { return g == 4 ? 0. : (g == 1 || g == 2 ? FI_G : -FI_G); }
+// fi_eta: second coordinate of the point g.
+// Notes: see fi_xi.
+// References:
+//   shell4fi.py, _PTS (torch reference).
 FEX_HD inline double fi_eta(int g) { return g == 4 ? 0. : (g >= 2 ? FI_G : -FI_G); }
 
+// dot: scalar product of two vectors.
+// Notes: summed from the first component on.
+// References: none (elementary algebra).
 template <class T> FEX_HD inline T dot(const T* a, const T* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+// cross: c = a x b.
+// Notes: c must not alias a or b.
+// References: none (elementary algebra).
 template <class T> FEX_HD inline void cross(const T* a, const T* b, T* c) {
     c[0] = a[1] * b[2] - a[2] * b[1];
     c[1] = a[2] * b[0] - a[0] * b[2];
     c[2] = a[0] * b[1] - a[1] * b[0];
 }
 
-// modes: q0, qx, qy, qh of the nodal field a (4, 3)
+// modes: q0, qx, qy, qh of the nodal field a (4, 3).
+// Notes: qx = sum xi_I a_I / 4 and so on; h_I = xi_I eta_I = 1, -1, 1, -1.
+// References: none (Hadamard transform of the bilinear shape functions).
 template <class T> FEX_HD inline void modes(const T a[4][3], T m[4][3]) {
     for (int i = 0; i < 3; i++) {
         const T s = a[0][i] + a[2][i], d = a[2][i] - a[0][i], p = a[1][i] + a[3][i], q = a[1][i] - a[3][i];
         m[0][i] = 0.25 * (s + p); m[1][i] = 0.25 * (d + q); m[2][i] = 0.25 * (d - q); m[3][i] = 0.25 * (s - p);
     }
 }
-// add_modes: transpose of modes; nodal forces a += the forces conjugate to the four modes
+// add_modes: transpose of modes; nodal forces a += the forces conjugate to the four modes.
+// Notes: a_I += (m0 + xi_I mx + eta_I my + h_I mh) / 4.
+// References: none (elementary algebra).
 template <class T> FEX_HD inline void add_modes(const T m[4][3], T a[4][3]) {
     for (int i = 0; i < 3; i++) {
         const T s = 0.25 * (m[0][i] + m[3][i]), d = 0.25 * (m[1][i] + m[2][i]);
@@ -51,7 +69,10 @@ template <class T> FEX_HD inline void add_modes(const T m[4][3], T a[4][3]) {
 }
 
 // fi_frame: element axes R (rows e1, e2, n: Shell4.local_frame, 'bisector') and nodal positions x in them,
-// from their mean
+// from their mean.
+// Notes: n along the product of the mid-lines g1, g2; e1 the bisector of g1 and g2 x n.
+// References:
+//   shell4.py, Shell4.local_frame (torch reference).
 template <class T> FEX_HD inline void fi_frame(const T xe[4][3], T R[3][3], T x[4][3]) {
     T g1[3], g2[3], n3[3], c[3];
     for (int i = 0; i < 3; i++) {
@@ -77,7 +98,10 @@ template <class T> FEX_HD inline void fi_frame(const T xe[4][3], T R[3][3], T x[
         for (int i = 0; i < 3; i++) x[a][i] = dot(R[i], d[a]);
 }
 
-// fi_charlen: length of the time step (Shell4FI.char_length), nodal positions x in the element axes
+// fi_charlen: length of the time step, nodal positions x in the element axes.
+// Notes: as qeph_charlen (fex_shell.h) with 4/3 in place of 5/4.
+// References:
+//   shell4fi.py, Shell4FI.char_length (torch reference).
 template <class T> FEX_HD inline T fi_charlen(const T x[4][3]) {
     const T A = 0.5 * ((x[2][0] - x[0][0]) * (x[3][1] - x[1][1]) - (x[3][0] - x[1][0]) * (x[2][1] - x[0][1]));
     const T rx = (x[1][0] + x[2][0]) - (x[0][0] + x[3][0]), ry = (x[1][1] + x[2][1]) - (x[0][1] + x[3][1]);
@@ -98,7 +122,10 @@ template <class T> FEX_HD inline T fi_charlen(const T x[4][3]) {
 //   C     C[i][k] = G^i . d,k (k = xi, eta)
 template <class T> struct FiPoint { T t[3][3], j, idn, ga[2], gb[2], gc[2], C[3][2]; };
 
-// fi_point: geometry at (xi, eta) from the modes of the positions (X) and of the nodal normals (D)
+// fi_point: geometry at (xi, eta) from the modes of the positions (X) and of the nodal normals (D).
+// Notes: F0 = [g1, g2, d], its inverse from the cross products of the columns.
+// References:
+//   shell4fi.py, Shell4FI._kinematics (torch reference).
 template <class T>
 FEX_HD inline void fi_point(const ShellParams& P, const T X[4][3], const T D[4][3], double xi, double eta, FiPoint<T>& p) {
     T g1[3], g2[3], d[3], d1[3], d2[3], G[3][3];
@@ -135,7 +162,10 @@ FEX_HD inline void fi_point(const ShellParams& P, const T X[4][3], const T D[4][
     }
 }
 
-// fi_rates: gradients at the point, axes of the point: L0 (3, 2) = t_a . L0 t_b; with bend L1 (2, 2)
+// fi_rates: gradients at the point, axes of the point: L0 (3, 2) = t_a . L0 t_b; with bend L1 (2, 2).
+// Notes: L0 = v,xi G^1 + v,eta G^2 + beta G^3 (dyads); L1 = sum_k (beta,k - C1k v,xi - C2k v,eta - C3k beta) G^k.
+// References:
+//   shell4fi.py, Shell4FI.forces (torch reference).
 template <class T>
 FEX_HD inline void fi_rates(const FiPoint<T>& p, const T U[4][3], const T B[4][3], double xi, double eta, bool bend,
                             T L0[3][2], T L1[2][2]) {
@@ -159,7 +189,10 @@ FEX_HD inline void fi_rates(const FiPoint<T>& p, const T U[4][3], const T B[4][3
 }
 
 // fi_add_forces: transpose of fi_rates; the forces conjugate to the modes of v (FV) and beta (FB) from the
-// generalised stresses S0 (conjugate to L0[a][b], a < 2) and, with bend, S1 (to L1)
+// generalised stresses S0 (conjugate to L0[a][b], a < 2) and, with bend, S1 (to L1).
+// Notes: S0 is not symmetric with the drilling stress.
+// References:
+//   shell4fi.py, Shell4FI.forces (torch reference).
 template <class T>
 FEX_HD inline void fi_add_forces(const FiPoint<T>& p, const T S0[2][2], const T S1[2][2], double xi, double eta,
                                  bool bend, T FV[4][3], T FB[4][3]) {
@@ -190,7 +223,10 @@ FEX_HD inline void fi_add_forces(const FiPoint<T>& p, const T S0[2][2], const T 
     }
 }
 
-// fi_slope: hardening slope of the Johnson-Cook law, n b q max(ep, 1e-12)^(n - 1), from pn = ep^n
+// fi_slope: hardening slope of the Johnson-Cook law, n b q max(ep, 1e-12)^(n - 1), from pn = ep^n.
+// Notes: one power serves the stress and the slope: ep^(n - 1) = pn / ep above 1e-12.
+// References:
+//   plane_stress.py, JohnsonCookHardening.flow (torch reference); Johnson and Cook (1985).
 template <class T> FEX_HD inline T fi_slope(const PSMat& M, T ep, T pn, T q) {
     typedef typename Lanes<T>::Mask Mask;
     if (M.n == 1.) return M.b * q;
@@ -200,7 +236,10 @@ template <class T> FEX_HD inline T fi_slope(const PSMat& M, T ep, T pn, T q) {
     return M.n * M.b * q * w;
 }
 
-// fi_curve: value y and slope d at x of the hardening curve k[l] of each lane (interp_curve of fex_solid.h)
+// fi_curve: value y and slope d at x of the hardening curve k[l] of each lane.
+// Notes: as interp_curve of fex_solid.h: linear, the end segments extended. The segment is searched lane by lane.
+// References:
+//   tabulated.py, interp_linear (torch reference).
 template <class T>
 FEX_HD inline void fi_curve(const fexv::SolidMat& C, const double* tab, const int* k, T x, T& y, T& d) {
     T x0 = T{}, x1 = T{}, y0 = T{}, y1 = T{};
@@ -218,6 +257,10 @@ FEX_HD inline void fi_curve(const fexv::SolidMat& C, const double* tab, const in
 // Hardening of the points of a Gauss point: rate factor or, with curves (TAB), the pair of curves around the rate and
 // the position fr between them (tab_flow of fex_solid.h).
 template <class T> struct FiRate { T q, fr; int k[Lanes<T>::W], k1[Lanes<T>::W]; };
+// fi_rate: h of the strain rate.
+// Notes: q = 1 + c ln(max(rate, eps_dot0) / eps_dot0); fr linear or (logi) logarithmic in the rate.
+// References:
+//   plane_stress.py, JohnsonCookHardening.rate_factor; tabulated.py, TabulatedHardening.flow (torch reference).
 template <class T, bool TAB>
 FEX_HD inline void fi_rate(const PSMat& M, const fexv::SolidMat* C, T rate, FiRate<T>& h) {
     if (!TAB) {
@@ -241,7 +284,10 @@ FEX_HD inline void fi_rate(const PSMat& M, const fexv::SolidMat* C, T rate, FiRa
     }
 }
 
-// fi_flow: flow stress s and hardening slope H at the plastic strain ep (jc_flow, tab_flow)
+// fi_flow: flow stress s and hardening slope H at the plastic strain ep.
+// Notes: jc_flow of fex_shell.h, with curves tab_flow of fex_solid.h.
+// References:
+//   plane_stress.py, JohnsonCookHardening.flow; tabulated.py, TabulatedHardening.flow (torch reference).
 template <class T, bool TAB>
 FEX_HD inline void fi_flow(const PSMat& M, const fexv::SolidMat* C, const double* tab, T ep, const FiRate<T>& h, T& s, T& H) {
     if (TAB) {
@@ -267,6 +313,9 @@ FEX_HD inline void fi_flow(const PSMat& M, const fexv::SolidMat* C, const double
 // converged return, as sm_update)
 // Notes: a point below the flow stress needs one power (none before the first yield) and no iteration; the
 //   return runs only when a lane yields, and a lane that has converged keeps its value.
+// References:
+//   plane_stress.py, J2JohnsonCookPlaneStress.update; tabulated.py, TabulatedJ2PlaneStress.update (torch
+//   reference); Simo and Taylor (1986), plane-stress return mapping.
 template <class T, bool TAB>
 FEX_HD inline void fi_j2(const PSMat& M, const fexv::SolidMat* C, const double* tab, const T* d, const T* so, const T* sv,
                          T idt, const FiRate<T>& h, T rate, T alpha, T* s, T* sv1, T& dener, T& ezz) {
@@ -350,18 +399,25 @@ FEX_HD inline void fi_j2(const PSMat& M, const fexv::SolidMat* C, const double* 
     sv1[2] = syn;
 }
 
-// fi_get, fi_put: values of the lanes of a batch, one array entry per element at the distance st
-// Notes: a short batch (nl < W) fills its lanes with the last element and does not write them.
+// fi_get: values of the lanes of a batch, one array entry per element at the distance st.
+// Notes: a short batch (nl < W) fills its lanes with the last element.
+// References: none (array access).
 template <class T> FEX_HD inline T fi_get(const double* a, long st, int nl) {
     T r = T{};
     for (int l = 0; l < Lanes<T>::W; l++) set_lane(r, l, a[st * (l < nl ? l : nl - 1)]);
     return r;
 }
+// fi_put: write the lanes of a batch, the counterpart of fi_get.
+// Notes: only the nl lanes that belong to an element.
+// References: none (array access).
 template <class T> FEX_HD inline void fi_put(double* a, long st, int nl, T v) {
     for (int l = 0; l < nl; l++) a[st * l] = lane(v, l);
 }
 
-// fi_batch: one increment of the elements e .. e + nl - 1 (Shell4FI.forces)
+// fi_batch: one increment of the elements e .. e + nl - 1.
+// Notes: writes only the rows of these elements; the nodal sums are in gather_node.
+// References:
+//   shell4fi.py, Shell4FI.forces, _resultants and _drilling (torch reference).
 template <class T, int MAT>
 FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const FiArrays& F, int e, int nl, double dt0,
                             double alpha0) {
@@ -675,7 +731,10 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
     }
 }
 
-// fi_dt: time steps of the elements e .. e + nl - 1 on the current geometry (Shell4FI.stable_dt_current)
+// fi_dt: time steps of the elements e .. e + nl - 1 on the current geometry.
+// Notes: INFINITY for a deleted element.
+// References:
+//   shell4fi.py, Shell4FI.stable_dt_current (torch reference).
 template <class T>
 FEX_HD inline void fi_dt(const ShellParams& P, const ShellArrays& S, int e, int nl) {
     T xe[4][3], R[3][3], x[4][3];

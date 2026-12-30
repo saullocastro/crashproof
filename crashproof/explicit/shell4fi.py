@@ -260,6 +260,9 @@ class Shell4FI:
     and 0 here. The engine reduces the time step by `\sqrt{1 + d_n^2} - d_n` (the starter
     does not).
 
+    **Compiled version**: :class:`~crashproof.explicit.fused_shell.FusedShell4FI`, for elastic and J2 materials
+    (:func:`~crashproof.explicit.fused_shell.fuse_model`).
+
     Limits: no hourglass control is needed and none is applied; no offset; no ``Ismstr``
     options; transverse shear elastic; the bending part of the OpenRadioss ``dn`` is not
     reproduced; for strongly warped elements (single element twisted to a corner deflection of

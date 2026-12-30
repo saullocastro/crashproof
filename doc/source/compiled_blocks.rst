@@ -402,7 +402,7 @@ their plane-stress form. The settings are in the device buffer of the block,
 so the kernel arguments do not grow. Checked against torch by
 ``verif/crash/fused/check_shell_fail.py`` and ``tests/test_fused_shell_fail.py``.
 A FailureMaterial on layered sections, two DuctileDamage criteria and more than six criteria
-stay in torch with the reason, and so does the block ``Shell4FI`` with any material.
+stay in torch with the reason.
 
 Anisotropic sheet plasticity
 (:class:`~crashproof.explicit.anisotropic.AnisotropicPlaneStress`, see :doc:`metals`: Hill,
@@ -417,6 +417,85 @@ above (``csrc/fex_shell_tri.h``: its own kinematics, the same integration throug
 so a mesh of quadrilaterals and triangles is compiled as a whole. Only its time step on the
 damaged moduli (``set_dt_delete(damaged=True)``) stays in torch. Both are checked against torch by
 ``verif/crash/fused/check_shell3_aniso.py`` and ``tests/test_fused_shell3.py``.
+
+.. _compiled-shell4fi:
+
+The fully integrated shell :class:`~crashproof.explicit.shell4fi.Shell4FI` (``S4`` of Abaqus decks) has a kernel of its own,
+``csrc/fex_shell_fi.h``, for the elastic and the J2 materials (Johnson-Cook, tabulated, heated, alone or in a FailureMaterial) with 1
+to 15 points through the thickness. Layered sections and anisotropic sheets on it stay in torch with the reason. On the CPU each thread
+works on 2, 4 or 8 elements at a time, as the vector registers of the processor allow; the choice is made at run time and changes
+no bit of the result. Time per element, increment and thread, in microseconds, 5 points through the thickness, Johnson-Cook
+plasticity with a strain-rate factor (150,000 elements, Xeon Gold 5218 with AVX-512, a node
+that others used too; ``verif/crash/fused/time_shell4fi.py``):
+
+.. list-table::
+    :header-rows: 1
+    :widths: 44 14 14 14 14
+
+    * - Threads
+      - 1
+      - 2
+      - 4
+      - 8
+    * - ``Shell4FI``, no element flows
+      - 1.10
+      - 1.13
+      - 1.19
+      - 1.26
+    * - ``Shell4FI``, a tenth of the elements flows
+      - 1.37
+      - 1.39
+      - 1.44
+      - 1.50
+    * - ``Shell4FI``, all flow
+      - 3.63
+      - 3.55
+      - 3.48
+      - 3.66
+    * - ``ShellQEPH``, no element flows
+      - 3.32
+      - 3.38
+      - 3.64
+      - 3.65
+    * - ``ShellQEPH``, a tenth
+      - 3.65
+      - 4.23
+      - 4.76
+      - 6.50
+    * - ``ShellQEPH``, all
+      - 6.39
+      - 6.47
+      - 7.08
+      - 7.28
+    * - ``Shell4``, no element flows
+      - 2.22
+      - 2.31
+      - 2.33
+      - 2.46
+    * - ``Shell4``, all
+      - 5.13
+      - 5.26
+      - 5.49
+      - 5.91
+    * - ``Shell4FI`` in torch, no element flows
+      - 32.1
+      -
+      -
+      - 44.9
+    * - ``Shell4FI`` in torch, all
+      - 158
+      -
+      -
+      - 193
+
+The four Gauss points cost less here than the single one of ``ShellQEPH``, because that kernel takes one element at a time. What
+limits the speed now: in elastic elements about half the time is kinematics and forces, the rest reading and writing the
+stresses and state variables of the 20 points and one power per point; in flowing elements the iterations of the return, each with a
+logarithm, an exponential, a square root and several divisions that wait for each other. Elements that flow together are
+often neighbours, so the threads take alternating groups of elements. With AVX2 the times are 1.34 and
+4.95 (no element flows, all flow; 4 threads), with SSE2 1.78 and 7.41. A hardening curve takes 1.18 and 3.18 (``ShellQEPH``: 1.36 and 2.16).
+Heated materials and failure criteria are updated point by point, without the vector registers.
+Checked against torch by ``verif/crash/fused/check_shell4fi.py`` and ``tests/test_fused_shell4fi.py``.
 :ref:`performance-compiled-inventory` lists what is compiled.
 
 

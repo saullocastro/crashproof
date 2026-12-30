@@ -2,9 +2,9 @@ r"""
 Compiled shell blocks (:mod:`crashproof.explicit.fused_shell`)
 ==============================================================
 
-:class:`FusedShell4`, :class:`FusedShellQEPH` and :class:`FusedShell3` are
-:class:`~crashproof.explicit.shell4.Shell4`, :class:`~crashproof.explicit.shell4.ShellQEPH` and
-:class:`~crashproof.explicit.shell3.Shell3` whose ``forces`` and ``stable_dt_current`` run in a compiled extension (``csrc/fex_shell.h``, one thread per element, CPU with OpenMP or
+:class:`FusedShell4`, :class:`FusedShellQEPH`, :class:`FusedShell3` and :class:`FusedShell4FI` are
+:class:`~crashproof.explicit.shell4.Shell4`, :class:`~crashproof.explicit.shell4.ShellQEPH`,
+:class:`~crashproof.explicit.shell3.Shell3` and :class:`~crashproof.explicit.shell4fi.Shell4FI` whose ``forces`` and ``stable_dt_current`` run in a compiled extension (``csrc/fex_shell.h``, one thread per element, CPU with OpenMP or
 CUDA) instead of vectorised torch. The solver (:class:`~crashproof.explicit.solver.CrashSolver`)
 is unchanged: it calls ``block.forces(solver, dt)`` as for the torch blocks. The results equal
 those of the torch blocks to round-off.
@@ -44,7 +44,7 @@ FailureMaterial around any of these J2 materials with 1 to 6 criteria of
 :mod:`crashproof.explicit.failure` and at most one
 :class:`~crashproof.explicit.ductile.DuctileDamage`, in any order (see *General failure*); :class:`~crashproof.explicit.anisotropic.AnisotropicPlaneStress` (Hill, Barlat 1989,
 Yld2000-2d, every hardening, rate definition and return), alone or in such a FailureMaterial (see *Anisotropic
-yield*); thickness update, erosion, all options of the three blocks except the damage-reduced time step
+yield*); thickness update, erosion, all options of the blocks except the damage-reduced time step
 (``set_dt_delete(damaged=True)``) of Shell3. Not supported: other materials and ply materials (e.g. Puck with ``method='search'``, subclasses;
 :func:`fuse_model` leaves such blocks in torch and :func:`why_not` gives the reason). The
 attributes ``_sv_old`` of the torch blocks and ``material.last_yield`` are not maintained.
@@ -120,6 +120,29 @@ through-thickness integration of the quadrilaterals (the same code, template ins
 4, 5), so every material above is available to it. Layered sections without ccf3d plies use the instance 2, FLD-only
 FailureMaterials the instance 4. As in torch, the time step is that of the initial geometry, or less where an element has become stiffer
 (``Shell3.stable_dt_current``); with a time-step option (``dt_delete``, ``dt_delete_ratio``) it is that of the current size.
+
+**Fully integrated shell.** ``csrc/fex_shell_fi.h`` is a kernel of its own, in the modules ``shell4fi_cpu`` and
+``shell4fi_cuda``. It takes elastic and J2 materials (Johnson-Cook, tabulated, heated), alone or in a
+FailureMaterial, with 1 to ``MAXN_FI = 15`` points; layered sections and anisotropic sheets stay in torch. The
+bilinear fields enter by their four modes, `q(\xi, \eta) = q_0 + \xi q_x + \eta q_y + \xi\eta q_h`, so
+`q_{,\xi} = q_x + \eta q_h` and `q_{,\eta} = q_y + \xi q_h`, and with the rows `\boldsymbol G^i` of
+`\boldsymbol F_0^{-1}` and `C_{ik} = \boldsymbol G^i \cdot \boldsymbol d_{,k}` the gradients of
+:class:`~crashproof.explicit.shell4fi.Shell4FI` are
+
+.. math::
+    \boldsymbol L_0 = \boldsymbol v_{,\xi} \otimes \boldsymbol G^1 + \boldsymbol v_{,\eta} \otimes \boldsymbol G^2
+    + \boldsymbol\beta \otimes \boldsymbol G^3, \qquad
+    \boldsymbol L_1 = \sum_{k = \xi, \eta} \left(\boldsymbol\beta_{,k} - C_{1k} \boldsymbol v_{,\xi}
+    - C_{2k} \boldsymbol v_{,\eta} - C_{3k} \boldsymbol\beta\right) \otimes \boldsymbol G^k ,
+
+a few dyads per Gauss point in place of nodal operators; the forces are the transpose. On the CPU one thread takes 8, 4 or 2
+elements at a time, by the instruction set that the processor has (AVX-512, AVX2, else SSE2 or NEON; ``csrc/fex_simd.h``).
+Each operation acts on every element alone and there is no fused multiply-add, so the result does not depend on the
+instruction set, the number of threads or the neighbours of an element, bit for bit. A point below the flow stress costs the
+trial stress, one power and one comparison. The return runs only where one of the elements taken together flows. Heated materials,
+materials with tension failure, the tabulated returns other than ``'converged'`` with ``iplas = 1``, and
+FailureMaterials are updated one point after the other by the code of ``LAY = 4``. The damage part of the dissipated energy
+(``edmd``) is not kept, as in the torch block.
 
 **Ply buffer.** The ply materials of a block (``MAXPLY`` ``PlyMat`` and ``MAXPLY``
 ``CCF3DProps``, 27 kB) are copied once, when the block is created, into a ``uint8`` tensor on
@@ -339,7 +362,7 @@ def why_not(block):
 
     Parameters
     ----------
-    block : Shell4, ShellQEPH or Shell3
+    block : Shell4, ShellQEPH, Shell3 or Shell4FI
 
     Returns
     -------
@@ -391,7 +414,8 @@ def supported(block):
     r"""Whether a shell block has a compiled version
 
     The block is a :class:`~crashproof.explicit.shell4.Shell4`,
-    :class:`~crashproof.explicit.shell4.ShellQEPH` or :class:`~crashproof.explicit.shell3.Shell3`, or the
+    :class:`~crashproof.explicit.shell4.ShellQEPH`, :class:`~crashproof.explicit.shell3.Shell3` or
+    :class:`~crashproof.explicit.shell4fi.Shell4FI` (elastic and J2 materials only), or the
     compiled class of one of them (exact types, no other subclass), and its material is one of:
 
     * :class:`~crashproof.explicit.plane_stress.ElasticPlaneStress`;
@@ -847,6 +871,7 @@ class FusedShell4FI(_FusedShellMixin, Shell4FI):
 
     @property
     def isa(self):
+        r"""Instruction set of the loops (see the Attributes of the class)"""
         return self._blk.isa
 
     @isa.setter
@@ -871,7 +896,7 @@ def fuse_model(model, strict=False, solids=True, report=None, lines=True):
     model : CrashModel
         Model, before the solver is created.
     strict : bool, optional
-        Raise for a :class:`Shell4`, :class:`ShellQEPH` or :class:`Shell3` block (and, with
+        Raise for a :class:`Shell4`, :class:`ShellQEPH`, :class:`Shell3` or :class:`Shell4FI` block (and, with
         ``solids``, a block of the types of :func:`~crashproof.explicit.fused_solid.fuse_solids`; with
         ``lines``, a truss, beam or spring of :func:`~crashproof.explicit.fused_line.fuse_lines`) without a
         compiled version. Default ``False``: such blocks stay in torch.
