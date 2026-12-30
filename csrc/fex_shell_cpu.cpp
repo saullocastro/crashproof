@@ -18,7 +18,7 @@
 #include "fex_shell_pts.h"
 
 struct ShellBlock : fexs::ShellBlockBase {
-    // isa: 'avx512', 'avx2' or 'base': instruction set of the loop over the points of J2 materials (fex_shell_pts.h), the best one of the
+    // isa: 'avx512', 'avx2' or 'base': instruction set of the loops over the points of J2 and PlyDamage materials (fex_shell_pts.h), the best one of the
     // processor at the start, the same bits for each; 'scalar': one point after the other, as CUDA
     std::string isa;
     static bool has(const std::string& s) {
@@ -33,9 +33,10 @@ struct ShellBlock : fexs::ShellBlockBase {
         TORCH_CHECK(has(s), "fex_shell: instruction set not available: ", s);
         isa = s;
         A.pts = s == "scalar" ? nullptr : fexs::pts_base::points;
+        A.plies = s == "scalar" ? nullptr : fexs::pts_base::plies;
 #ifdef __x86_64__
-        if (s == "avx512") A.pts = fexs::pts_avx512::points;
-        if (s == "avx2") A.pts = fexs::pts_avx2::points;
+        if (s == "avx512") { A.pts = fexs::pts_avx512::points; A.plies = fexs::pts_avx512::plies; }
+        if (s == "avx2") { A.pts = fexs::pts_avx2::points; A.plies = fexs::pts_avx2::plies; }
 #endif
     }
     ShellBlock(std::vector<torch::Tensor> elem, std::vector<double> p) : fexs::ShellBlockBase(elem, p) {

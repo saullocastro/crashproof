@@ -1,4 +1,4 @@
-r"""Vector loops of the CPU: Hex8R (csrc/fex_solid_v.h) and the points of J2 shells (csrc/fex_shell_pts.h)
+r"""Vector loops of the CPU: Hex8R (csrc/fex_solid_v.h) and the points of shells with J2 plasticity or PlyDamage plies (csrc/fex_shell_pts.h)
 
 Every instruction set gives the same bits; the loops for one element at a time, which CUDA compiles, give the same to round-off. The
 comparison with the torch blocks is in test_fused_solid.py, test_fused_shell.py and test_fused_shell3.py, which run these loops."""
@@ -8,9 +8,11 @@ import numpy as np
 import pytest
 import torch
 
+from crashproof.explicit.composite import LayeredSection, OrthotropicPlaneStress, Ply
 from crashproof.explicit.fused_shell import fuse_model
 from crashproof.explicit.hex8r import ElasticSolid, Hex8R
 from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening
+from crashproof.explicit.ply_damage import HashinCriterion, PlyDamage, PuckCriterion
 from crashproof.explicit.shell3 import Shell3
 from crashproof.explicit.shell4 import Shell4, ShellQEPH
 from crashproof.explicit.solid_materials import J2JohnsonCookSolid
@@ -49,8 +51,9 @@ def sheet(n=5):
     return X, np.stack((a, a + n + 1, a + n + 2, a + 1), 1)
 
 
-def run(block, X, isa, steps=60, dt=2e-4):
+def run(block, X, isa, steps=60, dt=2e-4, squeeze=0.):
     s = fields(X, False)
+    s.v[:, 1] -= squeeze * s.X0[:, 1]
     fuse_model(types.SimpleNamespace(blocks=[block]), strict=True)
     block.setup(s)
     if isa:
@@ -79,14 +82,14 @@ def available(block):
     return out
 
 
-def compare(make, X, tol=1e-10):
-    _, b, first = run(make(), X, None)
+def compare(make, X, tol=1e-10, **k):
+    _, b, first = run(make(), X, None, **k)
     sets = available(b)
     assert 'base' in sets
     for q in sets:
-        for x, y in zip(first, run(make(), X, q)[2]):
+        for x, y in zip(first, run(make(), X, q, **k)[2]):
             assert torch.equal(x, y), q
-    for x, y in zip(first, run(make(), X, 'scalar')[2]):
+    for x, y in zip(first, run(make(), X, 'scalar', **k)[2]):
         if x.dtype == torch.bool:
             assert torch.equal(x, y)
         elif x.numel():
@@ -148,3 +151,29 @@ def test_points_of_shells(kind, N):
     for k in (dict(), dict(c=0., n=1.), dict(eps_max=.05)):
         out = compare(lambda: cls(conn, 1.6, J2JohnsonCookPlaneStress(E, NU, RHO, hardening(**k)), N=N), X)
         assert float(out[3][..., 0].max()) > 5e-3
+
+
+PLIES = {'hashin': lambda: PlyDamage(135., 9., .3, 5., 1.6e-6, HashinCriterion(2., 1.2, .06, .15, .08), (.012, .010, .0006, .0012)),
+         'viscous': lambda: PlyDamage(135., 9., .3, 5., 1.6e-6, HashinCriterion(2., 1.2, .06, .15, .08, alpha=1.), (.012, .010, .0006, .0012),
+                                      eta=(1e-3, 0., 2e-3, 1e-3), shear='tensor', dmax=.95, erosion='progressive'),
+         'puck': lambda: PlyDamage(135., 9., .3, 5., 1.6e-6, PuckCriterion(2., 1.2, .06, .15, .08), (.012, .010, .0006, .0012),
+                                   failure='fibre+matrix')}
+
+
+@pytest.mark.parametrize('kind', ['bt', 'qeph'])
+@pytest.mark.parametrize('law', PLIES)
+def test_damaged_plies(kind, law):
+    r"""Plies with PlyDamage: groups of 9, 1 and 2 consecutive plies with an elastic one between them; the scalar loop gives the same bits"""
+    X, conn = sheet()
+    mat = PLIES[law]
+
+    def make():
+        m, orth, m2 = mat(), OrthotropicPlaneStress(135., 9., .3, 5., 1.6e-6), PLIES['hashin']()
+        angles = (0., 45., -45., 90., 90., -45., 45., 0., 30., 10., 0., 60., 90.)
+        sec = LayeredSection([Ply(.2, a, orth if k == 9 else m2 if k == 10 else m) for k, a in enumerate(angles)])
+        return dict(bt=Shell4, qeph=ShellQEPH)[kind](conn, 2.6, sec, N=sec.N)
+    out = compare(make, X, tol=0., squeeze=3.)
+    d = out[3][..., 12:16].reshape(-1, 4).max(0).values
+    assert (d > 0.).all(), d                          # every mode softens
+    if law == 'puck':
+        assert set(out[3][..., 25].unique().tolist()) >= {0., 1., 2., 3.}    # and every mode of the inter-fibre fracture is met
