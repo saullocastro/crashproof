@@ -389,7 +389,8 @@ def _contact(s, k):
         if k == 'edges':                                       # as the reader makes it, with all folds so that more pairs act
             from crashproof.explicit.edge_contact import EdgeContact
             c[0].iedge = 0
-            c.append(EdgeContact(c[0].surf1, angle=0., fric=0.2))
+            c[0].node_erosion = False                                     # deletions as the reader of Abaqus decks
+            c.append(EdgeContact(c[0].surf1, angle=0., fric=0.2, new_borders=False))
             c[1].tied_pairs = c[0].tied_pairs
     s.contacts += c
 

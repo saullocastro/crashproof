@@ -59,7 +59,10 @@ class EdgeContact(_Interface):
         Largest `\omega^2\Delta t^2` of a single pair, to which the stiffness of a new pair is limited: that of two free borders and that of all
         other pairs; one number for both. Default (0.3, 0.1): six and ten increments from touch to release.
     idel : int
-        1 (default): edges of deleted elements leave the contact, and an edge with one remaining segment becomes a free border. 0: no.
+        1 (default): edges of deleted elements leave the contact. 0: no.
+    new_borders : bool
+        ``True`` (default): with ``idel``, an edge with one remaining segment becomes a free border. ``False``: no new borders, and a fold
+        stays a fold as long as one of its segments is there (general contact of Abaqus/Explicit).
     tstart, tstop, rebuild_every, margin, name
         As :class:`~crashproof.explicit.contact.Type7`.
 
@@ -135,7 +138,7 @@ class EdgeContact(_Interface):
     device_time = 'contact edge to edge (EdgeContact): its deletions and its search need numbers on the host'
 
     def __init__(self, surface=None, lines=None, angle=None, angle2=None, borders=True, evolving=False, fric=0., vis_s=None, stfac=1., stfac_mdt=(0.3, 0.1),
-                 idel=1, tstart=0., tstop=0., rebuild_every=20, margin=None, name='edges'):
+                 idel=1, new_borders=True, tstart=0., tstop=0., rebuild_every=20, margin=None, name='edges'):
         self._common(fric, 0, (), 0, 0., 0.05 if vis_s is None else vis_s, stfac, 4, 0., 0., rebuild_every, margin, tstart, tstop, name, idel)
         if surface is None and lines is None:
             raise ValueError('%s: a surface or lines expected' % name)
@@ -149,6 +152,7 @@ class EdgeContact(_Interface):
         if min(self.stfac_mdt) <= 0.:
             raise ValueError('%s: stfac_mdt %s, positive numbers expected' % (name, self.stfac_mdt))
         self.angle, self.angle2, self.borders, self.evolving = angle, angle2, bool(borders), bool(evolving)
+        self.new_borders = bool(new_borders)
         self.lost, self.npassed = 0., 0
 
     # --- set-up ---
@@ -213,10 +217,15 @@ class EdgeContact(_Interface):
             s, (ed, sg) = self.surface, self._es
             alive = s.seg_alive() if self.idel else torch.ones(s.ns, dtype=torch.bool, device=dev)
             a = alive[sg]
-            cnt = torch.zeros(n, dtype=torch.long, device=dev).index_add_(0, ed[a], torch.ones_like(ed[a]))
+            left = cnt = torch.zeros(n, dtype=torch.long, device=dev).index_add_(0, ed[a], torch.ones_like(ed[a]))
             lo = torch.full((n,), s.ns, dtype=torch.long, device=dev).scatter_reduce(0, ed[a], sg[a], 'amin')
             hi = torch.full((n,), -1, dtype=torch.long, device=dev).scatter_reduce(0, ed[a], sg[a], 'amax')
             i0, i1 = lo.clamp_max(s.ns - 1), hi.clamp_min(0)
+            near = i0                                       # a segment that is there, for the normal
+            if not self.new_borders:                        # the edges of the mesh as it was
+                cnt = torch.bincount(ed, minlength=n)
+                i0 = torch.full((n,), s.ns, dtype=torch.long, device=dev).scatter_reduce(0, ed, sg, 'amin')
+                i1 = torch.full((n,), -1, dtype=torch.long, device=dev).scatter_reduce(0, ed, sg, 'amax')
             shell = (s.thick[i0] > 0) | (s.thick[i1] > 0)
             border = (cnt == 1) & shell
             level = torch.where(border, int(self.borders), 0)
@@ -226,15 +235,18 @@ class EdgeContact(_Interface):
                 nrm = segment_normal(xs)
                 c = xs.mean(1)
                 ang = torch.rad2deg(torch.acos((nrm[i0] * nrm[i1]).sum(-1).clamp(-1., 1.)))
+                if self.evolving and not self.new_borders:  # the nodes of a deleted element fly away: the angle of the initial configuration
+                    n0 = segment_normal(s.X0[s.segs])
+                    ang = torch.where(left < cnt, torch.rad2deg(torch.acos((n0[i0] * n0[i1]).sum(-1).clamp(-1., 1.))), ang)
                 # a solid has edges only where it is convex
                 convex = shell | (((c[i1] - c[i0]) * nrm[i0]).sum(-1) + ((c[i0] - c[i1]) * nrm[i1]).sum(-1) < 0)
                 fold = (cnt >= 2) & convex
                 if self.angle2 is not None:
                     level = torch.where(fold & (ang >= self.angle2 - 1e-6), 2, level)
                 level = torch.where(fold & (ang >= self.angle - 1e-6), 1, level)
-            p.level[:n] = level
+            p.level[:n] = torch.where(left > 0, level, 0)
             p.round[:n] = torch.where(border, SEGMENT, ROUND)
-            p.seg[:n] = s.segs[i0]
+            p.seg[:n] = s.segs[near]
         if self.lines is not None:
             ok = torch.ones(self.lines.nl, dtype=torch.long, device=dev)
             if self.idel:

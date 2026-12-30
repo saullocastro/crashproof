@@ -3123,6 +3123,7 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
     cohesive = []
     other_fric = []
     criteria = {}
+    node_erosion = False
     for o in kw.options:
         if o.name == 'CONTACT INCLUSIONS':
             rep.params(o, ('ALL EXTERIOR',))
@@ -3156,6 +3157,10 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
         elif o.name == 'SURFACE PROPERTY ASSIGNMENT' and o.pname('PROPERTY') == 'FEATURE EDGE CRITERIA':
             rep.params(o, ('PROPERTY',))
             criteria = _edge_criteria(o, rep)
+        elif o.name == 'CONTACT CONTROLS ASSIGNMENT' and o.pname('NODAL EROSION'):
+            rep.params(o, ('NODAL EROSION',))
+            node_erosion = o.pname('NODAL EROSION') == 'YES'
+            rep.mapped(o, 'the nodes of deleted elements %s the contact' % ('leave' if node_erosion else 'stay in'))
         elif o.name == 'CONTACT EXCLUSIONS':
             rep.error(o, 'contact exclusions')
         elif o.name == 'CONTACT FORMULATION' and (o.pname('TYPE') or '') == 'PURE MASTER-SLAVE':
@@ -3206,7 +3211,7 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
         if surfs is None:
             continue
         # the laws that keep the energy in folding shells (contact.rst), not those of a Radioss deck
-        ct = Type25(surfs[0], surfs[1], fric=fric, penetration_jump='shift', crossing='passage')
+        ct = Type25(surfs[0], surfs[1], fric=fric, penetration_jump='shift', crossing='passage', idel=1, node_erosion=node_erosion)
         ct.name = 'general contact %s/%s' % (s1, s2 or s1)
         contacts.append(ct)
         made.append(ct)
@@ -3221,7 +3226,7 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
         opt = dict(dict(angle=None, borders=True), **criteria)
         if ln is None and opt['angle'] is None and not (opt['borders'] and _has_border(surfs[0])):
             continue
-        ce = EdgeContact(surfs[0], ln, fric=fric, name='edges of ' + ct.name, **opt)
+        ce = EdgeContact(surfs[0], ln, fric=fric, name='edges of ' + ct.name, new_borders=False, **opt)
         contacts.append(ce)
         rep.approx(kw, 'edges of the general contact -> EdgeContact: %s%s' % (
             'free borders of shells' if opt['borders'] else 'no borders', '' if opt['angle'] is None else ', folds from %g degrees' % opt['angle']))

@@ -803,6 +803,8 @@ class _Pass:
 class _Interface:
     r"""Common machinery of :class:`Type7` and :class:`Type25` (broad phase, sums, energies)"""
 
+    node_erosion = True     # whether ``idel`` also takes the nodes without an element out of the contact
+
     def _common(self, fric, ifric, C, ifiltr, xfreq, vis_s, stfac, istf, stmin, stmax,
                 rebuild_every, margin, tstart, tstop, name, idel=0):
         if ifric not in (0, 1, 4):
@@ -845,14 +847,14 @@ class _Interface:
 
         A segment dies with its element (:attr:`Surface.elements`), a secondary node when none
         of its segments in the secondary surface is alive, an edge when none of its two
-        segments is alive. For shell surfaces every segment has one element, so ``Idel`` 1
+        segments is alive. With ``node_erosion=False`` (:class:`Type25`) the secondary nodes stay. For shell surfaces every segment has one element, so ``Idel`` 1
         (segment removed when all its elements are deleted) and 2 (when one is) coincide.
         """
         for p in self.passes:
             if p.idel_src is None:
                 continue
             (ks, ss, sidx), (km, mm, midx) = p.idel_src
-            if ss is not None and ss.elements:
+            if ss is not None and ss.elements and (ks != 'node' or self.node_erosion):
                 a = ss.node_alive() if ks == 'node' else ss.edge_alive()
                 p.dsec = ~a[sidx]
             if mm is not None and mm.elements:
@@ -1971,6 +1973,9 @@ class Type25(_Interface):
         gap does not extend beyond the border; only the secondary gap does), 2 round. 0 means 1.
     tstart, tstop, rebuild_every, margin, name, idel : as :class:`Type7` (``idel`` also
         switches off the edges whose two segments are deleted)
+    node_erosion : bool
+        ``True`` (default): with ``idel`` a node whose segments are all deleted leaves the contact. ``False``: it stays, as a free mass
+        that still hits the segments that are left (default of the general contact of Abaqus/Explicit; not an OpenRadioss option).
     one_sided : bool
         ``True``: only the first node-to-surface pass, the nodes of ``surf1`` (secondary) against
         the segments of ``surf2`` (main), as :class:`Type7`; needs ``surf2``. Default ``False``:
@@ -2100,9 +2105,10 @@ class Type25(_Interface):
                  igap=1, gap_scale=1., gap_max_s=0., gap_max_m=0., igap0=1000, iedge=1000,
                  edge_angle=135., fric=0., ifric=0, C=(), ifiltr=0, xfreq=0., inacti=1000,
                  vis_s=None, penetration_jump=True, ishape=1, tstart=0., tstop=0., rebuild_every=20,
-                 margin=None, name='TYPE25', idel=0, one_sided=False, crossing='normal', exclusion='surface'):
+                 margin=None, name='TYPE25', idel=0, one_sided=False, crossing='normal', exclusion='surface', node_erosion=True):
         self._common(fric, ifric, C, ifiltr, xfreq, 0.05 if vis_s is None else vis_s, stfac, istf,
                      stmin, stmax, rebuild_every, margin, tstart, tstop, name, idel)
+        self.node_erosion = bool(node_erosion)
         self.surf1, self.surf2 = surf1, surf2
         self.one_sided = bool(one_sided)
         if self.one_sided and surf2 is None:

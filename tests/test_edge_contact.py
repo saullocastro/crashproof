@@ -16,6 +16,7 @@ import torch
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'verif', 'crash', 'edge_contact'))
 import edge_compare as compare  # noqa: E402
 import edge_decks as decks  # noqa: E402
+import erosion  # noqa: E402
 
 from crashproof.explicit.contact import Surface  # noqa: E402
 from crashproof.explicit.contact_audit import ContactAudit  # noqa: E402
@@ -218,6 +219,34 @@ def test_channels_do_not_pass_as_in_abaqus():
     (s0, H0, E0), (s1, H1, E1) = compare.run(decks.tubes(), True, contact_edges=False), compare.run(decks.tubes(), True)
     assert H0['U_B'][-1, 3] < -14. and H1['U_B'][-1, 3] == pytest.approx(-5.26, abs=0.5) and H1['U_A'][-1, 3] == pytest.approx(-9.74, abs=0.5)
     assert s1.momentum_error < 1e-12 and np.abs(E1[:, 4] / E1[0, 4] - 1).max() < 5e-3
+
+
+# mean u_z (mm) and v_z (mm/s) of the plates at the end, Abaqus/Explicit 2021
+ERODED = {'erosion_folds': dict(F=(-8., -5000.), N=(-2.45, -1034.), E=(-8., -5000.), G=(4.41, 4577.), P=(3.42, 4546.)), 'erosion_nodes': dict(N=(-8., -5000.))}
+
+
+@pytest.mark.parametrize('case', list(ERODED))
+def test_deleted_elements_as_in_abaqus(case):
+    r"""Faces and edges of deleted elements leave the contact, no border appears beside them, a fold stays with one flank, and the nodes stay
+    unless the deck asks for ``NODAL EROSION=YES`` (deck of ``verif/crash/edge_contact/erosion.py``)"""
+    s, H = erosion.run(erosion.deck(erosion.VARIANTS[case]))
+    assert min(int(b.active.sum()) for b in s.model.blocks) == 0          # all weak elements are gone
+    for name, (u, v) in ERODED[case].items():
+        assert H[name][-1, 1] == pytest.approx(u, abs=0.25) and H[name][-1, 2] == pytest.approx(v, abs=250.), name
+
+
+@pytest.mark.parametrize('lines, stay', [([], True), (['*CONTACT CONTROLS ASSIGNMENT, NODAL EROSION=NO'], True), ([erosion.CONTROLS], False)])
+def test_reader_maps_the_deletion(lines, stay, tmp_path):
+    r"""``NODAL EROSION`` and the deletion of faces and edges reach both contacts"""
+    c, e = read(erosion.deck(lines), tmp_path).contacts
+    assert c.idel == e.idel == 1 and c.node_erosion is not stay and not e.new_borders
+
+
+def test_deleted_elements_compiled():
+    r"""The deletion of faces with the nodes kept: compiled equal to torch"""
+    a, b = (erosion.run(erosion.deck(T=5e-4), compiled=k)[0] for k in (False, True))
+    assert [type(c).__name__ for c in b.model.contacts] == ['FusedType25', 'FusedEdgeContact']
+    assert a.model.contacts[0].energy > 0 and float((a.u - b.u).abs().max()) < 1e-9
 
 
 def read(text, tmp_path, **kw):

@@ -366,7 +366,7 @@ class CompiledContact:
             if p.idel_src is None:
                 continue
             (ks, ss, sidx), (km, mm, midx) = p.idel_src
-            if ss is not None and ss.elements:
+            if ss is not None and ss.elements and (ks != 'node' or self.node_erosion):
                 seg, node, edge = self._alive(ss, cache)
                 a = node if ks == 'node' else edge
                 p.dsec.copy_(~a[sidx])
