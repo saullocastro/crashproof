@@ -24,6 +24,7 @@ import torch
 
 from .plane_stress import ElasticPlaneStress, shell_equivalent_strain_rate
 from .determinism import index_add
+from . import shell_viscosity
 from .section_shear import bind_section, check_factor, dt_factor
 
 __all__ = ['Shell4', 'ShellQEPH', 'thickness_rule', 'section_points', 'ElasticPlaneStress', 'set_dt_delete',
@@ -877,6 +878,9 @@ class Shell4:
     #: factor of the element time steps of a layered section in which bending or shear governs (ne,), or None
     #: (:func:`~crashproof.explicit.section_shear.dt_factor`)
     _dt_f = None
+    #: linear bulk viscosity (:mod:`crashproof.explicit.shell_viscosity`): coefficient, points of an element that have it
+    b_lin = 0.
+    bv_section = 1
     #: geometry of the drilling stiffness: ``'initial'`` area and thickness (default, constant
     #: stiffness, energy-conserving) or ``'current'`` (before 2026-12; see Notes, drilling)
     drill_geometry = 'initial'
@@ -937,6 +941,7 @@ class Shell4:
         R0, _, _, xl0, yl0, _, A0 = self.geometry(solver.X0[self.c])
         self.A0 = A0
         self._xl0, self._yl0 = xl0, yl0
+        shell_viscosity.setup(self)
         # ply axes fixed in the corotational frame of the initial geometry
         bind_section(self, R0)
         self._set_dt_factor()
@@ -1077,6 +1082,9 @@ class Shell4:
         r"""Factor of the time steps for the bending and shear modes of the section (``setup``)"""
         self._dt_f = None
         self._dt_f = dt_factor(self, self.X0[self.c])
+        if self.b_lin > 0.:                                  # bulk viscosity
+            f = self._dt_f if self._dt_f is not None else torch.ones(self.ne, dtype=self.dtype, device=self.dev)
+            self._dt_f = f * shell_viscosity.dt_factor(self)
 
     def _dt_section(self, dte):
         r"""Element time steps with the factor of :meth:`_set_dt_factor`"""
@@ -1253,6 +1261,9 @@ class Shell4:
         self._xe_cur = xe                          # for the time-step length of size-regularised failure
         de, dk, dg, Nn, Mn, Qn = self._resultants(de, dk, dg, A, dt)
         act = self.active
+        if self.b_lin > 0.:
+            n, m = shell_viscosity.viscous_resultants(self, xl, yl, A, de, dk, dt)
+            Nn, Mn = Nn + torch.stack((n, n, 0. * n), 1), Mn + torch.stack((m, m, 0. * m), 1)
         # nodal forces and moments, element axes
         fx = A[:, None] * (Nn[:, 0:1] * bx + Nn[:, 2:3] * by)
         fy = A[:, None] * (Nn[:, 2:3] * bx + Nn[:, 1:2] * by)
@@ -2247,6 +2258,10 @@ class ShellQEPH(Shell4):
             F[:, 8:14], Fz = self._hourglass_qeph(g, r[:, 8:14] * act[:, None], dt, Nn, Mn, rz)
         else:
             F[:, 8:14] = self._hourglass_qeph(g, r[:, 8:14] * act[:, None], dt, Nn, Mn)
+        if self.b_lin > 0.:
+            n, m = shell_viscosity.viscous_resultants(self, g['xl'], g['yl'], A, de, dk, dt)
+            F[:, 0:2] += (A * n)[:, None]
+            F[:, 3:5] += (A * m)[:, None]
         F = F * act[:, None]
         fl = torch.einsum('ekin,ek->ein', B, F)
         if self.zhu:

@@ -1165,7 +1165,8 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
     FACTOR`` times 0.9 -> ``dt_factor``; ``DIRECT USER CONTROL`` and ``FIXED TIME
     INCREMENTATION`` cap the increment (approximated); ``*FIXED MASS SCALING`` or ``*VARIABLE
     MASS SCALING`` with ``DT`` and ``TYPE=BELOW MIN`` (whole model) -> ``dt_min_target``;
-    ``*BULK VISCOSITY`` -> the bulk viscosity of the solid and thick-shell blocks.
+    ``*BULK VISCOSITY`` (absent: the defaults 0.06, 1.2 of Abaqus) -> the bulk viscosity of the solid and thick-shell blocks and the
+    linear one of the shells (:mod:`~crashproof.explicit.shell_viscosity`), times the scale factors of ``*SECTION CONTROLS``.
 
     **Kinematics and loads.** ``*BOUNDARY`` (model data and step; dofs, ``ENCASTRE``,
     ``PINNED``, ``XSYMM``..., ``TYPE=DISPLACEMENT`` and ``VELOCITY`` with ``AMPLITUDE``; the
@@ -1265,12 +1266,14 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
             else:
                 rep.mapped(k, 'time period %g, element-by-element increment (dt factor %.3g)'
                            % (T, dt_factor))
+        if dyn and not any(k.name == 'BULK VISCOSITY' for k in step['keywords']):
+            rep.mapped(dyn[0], 'no *BULK VISCOSITY, the defaults of Abaqus: ' + _bulk_text(bulk))
         for k in step['keywords']:
             if k.name == 'BULK VISCOSITY':
                 rep.params(k, ())
-                b = k.floats() + [0.06, 1.2][len(k.floats()):]
-                bulk = (b[0], b[1])
-                rep.mapped(k, 'solid and thick-shell blocks (shells have none)')
+                if k.data:                                     # an entry left out is 0; without a data line the defaults hold
+                    bulk = tuple((k.floats() + [0., 0.])[:2])
+                rep.mapped(k, _bulk_text(bulk))
             elif k.name in ('FIXED MASS SCALING', 'VARIABLE MASS SCALING'):
                 rep.params(k, ('DT', 'TYPE', 'FREQUENCY', 'NUMBER INTERVAL'))
                 typ = k.pname('TYPE') or 'BELOW MIN'
@@ -1753,7 +1756,9 @@ def _section_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, bulk, shell_ithi
         if any(row[:3] + row[5:7]) or any(_trim(r) for r in ctl.data[1:]):
             rep.approx(ctl, 'hourglass scale factors not used')
         if any(row[3:5]):
-            rep.approx(ctl, 'scale factors of the bulk viscosity not used')
+            f = [_float(x) if x else 1. for x in row[3:5]]
+            bulk = (bulk[0] * f[0], bulk[1] * f[1])
+            rep.mapped(ctl, 'bulk viscosity times %g and %g: %s' % (f[0], f[1], _bulk_text(bulk)))
         if row[7] and et not in _SHELL_TYPES:
             rep.ignored(ctl, 'scale factor of the drill stiffness: not a shell')
         if (ctl.pname('DISTORTION CONTROL') or 'NO') == 'YES':
@@ -1771,8 +1776,11 @@ def _section_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, bulk, shell_ithi
         return blk
     if nm == 'SHELL SECTION':
         if et in _SHELL_TYPES:
-            return _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick,
-                                elem_seg_k, Q, X, thickness_rule=thickness_rule, s4=s4)
+            blk = _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick,
+                               elem_seg_k, Q, X, thickness_rule=thickness_rule, s4=s4)
+            if blk is not None:
+                blk.b_lin = bulk[0]
+            return blk
         if et == 'SC8R':
             rep.params(kw, ('ELSET', 'MATERIAL', 'SECTION INTEGRATION', 'CONTROLS'),
                        harmless=('THICKNESS MODULUS', 'STACK DIRECTION'))
@@ -2044,6 +2052,12 @@ def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem
     for r, e in enumerate(sel):
         elem_seg_k[int(e)] = (t_total, Emax * t_total)
     return blk
+
+
+def _bulk_text(b):
+    r"""What the reader does with the coefficients ``b`` of the bulk viscosity, for the report"""
+    return ('bulk viscosity b1 = %g, b2 = %g: linear part in shells (membrane and bending), both parts in solids and thick shells, '
+            'none in beams and trusses' % tuple(b))
 
 
 def _controls_row(ctl):

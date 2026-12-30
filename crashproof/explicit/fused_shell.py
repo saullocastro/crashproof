@@ -526,7 +526,15 @@ class _FusedShellMixin:
         self._T.append(self.edmd)
         self._T.append(torch.zeros(0, **f64) if self._dt_f is None else self._dt_f.to(**f64).contiguous())   # Shell4._dt_section
         self._blk = _ext(dev).ShellBlock(self._T, self._params(extra))
+        self._bind_viscosity()
         self._u_ref, self._u_ver = None, -1
+
+    def _bind_viscosity(self):
+        r"""Give the kernel the arrays of the bulk viscosity (:mod:`crashproof.explicit.shell_viscosity`), if the block has it"""
+        if self._kbv is not None:
+            bv = [self._kbv, self._qbv, self.evd]
+            self._blk.set_viscosity(*bv)
+            self._T = self._T + bv
 
     @property
     def isa(self):
@@ -879,6 +887,7 @@ class FusedShell4FI(_FusedShellMixin, Shell4FI):
         self._blk = load_ext('shell4fi_' + ('cuda' if dev.type == 'cuda' else 'cpu')).ShellBlock(
             self._T, self._params(extra) + [1. if nofilter else 0.], state)
         self._T = self._T + state                       # all bound tensors: a restart copies into them
+        self._bind_viscosity()
         self._u_ref, self._u_ver = None, -1
 
     @property

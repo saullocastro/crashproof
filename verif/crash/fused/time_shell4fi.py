@@ -2,9 +2,9 @@ r"""Time per increment of the shell blocks: Shell4FI in torch and compiled, comp
 
 A curved sheet of ``--ne`` elements, 5 points through the thickness, Johnson-Cook plasticity with a rate factor (or
 ``--table``: a hardening curve), prescribed nodal velocities; only ``block.forces`` is timed (element loop and node
-gather). The points yield first in 14 increments; then all, the first tenth, or none of the elements go on flowing.
+gather). The points yield first in 14 increments; then all, the first tenth, or none of the elements go on flowing; ``rest``: nothing has moved yet.
 
-    python verif/crash/fused/time_shell4fi.py [--which fi,qeph,bt,torch] [--threads 1,2,4,8] [--ne 150000]
+    python verif/crash/fused/time_shell4fi.py [--which fi,qeph,bt,torch] [--threads 1,2,4,8] [--ne 150000] [--viscosity 0,0.06]
 """
 import argparse
 import math
@@ -25,7 +25,7 @@ from crashproof.explicit.tabulated import TabulatedHardening, TabulatedJ2PlaneSt
 
 E, NU, RHO = 71., 0.33, 2.8e-6                        # GPa, kg/mm3 (mm, ms)
 KIND = {'fi': (Shell4FI, True), 'qeph': (ShellQEPH, True), 'bt': (Shell4, True), 'torch': (Shell4FI, False)}
-STATES = {'elastic': 0., 'tenth': 0.1, 'all': 1.}
+STATES = {'rest': 0., 'elastic': 0., 'tenth': 0.1, 'all': 1.}
 
 
 def material(table=False):
@@ -49,16 +49,20 @@ def sheet(ne, amp=4.):
     return s, np.stack((a, a + n + 1, a + n + 2, a + 1), 1)
 
 
-def measure(kind, state, threads, ne, table=False, isa=None, dt=1e-3):
+def measure(kind, state, threads, ne, table=False, isa=None, dt=1e-3, b1=0.):
     r"""Seconds per increment for each number of threads, and the part of the points that flows"""
     cls, fused = KIND[kind]
     s, conn = sheet(ne)
     b = cls(conn, 1.6, material(table), N=5)
+    b.b_lin = b1
     if fused:
         fuse_model(types.SimpleNamespace(blocks=[b]), strict=True)
     b.setup(s)
     if isa:
         b.isa = isa
+
+    if state == 'rest':
+        s.v.zero_(), s.w.zero_()
 
     def step():
         s.u += dt * s.v
@@ -91,13 +95,15 @@ def main():
     ap.add_argument('--ne', type=int, default=150000)
     ap.add_argument('--table', action='store_true')
     ap.add_argument('--isa')
+    ap.add_argument('--viscosity', default='0', help='linear bulk viscosity, or several, as 0,0.06')
     a = ap.parse_args()
     th = [int(x) for x in a.threads.split(',')]
     for k in a.which.split(','):
         for st in a.states.split(','):
-            out, fl, ne = measure(k, st, th, a.ne, a.table, a.isa)
-            print('%-6s %-8s flowing %.2f  ' % (k, st, fl) + '  '.join('%d thr %7.1f ms %5.2f us' % (
-                n, 1e3 * t, 1e6 * n * t / ne) for n, t in out.items()), flush=True)
+            for b1 in map(float, a.viscosity.split(',')):
+                out, fl, ne = measure(k, st, th, a.ne, a.table, a.isa, b1=b1)
+                print('%-6s %-8s b1 %-4g flowing %.2f  ' % (k, st, b1, fl) + '  '.join('%d thr %7.1f ms %5.2f us' % (
+                    n, 1e3 * t, 1e6 * n * t / ne) for n, t in out.items()), flush=True)
 
 
 if __name__ == '__main__':

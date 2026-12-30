@@ -60,7 +60,7 @@ ROWS = {
 FLIGHT = {
     'gravity': ('work of gravity', {'ALLWK': 1}, {'ALLWK': 1}), 'kinetic': ('kinetic energy', {'ALLKE': 1}, {'ALLKE': 1}),
     'internal': ('internal energy', {'ALLIE': 1}, {'ALLIE': 1}), 'viscous': ('viscous dissipation, less the work of the penalties of contact and ties',
-                                                                             {'ALLVD': 1, 'ALLPW': -1, 'ALLCW': -1}, {'ALLPW': -1})}
+                                                                             {'ALLVD': 1, 'ALLPW': -1, 'ALLCW': -1}, {'ALLVD': 1, 'ALLPW': -1})}
 START = 0.15
 PARTS = ('skin', 'stiffeners', 'clips', 'frames', 'floor_beams', 'struts', 'long_beams')
 WORDS = {'scatter': 'within the scatter', 'above': '**above**', 'open': 'open'}
@@ -129,7 +129,7 @@ def numbers(d, end=END):
     at = lambda k, x=end: float(np.interp(x, *e[k]))
     if end >= END:
         for k, (_, abaqus, here) in FLIGHT.items():
-            q['flight_' + k] = sum(w * (at(n) - at(n, START)) for n, w in (abaqus if 'ALLVD' in e else here).items())
+            q['flight_' + k] = sum(w * (at(n) - at(n, START)) for n, w in (abaqus if 'ALLCW' in e else here).items() if n in e)
     late = np.arange(max(end - 0.05, 0.), end + 1e-9, 5e-3)
     q['internal'] = e['ALLIE'][1][e['ALLIE'][0] <= end + 1e-6].max()
     q['plastic'], q['rest'], q['kinetic'] = at('ALLPD'), at('ALLIE') - at('ALLPD'), at('ALLKE')
@@ -247,8 +247,8 @@ def small():
     r"""Tables of the small model: ``small_ring``, ``small_flight`` and ``small_crush`` from ``small_crush.json``"""
     with open(SMALL) as f:
         q = json.load(f)
-    order = lambda d: sorted(d, key=lambda n: (not n.startswith('as the reader'), n))
-    code = lambda n: n if n.startswith('as the reader') else re.sub('^([^,]*)', r'``\1``', n)
+    order = lambda d: sorted(d, key=lambda n: (not n.startswith('as the reader'), n.startswith('Abaqus'), n))
+    code = lambda n: n if n.startswith('as the reader') else re.sub('^(Abaqus )?([^,]*)', lambda m: ('Abaqus, ' if m.group(1) else '') + '``%s``' % m.group(2), n)
     out = {}
     for k, n in (('ring', 2), ('flight', 3)):
         t = [x[0] for x in next(iter(q[k].values()))]

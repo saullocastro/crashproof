@@ -42,6 +42,7 @@ from crashproof.explicit.fused_step import LAZY, LazyEnergies
 from crashproof.explicit.joint_sum import start_joints
 from crashproof.explicit.rbe import link_ties
 from crashproof.explicit.section_shear import warn_shear_factor
+from crashproof.explicit import shell_viscosity
 from crashproof.explicit.short_increment import ShortIncrement
 
 _EKEYS = ('ALLWK', 'ALLIE', 'ALLHG', 'ALLKE', 'ALLCT', 'ALLDMD', 'ALLPD', 'ALLCD')
@@ -337,6 +338,7 @@ class CrashSolver:
             for b, d in zip(model.blocks, dte):
                 scale = torch.clamp((target / d) ** 2, min=1.) if target else torch.ones_like(d)
                 mb, ib = b.masses(scale)
+                shell_viscosity.scale_mass(b, scale)
                 m += mb
                 Ir += ib
         finally:

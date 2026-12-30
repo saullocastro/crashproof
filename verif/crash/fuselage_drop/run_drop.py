@@ -1,6 +1,6 @@
 r"""A drop-test deck of Abaqus/Explicit in crashproof, with the curves of the run in a small ``.json``
 
-    python run_drop.py DECK OUT [--shell shell4fi|qeph|shell4] [--drilling 1] [--threads N] [--until T] [--device cpu|cuda] [--jumps blend|shift] [--crossing normal|passage] [--edges borders|none|ANGLE] [--exclusion surface|pair] [--audit] [--profile N]
+    python run_drop.py DECK OUT [--shell shell4fi|qeph|shell4] [--drilling 1] [--viscosity 0] [--threads N] [--until T] [--device cpu|cuda] [--jumps blend|shift] [--crossing normal|passage] [--edges borders|none|ANGLE] [--exclusion surface|pair] [--audit] [--profile N]
 
 ``OUT`` is a folder: ``curves.json``, written anew at every field output, ``status.txt``, ``report.json`` of the reader and two restart
 files in turn. A run that finds restart files in ``OUT`` continues from the newer one (``--fresh`` starts again); the options that
@@ -11,7 +11,7 @@ value}} of the model every ``--history`` seconds, ``set_energies`` {set: the sam
 seconds, ``motion`` {set: {all, left, right: {nodes, A, V, U}}}, means over the nodes along z (left: y < 0), ``peeq`` {set: [largest over all
 points]}, ``force`` {contact, reaction} of the ground, positive upwards on the falling part. Units are those of the deck.
 
-Names of the energies are those of Abaqus: ``ALLIE`` with the artificial energy ``ALLAE`` (here the hourglass energy) in it, ``ALLPW`` the
+Names of the energies are those of Abaqus: ``ALLIE`` with the artificial energy ``ALLAE`` (here the hourglass energy) in it, ``ALLVD`` of the bulk viscosity, which is not in ``ALLIE``, ``ALLPW`` the
 negative of the energy of the contact springs and dampers, ``ETOTAL = ALLKE + ALLIE - ALLWK - ALLPW``. One value has no counterpart in Abaqus:
 ``drift`` of the status line, the change of ``ETOTAL`` since the start in percent of ``ALLIE``.
 
@@ -34,6 +34,7 @@ def arguments(argv=None):
     p.add_argument('out')
     p.add_argument('--shell', default='qeph', choices=['shell4fi', 'qeph', 'shell4'])
     p.add_argument('--drilling', type=float, help='factor of the stiffness of the drilling rotation of all shells (1: as Shell4 for S4R); the value of the reader by default')
+    p.add_argument('--viscosity', type=float, help='linear bulk viscosity of all shells, 0: none; that of the deck by default (*BULK VISCOSITY, 0.06)')
     p.add_argument('--threads', type=int, default=int(os.environ.get('NP', 0)) or None)
     p.add_argument('--until', type=float, help='end time; the step time of the deck by default')
     p.add_argument('--device', default='cpu')
@@ -83,9 +84,10 @@ class Curves:
 
     def energies(self):
         E = self.s.E
-        q = {'ALLKE': E['ALLKE'], 'ALLIE': E['ALLIE'], 'ALLPD': E['ALLPD'], 'ALLAE': E['ALLHG'], 'ALLWK': E['ALLWK'], 'ALLPW': -E['ALLCT']}
+        vd = sum(float(b.evd.sum()) for b in self.s.model.blocks if getattr(b, 'evd', None) is not None)     # the blocks have it in eint
+        q = {'ALLKE': E['ALLKE'], 'ALLIE': E['ALLIE'] - vd, 'ALLVD': vd, 'ALLPD': E['ALLPD'], 'ALLAE': E['ALLHG'], 'ALLWK': E['ALLWK'], 'ALLPW': -E['ALLCT']}
         q['ALLSE'] = q['ALLIE'] - q['ALLPD'] - q['ALLAE']
-        q['ETOTAL'] = q['ALLKE'] + q['ALLIE'] - q['ALLWK'] - q['ALLPW']
+        q['ETOTAL'] = q['ALLKE'] + q['ALLIE'] + vd - q['ALLWK'] - q['ALLPW']
         return q
 
     def history(self):
@@ -104,8 +106,9 @@ class Curves:
                 for k, x in (('A', s.a), ('V', s.v), ('U', s.u)):
                     d['motion'][n][g][k].append(float('%.8g' % x[i, 2].mean()) if len(i) else None)
         for n, e in self.energy_sets.items():
-            for k in ('ALLIE', 'ALLKE', 'ALLPD'):
-                self._add(d['set_energies'][n].setdefault(k, {}), s.t, getattr(e, k)(s))
+            vd = float(self.sets[n].evd.sum())
+            for k, v in (('ALLIE', e.ALLIE(s) - vd), ('ALLKE', e.ALLKE(s)), ('ALLPD', e.ALLPD(s)), ('ALLVD', vd)):
+                self._add(d['set_energies'][n].setdefault(k, {}), s.t, v)
         for n, b in self.sets.items():
             k = _plastic_index(b.material)
             d['peeq'][n].append(0. if k is None else float('%.6g' % b.sv[..., k].max()))
@@ -163,6 +166,7 @@ def build(a):
     from crashproof.explicit.fused_contact import fuse_contacts
     from crashproof.explicit.fused_shell import fuse_model
     from crashproof.explicit.fused_tied import fuse_ties
+    from crashproof.explicit.shell_viscosity import set_shell_viscosity
     from crashproof.explicit.solver import CrashSolver
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', AbaqusWarning)
@@ -175,6 +179,8 @@ def build(a):
     if a.drilling is not None:                 # before the kernels are bound
         for b in m.abaqus.blocks.values():
             b.drilling = a.drilling
+    if a.viscosity is not None:
+        set_shell_viscosity(m, a.viscosity)
     if not a.torch:
         kept = []
         fuse_model(m, report=kept)

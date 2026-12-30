@@ -42,6 +42,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("forces", &ShellBlock::forces)
         .def("forces_dev", &ShellBlock::forces_dev)
         .def("set_designs", &ShellBlock::set_designs)
+        .def("set_viscosity", &ShellBlock::set_viscosity)
         .def("dt", &ShellBlock::dt)
         .def_property_readonly("isa", [](const ShellBlock&) { return "cuda"; })
         .def_readwrite("block_e", &ShellBlock::block_e)

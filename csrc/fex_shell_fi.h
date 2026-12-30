@@ -416,6 +416,8 @@ template <class T> FEX_HD inline void fi_put(double* a, long st, int nl, T v) {
     for (int l = 0; l < nl; l++) a[st * l] = lane(v, l);
 }
 
+#include "fex_shell_fi_bv.h"   // fi_viscosity
+
 // fi_nodal_drill: penalty between the rotation of each node about the normal and the mean in-plane rotation of the element
 // (drill_model 'nodal'), called after the resultants. Updates taud (here the moments of the nodes) and edrill; returns the energy
 // of the increment and, in element axes, the in-plane forces fx, fy and the moments mz.
@@ -686,6 +688,7 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
     for (int i = 0; i < 3; i++) { fi_put(S.Nres + 3L * e + i, 3, nl, Nr[i]); fi_put(S.Mres + 3L * e + i, 3, nl, Mr[i]); }
     for (int i = 0; i < 2; i++) fi_put(S.Qres + 2L * e + i, 2, nl, Qr[i]);
     if (visc) fi_put(F.edamp + e, 1, nl, fi_get<T>(F.edamp + e, 1, nl) + dV);
+    if (S.kbv) dE = dE + fi_viscosity(S, e, nl, x, p, A, dt, de, dk, Nm, Mm);
     // internal forces: transpose of the strain increments
     T FV[4][3], FB[4][3], S0[2][2], S1[2][2], n12 = T{}, m12 = T{}, PT[4] = {T{}, T{}, T{}, T{}}, Md[4][3];
     for (int a = 0; a < 4; a++) for (int i = 0; i < 3; i++) { FV[a][i] = T{}; FB[a][i] = T{}; Md[a][i] = T{}; }

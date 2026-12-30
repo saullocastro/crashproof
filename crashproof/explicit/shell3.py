@@ -21,6 +21,7 @@ import torch
 from .plane_stress import ElasticPlaneStress, shell_equivalent_strain_rate
 from .shell4 import Shell4, _accepts, _check_rule, _section_stiffness, section_points
 from .determinism import index_add
+from . import shell_viscosity
 from .section_shear import bind_section, check_factor
 from .device_loads import Derived
 
@@ -287,6 +288,7 @@ class Shell3:
         self.X0 = solver.X0
         g0 = self.geometry(solver.X0[self.c])
         self.A0 = g0[5]
+        shell_viscosity.setup(self)
         # ply axes fixed in the corotational frame of the initial geometry
         bind_section(self, g0[0])
         self._set_dt_factor()
@@ -552,6 +554,8 @@ class Shell3:
     _dt_threshold = Shell4._dt_threshold
     _dt_now = Shell4._dt_now
     _dt_f = None
+    b_lin = 0.                  # linear bulk viscosity (shell_viscosity)
+    bv_section = 1
     _set_dt_factor = Shell4._set_dt_factor
     _dt_section = Shell4._dt_section
     _delete_small_dt = Shell4._delete_small_dt
@@ -762,6 +766,9 @@ class Shell3:
         self.eint = self.eint + A * (0.5 * (self.Nres + Nn) * de).sum(1) \
             + A * (0.5 * (self.Mres + Mn) * dk).sum(1) + A * (0.5 * (self.Qres + Qn) * dg).sum(1)
         self.Nres, self.Mres, self.Qres = Nn, Mn, Qn
+        if self.b_lin > 0.:
+            n, m = shell_viscosity.viscous_resultants(self, xl, yl, A, de, dk, dt)
+            Nn, Mn = Nn + torch.stack((n, n, 0. * n), 1), Mn + torch.stack((m, m, 0. * m), 1)
         # nodal forces and moments (element axes): A B^T (N, M, Q)
         Ac = A[:, None]
         Nxx, Nyy, Nxy = Nn[:, 0:1], Nn[:, 1:2], Nn[:, 2:3]

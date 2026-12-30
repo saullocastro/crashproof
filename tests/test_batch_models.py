@@ -359,3 +359,21 @@ def test_default_mode_of_designs_that_are_not_compiled():
     assert why_not([strip(), strip()], device_time=True)
     s = BatchSolver([strip(), strip()], device='cuda')
     assert not s.device_time
+
+
+def test_sandwich_with_a_factor_of_the_time_step():
+    r"""Two designs of a thick sandwich, whose shells carry a factor of the time step: it is seen from the part of a design, also after its end"""
+    from crashproof.explicit.composite import LayeredSection, OrthotropicPlaneStress, Ply
+
+    def make(k):
+        m = strip(6., (20., 45.)[k])
+        face, core = (OrthotropicPlaneStress(e, e, 0.3, e / 2.6, rho, G13=e / 2.6, G23=e / 2.6) for e, rho in ((70e3, 2.7e-9), (100., 1e-10)))
+        m.blocks = [ShellQEPH(np.asarray(m.blocks[0].conn), 6., LayeredSection([Ply(0.5, 0., face), Ply(5., 0., core), Ply(0.5, 0., face)]))]
+        return m
+    s = Batch([make(0), make(1)])
+    assert s.model.joined == 1
+    s.run()
+    for k, v in enumerate(s.views):
+        f = CrashSolver(make(k)).model.blocks[0]._dt_f
+        assert float(f.min()) < 1. and torch.equal(v.model.blocks[0]._dt_f, f)
+        same(v, own(v, make(k)))

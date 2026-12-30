@@ -2015,6 +2015,37 @@ Abaqus/Explicit 2021 in double precision against ``compare.py``, largest differe
       - fall of a plate 104.5 thick with elements of 40 x 38: path of its corners, with the first contact and the rebound
       - 3e-3
 
+Linear bulk viscosity of the shells (:ref:`shell-bulk-viscosity`; ``tests/test_shell_viscosity.py``, ``verif/crash/shell_viscosity``), Abaqus/Explicit 2021 in double precision:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 30 40 30
+
+    * - Check
+      - Case
+      - Result
+    * - viscous power
+      - 412 single S4, S4R, S3R and S3 at given rates: shapes, sizes, thickness, 19 Poisson's ratios, mass scaling, after a large stretch
+      - bending 1e-5, membrane 5e-5, stretched 1e-3, unidirectional ply 0.8 %; in-plane bending of S4 that are no rectangles (6 cases) not reproduced
+    * - stable increment of an element
+      - EDT of the same elements
+      - 3e-4
+    * - free clip that vibrates 48 ms
+      - ``small_crush.py ring`` and ``ringdeck``: energy left, viscous energy, over that of the start
+      - 0.143 against 0.146; 0.829 against 0.839
+    * - column folded by 27 mm, no contact
+      - ``column.py``: viscous energy, plastic work
+      - 1.70 against 1.63 J; 1333 against 1329 J
+    * - energy that central differences conserve
+      - free elastic sheet, 300 equal increments, four shells
+      - 1e-5
+    * - stability
+      - eigenvalues of the increment at 0.9 of the step, thickness 0.5 to 8, `b_1` up to 0.12
+      - none above 1
+    * - compiled against torch
+      - four shells, elastic, plastic, elements that fail, layered; all vector widths; restart
+      - 1e-9 or better; the same bits for each vector width and after a restart
+
 A full-scale crash model
 ------------------------
 

@@ -223,9 +223,23 @@ class _BlockPart:
 _PARTS = {}
 
 
+class _Shared:
+    r"""An attribute that a block class sets to ``None`` and ``setup`` to a tensor: the class value would hide that of the common block"""
+
+    def __init__(self, name):
+        self.name = name
+
+    def __get__(self, part, cls=None):
+        try:
+            return None if part is None else _BlockPart.__getattr__(part, self.name)
+        except AttributeError:                           # None in the common block too
+            return None
+
+
 def _part_class(cls):
     if cls not in _PARTS:
-        _PARTS[cls] = type(cls.__name__, (_BlockPart, cls), {'__module__': cls.__module__, '__doc__': _BlockPart.__doc__})
+        shared = {k: _Shared(k) for c in cls.__mro__ for k, v in vars(c).items() if v is None and not k.startswith('__')}
+        _PARTS[cls] = type(cls.__name__, (_BlockPart, cls), {**shared, '__module__': cls.__module__, '__doc__': _BlockPart.__doc__})
     return _PARTS[cls]
 
 

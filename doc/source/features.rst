@@ -571,6 +571,13 @@ Loads, mass scaling, state and output
       - yes
       - no (refused)
       - Design checks; ``test_failure_index``
+    * - Linear bulk viscosity of shells, membrane and bending
+      - --
+      - ``*BULK VISCOSITY``, ``*SECTION CONTROLS``; on by default
+      - :func:`~crashproof.explicit.shell_viscosity.set_shell_viscosity`
+      - yes (CUDA not run yet)
+      - yes
+      - 412 single elements, a folded column; ``test_shell_viscosity``
     * - Transverse shear stiffness of a layered shell from its plies
       - --
       - composite shell sections, ``*TRANSVERSE SHEAR STIFFNESS``

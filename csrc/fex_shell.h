@@ -222,6 +222,7 @@ struct ShellArrays : fexb::DesignRows {
     bool* active;
     double *tau, *Nres, *Mres, *Qres, *hg, *eint, *ehg, *edis, *estab, *fe, *dte;
     double *mdr, *edrill, *hgd, *hgv;
+    double *kbv = nullptr, *qbv = nullptr, *evd = nullptr;   // bulk viscosity (fex_shell_bv.h), null: none
     const double *dtf;             // (ne,) factor of the time steps of a layered section (Shell4._dt_section), null: none
     const double* kdr;             // drilling stiffness of each element (Shell4.drill_geometry = 'initial'),
                                    // null: on the current area and thickness
@@ -1381,6 +1382,8 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
 // QEPH (ShellQEPH, OpenRadioss Ishell 24)
 // =======================================================================================
 
+#include "fex_shell_bv.h"   // bulk_viscosity, for the three elements
+
 // Local geometry of the QEPH element (ShellQEPH._geom).
 struct QGeom {
     double R[3][3], bx[4], by[4], xl[4], yl[4], A;
@@ -2239,6 +2242,11 @@ FEX_HD inline void qeph_element(const ShellParams& P, const ShellArrays& S, int 
     } else {
         qeph_hourglass(P, S, e, g, q, dt, Nn, Mn, pf, F + 8);
     }
+    if (S.kbv) {
+        double n, m;
+        bulk_viscosity<4>(S, e, g.xl, g.yl, g.A, dt, de, dk, n, m);
+        F[0] += g.A * n; F[1] += g.A * n; F[3] += g.A * m; F[4] += g.A * m;
+    }
     for (int i = 0; i < 14; i++) F[i] = F[i] * fa;
     double fl[4][6];
     qeph_forces_t(b, F, fl);
@@ -2407,6 +2415,11 @@ FEX_HD inline void bt_element(const ShellParams& P, const ShellArrays& S, int e,
     const double lcf = LAY >= 3 ? bt_charlen(P, xl, yl, A) : 0.;
     bool act = resultants<LAY>(P, S, e, de, dk, dg, A, dt, alpha, Nn, Mn, Qn, pf, 0, lcf);
     double fa = act ? 1. : 0.;
+    if (S.kbv) {
+        double n, m;
+        bulk_viscosity<4>(S, e, xl, yl, A, dt, de, dk, n, m);
+        Nn[0] += n; Nn[1] += n; Mn[0] += m; Mn[1] += m;
+    }
     double fx[4], fy[4], fz[4], mx[4], my[4];
     for (int a = 0; a < 4; a++) {
         fx[a] = A * (Nn[0] * bx[a] + Nn[2] * by[a]);
