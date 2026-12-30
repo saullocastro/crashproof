@@ -10,6 +10,7 @@ import math
 import numpy as np
 import torch
 
+from . import line_viscosity
 from .determinism import index_add
 from .fibre_beam import _check_thermal, beam_probes, implicit_rate, j2_uniaxial_shear
 
@@ -53,6 +54,8 @@ class Truss:
         Current area.
     eint, edis : (ne,) tensors
         Internal energy and plastic dissipation (part of it).
+    evd : (ne,) tensor
+        Work of the bulk viscosity, part of ``eint`` (:mod:`~crashproof.explicit.line_viscosity`).
     active : (ne,) bool tensor
 
     Notes
@@ -72,12 +75,21 @@ class Truss:
     Manual), and the exact limit of the unsupported element with its constant mass,
     `\sqrt{A_0 L_0 L/A}/c`.
 
+    Bulk viscosity: none by default; the attribute ``b_lin`` above 0 adds the axial force `b_1 A \sqrt{E \rho_0 L_0 L}\, \dot\varepsilon` of Abaqus/Explicit
+    (:func:`~crashproof.explicit.line_viscosity.viscous_constants`), not contained in ``F``. The time step is then multiplied by `\sqrt{1 + \xi^2} - \xi`,
+    `\xi = b_1 \max(1, \sqrt{A/A_0})`. A truss with an open gap has none.
+
     References
     ----------
     - Altair Engineering, Radioss Theory Manual, Truss Elements (TYPE2), and Reference Guide,
       ``/PROP/TYPE2 (TRUSS)``, https://help.altair.com/hwsolvers/rad/.
     - Dassault Systemes, Abaqus Analysis User's Guide 2016, 29.2.1 "Truss elements".
     """
+
+    #: coefficient of the linear bulk viscosity (:func:`~crashproof.explicit.line_viscosity.set_line_viscosity`)
+    b_lin = 0.
+    #: mark of a block that can have it
+    bv_line = 'truss'
 
     def __init__(self, conn, A, E, nu, rho, hardening=None, area='poisson', gap=0., eps_t=math.inf, eps_c=math.inf,
                  thermal=None):
@@ -118,6 +130,7 @@ class Truss:
         if self.thermal is not None:
             self.temp = torch.full((ne,), self.thermal.t0, dtype=dt, device=dev)
         self.active = torch.ones(ne, dtype=torch.bool, device=dev)
+        line_viscosity.viscous_constants(self, (1.,))
 
     def masses(self, scale):
         r"""Lumped masses `\rho A_0 L_0/2` of the nodes; no rotary inertia
@@ -139,7 +152,11 @@ class Truss:
 
     def _dt(self, L):
         lim = torch.sqrt(self.A * self.L0 * L / self.area_now)
-        return torch.minimum(L, lim) / math.sqrt(self.E / self.rho)
+        dt = torch.minimum(L, lim) / math.sqrt(self.E / self.rho)
+        if self.b_lin > 0.:
+            x = self.b_lin * torch.sqrt(self.area_now / self.A).clamp_min(1.)
+            dt = dt * (torch.sqrt(1. + x * x) - x)
+        return dt
 
     def stable_dt(self):
         r"""Element time steps on the initial geometry (before the safety factor)"""
@@ -262,6 +279,14 @@ class Truss:
         self.stress = sg * self.active
         F = self.stress * self.area_now
         self.eint = self.eint + 0.5 * (self.F + F) * dL
+        if self._kbv is not None:
+            on = self.active.to(self.dtype) * (1. / dt if dt > 1e-200 else 0.)
+            q = self._kbv[:, 0] * torch.sqrt(L) * self.area_now * de * on
+            work = 0.5 * (self._qbv[:, 0] + q) * (0.5 * de * (L + self.Lold))
+            self._qbv = q[:, None]
+            self.evd, self.eint = self.evd + work, self.eint + work
         self.F, self.Lold = F, L
+        if self._kbv is not None:
+            F = F + q
         f = (F / L)[:, None] * d
         index_add(s.fint, self.c.flatten(), torch.stack((-f, f), 1).reshape(-1, 3))

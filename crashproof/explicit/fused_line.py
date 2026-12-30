@@ -224,8 +224,12 @@ class _FusedLineMixin:
         return T, [self.ne, E, G, rho, self.dm, self.df, math.sqrt(2. * E * rho), math.sqrt(2. * G * rho)]
 
     def _tilt_tensor(self, none):
-        r"""Shear strains ``gam`` of the section axes, the last tensor of a beam block; ``none`` with ``shear_axes='chord'``"""
+        r"""Shear strains ``gam`` of the section axes, after the state of a beam block; ``none`` with ``shear_axes='chord'``"""
         return self._state_tensors(('gam',)) if self.gam is not None else [none]
+
+    def _viscosity(self, none):
+        r"""Tensors of the bulk viscosity, the last three of a truss or beam block (``viscous_tensors``, ``csrc/fex_line_bind.h``)"""
+        return [none] * 3 if self._kbv is None else self._state_tensors(('_kbv', '_qbv', 'evd'))
 
     def _nodes(self, s):
         r"""Node arrays of the kernel call"""
@@ -318,10 +322,10 @@ class FusedTruss(_FusedLineMixin, Truss):
         T = csr + self._state_tensors(('A', 'gap', 'L0')) + [tab] + self._state_tensors(
             ('Lold', 'area_now', 'F', 'stress', 'epsp', 'rate', 'eint', 'edis'))
         T += self._state_tensors(('temp',)) if self.thermal is not None else [none]
-        T += self._state_tensors(('active',)) + [self.fe, self.dte]
+        T += self._state_tensors(('active',)) + [self.fe, self.dte] + self._viscosity(none)
         area = ('poisson', 'incompressible', 'constant').index(self.area_rule)
         return T, 'TrussBlock', [self.ne, area, 0 if self.hardening is None else 1, self.E, self.nu, self.G, self.eps_t,
-                                 self.eps_c, math.sqrt(self.E / self.rho)] + mat
+                                 self.eps_c, math.sqrt(self.E / self.rho)] + mat + [self.b_lin]
 
 
 class FusedBeam(_FusedLineMixin, Beam):
@@ -350,7 +354,7 @@ class FusedBeam(_FusedLineMixin, Beam):
         p += [0. if self.scf is None else self.scf, math.sqrt(self.E / self.rho)]
         f = self.failure
         p += [0.] * 9 if f is None else list(f.d) + [f.eps_dot0, f.epsf_min, 0., 1., 0.]
-        return T + self._tilt_tensor(none), 'BeamBlock', p + [1 if self.rotary_inertia == 'section' else 0]
+        return T + self._tilt_tensor(none) + self._viscosity(none), 'BeamBlock', p + [1 if self.rotary_inertia == 'section' else 0, self.b_lin]
 
 
 class FusedFibreBeam(_FusedLineMixin, FibreBeam):
@@ -392,7 +396,7 @@ class FusedFibreBeam(_FusedLineMixin, FibreBeam):
               1 if self.rotary_inertia == 'radioss' else 0, sec.area, sec.J, sec.J_elastic, self.section_poisson,
               self.fail_fraction, ys, zs, max(self._Iyc, self._Izc)] + kGA + rs
         p += [0.] * 6 + [1., 0.] if f is None else list(f.d) + [f.eps_dot0, f.epsf_min, 1., 0.]
-        return T + self._tilt_tensor(none), 'FibreBlock', p + mat
+        return T + self._tilt_tensor(none) + self._viscosity(none), 'FibreBlock', p + mat + [self._bv_step, self.b_lin]
 
 
 class _FusedSpring(_FusedLineMixin):

@@ -13,6 +13,7 @@ import math
 import numpy as np
 import torch
 
+from . import line_viscosity
 from .beam import _BeamKinematics, _qconj, _qmul, _qrot, _quat, _rotvec, solve_releases
 from .determinism import index_add
 from .fibre_beam import FibreBeam, beam_probes
@@ -64,6 +65,8 @@ class QuadraticBeam:
         Mean of the section forces and moments of the two points.
     eint, ehg, edis, edamp : (ne,) tensors
         Internal energy, zero, plastic dissipation, work of the damping forces.
+    evd : (ne,) tensor
+        Work of the bulk viscosity, part of ``eint`` (:mod:`~crashproof.explicit.line_viscosity`).
     active : (ne,) bool tensor
         Elements not removed. An element is removed as soon as the section of one of its points has failed.
 
@@ -109,7 +112,8 @@ class QuadraticBeam:
     **Time step**: `2/\omega_{max}` of the free initial element with its lumped masses, from the eigenvalues of its
     elastic stiffness; on the current length `L` it is multiplied by `\min(\sqrt{L/L_0}, \sqrt{L_0/L})`, because the
     squared frequencies are sums of terms in `1/L` and `L`. With damping, multiplied by `\sqrt{1 + 2 d^2} - \sqrt 2 d`, `d
-    = \max(d_m, d_f)`.
+    = \max(d_m, d_f)`. The bulk viscosity of Abaqus/Explicit (attribute ``b_lin``, 0 by default; at each point the length `L/\sqrt 6`,
+    :func:`~crashproof.explicit.line_viscosity.viscous_constants`) adds `\tfrac12 b_1 \sqrt{\rho/E}\, \tfrac{L}{\sqrt 6}\, \omega_{max}` to `\sqrt 2 d`.
 
     References
     ----------
@@ -121,6 +125,10 @@ class QuadraticBeam:
     """
     #: VTK cell and element type of the outputs
     elem_type = 'line3'
+    #: coefficient of the linear bulk viscosity (:func:`~crashproof.explicit.line_viscosity.set_line_viscosity`)
+    b_lin = 0.
+    #: mark of a block that can have it
+    bv_line = 'beam'
 
     def __init__(self, conn, section, E, nu, rho, hardening=None, yaxis=None, release=None, **kw):
         self.conn = np.asarray(conn, dtype=np.int64).reshape(-1, 3)
@@ -183,6 +191,7 @@ class QuadraticBeam:
             from .beam import beam_y_axis
             X = solver.X0[self.c].cpu().numpy()
             y = np.repeat(beam_y_axis(X[:, 0], X[:, 2]), 2, 0)
+        p.b_lin, p._bv_length = self.b_lin, line_viscosity.QUADRATIC_LENGTH
         p.setup(solver)
         l0 = getattr(self, 'length0', None)              # hand-over: lengths before the preload
         l0 = l if l0 is None else torch.as_tensor(l0, dtype=self.dtype, device=self.dev)
@@ -203,6 +212,12 @@ class QuadraticBeam:
         q = torch.tensor([1. / 6., 2. / 3., 1. / 6.], dtype=self.dtype, device=self.dev) * self.rho * self.L0[:, None]
         self._m, self._I = q * sec.area, q * (sec.Iyy + sec.Izz)
         self._dt0 = self._free_dt()
+        self.evd = z()
+        self._kbv = None
+        if self.b_lin > 0.:                              # of the points, on their lengths; scale_mass scales it by element, both share the memory
+            sec = self.section
+            line_viscosity.viscous_constants(p, (sec.area, sec.Iyy, sec.Izz, sec.area * sec.zc, -sec.area * sec.yc, -sec.area * sec.yc * sec.zc), p._bv_length)
+            self._kbv = p._kbv.view(self.ne, 12)
         self._by_element()
 
     def _by_element(self):
@@ -256,6 +271,10 @@ class QuadraticBeam:
         q = m ** -0.5
         w2 = torch.linalg.eigvalsh(q[:, :, None] * self._stiffness() * q[:, None, :])[:, -1]
         d = math.sqrt(2.) * max(self.points.dm, self.points.df)
+        if self.b_lin > 0.:
+            p = self.points
+            d = d + 0.5 * line_viscosity.axial_ratio(p, p.L0, p._bv_length * line_viscosity.product_factor(p.section)).reshape(self.ne, 2).amax(1) * torch.sqrt(w2)
+            return 2. / torch.sqrt(w2) * (torch.sqrt(1. + d * d) - d)
         return 2. / torch.sqrt(w2) * (math.sqrt(1. + d * d) - d)
 
     def masses(self, scale):
@@ -388,6 +407,11 @@ class QuadraticBeam:
         two = lambda a: a.reshape(ne, 2).sum(1)
         self.edamp = self.edamp + two(L * ((Fd * torch.stack((de, dgy, dgz), 1)).sum(1) + (Md * dk).sum(1)))
         self.eint, self.edis = (a + two(getattr(p, k) - b) for a, k, b in zip((self.eint, self.edis), ('eint', 'edis'), old))
+        if p._kbv is not None:
+            q = line_viscosity.section_forces(p, L, de, dk, on, dt)
+            work = two(line_viscosity.book(p, q, Lm, de, dk))
+            self.evd, self.eint = self.evd + work, self.eint + work
+            Fd, Md = p._with_viscosity(Fd, Md, L, de, dk, on, dt, q)
         p.F, p.M = p.F * on[:, None], p.M * on[:, None]
         F, M = p.F + Fd, p.M + Md
         self.F, self.M = p.F.reshape(ne, 2, 3).mean(1), p.M.reshape(ne, 2, 3).mean(1)
@@ -441,7 +465,7 @@ class QuadraticBeam:
         end = lambda B, T: two(l[:, None] * torch.einsum('gij,gi->gj', B, T))
         K = b._increment_tangent(l, lm)
         if dt > 1e-200:
-            K = K + torch.diag_embed(torch.cat(b._damping_coefficients(l), 1) / dt)
+            K = K + b._damping_matrix(l) / dt
         T = b._carried(l) + torch.einsum('gij,gj->gi', K, g0)
         P = on[:, :, None] * on[:, None, :]
         K = two(l[:, None, None] * torch.einsum('gji,gjk,gkl->gil', B, K, B)) * P
@@ -460,7 +484,7 @@ class QuadraticBeam:
                     setattr(b, a, getattr(start, a))
             q = g[:, 0], *self._at_middle(torch.stack((al[:, 0], g[:, 2], -g[:, 1]), 1), g[:, 3:], al)
             act = b._section_forces(l, lm, *q, dt).reshape(n, 2).all(1).repeat_interleave(2)
-            Fd, Md = b._damping(l, *q, act, dt)
+            Fd, Md = b._with_viscosity(*b._damping(l, *q, act, dt), l, q[0], q[3], act, dt)
             T = torch.cat((b.F + Fd, b.M + Md), 1) * act[:, None]
             return end(now, T) * on, end(now.abs(), T.abs()).amax(1) + two(l * T[:, 0].abs())
         y = solve_releases(moments, torch.einsum('eij,ej->ei', K, end(B, T) * on), K, tol, maxit)

@@ -44,7 +44,7 @@ constexpr double DT0 = 1e-200;     // increments below: cycle 0 of an initial st
 // Truss settings. area 0 'poisson', 1 'incompressible', 2 'constant'; plastic 1: with hardening M
 struct TrussParams {
     int ne, area, plastic;
-    double E, nu, G, eps_t, eps_c, cw;     // cw = sqrt(E / rho)
+    double E, nu, G, eps_t, eps_c, cw, b1;     // cw = sqrt(E / rho); b1 of the bulk viscosity
     SolidMat M;
 };
 struct TrussArrays {
@@ -52,16 +52,19 @@ struct TrussArrays {
     int nb;
     const double *A, *gap, *L0, *tab;
     double *Lold, *area_now, *F, *stress, *epsp, *rate, *eint, *edis, *temp;
+    const double* kbv;             // bulk viscosity (line_viscosity.py): b1 sqrt(E rho L0), (ne,); null without
+    double *qbv, *evd;             // its force in the last increment and its energy
     bool* active;
     double *fe, *dte;
     const double *X0, *u;
     double* fint;
 };
 
-// What the two-node beams share: damping (dm, df), moduli, sE = sqrt(2 E rho), sG = sqrt(2 G rho)
+// What the two-node beams share: damping (dm, df), moduli, sE = sqrt(2 E rho), sG = sqrt(2 G rho),
+// b1 of the bulk viscosity
 struct BeamCommon {
     int ne;
-    double E, G, rho, dm, df, sE, sG;
+    double E, G, rho, dm, df, sE, sG, b1;
 };
 struct BeamArrays {
     const int32_t *conn, *nlist, *nptr, *nadj;
@@ -73,6 +76,8 @@ struct BeamArrays {
     const double *X0, *u, *w;
     double *fint, *mint;
     double* gam;     // (ne, 2) shear strains of the section axes (shear_axes 'section'); null: 'chord'
+    const double* kbv;   // (ne, 6) bulk viscosity: b1 sqrt(E rho L0) times A Iyy Izz A zc -A yc -A yc zc; null without
+    double *qbv, *evd;   // (ne, 3) its N My Mz in the last increment, (ne,) its energy
 };
 
 // Beam settings. shear 0 shear factor 5/6, 1 none (Euler-Bernoulli), 2 factors ky, kz in series,
@@ -99,6 +104,7 @@ struct FibreParams {
     BeamCommon c;
     int np, plastic, integ, radial, twist, check, fail, npf, rad;
     double area, J, Jel, nus, ffrac, ys, zs, Imc;
+    double bvs;          // 0, or for an offset section the factor of the viscosity in the time step of all modes
     double kGA[2], rs[2];
     double fp[9];
     SolidMat M;
@@ -182,12 +188,16 @@ FEX_HD inline double chord(const double* X0, const double* u, const int32_t* con
 }
 
 // truss_step: time step of a truss of length L with the current area.
-// Notes: the smaller of L / c and sqrt(A0 L0 L / A) / c; infinite for a removed element.
+// Notes: the smaller of L / c and sqrt(A0 L0 L / A) / c, with the factor of the bulk viscosity; infinite for a removed element.
 // References:
 //   truss.py, Truss._dt, stable_dt_current (torch reference).
 FEX_HD inline double truss_step(const TrussParams& P, const TrussArrays& S, int e, double L) {
     const double lim = sqrt(S.A[e] * S.L0[e] * L / S.area_now[e]);
-    return S.active[e] ? fexv::dmin(L, lim) / P.cw : INFINITY;
+    if (!S.active[e]) return INFINITY;
+    const double dt = fexv::dmin(L, lim) / P.cw;
+    if (!S.kbv) return dt;
+    const double x = P.b1 * fexv::dmax(sqrt(S.area_now[e] / S.A[e]), 1.);
+    return dt * (sqrt(1. + x * x) - x);
 }
 
 // truss_element: stress update and nodal forces of one truss.
@@ -195,7 +205,7 @@ FEX_HD inline double truss_step(const TrussParams& P, const TrussArrays& S, int 
 //   dt, alpha  increment and coefficient of the strain-rate filter
 // Notes:
 //   Strain increment 2 (L - Lold) / (L + Lold), gap, area rule, uniaxial return with the rate term and
-//   the temperature, removal by strain, internal energy by the trapezoidal rule. Writes only the state
+//   the temperature, removal by strain, bulk viscosity, internal energy by the trapezoidal rule. Writes only the state
 //   and the rows of fe of element e, and its time step on the new geometry.
 // References:
 //   truss.py, Truss.forces (torch reference).
@@ -235,10 +245,19 @@ FEX_HD inline void truss_element(const TrussParams& P, const TrussArrays& S, int
     S.stress[e] = act ? sg : 0.;
     const double F = S.stress[e] * an;
     S.eint[e] = S.eint[e] + 0.5 * (S.F[e] + F) * dL;
+    double Ft = F;
+    if (S.kbv) {                                       // bulk viscosity
+        const double q = act && dt > DT0 ? S.kbv[e] * sqrt(L) * an * de / dt : 0.;
+        const double w = 0.5 * (S.qbv[e] + q) * (0.5 * de * (L + Lo));
+        S.qbv[e] = q;
+        S.evd[e] = S.evd[e] + w;
+        S.eint[e] = S.eint[e] + w;
+        Ft = F + q;
+    }
     S.F[e] = F;
     S.Lold[e] = L;
     for (int i = 0; i < 3; i++) {
-        const double f = F / L * d[i];
+        const double f = Ft / L * d[i];
         S.fe[6 * e + i] = -f;
         S.fe[6 * e + 3 + i] = f;
     }
@@ -416,17 +435,40 @@ FEX_HD inline void beam_shear_strain(const BeamArrays& S, int e, double Lm, cons
     if (act) S.eint[e] = S.eint[e] + 0.5 * Lm * g[0] * w;
 }
 
+// beam_viscosity: bulk viscosity of element e: adds its axial force and bending moments to Ft, Mt.
+// Parameters:
+//   L, Lm  length at the end and at the middle of the increment;  g  deformation increments (beam_frame)
+//   act  the element carries forces
+// Notes:
+//   Viscous stress b1 rho c L times the axial strain rate, with the initial section. Books the
+//   work, with the mean of the forces of both ends of the increment, in evd and eint. Nothing in cycle 0.
+// References:
+//   line_viscosity.py, section_forces, book (torch reference).
+FEX_HD inline void beam_viscosity(const BeamArrays& S, int e, double dt, double L, double Lm, const double* g, bool act,
+                                  double* Ft, double* Mt) {
+    const double *k = S.kbv + 6 * e, r = act && dt > DT0 ? sqrt(L) / dt * S.off[e] : 0., x = g[0], y = g[4], z = g[5];
+    const double n[3] = {(k[0] * x + k[3] * y + k[4] * z) * r, (k[3] * x + k[1] * y + k[5] * z) * r,
+                         (k[4] * x + k[5] * y + k[2] * z) * r};
+    double* q = S.qbv + 3 * e;
+    const double w = Lm * (0.5 * (q[0] + n[0]) * x + 0.5 * (q[1] + n[1]) * y + 0.5 * (q[2] + n[2]) * z);
+    for (int i = 0; i < 3; i++) q[i] = n[i];
+    S.evd[e] = S.evd[e] + w;
+    S.eint[e] = S.eint[e] + w;
+    if (act) { Ft[0] += n[0]; Mt[1] += n[1]; Mt[2] += n[2]; }
+}
+
 // beam_finish: damping forces, their work, and the nodal forces and moments of element e.
 // Parameters:
-//   g    deformation increments (beam_frame);  act  the element carries forces
+//   L, Lm  length at the end and at the middle of the increment;  g  deformation increments (beam_frame)
+//   act  the element carries forces
 // Notes:
 //   No damping in cycle 0 (dt below 1e-200). Nodal forces: gradient of the internal power, turned to
 //   the global axes with the new triad. With gam: normal force along the line of the nodes, shear forces and
 //   moments on the section axes at the end of the increment.
 // References:
 //   beam.py, _BeamKinematics._damping, _damp_and_assemble, _assemble_tilted (torch reference).
-FEX_HD inline void beam_finish(const BeamCommon& C, const BeamArrays& S, int e, double dt, double L, const double* g,
-                               bool act) {
+FEX_HD inline void beam_finish(const BeamCommon& C, const BeamArrays& S, int e, double dt, double L, double Lm,
+                               const double* g, bool act) {
     const double* Q = S.triad + 9 * e;
     double *F = S.F + 3 * e, *M = S.M + 3 * e, *Fd = S.Fd + 3 * e, *Md = S.Md + 3 * e;
     const double on = act && dt > DT0 ? S.off[e] : 0., dtd = fexv::dmax(dt, DT0);
@@ -441,6 +483,7 @@ FEX_HD inline void beam_finish(const BeamCommon& C, const BeamArrays& S, int e, 
     const double h = 0.5 * L;
     double Ft[3], Mt[3];
     for (int i = 0; i < 3; i++) { Ft[i] = act ? F[i] + Fd[i] : 0.; Mt[i] = act ? M[i] + Md[i] : 0.; }
+    if (S.kbv) beam_viscosity(S, e, dt, L, Lm, g, act, Ft, Mt);
     double* fe = S.fe + 12 * e;
     if (S.gam) {
         const double* gm = S.gam + 2 * e;
@@ -503,6 +546,13 @@ FEX_HD inline double mode_step(double w2, double c) {
     return 2. / (w * (sqrt(1. + xi * xi) + xi));
 }
 
+// viscous_ratio: viscous over elastic axial stiffness of element e at length L, b1 sqrt(rho L0 L / E).
+// References:
+//   line_viscosity.py, axial_ratio (torch reference).
+FEX_HD inline double viscous_ratio(const BeamCommon& C, const BeamArrays& S, int e, double L) {
+    return S.kbv ? C.b1 * sqrt(C.rho / C.E * S.L0[e] * L) : 0.;
+}
+
 // beam_mode_step: time step of the free Beam of length L with the inertia of the section.
 // Notes: smallest step of the axial, torsion, two bending and two shear modes.
 // References:
@@ -511,11 +561,12 @@ FEX_HD inline double beam_mode_step(const BeamParams& P, const BeamArrays& S, in
     const double E = P.c.E, G = P.c.G, A = S.A[e], h = P.c.rho * S.L0[e] / 2., m = h * A, df = P.c.df;
     const double q = L * sqrt(2. * P.c.rho), Iy = S.Iyy[e], Iz = S.Izz[e];
     const double J = h * fexv::dmax(S.Ixx[e], fexv::dmax(Iy, Iz));
+    const double bv = viscous_ratio(P.c, S, e, L);
     double Sy, Sz;
     beam_shear(P, S, e, L, Sy, Sz);
-    double dt = mode_step(2. * E * A / (L * m), P.c.dm * q / sqrt(E));
+    double dt = mode_step(2. * E * A / (L * m), P.c.dm * q / sqrt(E) + bv);
     dt = fexv::dmin(dt, mode_step(2. * G * S.Ixx[e] / (L * J), df * q / sqrt(G)));
-    dt = fexv::dmin(dt, mode_step(2. * E * fexv::dmax(Iy, Iz) / (L * J), df * q / sqrt(E)));
+    dt = fexv::dmin(dt, mode_step(2. * E * fexv::dmax(Iy, Iz) / (L * J), df * q / sqrt(E) + bv));
     const double V[2] = {Sz, Sy};
     for (int k = 0; k < 2; k++)
         dt = fexv::dmin(dt, mode_step(V[k] * L * (2. / (m * L * L) + 0.5 / J),
@@ -532,7 +583,7 @@ FEX_HD inline double beam_step(const BeamParams& P, const BeamArrays& S, int e, 
     if (P.secin) return beam_mode_step(P, S, e, L);
     const double Im = fexv::dmax(fexv::dmax(S.Iyy[e], S.Izz[e]), 1e-30);
     const double f = S.A[e] * L * L / (12. * Im), cst = 1.2 * P.c.E / P.c.G;
-    const double s = fexv::dmax(L / (f + cst), 1.), dmp = sqrt(2.) * fexv::dmax(P.c.dm, P.c.df);
+    const double s = fexv::dmax(L / (f + cst), 1.), dmp = sqrt(2.) * fexv::dmax(P.c.dm, P.c.df) + P.c.b1;
     return (sqrt(1. + dmp * dmp) - dmp) * L / P.cw / sqrt(s);
 }
 
@@ -558,6 +609,10 @@ FEX_HD inline void beam_release(const BeamParams& P, const BeamArrays& S, int e,
         const double f = A * L * P.c.sE, h = P.c.df * L;
         D[0] += P.c.dm * f / dt; D[1] += P.c.df * f / dt; D[2] += P.c.df * f / dt;
         D[3] += S.Ixx[e] * P.c.sG * h / dt; D[4] += S.Iyy[e] * P.c.sE * h / dt; D[5] += S.Izz[e] * P.c.sE * h / dt;
+        if (S.kbv) {
+            const double *k = S.kbv + 6 * e, r = sqrt(L) / dt;
+            D[0] += k[0] * r; D[4] += k[1] * r; D[5] += k[2] * r;
+        }
     }
     const double h = 0.5 * L, Sd[3] = {0., 0.25 * L * D[2], 0.25 * L * D[1]};
     double ch = 1., sh = 0.;
@@ -678,7 +733,7 @@ FEX_HD inline void beam_element(const BeamParams& P, const BeamArrays& S, const 
     const double V0[2] = {S.F[3 * e + 1], S.F[3 * e + 2]};
     const bool act = beam_section(P, S, Z, e, dt, Lm, g);
     if (S.gam) beam_shear_strain(S, e, Lm, V0, S.F + 3 * e + 1, g, act);
-    beam_finish(P.c, S, e, dt, L, g, act);
+    beam_finish(P.c, S, e, dt, L, Lm, g, act);
     S.dte[e] = beam_step(P, S, e, L);
 }
 
@@ -703,19 +758,22 @@ FEX_HD inline void beam_dt(const BeamParams& P, const BeamArrays& S, int e) {
 FEX_HD inline double fibre_step(const FibreParams& P, const BeamArrays& S, const FibreState& Z, int e, double L) {
     if (!S.active[e]) return INFINITY;
     const double E = P.c.E, G = P.c.G, m = Z.m[e], I = Z.I[e], q = sqrt(2. * P.c.rho), dm = P.c.dm, df = P.c.df;
+    const double bv = viscous_ratio(P.c, S, e, L) / Z.dtc[e];
     double w2[5], c[5];
-    w2[0] = 2. * E * P.area / (L * m);  c[0] = dm * L * q / sqrt(E);
-    w2[1] = 2. * E * P.Imc / (L * I);   c[1] = df * L * q / sqrt(E);
+    w2[0] = 2. * E * P.area / (L * m);  c[0] = dm * L * q / sqrt(E) + bv;
+    w2[1] = 2. * E * P.Imc / (L * I);   c[1] = df * L * q / sqrt(E) + bv;
     w2[2] = 2. * G * P.J / (L * I);     c[2] = df * L * q / sqrt(G);
     for (int k = 0; k < 2; k++) {
         const double Sk = P.kGA[k] / (1. + P.rs[k] * L * L);
         w2[3 + k] = Sk * L * (2. / (m * L * L) + 0.5 / I);
         c[3 + k] = df * P.area * L * q * sqrt(E) / fexv::dmax(Sk, 1e-300);
     }
+    if (P.bvs > 0. && bv > 0.)
+        for (int k = 0; k < 5; k++) c[k] = c[k] + bv * (k < 2 ? P.bvs - 1. : P.bvs);
     double dt = INFINITY;
     for (int k = 0; k < 5; k++) dt = fexv::dmin(dt, mode_step(w2[k], c[k]));
     if (P.rad) {
-        const double d = sqrt(2.) * fexv::dmax(dm, df);
+        const double d = sqrt(2.) * fexv::dmax(dm, df) + P.c.b1;
         dt = fexv::dmin(dt, (sqrt(1. + d * d) - d) * L * sqrt(P.c.rho / E));
     }
     return Z.dtc[e] * dt;
@@ -843,7 +901,7 @@ FEX_HD inline void fibre_element(const FibreParams& P, const BeamArrays& S, cons
     const double V0[2] = {S.F[3 * e + 1], S.F[3 * e + 2]};
     const bool act = fibre_section(P, S, Z, e, dt, alpha, L, Lm, g);
     if (S.gam) beam_shear_strain(S, e, Lm, V0, S.F + 3 * e + 1, g, act);
-    beam_finish(P.c, S, e, dt, L, g, act);
+    beam_finish(P.c, S, e, dt, L, Lm, g, act);
     S.dte[e] = fibre_step(P, S, Z, e, L);
 }
 

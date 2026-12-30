@@ -2053,6 +2053,37 @@ Linear bulk viscosity of the shells (:ref:`shell-bulk-viscosity`; ``tests/test_s
       - four shells, elastic, plastic, elements that fail, layered; all vector widths; restart
       - 1e-9 or better; the same bits for each vector width and after a restart
 
+Linear bulk viscosity of beams and trusses (:ref:`line-bulk-viscosity`; ``tests/test_line_viscosity.py``, ``verif/crash/line_viscosity``), Abaqus/Explicit 2021 in double precision:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 30 40 30
+
+    * - Check
+      - Case
+      - Result
+    * - viscous power
+      - 138 single T3D2, B31, PIPE31 and B32, two or three coefficients each: ten sections, lengths, materials, mass scaling, a stretch of 30 %, read from their deck
+      - 1.5e-4; rectangles 1.3 %; in a stretch beams 1.6 %, T3D2 6 %; plastic flow and PIPE31 not reproduced
+    * - stable increment
+      - EDT with and without the viscosity
+      - `\sqrt{1 + b_1^2} - b_1` to 2e-3
+    * - free frame that vibrates 20 ms
+      - 40 B31, ``verif/crash/line_viscosity/frame.py``: energy left, viscous energy, over that of the start
+      - 0.126 against 0.126; 0.874 against 0.874; from 2.5 ms on within 0.022
+    * - decay of a wave
+      - fourth longitudinal mode of a free bar of 80 elements, ten periods, ``Truss``, ``Beam``, ``FibreBeam``
+      - `\exp(-b_1 L k \omega t)` within 2 %
+    * - energy that central differences conserve
+      - free elastic chains, 300 equal increments, seven kinds of block
+      - 2e-5
+    * - stability
+      - eigenvalues of the increment at 0.9 of the step, length 0.8 to 1.3 of the initial one, `b_1` up to 0.24
+      - none above 1; not checked: ``Beam`` with the inertia of Radioss at 1.3, whose step is too long there without viscosity too
+    * - compiled against torch
+      - 33 lattices: elastic, plastic, failing, released ends, offset sections; restart
+      - 1e-8 or better; the same bits after a restart
+
 A full-scale crash model
 ------------------------
 

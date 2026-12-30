@@ -20,6 +20,7 @@ import warnings
 import numpy as np
 import torch
 
+from . import line_viscosity
 from .determinism import index_add
 
 __all__ = ['Beam', 'beam_y_axis', 'check_failure', 'point_state']
@@ -368,7 +369,12 @@ class _BeamKinematics:
     #: attributes that ``_section_forces`` changes (all are replaced, none is written in place)
     _state = ()
     #: element constants that ``_section_forces`` and ``_tangent`` read
-    _constants = ('A', 'Iyy', 'Izz', 'Ixx', 'L0', 'Lold', 'gam', '_spin')
+    _constants = ('A', 'Iyy', 'Izz', 'Ixx', 'L0', 'Lold', 'gam', '_spin', '_kbv')
+    #: coefficient of the linear bulk viscosity (:func:`~crashproof.explicit.line_viscosity.set_line_viscosity`)
+    b_lin = 0.
+    #: mark of a block that can have it
+    bv_line = 'beam'
+    _kbv = None
 
     def _mean_length(self, L):
         r"""Length at the middle of the increment that ends with the length ``L``"""
@@ -466,7 +472,7 @@ class _BeamKinematics:
         the elements active, or None if the state was not evaluated"""
         D = self._increment_tangent(L, Lm)
         if dt > 1e-200:
-            D = D + torch.diag_embed(torch.cat(self._damping_coefficients(L), 1) / dt)
+            D = D + self._damping_matrix(L) / dt
         shape, linear = r0.shape, self._linear()
         K = self._plane_inverse(D, L, Lm, on) if linear else self._released_inverse(D, L, Lm, on)
 
@@ -495,6 +501,7 @@ class _BeamKinematics:
                     setattr(self, k, getattr(start, k))
             act = self._section_forces(L, Lm, de, dgy, dgz, dk, dt)
             Fd, Md = self._damping(L, de, dgy, dgz, dk, act, dt)
+            Fd, Md = self._with_viscosity(Fd, Md, L, de, dk, act, dt)
             T = torch.cat((self.F + Fd, self.M + Md), 1) * act[:, None]
             out.update(r=r, act=act)
             if g0 is not None:                       # the moments act on the section axes at the end of the increment
@@ -567,6 +574,19 @@ class _BeamKinematics:
         return (torch.stack((self.dm * f, self.df * f, self.df * f), 1),
                 torch.stack((self.Ixx * rG, self.Iyy * rE, self.Izz * rE), 1) * (self.df * L)[:, None])
 
+    def _damping_matrix(self, L):
+        r"""Forces and moments of ``dm``, ``df`` and of the bulk viscosity per unit rate of the deformations, (ne, 6, 6)"""
+        C = torch.diag_embed(torch.cat(self._damping_coefficients(L), 1))
+        return C if self._kbv is None else C + line_viscosity.section_matrix(self, L)
+
+    def _with_viscosity(self, Fd, Md, L, de, dk, act, dt, q=None):
+        r"""The damping forces ``Fd``, ``Md`` with those of the bulk viscosity, ``q`` if they are known"""
+        if self._kbv is None:
+            return Fd, Md
+        q = line_viscosity.section_forces(self, L, de, dk, self.off * act, dt) if q is None else q
+        o = torch.zeros_like(q[:, :1])
+        return Fd + torch.cat((q[:, :1], o, o), 1), Md + torch.cat((o, q[:, 1:]), 1)
+
     def _damping(self, L, de, dgy, dgz, dk, act, dt):
         r"""Damping forces and moments of ``dm``, ``df``"""
         E, G, A = self.E, self.G, self.A
@@ -581,12 +601,17 @@ class _BeamKinematics:
                                          dk[:, 2] * self.Izz * rhoE), 1) * (L * on)[:, None]
         return Fd, Md
 
-    def _damp_and_assemble(self, s, dt, Q, L, de, dgy, dgz, dk, act):
-        r"""Damping forces of ``dm``, ``df`` and nodal forces and moments of ``F + Fd``, ``M + Md``"""
+    def _damp_and_assemble(self, s, dt, Q, L, Lm, de, dgy, dgz, dk, act):
+        r"""Damping forces of ``dm``, ``df``, bulk viscosity, and nodal forces and moments of their sum with ``F``, ``M``"""
         c, F, M = self.c, self.F, self.M
         Fd, Md = self._damping(L, de, dgy, dgz, dk, act, dt)
         self.edamp = self.edamp + L * ((Fd * torch.stack((de, dgy, dgz), 1)).sum(1) + (Md * dk).sum(1))
         self.Fd, self.Md = Fd, Md
+        if self._kbv is not None:
+            q = line_viscosity.section_forces(self, L, de, dk, self.off * act, dt)
+            work = line_viscosity.book(self, q, Lm, de, dk)
+            self.evd, self.eint = self.evd + work, self.eint + work
+            Fd, Md = self._with_viscosity(Fd, Md, L, de, dk, act, dt, q)
         Ft, Mt = F + Fd, M + Md
         if self.gam is not None:
             return self._assemble_tilted(s, Q, L, Ft, Mt, act)
@@ -621,7 +646,7 @@ class _BeamKinematics:
             dg = torch.stack((dgy, dgz), 1)          # with the work of the shears in the change of length
             self.eint = self.eint + 0.5 * Lm * de * ((F0 + self.F)[:, 1:] * (self.gam + 0.5 * dg)).sum(1) * act
             self.gam = self.gam + dg
-        self._damp_and_assemble(s, dt, Q, L, de, dgy, dgz, dk, act)
+        self._damp_and_assemble(s, dt, Q, L, Lm, de, dgy, dgz, dk, act)
 
 
 def check_axes(shear_axes):
@@ -720,6 +745,8 @@ class Beam(_BeamKinematics):
         Cumulative plastic work, part of ``eint`` (``ALLPD`` of the solver).
     edamp : (ne,) tensor
         Cumulative work of the damping forces (not included in ``eint``, as in OpenRadioss).
+    evd : (ne,) tensor
+        Work of the bulk viscosity, part of ``eint`` (:mod:`~crashproof.explicit.line_viscosity`).
     active : (ne,) bool tensor
         Elements not removed.
     off : (ne,) tensor
@@ -827,6 +854,10 @@ class Beam(_BeamKinematics):
     \dot\kappa_{y,z} L I \sqrt{2 E \rho}`, added to the elastic resultants for the nodal forces
     only. The default ``df = 0.01`` is that of the Radioss Reference Guide (``/PROP/TYPE3``);
     the forces match the OpenRadioss runs of ``verif/crash/connectors/beam``.
+
+    **Bulk viscosity**: none by default. The attribute ``b_lin`` above 0 adds the axial force and bending moments of Abaqus/Explicit
+    (:func:`~crashproof.explicit.line_viscosity.viscous_constants`), in the nodal forces only; nothing in shear and torsion. It adds `b_1` to
+    `\delta` below, and `b_1 \sqrt{\rho L_0 L/E}` to `c` over the stiffness of the axial and the bending modes.
 
     **Nodal forces and moments** (the gradient of the internal power
     `L (F \cdot \dot\varepsilon + M \cdot \dot\kappa)`):
@@ -980,6 +1011,8 @@ class Beam(_BeamKinematics):
             self.twist = torch.zeros(ne, dtype=dt, device=dev)
         if self.failure is not None:
             self.damage = torch.zeros(ne, 1, dtype=dt, device=dev)
+        o = torch.zeros_like(self.A)
+        line_viscosity.viscous_constants(self, (self.A, self.Iyy, self.Izz, o, o, o))
 
     # -- output -------------------------------------------------------------------------------
     def axial_strain(self, s):
@@ -1073,8 +1106,9 @@ class Beam(_BeamKinematics):
         h, q = rho * self.L0 / 2., L * math.sqrt(2. * rho)
         Imax = torch.maximum(self.Iyy, self.Izz)
         m, J = h * A, h * torch.maximum(self.Ixx, Imax)
-        out = [(2. * E * A / (L * m), self.dm * q / math.sqrt(E)), (2. * G * self.Ixx / (L * J), self.df * q / math.sqrt(G)),
-               (2. * E * Imax / (L * J), self.df * q / math.sqrt(E))]
+        bv = line_viscosity.axial_ratio(self, L)
+        out = [(2. * E * A / (L * m), self.dm * q / math.sqrt(E) + bv), (2. * G * self.Ixx / (L * J), self.df * q / math.sqrt(G)),
+               (2. * E * Imax / (L * J), self.df * q / math.sqrt(E) + bv)]
         for S in self._shear_stiffness(L):
             out.append((S * L * (2. / (m * L * L) + 0.5 / J), self.df * A * q * math.sqrt(E) / S.clamp_min(1e-300)))
         return out
@@ -1084,7 +1118,7 @@ class Beam(_BeamKinematics):
             return torch.stack([mode_step(w2, c) for w2, c in self._modes(L)]).min(0).values
         f, cst = self._f_coeffs(L)
         s = torch.clamp(L / (f + cst), min=1.)
-        dmp = math.sqrt(2.) * max(self.dm, self.df)
+        dmp = math.sqrt(2.) * max(self.dm, self.df) + self.b_lin
         fac = math.sqrt(1. + dmp * dmp) - dmp
         return fac * L / math.sqrt(self.E / self.rho) / s.sqrt()
 

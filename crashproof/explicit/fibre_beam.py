@@ -16,6 +16,7 @@ import math
 import numpy as np
 import torch
 
+from . import line_viscosity
 from .beam import _BeamKinematics, check_axes, check_failure, mode_step, point_state
 from .determinism import index_add
 
@@ -247,6 +248,8 @@ class FibreBeam(_BeamKinematics):
         Points that have not failed.
     eint, edis, edamp : (ne,) tensors
         Internal energy, plastic dissipation (part of it), work of the damping forces.
+    evd : (ne,) tensor
+        Work of the bulk viscosity, part of ``eint`` (:mod:`~crashproof.explicit.line_viscosity`).
     active : (ne,) bool tensor
     gam : (ne, 2) tensor or None
         Shear strains of the section axes (``shear_axes='section'`` only).
@@ -319,6 +322,10 @@ class FibreBeam(_BeamKinematics):
     ``rotary_inertia = 'radioss'`` not above `(\sqrt{1 + 2 d^2} - \sqrt 2 d) L/c`, `d = \max(d_m, d_f)` (Reference
     Guide, ``/PROP/TYPE18``).
 
+    **Bulk viscosity**: none by default. The attribute ``b_lin`` above 0 adds that of Abaqus/Explicit, a viscous axial force and bending moments of the
+    initial section with its offset (:func:`~crashproof.explicit.line_viscosity.viscous_constants`). It is in the nodal forces only, stays until the
+    element is removed, and enters `\xi` of the axial and the bending mode, in an offset section of all modes.
+
     Limits: no warping stiffness, damage or softening.
 
     References
@@ -364,6 +371,11 @@ class FibreBeam(_BeamKinematics):
         self.shear_axes = check_axes(shear_axes)
         self.set_release(release)
 
+    #: length of the bulk viscosity over that of the element
+    _bv_length = 1.
+    #: 0, or for an offset section the factor of the viscosity in the time step of all modes
+    _bv_step = 0.
+
     # -----------------------------------------------------------------------------------------
     def setup(self, solver):
         r"""State tensors on the device of ``solver``, initial triads, inertias and time step
@@ -400,7 +412,10 @@ class FibreBeam(_BeamKinematics):
         self._m = self.rho * self.A * self.L0 / 2.
         self._mscale = torch.ones(ne, dtype=dt, device=dev)
         self._Ia = self._rotary(self.L0)
+        self._dtc = 1.                                    # for the frequencies in the next call
         self._dtc = self._coupling_factor()
+        self._bv_step = float(line_viscosity.product_factor(sec)) if self._offset() >= 1e-9 * math.sqrt(sec.area) else 0.
+        line_viscosity.viscous_constants(self, (sec.area, sec.Iyy, sec.Izz, sec.area * sec.zc, -sec.area * sec.yc, -sec.area * sec.yc * sec.zc), self._bv_length)
 
     def _shear_stiffness(self, L):
         r"""``S_z, S_y``: stiffness of the shears along ``y`` and ``z``"""
@@ -442,11 +457,15 @@ class FibreBeam(_BeamKinematics):
         r"""``(omega^2, 2 xi/omega)`` of the uncoupled deformation modes of the free element of length ``L``"""
         sec, E, G, rho, m, I = self.section, self.E, self.G, self.rho, self._m, self._Ia
         q = math.sqrt(2. * rho)
-        out = [(2. * E * sec.area / (L * m), self.dm * L * q / math.sqrt(E)),
-               (2. * E * max(self._Iyc, self._Izc) / (L * I), self.df * L * q / math.sqrt(E)),
+        # the viscosity is in proportion to the stiffness of a coupled mode, whose frequency is 1 / _dtc times larger
+        bv = line_viscosity.axial_ratio(self, L, self._bv_length) / self._dtc
+        out = [(2. * E * sec.area / (L * m), self.dm * L * q / math.sqrt(E) + bv),
+               (2. * E * max(self._Iyc, self._Izc) / (L * I), self.df * L * q / math.sqrt(E) + bv),
                (2. * G * sec.J / (L * I), self.df * L * q / math.sqrt(G))]
         for S in self._shear_stiffness(L):
             out.append((S * L * (2. / (m * L * L) + 0.5 / I), self.df * sec.area * L * q * math.sqrt(E) / S.clamp_min(1e-300)))
+        if self._bv_step > 0. and self.b_lin > 0.:      # offset: the highest mode is viscous, whichever it is without the offset
+            out = [(w2, c + bv * (self._bv_step - 1. if k < 2 else self._bv_step)) for k, (w2, c) in enumerate(out)]
         return out
 
     def _omega2(self, L):
@@ -457,10 +476,15 @@ class FibreBeam(_BeamKinematics):
             out = torch.maximum(out, v)
         return out
 
+    def _offset(self):
+        r"""Largest measure of the coupling of the axial strain and the curvatures, a length"""
+        sec = self.section
+        return max(abs(sec.yc), abs(sec.zc), abs(sec.Iyz) / sec.area ** 1.5)
+
     def _coupling_factor(self):
         r"""Time-step factor (<= 1) of the axial-bending-torsion coupling of offset sections"""
         sec, L = self.section, self.L0
-        off = max(abs(sec.yc), abs(sec.zc), abs(sec.Iyz) / sec.area ** 1.5)
+        off = self._offset()
         ys, zs = self._shear_centre()
         if max(off, abs(ys), abs(zs)) < 1e-9 * math.sqrt(sec.area):
             return torch.ones_like(L)
@@ -514,7 +538,7 @@ class FibreBeam(_BeamKinematics):
         for w2, c in self._modes(L):
             dt = torch.minimum(dt, mode_step(w2, c))
         if self.rotary_inertia == 'radioss':             # not above the element time step of OpenRadioss
-            d = math.sqrt(2.) * max(self.dm, self.df)
+            d = math.sqrt(2.) * max(self.dm, self.df) + self.b_lin
             dt = torch.minimum(dt, (math.sqrt(1. + d * d) - d) * L * math.sqrt(self.rho / self.E))
         return self._dtc * dt
 
