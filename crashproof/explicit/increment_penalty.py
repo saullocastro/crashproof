@@ -27,7 +27,7 @@ penalty enforcement, a stiffness scaled from that of the elements beside the con
 both sides, the form and the fraction of the damping with "the nodal mass". Observed in runs of Abaqus/Explicit 2021 with the automatic increment
 (``verif/crash/contact_force``): the formula and its three numbers (twelve moduli and two increments, within 2e-5), the smaller of the two sides, the smaller of the two masses in the
 damping (within 1e-4), the same law for two borders. Our own approximations: the harmonic mean (observed for equal masses only), the rule for the loads (within
-30 % of the observed shares), and no floor for a stiff light node on a much lighter face, where Abaqus is stiffer.
+30 % of the observed total for two offset plates, 50 % too stiff for four nodes on one light face), and no floor for a stiff light node on a much lighter face, where Abaqus is stiffer.
 
 With a fixed increment of the user Abaqus has other numbers (0.55 in place of 0.38); they are not used.
 """

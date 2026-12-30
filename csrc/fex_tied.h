@@ -64,6 +64,7 @@ struct TieArrays {
     const double* mass;      // (nn) solver masses (main nodes include the secondary masses)
     double* Ir;              // (nn) solver rotary inertias (main-node values updated)
     const bool* presc;       // (nn, 6) prescribed dofs
+    const double* arm;       // (ns, 3) part of the offset that turns with the secondary node (null: none)
     double* Iadd;            // (nn) inertia increment at the main nodes from this tie (rotc)
     const double* Mprev;     // (nn, 3) moments from the ties before this one, null: none
     const double* Iprev;     // (nn) inertia increments from the ties before this one, null: none
@@ -133,6 +134,7 @@ FEX_HD inline void tie_offset(const TieArrays& T, const TieNodes& N, int i, doub
             xc += T.H[4 * i + j] * (N.X0[3 * q + c] + N.u[3 * q + c]);
         }
         d[c] = (N.X0[3 * s + c] + N.u[3 * s + c]) - xc;
+        if (T.arm) d[c] -= T.arm[3 * i + c];
     }
 }
 

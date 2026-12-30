@@ -336,6 +336,9 @@ class TiedType2:
         ``True``: the offsets turn with the main segments and their moments act on them, as in the
         standard formulation, but the rotations of the secondary nodes stay free with their own
         inertia (Abaqus ``*TIE, NO ROTATION``). Default ``False``.
+    face : float, optional
+        With ``free_rotation``: distance from the reference surface of the main segments to the point where the two parts are pinned together, half the
+        thickness of a main shell. The rest of the offset turns with the secondary node and bends it. Default 0: the pin is at the secondary node.
     chain : bool, optional
         ``True``: secondary nodes of this interface may be main nodes of ties that stand before it in
         ``model.rigid``. Default ``False``: such chains raise ``ValueError``.
@@ -412,6 +415,12 @@ class TiedType2:
     balance is `f_s \cdot v_s = \sum_j H_j f_s \cdot v_j + (d \times f_s) \cdot \bar\omega`. This is what
     Abaqus/Explicit does under ``NO ROTATION`` (``verif/crash/fuselage_drop``, case ``tie_spin``).
 
+    **Place of the pin** (``face``). A pin between two shells at the face of the main one leaves an arm `r = d\,(1 - h/|d|)` (against `d` for `h > |d|`, as in Abaqus) that turns with the
+    secondary node: `v_s = \sum_j H_j v_j + \bar\omega \times (d - r) + \omega_s \times r`, the moment on the main nodes is `(d - r) \times f_s`, and the secondary node gets
+    `r \times f_s`. The power balance is that of the free rotations with these terms. The mass `m_s` acts at the pin, and `m_s r^2` joins the inertia of the secondary node: the product of both velocities in the kinetic energy is left out.
+    Abaqus/Explicit has the pin at the top or bottom face of the main shell by default (Abaqus 2021, Constraints Guide, "Mesh tie constraints", ``CONSTRAINT RATIO``). The place
+    matters where a thin shell folds beside the tie: there it changes the plastic work by half (``verif/crash/contact_force``).
+
     **Chains** (``chain``). Let the nodes `s` of a tie U hang on nodes `j` that are secondary nodes
     of a tie T. With U before T in ``model.rigid``, U moves its masses and forces to `j` first, and T
     takes them from there with those of `j` itself; for the velocities T is evaluated first and U
@@ -445,7 +454,7 @@ class TiedType2:
     """
 
     def __init__(self, secondary, main, spotflag=0, dsearch=0., t_main=0., t_sec=0., ignore=0,
-                 iproj=1, name='TYPE2', rupture=None, free_rotation=False, chain=False, paired=False):
+                 iproj=1, name='TYPE2', rupture=None, free_rotation=False, chain=False, paired=False, face=0.):
         if spotflag not in (0, 2, 4, 5):
             raise NotImplementedError('TYPE2 Spotflag %d not implemented (0, 2, 4, 5 only)'
                                       % spotflag)
@@ -458,6 +467,7 @@ class TiedType2:
         self.name = name
         self.rupture = rupture
         self.free_rotation, self.chain, self.paired = bool(free_rotation), bool(chain), bool(paired)
+        self.face, self._arm = float(face), None
         if self.free_rotation and (self.spotflag == 4 or rupture is not None):
             raise ValueError('free_rotation: not with spotflag 4 or rupture')
         if self.chain and rupture is not None:
@@ -546,6 +556,7 @@ class TiedType2:
         self.rmask = (solver.rot[self.seg] & (self.H != 0)).to(dt_) if self.rotc else None
         # mass transfer (constant) and inertia transfer (updated with the offset each increment)
         self._up = self._upstream(solver)      # ties whose main nodes are secondary nodes of this one
+        self._set_arm(solver)
         self.ms = solver.mass[self.sec].clone()
         self.Is = torch.zeros_like(self.ms) if self.free_rotation else solver.Ir[self.sec].clone()
         if not self.free_rotation:
@@ -654,7 +665,43 @@ class TiedType2:
         r"""Offset ``d`` of the secondary nodes from their projections, current geometry"""
         x = solver.X0 + solver.u
         xc = (self.H[:, :, None] * x[self.seg]).sum(1)
-        return x[self.sec] - xc
+        d = x[self.sec] - xc
+        return d if self._arm is None else d - self._arm
+
+    def _set_arm(self, solver):
+        r"""Arms of the secondary nodes in the undeformed state, see ``face``"""
+        self._arm = None
+        if self.free_rotation and self.rotc and self.face > 0.:
+            d = solver.X0[self.sec] - (self.H[:, :, None] * solver.X0[self.seg]).sum(1)
+            h = d.norm(dim=1)
+            r = torch.where(h > 1e-9 * self.face, 1. - self.face / h.clamp_min(1e-300), 0. * h) * solver.rot[self.sec]
+            if bool((r != 0).any()):
+                self._arm = d * r[:, None]
+                solver.Ir[self.sec] += solver.mass[self.sec] * (self._arm ** 2).sum(1)
+
+    def _turn_arm(self, solver):
+        r"""Turn the arms with the secondary nodes over the increment, and add their part of the velocities"""
+        if self._arm is None or (not torch.is_tensor(self._dt) and not self._dt > 0):
+            return
+        th = self._dt * solver.w[self.sec]
+        phi = th.norm(dim=1, keepdim=True)
+        txd = torch.linalg.cross(th, self._arm)                                  # Rodrigues formula; sinc(x) = sin(pi x)/(pi x)
+        dr = torch.sinc(phi / math.pi) * txd + 0.5 * torch.sinc(0.5 * phi / math.pi) ** 2 * torch.linalg.cross(th, txd)
+        solver.v[self.sec] += dr / self._dt
+        self._arm_next = self._arm + dr
+
+    def _follow_arm(self):
+        r"""The arms at the end of the increment, before the forces of the new state are moved"""
+        if self._arm is not None and self.__dict__.get('_arm_next') is not None:
+            self._arm.copy_(self._arm_next)
+            self._arm_next = None
+
+    def _bend(self, solver, wd):
+        r"""Moments of the arms on the secondary nodes"""
+        if self._arm is not None:
+            Ir = solver.Ir[self.sec]
+            m = torch.linalg.cross(self._arm, self.fsec) / torch.where(Ir > 0, Ir, torch.ones_like(Ir))[:, None]
+            wd[self.sec] += m * solver.rot[self.sec, None]
 
     def _update_inertia(self, solver):
         r"""Main-node rotary inertia: own inertia plus ``H2 (I_s + |d|^2 m_s)`` of the ties before this
@@ -711,6 +758,7 @@ class TiedType2:
                 w_new = wbar * solver.rot[self.sec, None]
                 solver.w[self.sec] = torch.where(self.tied[:, None], w_new, solver.w[self.sec])
         solver.v[self.sec] = torch.where(self.tied[:, None], v, solver.v[self.sec])
+        self._turn_arm(solver)
         for t in reversed(self._up):
             t.update_velocity(solver, dtavg, dt)
 
@@ -729,6 +777,7 @@ class TiedType2:
             Accelerations and angular accelerations of all nodes, in the units of the model,
             changed in place.
         """
+        self._follow_arm()
         s = self.sec
         tm = self.tied[:, None]
         fs = (solver.fext + solver.fcont - solver.fint)[s] * tm
@@ -762,6 +811,7 @@ class TiedType2:
             a[s] = torch.where(tm, self._interp(a) + torch.linalg.cross(wdbar, d), a[s])
             if not self.free_rotation:
                 wd[s] = torch.where(tm, wdbar * solver.rot[s, None], wd[s])
+            self._bend(solver, wd)
             for t in before:
                 t.follow_acceleration(solver, a, wd)
         else:

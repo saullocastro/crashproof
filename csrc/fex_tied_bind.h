@@ -30,7 +30,7 @@ inline T* tp(torch::Tensor& t) { return t.numel() ? t.data_ptr<T>() : nullptr; }
 // TieArrays of the list of 30 interface tensors (order above); checks the count, contiguity and
 // the tensors needed by the rotational coupling.
 inline TieArrays make_tie(std::vector<torch::Tensor>& T, int64_t rotc) {
-    TORCH_CHECK(T.size() == 30, "fex_tied: expected 30 interface tensors");
+    TORCH_CHECK(T.size() == 31, "fex_tied: expected 31 interface tensors");
     for (auto& t : T) TORCH_CHECK(t.is_contiguous(), "fex_tied: interface tensors must be contiguous");
     TieArrays A;
     A.ns = (int)T[0].numel();
@@ -44,7 +44,7 @@ inline TieArrays make_tie(std::vector<torch::Tensor>& T, int64_t rotc) {
     A.sums = tp<double>(T[19]); A.impulse = tp<double>(T[20]); A.mass = tp<double>(T[21]); A.Ir = tp<double>(T[22]);
     A.presc = tp<bool>(T[23]);
     A.Iadd = tp<double>(T[24]); A.Mprev = tp<double>(T[25]); A.Iprev = tp<double>(T[26]);
-    A.Fup = tp<double>(T[27]); A.Mup = tp<double>(T[28]); A.Iup = tp<double>(T[29]);
+    A.Fup = tp<double>(T[27]); A.Mup = tp<double>(T[28]); A.Iup = tp<double>(T[29]); A.arm = tp<double>(T[30]);
     TORCH_CHECK(!A.rotc || (A.rmask && A.Ir_base && A.dsec && A.mom && A.Ins && A.Iadd),
                 "fex_tied: rotational coupling needs rmask, Ir_base, dsec, mom, Ins, Iadd");
     return A;

@@ -190,7 +190,7 @@ class FusedTiedType2(TiedType2):
                 self._qptr, self._qent, Irb, self.fsec, self.msec, self._dsec, self._mom, self._Ins,
                 self._fnft, self._Fm, self._Mm, self._sums, self._imp, s.mass, s.Ir, s.presc.contiguous(),
                 self._Iadd if self.rotc else e, *(self._shares(s, e) if shares else (e, e)),
-                *(self._received(e) if shares else (e, e, e))]
+                *(self._received(e) if shares else (e, e, e)), e if self._arm is None else self._arm]
 
     def _received(self, e):
         r"""Forces, moments (nn, 3) and inertias (nn,) that the ties hanging on this one moved to the nodes"""
@@ -240,6 +240,8 @@ class FusedTiedType2(TiedType2):
             if not t.is_contiguous():
                 raise ValueError('fused tied interface: solver velocities must be contiguous')
         _ext(solver.dev).tie_velocity(self._tie(solver), self._node(solver), self._rotc, self._dtv)
+        self._dt = 0. if dt is None else dt
+        self._turn_arm(solver)
         for t in reversed(self._up):
             t.update_velocity(solver, dtavg, dt)
 
@@ -256,7 +258,9 @@ class FusedTiedType2(TiedType2):
         """
         if not (a.is_contiguous() and wd.is_contiguous()):
             raise ValueError('fused tied interface: accelerations must be contiguous')
+        self._follow_arm()
         _ext(solver.dev).tie_acceleration(self._tie(solver, True), self._node(solver, a, wd), self._rotc)
+        self._bend(solver, wd)
         for t in self._before(solver):
             t.follow_acceleration(solver, a, wd)
         for t in reversed(self._up):
