@@ -142,7 +142,7 @@ class _Divided:
             return ip[k], jm[k]
         o = p._own_idx
         q = copy.copy(p)
-        for k in ('sec', 'sec_key', 'sec_in_main', 'excl_dist', 'hseg'):
+        for k in ('sec', 'sec_key', 'sec_in_main', 'excl_dist', 'gs', 'hseg'):
             if isinstance(p.__dict__.get(k), torch.Tensor):
                 setattr(q, k, getattr(p, k)[o])
         ip, jm = super()._broad(q, x, solver)

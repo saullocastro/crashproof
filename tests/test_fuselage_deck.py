@@ -149,7 +149,7 @@ def test_contact_leaves_tied_pairs_out():
             b = ShellQEPH(c, .15, ElasticPlaneStress(70000., .3, 2.7e-9))
             m = CrashModel(X0=X, rot=np.ones(27, bool), blocks=[b], rigid=[t], contacts=[ct], T=1e-4)
             if fused:
-                assert fuse_contacts(m) == 1
+                assert fuse_contacts(m) == len(m.contacts)
             s = CrashSolver(m)
             for _ in range(3):
                 s.step()
@@ -205,7 +205,7 @@ def test_contact_search_by_distance(tmp_path, fused):
         c.rebuild_every, c.margin_user = every, margin
         fuse_model(m)
         if fused:
-            assert fuse_contacts(m) == 1
+            assert fuse_contacts(m) == len(m.contacts)
         s, n = CrashSolver(m), [0]
         search = c._rebuild
         c._rebuild = lambda *a, f=search, n=n: (n.__setitem__(0, n[0] + 1), f(*a))[1]

@@ -45,7 +45,7 @@
 //        or borders of the surface, free or sharp convex (solid)
 //   mfree (nm,), mseg (nm, 4)          ee: main edge on a free border, its first segment
 //   off, dsec (nsec,), moff, dmain (nm,)       switched-off entities (bool)
-//   excl (nsec,), piece (nn,)          self-contact exclusion radius and connected piece
+//   excl (nsec,), piece (nn,)          self-contact exclusion radius and connected piece; has_excl 2: radius 2 (gs + gm) of the pair
 //   skey, mkey (nsec,), (nm,), s_in_m, m_in_s  ee self-contact: each unordered pair once
 //   p0, pold, kold, side, pshift, kimp (nsec,) ft (nsec, 3) hseg (nsec,) int64   history, in/out
 //   cptr (nsec + 1,), cj, ci (ncand,)  candidates: main index and secondary index of each
@@ -500,7 +500,7 @@ FEX_HD inline bool t25_test(const PassArrays& A, const NodeArrays& N, const Grid
     if (A.has_dedupe && A.skey[i] > A.mkey[j] && A.s_in_m[i] && A.m_in_s[j]) return false;
     if (A.has_excl) {
         bool other = A.has_piece && (A.piece[s[0]] != A.piece[m[0]]);
-        if (!other && !(pair_dist(A, N, i, j, true) >= A.excl[i])) return false;
+        if (!other && !(pair_dist(A, N, i, j, true) >= (A.has_excl == 2 ? 2. * (A.gs[i] + A.gm[j]) : A.excl[i]))) return false;
     }
     return pair_dist(A, N, i, j, false) < R * (1. + G.slack);
 }

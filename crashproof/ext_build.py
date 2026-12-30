@@ -84,6 +84,8 @@ MODULES = {
     'shell4fi_cuda': (['fex_shell4fi_cuda.cpp', 'fex_shell_fi_k.cu'], [], False),
     'contact_cpu': (['fex_contact_cpu.cpp', 'fex_contact_loops.cpp', 'fex_contact7_loops.cpp'], [], True),
     'contact_cuda': (['fex_contact_cuda.cpp', 'fex_contact_k.cu', 'fex_contact7_k.cu'], [], False),
+    'edge_cpu': (['fex_edge_cpu.cpp', 'fex_edge_loops.cpp'], [], True),
+    'edge_cuda': (['fex_edge_cuda.cpp', 'fex_edge_k.cu'], [], False),
     'rigid_cpu': (['fex_rigid_cpu.cpp'], [], True),
     'rigid_cuda': (['fex_rigid_cuda.cpp', 'fex_rigid_k.cu'], [], False),
     'line_cpu': (['fex_line_cpu.cpp', 'fex_line_loops.cpp', 'fex_joint_loops.cpp'], [], True),
@@ -402,8 +404,8 @@ def main(argv=None):
     argv : list of str, optional
         Arguments. Default ``None``: those of the process.
     """
-    cpu = ['solid_cpu', 'shell_cpu', 'shell4fi_cpu', 'contact_cpu', 'cpu', 'cpu_fp32', 'cpu_mixed', 'rigid_cpu', 'line_cpu']
-    cuda = ['cuda', 'cuda_fp32', 'cuda_mixed', 'shell_cuda', 'shell4fi_cuda', 'solid_cuda', 'contact_cuda', 'rigid_cuda',
+    cpu = ['solid_cpu', 'shell_cpu', 'shell4fi_cpu', 'contact_cpu', 'edge_cpu', 'cpu', 'cpu_fp32', 'cpu_mixed', 'rigid_cpu', 'line_cpu']
+    cuda = ['cuda', 'cuda_fp32', 'cuda_mixed', 'shell_cuda', 'shell4fi_cuda', 'solid_cuda', 'contact_cuda', 'edge_cuda', 'rigid_cuda',
             'line_cuda']
     ap = argparse.ArgumentParser(prog='python -m crashproof.ext_build',
                                  description='Build the compiled extensions of crashproof into $FEX_BUILD_DIR.')

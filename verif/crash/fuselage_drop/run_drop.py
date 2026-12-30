@@ -1,6 +1,6 @@
 r"""A drop-test deck of Abaqus/Explicit in crashproof, with the curves of the run in a small ``.json``
 
-    python run_drop.py DECK OUT [--shell shell4fi|qeph|shell4] [--threads N] [--until T] [--device cpu|cuda] [--jumps blend|shift] [--crossing normal|passage] [--audit] [--profile N]
+    python run_drop.py DECK OUT [--shell shell4fi|qeph|shell4] [--threads N] [--until T] [--device cpu|cuda] [--jumps blend|shift] [--crossing normal|passage] [--edges borders|none|ANGLE] [--exclusion surface|pair] [--audit] [--profile N]
 
 ``OUT`` is a folder: ``curves.json``, written anew at every field output, ``status.txt``, ``report.json`` of the reader and two restart
 files in turn. A run that finds restart files in ``OUT`` continues from the newer one (``--fresh`` starts again); the options that
@@ -45,6 +45,8 @@ def arguments(argv=None):
     p.add_argument('--margin', type=float, default=4., help='margin of the contact search, length: a new search when two nodes may have come closer by it')
     p.add_argument('--jumps', default='shift', choices=['blend', 'shift'], help='penetration jumps of the contact: the law that keeps the energy, as the reader, or the default law of Type25')
     p.add_argument('--crossing', default='passage', choices=['normal', 'passage'], help='rule for nodes behind a mid-surface (Type25, crossing)')
+    p.add_argument('--edges', default='borders', help='contact edge to edge: borders (free edges of shells, the default of Abaqus 2021), none, or an angle in degrees from which folds take part too')
+    p.add_argument('--exclusion', default='surface', choices=['surface', 'pair'], help='segments near a node in the initial configuration that it ignores (Type25, exclusion)')
     p.add_argument('--audit', action='store_true', help='split the energy of the contact by cause and by parts (ContactAudit): audit.json, about 8 % slower')
     p.add_argument('--ground', default='GROUND')
     p.add_argument('--profile', type=int, help='only this many increments, and a table of the times of the parts')
@@ -163,7 +165,11 @@ def build(a):
     from crashproof.explicit.solver import CrashSolver
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', AbaqusWarning)
-        m = model_from_abaqus(a.deck, s4=a.shell)
+        m = model_from_abaqus(a.deck, s4=a.shell, contact_edges=a.edges != 'none')
+    if a.edges not in ('borders', 'none'):
+        for c in m.contacts:
+            if hasattr(c, 'angle'):
+                c.angle = float(a.edges)
     m.abaqus.to_json(os.path.join(a.out, 'report.json'))
     if not a.torch:
         kept = []
@@ -175,6 +181,7 @@ def build(a):
     for c in m.contacts:                       # a search costs 20 increments: only when the nodes have moved
         c.rebuild_every, c.margin_user = 0, a.margin
         c.penetration_jump, c.jump_shift, c.crossing = True, a.jumps == 'shift', a.crossing
+        c.exclusion = a.exclusion
     if a.until:
         m.T = a.until
     return CrashSolver(m, device=a.device)
@@ -229,7 +236,7 @@ def main(argv=None):
     if old and not a.fresh:
         T = s.model.T
         law = [(q, 'penetration_jump jump_shift crossing'.split(), q) for q in s.model.contacts] + \
-            [(p, ['xcap'], None) for q in s.model.contacts for p in q.passes]
+            [(p, ['xcap', 'excl_pair'], None) for q in s.model.contacts for p in q.passes]
         law = [(o, {k: getattr(o, k) for k in names}, q) for o, names, q in law]
         load_restart(s, old[-1])
         s.model.T = T
@@ -238,6 +245,15 @@ def main(argv=None):
             o.__dict__.update(values)
             if changed and q is not None:
                 say('contact law changed at the restart: %s' % values)
+            if (changed or a.exclusion == 'pair') and q is not None:
+                q.inc_build = -10 ** 9
+        for q in s.model.contacts:              # the edges of this run, where they are not those of the file
+            angle = float(a.edges) if a.edges not in ('borders', 'none') else None
+            if hasattr(q, 'pair_memory') and q.angle != angle:
+                say('edges changed at the restart: angle %s -> %s' % (q.angle, angle))
+                q.angle = angle
+                q._classify(s.X0 + s.u)
+                q._contact_nodes()
                 q.inc_build = -10 ** 9
         with open(old[-1] + '.json') as f:
             q = json.load(f)
@@ -279,6 +295,10 @@ def main(argv=None):
             say('%11d %12.6g %7.3g %11.5g %11.5g %11.5g %11.5g %11.5g %11.5g %8.3f %7.1f %9.2f' % (
                 s.inc, s.t, s.dt_prev, *(q[k] for k in ('ALLKE', 'ALLIE', 'ALLPD', 'ALLAE', 'ALLPW', 'ETOTAL')),
                 100 * (q['ETOTAL'] - E0) / max(q['ALLIE'], 1e-300), ms, (s.model.T - s.t) / s.dt_prev * ms / 3.6e6))
+            for e in s.model.contacts:
+                if hasattr(e, 'npassed'):
+                    say('            edges: %d pairs with force of %d, passages %d, energy %.4g, stored %.4g, damping %.4g, lost %.4g' % (
+                        e.npairs, len(e.passes[0].cand[0]), e.npassed, e.energy, e.eelastic, e.edamp, e.lost))
             t_line, inc_line = now, s.inc
             if not np.isfinite(q['ETOTAL']):
                 say('energies are not finite: stopped')

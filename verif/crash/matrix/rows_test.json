@@ -24,5 +24,7 @@
 {"shell": "shell4", "mat": "ccf3d", "solid": "tet4", "smat": "ductile", "line": "beam", "kin": "tie-chain", "contact": "general", "hook": "pretension-line", "delete": "eps_max", "sensor": "stop", "dt": "mass-scaling", "output": "sets", "end": 0.3},
 {"shell": "shell3", "mat": "tsaiwu", "solid": "tet4-nodal", "smat": "j2-rate", "line": "beam-released", "joint": "tie-rupture", "kin": "rigid", "contact": "type24", "load": "velocity", "wall": "sphere", "hook": "dynamic", "delete": "dt-erosion", "sensor": "stop", "output": "strength", "end": 0.1},
 {"shell": "shell4", "mat": "j2", "kin": "rbe2", "free": 1, "end": 0.3},
-{"shell": "shell4", "mat": "j2", "dt": "ams", "free": 1, "end": 0.3}
+{"shell": "shell4", "mat": "j2", "dt": "ams", "free": 1, "end": 0.3},
+{"shell": "qeph", "mat": "j2-tab", "contact": "edges", "sensor": "gate-contact", "delete": "eps_max", "output": "strength"},
+{"shell": "qeph", "mat": "j2-tab", "contact": "edges", "load": "force", "delete": "eps_max", "end": 0.5}
 ]

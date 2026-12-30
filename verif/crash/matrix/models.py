@@ -372,7 +372,7 @@ def _contact(s, k):
         cat = lambda q: np.concatenate([getattr(x, q) for x in (sB, sP)])
         c = [Type25(Surface(cat('segs_np'), cat('thick_np'), cat('kseg_np'), 'all',
                             sB.elements + [(b, e, i + sB.ns) for b, e, i in sP.elements]), iedge=1, fric=0.2, idel=1)]
-    elif k == 'general':                                       # one contact of all shells, without the tied pairs
+    elif k in ('general', 'edges'):                                       # one contact of all shells, without the tied pairs
         q = s.nodes(plate(2, 2, 4., (1., 0., 8.1), 0.5), True, (1.5e4, 0., -1e5))
         Q = s.shell(grid(2, 2) + q[0], 1., _j2(), Shell4)
         t = TiedType2(q, s.P.conn, spotflag=5, dsearch=2., name='Q', free_rotation=True)
@@ -386,6 +386,11 @@ def _contact(s, k):
         seg = np.concatenate(seg)
         c = [Type25(Surface(seg, 1., E, 'all shells', al), iedge=1, fric=0.2, idel=1)]
         c[0].tied_pairs = TiedPairs(s.links, seg)
+        if k == 'edges':                                       # as the reader makes it, with all folds so that more pairs act
+            from crashproof.explicit.edge_contact import EdgeContact
+            c[0].iedge = 0
+            c.append(EdgeContact(c[0].surf1, angle=0., fric=0.2))
+            c[1].tied_pairs = c[0].tied_pairs
     s.contacts += c
 
 
@@ -526,7 +531,7 @@ FACTORS = {
              'spring13-massless', 'kjoint'),
     'joint': (None, 'fasteners', 'tie-rupture', 'cohesive-contact', 'tie-penalty'),
     'kin': (None, 'tied', 'tied-rupture', 'rigid', 'rigid-moved', 'rbe2', 'rbe3', 'tie-chain', 'tie-twice'),
-    'contact': (None, 'type7', 'type11', 'type24', 'type25', 'general'),
+    'contact': (None, 'type7', 'type11', 'type24', 'type25', 'general', 'edges'),
     'load': (None, 'force', 'force-smooth', 'pressure', 'velocity', 'displacement', 'gravity'),
     'wall': (None, 'plane', 'plane-moving', 'sphere', 'cylinder', 'parallelogram', 'mass-scaling-contact'),
     'hook': (None, 'rayleigh', 'dynamic', 'kinetic', 'pretension-solid', 'pretension-line'),

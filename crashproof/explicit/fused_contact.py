@@ -69,6 +69,8 @@ import torch
 from ..ext_build import load_ext
 from .contact import Type7, Type25, _Pass
 from .contact_extra import Type24
+from .edge_contact import EdgeContact
+from .fused_edge import FusedEdgeContact
 from .rigid import contact_masses
 from .sensors import GatedContact
 
@@ -116,7 +118,7 @@ def why_not(contact, model=None):
     T, name = type(contact), getattr(contact, 'name', '')
     if T not in _FUSED and T not in _FUSED.values():
         return 'contact %s: %s has no compiled version' % (name, T.__name__)
-    if isinstance(contact, Type25) and not isinstance(contact, Type24):
+    if (isinstance(contact, Type25) and not isinstance(contact, Type24)) or isinstance(contact, EdgeContact):
         return ''
     linked = [b for b in (model.blocks if model is not None else ()) if any(c is contact for c in getattr(b, 'contacts', None) or ())]
     if (linked or getattr(contact, 'cohesive_links', None)) and not isinstance(contact, Type7):
@@ -269,7 +271,7 @@ class CompiledContact:
                  p.p0, p.pold, p.kold, p.ft, p.side, p.hseg, p.sel, p.out, p.pshift, p.kimp, p.last]
             T += self._extra_tensors(p)
             p._ftensors = T
-            p._kflags = [0 if ns else 1, 1 if p.excl_dist is not None else 0, 1 if p.piece is not None else 0, 1 if dedupe else 0]
+            p._kflags = [0 if ns else 1, (2 if p.excl_pair else 1) if p.excl_dist is not None else 0, 1 if p.piece is not None else 0, 1 if dedupe else 0]
             p._kidx = self._bind_pass(self._kz, p, T, p._kflags)
             p._rmax = self._reach(p)
         # surfaces of the deletion switches: cached (block, element, segment) index tensors
@@ -923,7 +925,7 @@ class FusedType7(CompiledContact, Type7):
             D['_dv_max_release_offset'] = torch.maximum(D['_dv_max_release_offset'], p.out[:, 2].max())
 
 
-_FUSED = {Type7: FusedType7, Type24: FusedType24, Type25: FusedType25}
+_FUSED = {Type7: FusedType7, Type24: FusedType24, Type25: FusedType25, EdgeContact: FusedEdgeContact}
 _NPASS = 33         # tensors of a pass that all types have (NPASS_T of csrc/fex_contact_bind.h)
 
 

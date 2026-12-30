@@ -1869,6 +1869,59 @@ arrays saved by ``bitwise_build.py`` (7,648: contact, rigid bodies, ties, mixed 
 ``bitwise_solid.py`` and ``bitwise_shell.py`` differ from the version before in any
 bit (CPU).
 
+Contact edge to edge against Abaqus
+-----------------------------------
+
+The bodies of ``verif/crash/edge_contact`` can meet only with their edges. Abaqus/Explicit 2021 in double precision against ``compare.py``;
+mean vertical displacement in mm at the end, lower body / upper body. The last column is the run without edges.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 40 20 20 20
+
+    * - Case
+      - Abaqus
+      - crashproof
+      - no edges
+    * - two plates on edge, crossed
+      - -8.10 / -1.90
+      - -8.14 / -1.82
+      - 0 / -9.96
+    * - folds of 90 degrees, ridge on ridge, from 40 degrees
+      - -7.95 / -2.05
+      - -7.76 / -2.20
+      - 0 / -9.96
+    * - free edge on a fold of 45 degrees, from 40 degrees
+      - -5.26 / 0.51
+      - -5.16 / 0.36
+      - -1.14 / -7.66
+    * - two open channels on their free edges
+      - -9.74 / -5.26
+      - -11.67 / -3.33
+      - -0.64 / -14.37
+    * - two square tubes on their corners, from 45 degrees
+      - -12.48 / -2.52
+      - -12.87 / -2.13
+      - -7.69 / -7.31
+    * - crossed beams
+      - -8.45 / -1.55
+      - -8.53 / -1.42
+      - 0 / -9.95
+    * - beam on the free edge of a plate
+      - -3.60 / 1.47
+      - -3.63 / 1.62
+      - 0 / -9.95
+
+Open channels rebound more than in Abaqus (upper body at the end -1139 mm/s, Abaqus -2348); the reason is not known. The energy balance of the
+decks is within 2 % of the energy of the fall, the same as without edges. Momentum is kept to 3e-16. Known answers without Abaqus are in ``tests/test_edge_contact.py``: a line pushed by a constant force slides over the ends of
+five edges with the penetration `F/k` within 0.1 % and the friction work `\mu F s`; equal bodies exchange their velocities.
+
+Folding profiles (``decks.folding``: a square tube and an open channel 50 x 50 x 120 mm, t = 1.2 mm, elements of 4 mm, crushed by 60 mm at 10 m/s):
+edges hardly matter there. With the default no pair of edges meets and the run equals the one without edges. With folds from 45 degrees the
+strain energy at the end changes by +0.03 % (Abaqus +0.1 %) and the energy balance stays within 3e-5 of the strain energy in all three runs. The
+strain energy itself is 12 % below that of Abaqus at the end and 18 % below at a quarter of the stroke, before any contact: the difference does not come from the contact,
+its reason was not looked for. With elements of 6 and 10 mm no edges meet at all.
+
 Fuselage drop tests: small decks
 --------------------------------
 
