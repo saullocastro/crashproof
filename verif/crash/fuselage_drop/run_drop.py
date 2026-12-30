@@ -45,7 +45,7 @@ def arguments(argv=None):
     p.add_argument('--margin', type=float, default=4., help='margin of the contact search, length: a new search when two nodes may have come closer by it')
     p.add_argument('--jumps', default='shift', choices=['blend', 'shift'], help='penetration jumps of the contact: the law that keeps the energy, as the reader, or the default law of Type25')
     p.add_argument('--crossing', default='passage', choices=['normal', 'passage'], help='rule for nodes behind a mid-surface (Type25, crossing)')
-    p.add_argument('--audit', action='store_true', help='split the energy of the contact by cause and by parts (ContactAudit): audit.json, about 5 % slower')
+    p.add_argument('--audit', action='store_true', help='split the energy of the contact by cause and by parts (ContactAudit): audit.json, about 8 % slower')
     p.add_argument('--ground', default='GROUND')
     p.add_argument('--profile', type=int, help='only this many increments, and a table of the times of the parts')
     return p.parse_args(argv)

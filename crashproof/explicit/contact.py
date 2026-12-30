@@ -1969,13 +1969,13 @@ class Type25(_Interface):
         gap does not extend beyond the border; only the secondary gap does), 2 round. 0 means 1.
     tstart, tstop, rebuild_every, margin, name, idel : as :class:`Type7` (``idel`` also
         switches off the edges whose two segments are deleted)
-    crossing : str, optional
-        When a node counts as being behind the mid-surface of a shell segment: ``'normal'`` (default), by the sign of the product
-        of the segment normals; ``'passage'``, only after it passed the segment (not an OpenRadioss option). See Notes.
     one_sided : bool
         ``True``: only the first node-to-surface pass, the nodes of ``surf1`` (secondary) against
         the segments of ``surf2`` (main), as :class:`Type7`; needs ``surf2``. Default ``False``:
         both passes. See Notes.
+    crossing : str, optional
+        When a node counts as being behind the mid-surface of a shell segment: ``'normal'`` (default), by the sign of the product
+        of the segment normals; ``'passage'``, only after it passed the segment (not an OpenRadioss option). See Notes.
 
     Notes
     -----
