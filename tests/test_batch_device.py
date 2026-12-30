@@ -41,6 +41,13 @@ ENERGY = 1e-12
 
 
 @pytest.fixture(autouse=True)
+def torch_step(monkeypatch):
+    r"""The device-time mode repeats the torch loops of the default mode bit for bit; the compiled ones (fused_step.py, the default on the CPU)
+    add ALLKE and ALLWK in another order: test_fused_step.py"""
+    monkeypatch.setattr(CrashSolver, 'compiled_step', False)
+
+
+@pytest.fixture(autouse=True)
 def _deterministic():
     r"""Reproducible sums on CUDA (no effect on the CPU)"""
     prev = set_deterministic(True)

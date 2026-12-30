@@ -336,8 +336,9 @@ inline bool same9(const double* a, const double* b) { return memcmp(a, b, 9 * si
 //   the remaining iterations reproduce it, and once R_{k+1} equals R_{k-1} they alternate; the
 //   loop then returns R_8 directly (bitwise the result of the 8 iterations). This skips the calls
 //   of pow(|det|, -1/3) with det next to 1 of the converged iterations, which take the slow
-//   multi-precision path of glibc 2.17 (verif/crash/fused/profile_hex.py). The device build runs
-//   the 8 iterations.
+//   multi-precision path of glibc 2.17 (verif/crash/fused/profile_hex.py). For ||det R| - 1| < 1e-3 the
+//   host build takes the binomial series of (1 + d)^(-1/3) to d^5 (remainder 0.11 d^6 < 2e-19) for the same reason.
+//   The device build runs the 8 iterations with pow.
 // References:
 //   hex8.py, polar_rotation (torch reference).
 //   Higham, N. J., Computing the polar decomposition, with applications, SIAM Journal on
@@ -350,7 +351,13 @@ FEX_HD inline void polar_rotation(const double* F, double* R) {
     for (int it = 0; it < 8; it++) {
         double Ri[9];
         double det = inv3(R, Ri);
+#ifndef __CUDA_ARCH__
+        const double d = fabs(det) - 1.;
+        double gam = fabs(d) < 1e-3 ? 1. - d * (1. / 3. - d * (2. / 9. - d * (14. / 81. - d * (35. / 243. - d * (91. / 729.)))))
+                                    : pow(fabs(det), -1.0 / 3.0);
+#else
         double gam = pow(fabs(det), -1.0 / 3.0);
+#endif
         double Rn[9];
         for (int i = 0; i < 3; i++)
             for (int j = 0; j < 3; j++) Rn[3 * i + j] = 0.5 * (gam * R[3 * i + j] + Ri[3 * j + i] / gam);
@@ -378,6 +385,7 @@ FEX_HD inline void polar_rotation(const double* F, double* R) {
 // Notes:
 //   s = (a + b ep^n) q, H = n b q ep^(n-1) with ep >= 1e-12 in the slope (infinite at 0 for
 //   n < 1); H = b q for n = 1. Capped at sig_max, or sig_max q with icc = 1, where H = 0.
+//   Host build: ep^(n-1) = ep^n / ep, one power in place of two; they are half of the time of a flowing Tet4.
 // References:
 //   plane_stress.py, JohnsonCookHardening.flow (torch reference).
 //   G. R. Johnson and W. H. Cook, Fracture characteristics of three metals subjected to various
@@ -390,8 +398,14 @@ FEX_HD inline void jc_flow(const SolidMat& M, double ep, double q, double& s, do
         s = (M.a + M.b * ep) * q;
         H = M.b * q;
     } else {
+#ifndef __CUDA_ARCH__
+        const double p = pow(ep > 0 ? ep : 0., M.n);
+        s = (M.a + M.b * p) * q;
+        H = M.n * M.b * q * (ep > 1e-12 ? p / ep : pow(1e-12, M.n - 1.));
+#else
         s = (M.a + M.b * pow(ep > 0 ? ep : 0., M.n)) * q;
         H = M.n * M.b * q * pow(epc, M.n - 1.);
+#endif
     }
     if (s >= smax) { s = smax; H = 0.; }
 }

@@ -18,6 +18,11 @@ take the section "Unreleased".
   nodes stay unless the deck has `NODAL EROSION=YES`, as in Abaqus/Explicit. **Results of Abaqus decks with failure change.** New options with the old behaviour as default: `Type25(node_erosion=)`, `EdgeContact(new_borders=)`.
 - **`EdgeContact`: two free borders push three times as stiffly** where the time step limits the stiffness (`stfac_mdt`, now one number or two), so impacts of borders last as long as in Abaqus/Explicit. Where edges meet at
   a node, their pairs share the limit. Results with contact edge to edge change.
+- **Faster on the CPU, same results to round-off**: compiled loops over the nodes, vector loops for `Hex8R` and for the points of `Shell4`, `ShellQEPH` and
+  `Shell3` with Johnson-Cook plasticity or, for the first two, `PlyDamage` plies. Nothing has to be switched on; `solver.compiled_step = False` and `block.isa = 'scalar'` go back. `solver.E` still
+  reads as a dict of floats, but the energies of elements and contacts are added when they are read, so a caller who changes `block.eint` between two increments sees
+  the changed sum. Solids with
+  a corotational update and the coupon solver no longer meet a slow path of `pow` (`Tet4` 10 times, coupons 1.8 times faster; `precision='mixed'` is no longer faster than `fp64` on the CPU). A comparison with Abaqus/Explicit on the same cores is in `doc/source/performance.rst`.
 - **`TimeStepErosion` with compiled blocks: the increment after a deletion of triangles was too long, and springs were deleted that torch leaves.**
   Deleted `Shell3` elements keep their first time step (since 27 December 2026, commit 330be50), but with compiled blocks they had
   an infinite one in the first increment after the deletion, so this increment was longer than with torch blocks when the

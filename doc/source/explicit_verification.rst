@@ -259,6 +259,16 @@ Shell elements
       - blocks of 1 to 21 elements with SSE2, AVX2 and AVX-512 and 1, 3 and 4 threads; every element alone; increment as a tensor;
         restart (``tests/test_fused_shell4fi.py``)
       - the same bits
+    * - compiled loops over the nodes (:mod:`~crashproof.explicit.fused_step`)
+      - plate of ``Shell4`` with supports, prescribed velocities and displacements, forces and moments: 120 increments of 64 elements, 8 of 4,900, with
+        1, 3 and 4 threads; restart (``tests/test_fused_step.py``)
+      - motion, reactions and time increments of torch bit for bit; ``ALLKE`` and ``ALLWK`` within 1e-13 of the energies, equal for any number of
+        threads; element energies equal
+    * - vector loops of ``Hex8R`` and of the points of ``Shell4``, ``ShellQEPH``, ``Shell3``; damaged plies
+      - distorted blocks that flow, 60 increments, five settings of ``Hex8R``, three hardening laws with 3 and 9 points, 13 plies with Hashin and Puck damage through all modes; each instruction set and the
+        loop for one element (``tests/test_vector_loops.py``); against torch ``test_fused_solid.py``, ``test_fused_shell.py``, ``test_fused_shell3.py``
+      - the same bits for SSE2, AVX2 and AVX-512; plies: also those of the scalar loop; else 1e-10 or less from the loop for one element after 60 increments; 1e-12 or less from torch in the cases
+        of one element
     * - compiled foams and honeycombs on ``Hex8R``, ``Hex8RAxes`` and ``Tet4``
         (:mod:`~crashproof.explicit.fused_solid`)
       - 38 cases (``verif/crash/fused/check_foam.py``): a distorted element and

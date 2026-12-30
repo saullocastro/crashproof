@@ -200,6 +200,18 @@ struct ShellParams {
 };
 
 // Pointers into the tensors of one block (shapes in the file header); passed by value.
+// PointSums: sums over the points of an element: weighted stresses, thickness strain, dissipated energy, deletion flag; plastic factors of QEPH.
+struct PointSums { double sN[3] = {0., 0., 0.}, sM[3] = {0., 0., 0.}, s33 = 0., sden = 0., lsum = 0., ysum = 0.; bool failed = false, flowing = false; };
+// loop over the points of an element in the lanes of a vector (fex_shell_pts.h)
+typedef void (*PointLoop)(const PSMat& M, int N, int nsv, const double* zeta, const double* wN, const double* wM, double t, const double* de,
+                          const double* dk, double* sig, double* sv, double dt, double epsd, double alpha, bool dopf, PointSums& R);
+// PlySums: running sums over the plies of an element: weighted stresses, thickness strain, dissipated energy, weight and number of failed points.
+struct PlySums { double sN[3], sM[3], s33, sden, wpf; int npf; };
+// loop over n consecutive points of one PlyDamage material in the lanes of a vector (fex_shell_pts.h); adds to R
+struct PlyMat;
+typedef void (*PlyLoop)(const PlyMat& M, int n, int nsv, const double* zeta, const double* wN, const double* wM, double t, const double* de,
+                        const double* dk, const double* cs, const double* sn, double* sig, double* sv, double dt, double lc, PlySums& R);
+
 struct ShellArrays : fexb::DesignRows {
     const double *X0, *u, *v, *w;
     double *fint, *mint;
@@ -220,6 +232,8 @@ struct ShellArrays : fexb::DesignRows {
                                    // abscissae then the ordinates, fnp[c] each, from foff[c]; LAY 4:
                                    // hardening curves and tables of the criteria; else null
     double* edmd;                  // (ne,) damage part of edis (LAY 4 with ductile damage)
+    PointLoop pts = nullptr;       // CPU, LAY 0 with J2 points: their loop in vectors; null: one after the other
+    PlyLoop plies = nullptr;       // CPU, layered sections: loop over the points of PlyDamage plies in vectors; null: one after the other
 };
 
 // sq: square x^2.
@@ -1184,6 +1198,19 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
         LayFail L = {0, 0, 0, 0, 0, 0.};
         const double lcA = sqrt(fabs(A));   // characteristic length of PlyDamage (sqrt(A))
         for (int k = 0; k < N; k++) {
+#ifndef __CUDA_ARCH__
+            if (S.plies && P.ply[P.grp[k]].type == 2) {
+                int n = 1;
+                while (k + n < N && P.grp[k + n] == P.grp[k]) n++;
+                PlySums R = {{sN[0], sN[1], sN[2]}, {sM[0], sM[1], sM[2]}, s33, sden, L.wpf, L.npf};
+                const long q = (long)N * e + k;
+                S.plies(P.ply[P.grp[k]], n, nsv, P.zeta + k, P.wN + k, P.wM + k, t, de, dk, S.lc + q, S.ls + q, S.sig + 3 * q, S.sv + nsv * q, dt, lcA, R);
+                for (int i = 0; i < 3; i++) { sN[i] = R.sN[i]; sM[i] = R.sM[i]; }
+                s33 = R.s33; sden = R.sden; L.wpf = R.wpf; L.npf = R.npf;
+                k += n - 1;
+                continue;
+            }
+#endif
             double zt = P.zeta[k] * t;
             double d[3] = {de[0] + zt * dk[0], de[1] + zt * dk[1], de[2] + zt * dk[2]};
             double* sg = S.sig + 3 * (N * e + k);
@@ -1263,7 +1290,17 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
     double fwf[FM ? MAXFLD : 1], fcf[FM ? MAXFLD : 1];   // weight and number of the points failed by each criterion
     if constexpr (FM) for (int c = 0; c < P.nfc; c++) { fwf[c] = 0.; fcf[c] = 0.; }
     const int nm = FM ? P.fk0 : nsv;                   // state variables of the point material
-    for (int k = 0; k < N; k++) {
+    int k0 = 0;
+#ifndef __CUDA_ARCH__
+    if (!FM && S.pts && M.type == 1 && nsv == 3) {
+        PointSums R;
+        S.pts(M, N, nsv, P.zeta, P.wN, P.wM, t, de, dk, S.sig + 3L * N * e, S.sv + (long)nsv * N * e, dt, epsd, alpha, dopf, R);
+        for (int i = 0; i < 3; i++) { sN[i] = R.sN[i]; sM[i] = R.sM[i]; }
+        s33 = R.s33; sden = R.sden; failed = R.failed; lsum = R.lsum; ysum = R.ysum; flowing = R.flowing;
+        k0 = N;
+    }
+#endif
+    for (int k = k0; k < N; k++) {
         double zt = P.zeta[k] * t;
         double d[3] = {de[0] + zt * dk[0], de[1] + zt * dk[1], de[2] + zt * dk[2]};
         double* sg = S.sig + 3 * (N * e + k);

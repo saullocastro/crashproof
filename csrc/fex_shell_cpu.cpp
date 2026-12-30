@@ -15,9 +15,33 @@
 #define FEX_TORCH_LIGHT
 #include "fex_shell_bind.h"
 #include "fex_shell_loops.h"
+#include "fex_shell_pts.h"
 
 struct ShellBlock : fexs::ShellBlockBase {
-    using fexs::ShellBlockBase::ShellBlockBase;
+    // isa: 'avx512', 'avx2' or 'base': instruction set of the loops over the points of J2 and PlyDamage materials (fex_shell_pts.h), the best one of the
+    // processor at the start, the same bits for each; 'scalar': one point after the other, as CUDA
+    std::string isa;
+    static bool has(const std::string& s) {
+#ifdef __x86_64__
+        if (s == "avx512")
+            return __builtin_cpu_supports("avx512f") && __builtin_cpu_supports("avx512dq") && __builtin_cpu_supports("avx512vl");
+        if (s == "avx2") return __builtin_cpu_supports("avx2");
+#endif
+        return s == "base" || s == "scalar";
+    }
+    void set_isa(const std::string& s) {
+        TORCH_CHECK(has(s), "fex_shell: instruction set not available: ", s);
+        isa = s;
+        A.pts = s == "scalar" ? nullptr : fexs::pts_base::points;
+        A.plies = s == "scalar" ? nullptr : fexs::pts_base::plies;
+#ifdef __x86_64__
+        if (s == "avx512") { A.pts = fexs::pts_avx512::points; A.plies = fexs::pts_avx512::plies; }
+        if (s == "avx2") { A.pts = fexs::pts_avx2::points; A.plies = fexs::pts_avx2::plies; }
+#endif
+    }
+    ShellBlock(std::vector<torch::Tensor> elem, std::vector<double> p) : fexs::ShellBlockBase(elem, p) {
+        set_isa(has("avx512") ? "avx512" : (has("avx2") ? "avx2" : "base"));
+    }
     void forces(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor w, torch::Tensor fint,
                 torch::Tensor mint, double dt, double alpha) {
         fexs::ShellArrays S = with_nodes(X0, u, v, w, fint, mint);
@@ -56,5 +80,6 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("forces", &ShellBlock::forces)
         .def("forces_dev", &ShellBlock::forces_dev)
         .def("set_designs", &ShellBlock::set_designs)
-        .def("dt", &ShellBlock::dt);
+        .def("dt", &ShellBlock::dt)
+        .def_property("isa", [](const ShellBlock& b) { return b.isa; }, &ShellBlock::set_isa);
 }
