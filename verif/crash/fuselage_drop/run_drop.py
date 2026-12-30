@@ -1,6 +1,6 @@
 r"""A drop-test deck of Abaqus/Explicit in crashproof, with the curves of the run in a small ``.json``
 
-    python run_drop.py DECK OUT [--shell shell4fi|qeph|shell4] [--threads N] [--until T] [--device cpu|cuda] [--profile N]
+    python run_drop.py DECK OUT [--shell shell4fi|qeph|shell4] [--threads N] [--until T] [--device cpu|cuda] [--jumps blend|shift] [--profile N]
 
 ``OUT`` is a folder: ``curves.json``, written anew at every field output, ``status.txt``, ``report.json`` of the reader and two restart
 files in turn. A run that finds restart files in ``OUT`` continues from the newer one (``--fresh`` starts again); the options that
@@ -43,6 +43,7 @@ def arguments(argv=None):
     p.add_argument('--fields', type=float, default=1e-3)
     p.add_argument('--status', type=int, default=100, help='increments between two status lines')
     p.add_argument('--margin', type=float, default=4., help='margin of the contact search, length: a new search when two nodes may have come closer by it')
+    p.add_argument('--jumps', default='blend', choices=['blend', 'shift'], help='penetration jumps of the contact: the default law of Type25, or the one that keeps the energy')
     p.add_argument('--ground', default='GROUND')
     p.add_argument('--profile', type=int, help='only this many increments, and a table of the times of the parts')
     return p.parse_args(argv)
@@ -171,6 +172,8 @@ def build(a):
             print('stays in torch:', *q[1:])
     for c in m.contacts:                       # a search costs 20 increments: only when the nodes have moved
         c.rebuild_every, c.margin_user = 0, a.margin
+        if a.jumps == 'shift':
+            c.penetration_jump = c.jump_shift = True
     if a.until:
         m.T = a.until
     return CrashSolver(m, device=a.device)
