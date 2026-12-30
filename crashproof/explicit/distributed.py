@@ -131,6 +131,7 @@ import ctypes
 import datetime
 import os
 import tempfile
+import time
 from types import SimpleNamespace
 
 import numpy as np
@@ -2348,6 +2349,9 @@ def _entry(rank, fn, nprocs, init, backend, threads, timeout, args):
                             timeout=datetime.timedelta(seconds=timeout))
     fn(rank, *args)
     dist.barrier()
+    # The threads of gloo free the tensors of the last operations after the operation has ended, and need the lock of the interpreter for it.
+    # destroy_process_group holds this lock while it waits for the threads to end: both wait for ever. The sleep releases the lock before.
+    time.sleep(0.2)
     dist.destroy_process_group()
 
 

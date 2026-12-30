@@ -9,6 +9,7 @@ the reason if they cannot be started.
 import copy
 import json
 import os
+import subprocess
 import sys
 
 import numpy as np
@@ -60,6 +61,18 @@ def _ping(rank):
     x = torch.ones(1)
     torch.distributed.all_reduce(x)
     assert x.item() == torch.distributed.get_world_size()
+
+
+@pytest.mark.skipif(not hasattr(os, 'sched_setaffinity'), reason='needs sched_setaffinity')
+def test_processes_end_on_one_core():
+    r"""The processes of ``spawn`` end when all share one core: the threads of gloo and destroy_process_group waited there for each other"""
+    code = 'import os, sys; os.sched_setaffinity(0, [min(os.sched_getaffinity(0))]); sys.path[:0] = %r\n' % sys.path
+    code += 'import test_distributed as t\nfor _ in range(2):\n    t.D.spawn(t._ping, 2, timeout=60.)\n'
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join([os.path.dirname(os.path.abspath(__file__))] + [q for q in sys.path if q]))
+    r = subprocess.run([sys.executable, '-c', code], env=env, timeout=150, stderr=subprocess.PIPE, universal_newlines=True)
+    if r.returncode and 'OSError' in r.stderr:
+        pytest.skip('no processes on this machine')
+    assert r.returncode == 0, r.stderr[-2000:]
 
 
 def _model_out(mode):
