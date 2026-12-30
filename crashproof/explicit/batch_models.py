@@ -1063,6 +1063,9 @@ class BatchSolver(CrashSolver):
     def next_dt(self):
         r"""Time increment of the next step: the smallest one over the designs that still advance"""
         dt = super().next_dt()
+        for w in self.model.walls:                             # what the damping of a design leaves of its own increment
+            if hasattr(w, 'limit_dt') and not w.view.ended:
+                w.view.dt_own = w.limit_dt(self, w.view.dt_own)
         for v in self.views:
             if not v.ended:
                 v.dt = dt

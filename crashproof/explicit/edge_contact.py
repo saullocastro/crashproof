@@ -160,6 +160,11 @@ class EdgeContact(_Interface):
         self.increment_penalty, self._penalty = bool(increment_penalty), IncrementPenalty()
         self.lost, self.npassed = 0., 0
 
+    @property
+    def follows_dt(self):
+        r"""Whether the stiffness depends on the nominal increment, which the solver then evaluates in every increment"""
+        return self.increment_penalty
+
     # --- set-up ---
     def setup(self, solver):
         r"""Make the list of edges and the empty list of pairs

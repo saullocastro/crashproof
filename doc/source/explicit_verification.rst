@@ -344,6 +344,9 @@ Shell elements
       - falling plates with twelve moduli against Abaqus/Explicit 2021 (``tests/test_increment_penalty.py``, ``verif/crash/contact_force``); light plate on a stiff ground
         with the increment of the solver (``tests/test_contact_first_touch.py``)
       - stiffness within 2e-3; no energy created (with `E t`: 66 times the energy of the impact)
+    * - the same stiffness, and ``istf=7``, of a design in a batch
+      - two designs with nodal time steps that differ and change, one case with damping, against runs of their own with the increments of the batch (``tests/test_increment_penalty.py``)
+      - displacements within 1e-8 (4e-4 to 2e-2 before the repair)
     * - pin of ties without rotations at the face of the main shell (``face``), torch and compiled
       - four clips that fold beside their tie against Abaqus/Explicit 2021 (``tests/test_increment_penalty.py``, ``verif/crash/contact_force``)
       - plastic work within 3 % (pin at the secondary node: 35 % too low, or 34 % too high with little offset); energy balance 5e-4; compiled = torch < 1e-9

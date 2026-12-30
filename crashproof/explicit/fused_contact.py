@@ -71,6 +71,7 @@ from .contact import Type7, Type25, _Pass
 from .contact_extra import Type24
 from .edge_contact import EdgeContact
 from .fused_edge import FusedEdgeContact
+from .increment_penalty import nominal_increment
 from .rigid import contact_masses
 from .sensors import GatedContact
 
@@ -557,7 +558,7 @@ class CompiledContact:
         of the increment (nn, 3) and writes :attr:`stifn` (in place)"""
         f = torch.empty(self.nn, 3, dtype=self.dtype, device=self.dev)
         self._kz.forces(solver.X0.contiguous(), solver.u.contiguous(), solver.v.contiguous(),
-                        contact_masses(solver).contiguous(), f, self.stifn, float(dt), float(self._alpha(dt)), float(solver.dt))
+                        contact_masses(solver).contiguous(), f, self.stifn, float(dt), float(self._alpha(dt)), nominal_increment(solver))
         return f
 
     def _friction_loss(self, S, wfr):
