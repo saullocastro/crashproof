@@ -2331,7 +2331,8 @@ class Type25(_Interface):
         that appears at a depth), pairs whose stiffness the penetration-jump law changes
         (``jump``) and the others; ``lost``: stored energy of pairs that end with a penetration.
         Off by default (``diag_energy``); torch path only. Uses the law before the update, so
-        call it before ``pold``/``kold`` are overwritten.
+        call it before ``pold``/``kold`` are overwritten. :class:`~crashproof.explicit.contact_audit.ContactAudit` splits
+        further, with the exact work of the nodal forces, and works with the compiled path too.
         """
         d = self.__dict__.setdefault('ediag', dict(fresh=0., jump=0., other=0., lost=0.))
         keep = torch.zeros(len(p.pold), dtype=torch.bool, device=p.pold.device)
@@ -2346,9 +2347,10 @@ class Type25(_Interface):
         kk = k
         if self.penetration_jump:
             dpen = (-vn * dt).clamp_min(0.)
-            jump = (~fresh) & (pen > pold + dpen + 1e-10)
+            jump = pen > pold + dpen + 1e-10
             kj = (kold * pold + k * dpen) / pen.clamp_min(_TINY)
-            kk = torch.where(jump, kj, torch.where(fresh, k, kold))
+            kk = torch.where(jump, kj, torch.where(fresh, k, kold))         # as in _pass_forces, also for a pair without history
+            jump = jump & ~fresh
         else:
             jump = torch.zeros_like(fresh)
         de = 0.5 * kk * pen ** 2 - 0.5 * kold * pold ** 2 - 0.5 * (kk * pen + kold * pold) * (-vn * dt)
