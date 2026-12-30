@@ -7,14 +7,16 @@ of our deck of the fuselage model (units mm, kg, s: energies in microjoule).
 
 Usage::
 
-    python small_crush.py deck DECK.inp [--seed K]                          # writes the deck
+    python small_crush.py deck DECK.inp [--seed K] [--set viscosity=0]      # writes the deck
+    python small_crush.py ringdeck DECK.inp [--set viscosity=0]             # the free clip as a deck
     python small_crush.py run OUT.json [--seed K] [--set NAME=VALUE ...]    # one run in crashproof, three minutes on one thread
     python small_crush.py store RUN.json [...]                              # small_crush.json for the page
-    python small_crush.py ring [OUT.json] [--set NAME=VALUE ...]                       # one free clip that vibrates, some seconds
+    python small_crush.py ring [OUT.json] [--set NAME=VALUE ...]            # one free clip that vibrates, some seconds
+    python small_crush.py abaqus RUN.json OUT.json --set viscosity=0        # a file of read_odb.py of one of the two decks, for store
 
 ``--set`` changes an attribute of all shells (``dn``, ``drilling``) or, with ``contact.`` before the name, of the contact.
-``viscosity=0.06`` adds the linear bulk viscosity of Abaqus/Explicit to all shells (:class:`BulkViscosity`), ``membrane=0.06`` and ``bending=0.06`` only one
-of its two parts, ``s4=qeph`` or ``s4=shell4`` takes another element, ``step=5e-7`` another largest increment.
+``viscosity=0`` changes the coefficient of the bulk viscosity of all shells (:mod:`crashproof.explicit.shell_viscosity`; 0.06 by the reader), ``membrane=0.06`` and
+``bending=0.06`` replace it by only one of its two parts (:class:`BulkViscosity`), ``s4=qeph`` or ``s4=shell4`` takes another element, ``step=5e-7`` another largest increment.
 
 Notes
 -----
@@ -39,6 +41,7 @@ sys.path[:0] = [HERE, os.path.dirname(os.path.dirname(os.path.dirname(HERE)))]
 import decks  # noqa: E402
 
 T = 0.036
+RING = 0.048                   # time of the free clip, s
 STEP = 1e-6                    # largest increment, s: that of the elements here is up to 1.9e-6, above the limit of the contact of skin and ground at the first touch
 MOVING = ('skin', 'sheet', 'columns', 'clips', 'dummies')
 THICKNESS = dict(skin=1.5, sheet=1.7, columns=1.8, clips=0.5, dummies=104.5, ground=50.)
@@ -97,6 +100,12 @@ def side(q, elements, towards):
     return 'SPOS' if np.dot(np.cross(a[1] - a[0], a[3] - a[0]), towards) > 0 else 'SNEG'
 
 
+def coefficient(lines, b1):
+    r"""The lines of a deck with ``b1`` as linear bulk viscosity, unchanged for ``None``; without the quadratic one, which shells do not have"""
+    i = lines.index('*BULK VISCOSITY') + 1
+    return lines if b1 is None else lines[:i] + ['%g, 0.' % float(b1)] + lines[i + 1:]
+
+
 def deck(seed=0):
     r"""Lines of the deck; seed: of the random shifts of the nodes of the columns, 0 for none"""
     q, face = parts()
@@ -132,7 +141,8 @@ def deck(seed=0):
 
 
 class BulkViscosity:
-    r"""Linear bulk viscosity of shells, for a test of its effect; written in torch, not part of the solver
+    r"""One part alone of the linear bulk viscosity of shells, for a test of its effect; the solver has both
+    (:mod:`crashproof.explicit.shell_viscosity`). A length, a modulus and a form of its own, so also a check of that module
 
     Parameters
     ----------
@@ -224,13 +234,14 @@ def run(seed=0, options=(), until=None, compiled=True):
     Returns
     -------
     dict
-        ``time`` (s) and, at these times in J, the energies of the model, ``plastic`` and the parts of the kinetic energy of each part;
+        ``time`` (s) and, at these times in J, the energies of the model (``ALLVD`` of the bulk viscosity and ``damping`` are parts of ``ALLIE``), ``plastic`` and the parts of the kinetic energy of each part;
         ``velocity`` of the heavy plate (m/s), ``blocks`` (types that ran), ``increments`` and ``seconds``.
     """
     from crashproof.explicit.from_abaqus import SetEnergies, model_from_abaqus
     from crashproof.explicit.fused_contact import fuse_contacts
     from crashproof.explicit.fused_shell import fuse_model
     from crashproof.explicit.fused_tied import fuse_ties
+    from crashproof.explicit.shell_viscosity import set_shell_viscosity
     from crashproof.explicit.solver import CrashSolver
     with tempfile.TemporaryDirectory() as d, warnings.catch_warnings():
         warnings.simplefilter('ignore')
@@ -241,8 +252,9 @@ def run(seed=0, options=(), until=None, compiled=True):
         largest = float(given.pop('step', STEP))
         m = model_from_abaqus(path, s4=given.pop('s4', 'shell4fi'))
     names = {k.split(':')[0].lower(): b for k, b in m.abaqus.blocks.items()}
-    both, thin = float(given.pop('viscosity', 0.)), [names[n] for n in names if n not in ('dummies', 'ground')]
-    bm, bb = float(given.pop('membrane', both)), float(given.pop('bending', both))
+    bm, bb = float(given.pop('membrane', 0.)), float(given.pop('bending', 0.))
+    if 'viscosity' in given or bm or bb:
+        set_shell_viscosity(m, float(given.pop('viscosity', 0.)))
     for k, v in given.items():
         for x in (m.contacts if k.startswith('contact.') else names.values()):
             if not hasattr(x, k.split('.')[-1]):
@@ -250,7 +262,7 @@ def run(seed=0, options=(), until=None, compiled=True):
             setattr(x, k.split('.')[-1], float(v))
     if compiled:
         fuse_model(m), fuse_ties(m), fuse_contacts(m)
-    viscous = [BulkViscosity(b, bm, bb) for b in thin] if bm or bb else []
+    viscous = [BulkViscosity(b, bm, bb) for n, b in names.items() if n not in ('dummies', 'ground')] if bm or bb else []
     m.blocks += viscous
     for c in m.contacts:                                      # as run_drop.py
         c.rebuild_every, c.margin_user = 0, 4.
@@ -259,14 +271,15 @@ def run(seed=0, options=(), until=None, compiled=True):
     sets = {n: SetEnergies(s, b.abaqus_elements) for n, b in names.items() if n != 'ground'}
     split = {n: Split(s, names[n]) for n in sets}
     q = dict(options=list(options), seed=seed, blocks=sorted({type(b).__name__ for b in names.values()}), time=[], velocity=[],
-             energies={k: [] for k in ('ALLKE', 'ALLIE', 'ALLPD', 'ALLCT', 'ALLWK', 'damping')}, plastic={n: [] for n in sets}, kinetic={n: [] for n in sets})
+             energies={k: [] for k in ('ALLKE', 'ALLIE', 'ALLPD', 'ALLCT', 'ALLWK', 'ALLVD', 'damping')}, plastic={n: [] for n in sets}, kinetic={n: [] for n in sets})
+    own = lambda k: sum(float(getattr(b, k).sum()) for b in names.values() if hasattr(b, k))
     heavy, t0, nxt = np.unique(names['dummies'].conn), time.time(), 0.
 
     def sample():
         q['time'].append(s.t)
         q['velocity'].append(float(s.v[heavy, 2].mean()) / 1e3)
         for k in q['energies']:
-            q['energies'][k].append(1e-6 * (sum(float(b.edamp.sum()) for b in names.values() if hasattr(b, 'edamp')) + sum(float(b.eint) for b in viscous) if k == 'damping' else s.E[k]))
+            q['energies'][k].append(1e-6 * (own('edamp') if k == 'damping' else own('evd') + sum(float(b.eint) for b in viscous) if k == 'ALLVD' else s.E[k]))
         for n in sets:
             q['plastic'][n].append(1e-6 * sets[n].ALLPD(s))
             q['kinetic'][n].append(split[n]())
@@ -283,60 +296,100 @@ def run(seed=0, options=(), until=None, compiled=True):
     return q
 
 
-def ring(options=(), until=0.02, speed=500.):
-    r"""Share of the energy of vibration that one free clip still has
+def clip(speed=500.):
+    r"""The first clip of the model alone: its nodes, its elements and start velocities
+
+    Parameters
+    ----------
+    speed : float
+        Standard deviation of the random velocities of the nodes, normal to the walls, mm/s. The part that a rigid body can have is taken out.
+
+    Returns
+    -------
+    X, c, v : arrays
+        Coordinates (n, 3) in mm, node numbers from 0 of the elements (ne, 4), velocities (n, 3) in mm/s.
+    """
+    g = parts()[0]['clips']
+    e = [c for k, c in g[1].items() if 13001 <= k < 14001]                # foot and web of the first clip
+    nodes = np.unique(e)
+    X, c = np.array([g[0][int(n)] for n in nodes]), np.searchsorted(nodes, e)
+    n = np.zeros_like(X)
+    np.add.at(n, c, np.cross(X[c[:, 2]] - X[c[:, 0]], X[c[:, 3]] - X[c[:, 1]])[:, None])
+    v = np.random.default_rng(1).standard_normal((len(nodes), 1)) * speed * n / np.linalg.norm(n, axis=1)[:, None]
+    d = X - X.mean(0)
+    rigid = np.concatenate([np.tile(np.eye(3), (len(X), 1, 1)), np.cross(np.eye(3)[None], d[:, None]).transpose(0, 2, 1)], 2).reshape(-1, 6)
+    return X, c, v - (rigid @ np.linalg.lstsq(rigid, v.ravel(), rcond=None)[0]).reshape(-1, 3)
+
+
+def ringdeck(until=RING):
+    r"""Lines of the deck of :func:`ring`"""
+    X, c, v = clip()
+    L = ['*HEADING', 'one free clip that vibrates', '*NODE, NSET=clip'] + ['%d, %.15g, %.15g, %.15g' % (i + 1, *x) for i, x in enumerate(X)]
+    L += ['*ELEMENT, TYPE=S4, ELSET=clip'] + ['%d, %d, %d, %d, %d' % (i + 1, *(q + 1)) for i, q in enumerate(c)]
+    L += decks.section('clip', THICKNESS['clips'], '"2024-T3"') + ['*MATERIAL, NAME="2024-T3"', '*DENSITY', '2.78e-06', '*ELASTIC', '73000000, 0.33']
+    L += ['*INITIAL CONDITIONS, TYPE=VELOCITY'] + ['%d, %d, %.12g' % (i + 1, j + 1, x) for i, q in enumerate(v) for j, x in enumerate(q)]
+    return L + decks.step(until, (), n=80)
+
+
+def ring(options=(), until=RING):
+    r"""Energy of vibration that one free clip still has
 
     Parameters
     ----------
     options : sequence of str
-        ``viscosity=``, ``membrane=``, ``bending=`` or attributes of the shell, as in :func:`run`.
+        ``viscosity=`` (0.06 if not given), ``membrane=``, ``bending=`` or attributes of the shell, as in :func:`run`.
     until : float
         Time, s.
-    speed : float
-        Standard deviation of the random start velocities of the nodes, normal to the walls, mm/s; the material is elastic. The part that a rigid
-        body can have is taken out.
 
     Returns
     -------
-    list of (float, float)
-        Time in ms and the share left: kinetic energy, and internal energy without dissipation, over the first value.
+    list of (float, float, float)
+        Time in ms and, over the kinetic energy of the start, the energy left (kinetic, and internal without dissipation) and that of the bulk viscosity.
     """
     from crashproof.explicit.fused_shell import fuse_model
     from crashproof.explicit.model import CrashModel
     from crashproof.explicit.plane_stress import ElasticPlaneStress
     from crashproof.explicit.shell4fi import Shell4FI
+    from crashproof.explicit.shell_viscosity import set_shell_viscosity
     from crashproof.explicit.solver import CrashSolver
-    import torch
-    g = parts()[0]['clips']
-    e = [c for k, c in g[1].items() if 13001 <= k < 14001]                # foot and web of the first clip
-    nodes = np.unique(e)
-    b = Shell4FI(np.searchsorted(nodes, np.array(e)), THICKNESS['clips'], ElasticPlaneStress(73e6, 0.33, 2.78e-6), N=5, thickness_rule='simpson')
+    X, c, start = clip()
+    b = Shell4FI(c, THICKNESS['clips'], ElasticPlaneStress(73e6, 0.33, 2.78e-6), N=5, thickness_rule='simpson', drilling=1., drill_model='nodal')
     given = dict(o.split('=') for o in options)
-    both = float(given.pop('viscosity', 0.))
-    v = BulkViscosity(b, float(given.pop('membrane', both)), float(given.pop('bending', both)))
+    parts_of_it = BulkViscosity(b, float(given.pop('membrane', 0.)), float(given.pop('bending', 0.)))
+    split = parts_of_it.bm > 0. or parts_of_it.bb > 0.
+    b1 = float(given.pop('viscosity', 0. if split else 0.06))
     for k, x in given.items():
         if not hasattr(b, k):
             raise SystemExit('the shell has no attribute %s' % k)
         setattr(b, k, float(x))
-    X, c = np.array([g[0][int(n)] for n in nodes]), np.searchsorted(nodes, e)
-    n = np.zeros_like(X)
-    np.add.at(n, c, np.cross(X[c[:, 2]] - X[c[:, 0]], X[c[:, 3]] - X[c[:, 1]])[:, None])
-    start = np.random.default_rng(1).standard_normal((len(nodes), 1)) * speed * n / np.linalg.norm(n, axis=1)[:, None]
-    d = X - X.mean(0)
-    rigid = np.concatenate([np.tile(np.eye(3), (len(X), 1, 1)), np.cross(np.eye(3)[None], d[:, None]).transpose(0, 2, 1)], 2).reshape(-1, 6)
-    start = start - (rigid @ np.linalg.lstsq(rigid, start.ravel(), rcond=None)[0]).reshape(-1, 3)
-    m = CrashModel(X0=X, rot=np.ones(len(nodes), bool), blocks=[b, v], T=until)
+    m = CrashModel(X0=X, rot=np.ones(len(X), bool), blocks=[b] + [parts_of_it] * split, T=until)
     m.v0 = start
+    set_shell_viscosity(m, b1, [b])
     fuse_model(m)
     s, out, nxt = CrashSolver(m), [], 0.
+    E0 = s.E['ALLKE']
     while True:
         if s.t >= nxt * (1 - 1e-9) or s.t >= until * (1 - 1e-9):
-            lost = float(v.eint) + float(b.edamp.sum())
-            out.append((1e3 * s.t, s.E['ALLKE'] + s.E['ALLIE'] - lost))
+            viscous = float(b.evd.sum()) + (float(parts_of_it.eint) if split else 0.)
+            out.append((1e3 * s.t, (s.E['ALLKE'] + s.E['ALLIE'] - viscous - float(b.edamp.sum())) / E0, viscous / E0))
             nxt += until / 8
         if s.t >= until * (1 - 1e-9):
-            return [(t, x / out[0][1]) for t, x in out]
+            return out
         s.step(min(s.next_dt(), STEP))
+
+
+def abaqus(path, options=()):
+    r"""A run of Abaqus, from the file of ``read_odb.py``, in the form of ``ring`` or, with the plate in it, of ``run`` as far as its outputs go"""
+    with open(path) as f:
+        q = next(iter(json.load(f).values()))
+    E = next(v for v in q.values() if 'ETOTAL' in v)
+    t, e = np.array(E['ALLKE'])[:, 0], {k: np.array(v)[:, 1] for k, v in E.items()}
+    name = ['Abaqus'] + list(options)
+    if len(q) == 1:                                                       # the free clip
+        i = [int(np.argmin(abs(t - k * t[-1] / 8))) for k in range(9)]
+        return dict(options=name, share=[[1e3 * t[k], (e['ALLKE'][k] + e['ALLIE'][k]) / e['ALLKE'][0], e['ALLVD'][k] / e['ALLKE'][0]] for k in i])
+    return dict(options=name, time=list(t), energies={k: list(1e-6 * v) for k, v in e.items()},
+                sets={k.split()[-1]: {n: [1e-6 * x[1] for x in v[n]] for n in v} for k, v in q.items() if v is not E and 'ALLKE' in v})
 
 
 def store(paths):
@@ -366,7 +419,7 @@ def store(paths):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('what', choices=['deck', 'run', 'ring', 'store'])
+    p.add_argument('what', choices=['deck', 'ringdeck', 'run', 'ring', 'abaqus', 'store'])
     p.add_argument('out', nargs='*')
     p.add_argument('--seed', type=int, default=0)
     p.add_argument('--set', nargs='+', default=[], dest='options')
@@ -376,19 +429,23 @@ def main(argv=None):
     if a.what == 'store':
         store(a.out)
         return 0
+    if a.what == 'abaqus':
+        with open(a.out[1], 'w') as f:
+            json.dump(abaqus(a.out[0], a.options), f)
+        return 0
     a.out = a.out[0] if a.out else None
-    if a.what == 'deck':
+    if a.what in ('deck', 'ringdeck'):
         if not a.out:
             p.error('deck needs the name of the file')
         with open(a.out, 'w') as f:
-            f.write('\n'.join(deck(a.seed)) + '\n')
+            f.write('\n'.join(coefficient(deck(a.seed) if a.what == 'deck' else ringdeck(), dict(o.split('=') for o in a.options).get('viscosity'))) + '\n')
         return 0
     if a.what == 'ring':
-        q = ring(a.options, a.until or 0.02)
-        print(' '.join(a.options) or 'as the reader', ' '.join('%.1f ms: %.4f' % x for x in q))
+        q = ring(a.options, a.until or RING)
+        print(' '.join(a.options) or 'as the reader', ' '.join('%.1f ms: %.4f (%.4f)' % x for x in q))
         if a.out:
             with open(a.out, 'w') as f:
-                json.dump(dict(options=a.options, share=[[round(t, 1), round(x, 4)] for t, x in q]), f)
+                json.dump(dict(options=a.options, share=[[round(t, 1), round(x, 4), round(v, 4)] for t, x, v in q]), f)
         return 0
     if not a.out:
         p.error('run needs the name of the file for the curves')
