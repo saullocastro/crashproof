@@ -969,12 +969,10 @@ FEX_HD inline void pair_forces(const T25Params& P, const PassArrays& A, const No
         bool fresh = pold <= 0;
         double e = qr - s;
         double tol = 1e-10 * dmax(g.gap, TINY);
-        if (!fresh) {
-            double dk = -vn * dt;
-            double hi = pold + dmax(dk, 0.), lo = pold + dmin(dk, 0.);
-            e = (e > hi + tol) ? hi : ((e < lo - tol) ? lo : e);
-            k = kold;
-        }
+        double dk = -vn * dt;                   // a fresh pair has pold = 0: at most the closing motion
+        double hi = pold + dmax(dk, 0.), lo = pold + dmin(dk, 0.);
+        e = (e > hi + tol) ? hi : ((e < lo - tol) ? lo : e);
+        if (!fresh) k = kold;
         double sn = qr - e;
         const double xcap = xcap_of(A, i);
         bool cap = sn < -xcap;

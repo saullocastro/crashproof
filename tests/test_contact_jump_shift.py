@@ -136,3 +136,43 @@ def test_shift_compiled_equals_torch(direction):
     a, b = run(direction, 'shift'), run(direction, 'shift', fused=True)
     for key in ('err', 'emax', 'ke1', 'energy'):
         assert abs(a[key] - b[key]) <= 1e-12 * max(abs(a['emax']), 1e-300), (key, a, b)
+
+
+def case_t_joint(law, noise=0., fused=False):
+    """Plate 30 x 30 of thickness 2 and a separate web of thickness 1 that starts 0.6 above its mid-surface (gap 1.5), all
+    moving with the same velocity; ``noise``: random part of the velocities"""
+    def grid(n, h, o, e2, n0):
+        i, j = np.meshgrid(np.arange(n + 1), np.arange(n + 1))
+        X = np.asarray(o) + h * (i.reshape(-1, 1) * np.array([1., 0, 0]) + j.reshape(-1, 1) * np.asarray(e2))
+        a = (np.arange(n)[None] + (n + 1) * np.arange(n)[:, None]).reshape(-1) + n0
+        return X, np.stack([a, a + 1, a + n + 2, a + n + 1], 1)
+    Xa, Sa = grid(6, 5., (0., 0., 0.), (0., 1., 0.), 0)
+    Xb, Sb = grid(4, 4., (6., 14., 0.6), (0., 0., 1.), len(Xa))
+    X = np.vstack([Xa, Xb])
+    t = np.r_[np.full(len(Sa), 2.), np.ones(len(Sb))]
+    ct = Type25(Surface(np.vstack([Sa, Sb]), thick=t, kseg=7e7 * t), penetration_jump=law)
+    v = np.tile([0., 0., -9e3], (len(X), 1)) + noise * np.random.default_rng(0).standard_normal(X.shape)
+    model = CrashModel(X0=X, blocks=[Masses(1e-5 * np.ones(len(X)), 1e-7)], contacts=[ct], v0=v, T=1.)
+    if fused:
+        assert fuse_contacts(model) == 1
+    return CrashSolver(model), ct
+
+
+@pytest.mark.parametrize('fused', [False, True], ids=['torch', 'compiled'])
+@pytest.mark.parametrize('law', [True, 'shift'], ids=['stiffness', 'shift'])
+def test_initial_penetration_gives_no_energy(law, fused):
+    r"""Shells that start inside each other's thickness do not get energy from the contact
+
+    Without relative motion there is no force at all. With a small random motion the contact energy stays below the kinetic
+    energy of that motion. Before the repair the ``'shift'`` law took a pair without history at its full depth and gave out 1.2e8,
+    the elastic energy of the initial penetration."""
+    s, ct = case_t_joint(law, fused=fused)
+    assert int((ct.passes[0].p0 > 0).sum()) >= 5
+    for _ in range(50):
+        s.step()
+    assert abs(ct.energy) < 1e-6 and float(s.fcont.abs().max()) < 1e-3
+    s, ct = case_t_joint(law, noise=1., fused=fused)
+    ke = 0.5 * 1e-5 * 3 * len(s.X0)
+    for _ in range(200):
+        s.step()
+        assert -ct.energy < ke

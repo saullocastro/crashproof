@@ -2042,7 +2042,7 @@ class Type25(_Interface):
     whose own gap the node has left, a pair whose segment is deleted or that leaves the
     candidates while ``e > 0``. A selected pair with ``e <= 0`` carries no force, keeps no side
     memory and moves its reference to the current penetration (not below zero); a fresh pair
-    starts as with the default law. The force at a jump is that of the stiffness law
+    carries at most the closing displacement of the increment (``e_old = 0``), as with the default law. The force at a jump is that of the stiffness law
     (``k_old e_old + k max(0, -v_n dt)`` when ``k = k_old``); afterwards the stiffness is
     ``k`` instead of the blended value, so the contact time step is that of the pair.
     Derived for this solver; OpenRadioss has no such option.
@@ -2405,7 +2405,9 @@ class Type25(_Interface):
         not a candidate), loses the stored energy as the default law. (Extending the gap of
         every entity in force contact by ``xcap`` to catch the second case was tried: on the
         composite tube it left a larger contact residual.) A fresh pair
-        (``pold = 0``) starts from ``e = q - s`` with the shift it kept. A selected pair with
+        (``pold = 0``) obeys the same bounds: it carries at most its closing displacement, and
+        the depth at which it is found (shells that start inside each other's thickness, a node
+        that gets another segment) goes into the shift. A selected pair with
         ``e <= 0`` carries no force and takes ``s = max(q, 0)``, so contact resumes from zero
         elastic penetration; a negative shift never outlives the force contact (with another
         segment it would become a penetration). Such a pair keeps no side memory (sides are
@@ -2416,14 +2418,14 @@ class Type25(_Interface):
         """
         s = p.pshift[isec]
         qr = q - self._shift_ext(p, isec)   # penetration with the real gap
-        pold, kold = p.pold[isec], p.kold[isec]
+        pold, kold = p.pold[isec], p.kold[isec]                 # 0 without history: e <= max(0, dk)
         fresh = pold <= 0
         e = qr - s
         dk = -vn * dt
         hi = pold + dk.clamp_min(0.)
         lo = pold + dk.clamp_max(0.)
         tol = 1e-10 * gap.clamp_min(_TINY)
-        e = torch.where(fresh, e, torch.where(e > hi + tol, hi, torch.where(e < lo - tol, lo, e)))
+        e = torch.where(e > hi + tol, hi, torch.where(e < lo - tol, lo, e))
         k = torch.where(fresh, k, kold)
         sn = qr - e
         cap = sn < -p.xcap
