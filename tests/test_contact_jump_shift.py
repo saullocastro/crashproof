@@ -136,3 +136,73 @@ def test_shift_compiled_equals_torch(direction):
     a, b = run(direction, 'shift'), run(direction, 'shift', fused=True)
     for key in ('err', 'emax', 'ke1', 'energy'):
         assert abs(a[key] - b[key]) <= 1e-12 * max(abs(a['emax']), 1e-300), (key, a, b)
+
+
+def case_t_joint(law, noise=0., fused=False):
+    """Plate 30 x 30 of thickness 2 and a separate web of thickness 1 that starts 0.6 above its mid-surface (gap 1.5), all
+    moving with the same velocity; ``noise``: random part of the velocities"""
+    def grid(n, h, o, e2, n0):
+        i, j = np.meshgrid(np.arange(n + 1), np.arange(n + 1))
+        X = np.asarray(o) + h * (i.reshape(-1, 1) * np.array([1., 0, 0]) + j.reshape(-1, 1) * np.asarray(e2))
+        a = (np.arange(n)[None] + (n + 1) * np.arange(n)[:, None]).reshape(-1) + n0
+        return X, np.stack([a, a + 1, a + n + 2, a + n + 1], 1)
+    Xa, Sa = grid(6, 5., (0., 0., 0.), (0., 1., 0.), 0)
+    Xb, Sb = grid(4, 4., (6., 14., 0.6), (0., 0., 1.), len(Xa))
+    X = np.vstack([Xa, Xb])
+    t = np.r_[np.full(len(Sa), 2.), np.ones(len(Sb))]
+    ct = Type25(Surface(np.vstack([Sa, Sb]), thick=t, kseg=7e7 * t), penetration_jump=law)
+    v = np.tile([0., 0., -9e3], (len(X), 1)) + noise * np.random.default_rng(0).standard_normal(X.shape)
+    model = CrashModel(X0=X, blocks=[Masses(1e-5 * np.ones(len(X)), 1e-7)], contacts=[ct], v0=v, T=1.)
+    if fused:
+        assert fuse_contacts(model) == 1
+    return CrashSolver(model), ct
+
+
+@pytest.mark.parametrize('fused', [False, True], ids=['torch', 'compiled'])
+@pytest.mark.parametrize('law', [True, 'shift'], ids=['stiffness', 'shift'])
+def test_initial_penetration_gives_no_energy(law, fused):
+    r"""Shells that start inside each other's thickness do not get energy from the contact
+
+    Without relative motion there is no force at all. With a small random motion the contact energy stays below the kinetic
+    energy of that motion. Before the repair the ``'shift'`` law took a pair without history at its full depth and gave out 1.2e8,
+    the elastic energy of the initial penetration."""
+    s, ct = case_t_joint(law, fused=fused)
+    assert int((ct.passes[0].p0 > 0).sum()) >= 5
+    for _ in range(50):
+        s.step()
+    assert abs(ct.energy) < 1e-6 and float(s.fcont.abs().max()) < 1e-3
+    s, ct = case_t_joint(law, noise=1., fused=fused)
+    ke = 0.5 * 1e-5 * 3 * len(s.X0)
+    for _ in range(200):
+        s.step()
+        assert -ct.energy < ke
+
+
+@pytest.mark.parametrize('crossing', ['normal', 'passage'])
+@pytest.mark.parametrize('fused', [False, True], ids=['torch', 'compiled'])
+def test_changing_pairs_create_no_energy(fused, crossing):
+    r"""The ``'shift'`` law keeps the energy when the pairs change their segments, edges and normals
+
+    Two crumpled sheets in contact with themselves and each other, nodes and edges, without friction and damping. For all pairs with history
+    the change of the stored energy is the work of the forces to round-off
+    (:class:`~crashproof.explicit.contact_audit.ContactAudit`); the default law creates more than 1 % of the stored energy there. The sum
+    of the audit is the contact energy."""
+    from crashproof.explicit.contact_audit import ContactAudit
+    from test_fused_contact import case_sheets
+    res = {}
+    for law in ('shift', True):
+        model, ct, n = case_sheets(fric=0., vis_s=0., penetration_jump=law, seed=8)
+        ct.crossing = crossing
+        if fused:
+            assert fuse_contacts(model) == 1
+        s, audit = CrashSolver(model), ContactAudit(ct)
+        s.step()
+        e0, top = ct.energy, 0.
+        for _ in range(n):
+            s.step()
+            top = max(top, ct.eelastic)
+        a = audit.summary()
+        assert abs(sum(sum(q.values()) for q in a['given'].values()) + ct.energy - e0) < 1e-9 * top
+        assert all(a['count'][k]['other segment'] > 0 and a['count'][k]['steady'] > 1000 for k in ('ns', 'ee')), a['count']
+        res[law] = max(abs(a['created'][k][q]) for k in ('ns', 'ee') for q in ('steady', 'other segment', 'jump', 'stiffer', 'softer')) / top
+    assert res['shift'] < 1e-9 and res[True] > 1e-2, res

@@ -308,6 +308,17 @@ Shell elements
       - ALLCT = stored energy to 5e-3 of the peak at every increment, initial
         kinetic energy given back (the default law: error > 0.1 of the peak);
         compiled = torch < 1e-12 CPU, 2.7e-12 CUDA
+    * - TYPE25 with shells that start inside each other's thickness, both laws for jumps, torch and compiled
+      - web in the thickness of a plate, moving together, without and with a small random motion
+        (``tests/test_contact_jump_shift.py``)
+      - no force without relative motion; with it the energy given out stays below the kinetic energy of the random motion (``'shift'``
+        gave out 1.2e8 there until 2026-12)
+    * - TYPE25 ``crossing='passage'`` (nodes at folds), torch and compiled, and
+        :class:`~crashproof.explicit.contact_audit.ContactAudit`
+      - node that passes the fold line of two plates (60, 120, 150 degrees) within the gap, outside of both; node that does pass a
+        mid-surface (``tests/test_contact_crossing.py``)
+      - kinetic energy kept to 1e-3 (default rule: changes of 4 to 6 % and a penetration of twice the gap at 120 and 150 degrees);
+        pushed back with its velocity to 5e-3; compiled = torch < 1e-11; sum of the audit = contact energy to 1e-9
     * - contact masses of massless tied secondary nodes
         (:func:`~crashproof.explicit.rigid.contact_masses`)
       - Shell4 skin tied (TiedType2) to a Hex8R block with massless skin

@@ -21,7 +21,7 @@ from .fused_contact import (_NPASS, NOUT, O_CVV, O_DTC, O_EEL, O_FN, O_FT, O_FTV
 from .rigid import contact_masses
 
 #: tensors of a pass (position in ``_ftensors``) with a row per secondary or main entity that change during the run
-_SEC = {12: 'off', 13: 'dsec', 22: 'p0', 23: 'pold', 24: 'kold', 25: 'ft', 26: 'side', 29: 'out', 30: 'pshift', 31: 'kimp'}
+_SEC = {12: 'off', 13: 'dsec', 22: 'p0', 23: 'pold', 24: 'kold', 25: 'ft', 26: 'side', 29: 'out', 30: 'pshift', 31: 'kimp', 32: 'last'}
 _MAIN = {14: 'moff', 15: 'dmain'}
 _SEC7 = {**_SEC, _NPASS + 2: '_pimp'}       # TYPE7
 _SUMS = ('fn_sum', 'ft_sum', 'impulse_n', 'impulse_t')

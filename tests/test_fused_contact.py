@@ -265,8 +265,8 @@ def _sheets(seed=0, n1=6, n2=5, tri=True):
     return X, segs, conn, border, thick, v, len(S1)
 
 
-def case_sheets(fric=0.25, ifric=0, ifiltr=0, istf=1000, inacti=1000, ishape=1, iedge=22, vis_s=None,
-                tstart=0., tstop=0., idel=0, seed=0, penetration_jump=True, gap_max=0.):
+def case_sheets(fric=0.25, ifric=0, ifiltr=0, istf=1000, inacti=1000, ishape=1, iedge=22, vis_s=None, stfac=1.3,
+                tstart=0., tstop=0., idel=0, seed=0, penetration_jump=True, gap_max=0., crossing='normal', speed=1.):
     X, segs, conn, border, thick, v, ns1 = _sheets(seed)
     E, m, k_spr = 1e5, 0.02, 3e3
     dt = 0.05 / math.sqrt(4 * k_spr / m)
@@ -276,10 +276,10 @@ def case_sheets(fric=0.25, ifric=0, ifiltr=0, istf=1000, inacti=1000, ishape=1, 
     surf = Surface(segs, thick=thick, kseg=E * thick, elements=elements)
     C = (0.01, 0.002, 1e-4, 1e-5, 1e-3) if ifric == 1 else ((0.1, 0.5) if ifric == 4 else ())
     ct = Type25(surf, fric=fric, ifric=ifric, C=C, ifiltr=ifiltr, xfreq=0.6 if ifiltr == 1 else 20.,
-                istf=istf, stfac=1.3, stmin=1., stmax=1e9, stfac_mdt=0.2, inacti=inacti, ishape=ishape,
+                istf=istf, stfac=stfac, stmin=1., stmax=1e9, stfac_mdt=0.2, inacti=inacti, ishape=ishape,
                 iedge=iedge, vis_s=vis_s, tstart=tstart, tstop=tstop, idel=idel, rebuild_every=7,
-                penetration_jump=penetration_jump, gap_max_s=gap_max)
-    model = CrashModel(X0=X, blocks=[blk, Truss(conn, k_spr, dt / 0.9)], contacts=[ct], v0=v,
+                penetration_jump=penetration_jump, gap_max_s=gap_max, crossing=crossing)
+    model = CrashModel(X0=X, blocks=[blk, Truss(conn, k_spr, dt / 0.9)], contacts=[ct], v0=speed * v,
                        prescribed=[Prescribed(border, (0, 1, 2))], T=1.)
     return model, ct, 250
 
@@ -306,6 +306,9 @@ CASES = {
     'sheets_shift_inacti5_idel': lambda: case_sheets(penetration_jump='shift', inacti=5, idel=2, istf=2,
                                                      fric=0., seed=7),
     'fold_shift': lambda: case_fold(penetration_jump='shift'),
+    # the laws of the general contact of Abaqus decks; fast enough that nodes pass mid-surfaces
+    'sheets_shift_passage': lambda: case_sheets(penetration_jump='shift', crossing='passage', fric=0., stfac=0.3, speed=2., seed=8),
+    'sheets_passage': lambda: case_sheets(crossing='passage', stfac=0.3, speed=2., seed=9),
 }
 
 
@@ -363,7 +366,7 @@ def run_pair(name, nmax=None, direct=False, device='cpu', kinds=(False, True), c
             acc(key, getattr(ct1, key), getattr(ct0, key))
         acc('dt', s1.dt, s0.dt)
         for ip, (p0, p1) in enumerate(zip(ct0.passes, ct1.passes)):
-            for key in ('ft', 'side', 'p0', 'pold', 'kold', 'pshift'):
+            for key in ('ft', 'side', 'p0', 'pold', 'kold', 'pshift', 'last'):
                 acc('%s%d' % (key, ip), getattr(p1, key), getattr(p0, key))
             if str(device) == 'cpu':
                 assert torch.equal(p1.hseg, p0.hseg), (name, k, ip)

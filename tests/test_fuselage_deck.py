@@ -228,3 +228,42 @@ def test_surface_pairs_take_nodes_half_an_edge_outside():
         n, seg = surface_pairs(X, c + 9, c, 1.1)
         assert n.tolist() == want and set(seg.ravel()) <= set(range(1, 9))
         assert not len(surface_pairs(X, c + 9, c, 0.9)[0])
+
+
+def test_run_drop_continues_with_its_own_laws(tmp_path):
+    r"""``run_drop.py`` on a plate that falls on a held one: the contact laws of a continued run are those of its options, by default those of
+    the reader, and not those of the restart file. The audit accounts for the whole contact energy."""
+    import importlib.util
+    import json
+    import shutil
+    spec = importlib.util.spec_from_file_location('run_drop', os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'verif', 'crash', 'fuselage_drop',
+                                                                           'run_drop.py'))
+    rd = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rd)
+    L = ['*NODE']
+    for p, (h, z, a) in enumerate(((30., 0., 0.), (20., 1.3, 3.))):
+        L += ['%d,%g,%g,%g' % (100 * p + 4 * j + i + 1, a + h * i / 3, a + h * j / 3, z) for j in range(4) for i in range(4)]
+    for p, name in enumerate(('GROUND', 'SKIN')):
+        L.append('*ELEMENT,TYPE=S4R,ELSET=%s' % name)
+        L += ['%d,%d,%d,%d,%d' % (100 * p + 3 * j + i + 1, *(100 * p + 4 * j + i + 1 + k for k in (0, 1, 5, 4))) for j in range(3) for i in range(3)]
+        L += ['*SHELL SECTION,ELSET=%s,MATERIAL=M' % name, '1.']
+    L += ['*NSET,NSET=NG,GENERATE', '1,16', '*NSET,NSET=NS,GENERATE', '101,116', '*MATERIAL,NAME=M', '*DENSITY', '2.7E-9', '*ELASTIC', '70000.,0.3',
+          '*INITIAL CONDITIONS,TYPE=VELOCITY', 'NS,3,-5000.', '*SURFACE INTERACTION,NAME=C', '*SURFACE BEHAVIOR,PRESSURE-OVERCLOSURE=HARD',
+          '*BOUNDARY', 'NG,1,6', '*STEP', '*DYNAMIC,EXPLICIT', ',2E-4', '*CONTACT', '*CONTACT INCLUSIONS, ALL EXTERIOR', '*CONTACT PROPERTY ASSIGNMENT',
+          ' , , C', '*END STEP']
+    deck = tmp_path / 'd.inp'
+    deck.write_text('\n'.join(L) + '\n')
+    run = lambda out, until, *o: rd.main([str(deck), str(tmp_path / out), '--until', until, '--threads', '1', '--history', '1e-5', '--fields', '2e-5', *o])
+    last = lambda out: {k: v['value'][-1] for k, v in json.load(open(tmp_path / out / 'curves.json'))['energies'].items()}
+    assert run('one', '2e-4', '--audit') == 0 and run('two', '1e-4') == 0
+    for out in ('same', 'other'):
+        shutil.copytree(tmp_path / 'two', tmp_path / out)
+    assert run('two', '2e-4') == 0 and run('same', '2e-4', '--jumps', 'shift', '--crossing', 'passage') == 0
+    assert run('other', '2e-4', '--jumps', 'blend', '--crossing', 'normal') == 0
+    a = last('one')
+    assert last('two') == last('same') and abs(last('two')['ALLPW']) < 0.5 * a['ALLKE']
+    changed = {q: 'contact law changed' in (tmp_path / q / 'status.txt').read_text() for q in ('two', 'same', 'other')}
+    assert changed == dict(two=False, same=False, other=True)
+    q = json.loads((tmp_path / 'one' / 'audit.json').read_text().splitlines()[-1])['contacts'][0]
+    assert sum(q['count']['ns'].values()) > 0 and abs(sum(q['given']['ns'].values()) - a['ALLPW']) < 1e-6 * a['ALLKE']
+    assert set(q['parts']['ns']) <= {'SKIN > GROUND', 'GROUND > SKIN'}

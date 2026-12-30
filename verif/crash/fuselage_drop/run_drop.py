@@ -1,6 +1,6 @@
 r"""A drop-test deck of Abaqus/Explicit in crashproof, with the curves of the run in a small ``.json``
 
-    python run_drop.py DECK OUT [--shell shell4fi|qeph|shell4] [--threads N] [--until T] [--device cpu|cuda] [--jumps blend|shift] [--profile N]
+    python run_drop.py DECK OUT [--shell shell4fi|qeph|shell4] [--threads N] [--until T] [--device cpu|cuda] [--jumps blend|shift] [--crossing normal|passage] [--audit] [--profile N]
 
 ``OUT`` is a folder: ``curves.json``, written anew at every field output, ``status.txt``, ``report.json`` of the reader and two restart
 files in turn. A run that finds restart files in ``OUT`` continues from the newer one (``--fresh`` starts again); the options that
@@ -43,7 +43,9 @@ def arguments(argv=None):
     p.add_argument('--fields', type=float, default=1e-3)
     p.add_argument('--status', type=int, default=100, help='increments between two status lines')
     p.add_argument('--margin', type=float, default=4., help='margin of the contact search, length: a new search when two nodes may have come closer by it')
-    p.add_argument('--jumps', default='blend', choices=['blend', 'shift'], help='penetration jumps of the contact: the default law of Type25, or the one that keeps the energy')
+    p.add_argument('--jumps', default='shift', choices=['blend', 'shift'], help='penetration jumps of the contact: the law that keeps the energy, as the reader, or the default law of Type25')
+    p.add_argument('--crossing', default='passage', choices=['normal', 'passage'], help='rule for nodes behind a mid-surface (Type25, crossing)')
+    p.add_argument('--audit', action='store_true', help='split the energy of the contact by cause and by parts (ContactAudit): audit.json, about 8 % slower')
     p.add_argument('--ground', default='GROUND')
     p.add_argument('--profile', type=int, help='only this many increments, and a table of the times of the parts')
     return p.parse_args(argv)
@@ -172,11 +174,26 @@ def build(a):
             print('stays in torch:', *q[1:])
     for c in m.contacts:                       # a search costs 20 increments: only when the nodes have moved
         c.rebuild_every, c.margin_user = 0, a.margin
-        if a.jumps == 'shift':
-            c.penetration_jump = c.jump_shift = True
+        c.penetration_jump, c.jump_shift, c.crossing = True, a.jumps == 'shift', a.crossing
     if a.until:
         m.T = a.until
     return CrashSolver(m, device=a.device)
+
+
+def audit(s, c):
+    """Energy audits of the contacts, with the shell sections as parts (a node of two sections counts for the last one)"""
+    from crashproof.explicit.contact_audit import ContactAudit
+    part, names = np.zeros(s.nn, int), ['other'] + list(c.sets)
+    for i, b in enumerate(c.sets.values()):
+        part[np.unique(b.conn)] = i + 1
+    return [ContactAudit(q, part, names) for q in s.model.contacts]
+
+
+def write_audits(out, s, audits):
+    """A line of the sums since the start of the audit per field output"""
+    if audits:
+        with open(os.path.join(out, 'audit.json'), 'a') as f:
+            f.write(json.dumps(dict(time=s.t, inc=s.inc, contacts=[q.summary() for q in audits])) + '\n')
 
 
 def main(argv=None):
@@ -207,11 +224,21 @@ def main(argv=None):
         return 0
     path = os.path.join(a.out, 'curves.json')
     names = [os.path.join(a.out, 'restart_%d.pt' % i) for i in (0, 1)]
+    audits = audit(s, c) if a.audit else []
     old = sorted((f for f in glob.glob(os.path.join(a.out, 'restart_?.pt')) if f in names), key=os.path.getmtime)
     if old and not a.fresh:
         T = s.model.T
+        law = [(q, 'penetration_jump jump_shift crossing'.split(), q) for q in s.model.contacts] + \
+            [(p, ['xcap'], None) for q in s.model.contacts for p in q.passes]
+        law = [(o, {k: getattr(o, k) for k in names}, q) for o, names, q in law]
         load_restart(s, old[-1])
         s.model.T = T
+        for o, values, q in law:                # the laws of this run, not those of the file
+            changed = any(getattr(o, k) != v for k, v in values.items())
+            o.__dict__.update(values)
+            if changed and q is not None:
+                say('contact law changed at the restart: %s' % values)
+                q.inc_build = -10 ** 9
         with open(old[-1] + '.json') as f:
             q = json.load(f)
         c.d = q['curves']
@@ -244,6 +271,7 @@ def main(argv=None):
         if s.t >= next_f * (1 - 1e-9):
             c.fields()
             c.write(path)
+            write_audits(a.out, s, audits)
             next_f += a.fields
         if s.inc % a.status == 0:
             q, now = c.energies(), time.time()
@@ -262,6 +290,9 @@ def main(argv=None):
     if ok:
         restart()
         c.write(path)
+        write_audits(a.out, s, audits)
+        for q in audits:
+            say(q.report())
         say('end: increment %d, time %.6g, %.0f s' % (s.inc, s.t, time.time() - t0))
     return int(not ok)
 

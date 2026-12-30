@@ -1,0 +1,184 @@
+r"""
+Energy audit of the penalty contact (:mod:`crashproof.explicit.contact_audit`)
+==============================================================================
+
+:class:`ContactAudit` splits the energy that a :class:`~crashproof.explicit.contact.Type25` gives out by cause, by pass and by
+pair of parts, and keeps the largest single events. It reads the pairs of the increment and changes nothing; it works with the
+torch path and with the compiled one (CPU and CUDA).
+"""
+import torch
+
+__all__ = ['ContactAudit', 'CAUSES']
+
+#: causes, in the order of the columns of :attr:`ContactAudit.table`
+CAUSES = ('steady', 'touch', 'deep start', 'other segment', 'jump', 'stiffer', 'softer', 'lost')
+
+
+class ContactAudit:
+    r"""Energy that the pairs of a TYPE25 contact create, split by cause
+
+    Parameters
+    ----------
+    contact : Type25
+        The interface, torch or compiled; the audit registers itself as ``contact.audit``.
+    part : (nn,) integer array, optional
+        Number of the part of each node, for the split by pairs of parts.
+    names : list of str, optional
+        Names of the parts.
+    top : int, optional
+        Number of single events to keep. Default 40.
+
+    Attributes
+    ----------
+    table : dict
+        Per kind of pass (``'ns'``, ``'ee'``) an (8, 3) tensor: a row per cause of :data:`CAUSES`, with the energy created,
+        the energy given out (work on the nodes) and the number of increments of pairs.
+    parts : dict
+        Per kind of pass the created energy per (part of the secondary side, part of the main side).
+    events : list of dict
+        The increments of single pairs with the largest created energy (absolute value), largest first.
+
+    Notes
+    -----
+    A pair with the force `\boldsymbol F` on its secondary point gives the nodes the energy
+    `W = \tfrac12 \sum (\boldsymbol F^n + \boldsymbol F^{n+1})\cdot\Delta\boldsymbol u` in an increment, the trapezoid rule of
+    :attr:`Type25.energy`, so the sum of `W` over all pairs is the change of ``-energy``. Stored are
+    `U = \tfrac12 k e^2`, dissipated `D` in damping and friction. The energy **created** is
+
+    .. math:: C = W + \Delta U + D ,
+
+    zero for an exact spring and damper; the sum of `C` is what the interface adds to the model without a source. Causes of
+    the pairs of an increment (friction: `D` is the dissipation in slip; the elastic energy of sticking pairs counts as created until it is given
+    back; damping: `D` is the power at the end of the increment times the increment, an error of first order in the increment): *lost*, no pair any more; *touch*, a new pair not deeper than its closing displacement allows (1 % of the gap);
+    *deep start*, a new pair at a larger depth; *other segment*, the secondary entity changed its main entity; *jump*, the same
+    main entity, but the penetration grew faster than the closing displacement by more than 1 % of the gap; *stiffer* and
+    *softer*, the stiffness of the pair changed; *steady*, the rest. The first increment only records the state.
+
+    Examples
+    --------
+    >>> audit = ContactAudit(contact)            # doctest: +SKIP
+    >>> for _ in range(1000):                    # doctest: +SKIP
+    ...     solver.step()
+    >>> print(audit.report())                    # doctest: +SKIP
+    """
+
+    restart_state = False
+
+    def __init__(self, contact, part=None, names=None, top=40):
+        self.part = None if part is None else torch.as_tensor(part, dtype=torch.long)
+        self.names, self.top = names, int(top)
+        self.table, self.parts, self.events, self.old = {}, {}, [], None
+        contact.audit = self
+
+    @staticmethod
+    def _pairs(p):
+        r"""State of the pairs per secondary entity: main entity (-1: none), force, weights, stiffness, penetration, dissipation"""
+        n, f = len(p.sec), dict(dtype=p.gs.dtype, device=p.gs.device)
+        jm = torch.full((n,), -1, dtype=torch.long, device=p.gs.device)
+        if hasattr(p, 'out'):                                   # compiled: rows of csrc/fex_contact.h
+            sel = p.sel.long()
+            on = sel >= 0
+            jm[on] = p._cand32[1][sel[on]].long()
+            o = p.out
+            w = o[:, 3:9]
+            ws, wm = (w[:, :1], w[:, 2:6]) if p.kind == 'ns' else (w[:, :2], w[:, 2:4])
+            return dict(j=jm, F=o[:, :3].clone(), ws=ws.clone(), wm=wm.clone(), k=p.kold.clone(), e=p.pold.clone(), cvv=o[:, 11].clone(),
+                        diss=o[:, 12].clone())
+        q = dict(j=jm, F=torch.zeros(n, 3, **f), ws=torch.zeros(n, 1 if p.kind == 'ns' else 2, **f),
+                 wm=torch.zeros(n, 4 if p.kind == 'ns' else 2, **f), k=p.kold.clone(), e=p.pold.clone(), cvv=torch.zeros(n, **f),
+                 diss=torch.zeros(n, **f))
+        r = p.__dict__.pop('record', None)
+        if r is not None:
+            for name, v in zip(('j', 'F', 'ws', 'wm', 'cvv', 'diss'), r[1:]):
+                q[name][r[0]] = v
+        return q
+
+    @staticmethod
+    def _slip(p, q, x):
+        r"""Relative vector of the pairs ``q`` for nodal vectors ``x``: secondary point minus main point"""
+        sec = p.sec.reshape(len(p.sec), -1)
+        return (q['ws'][..., None] * x[sec]).sum(1) - (q['wm'][..., None] * x[p.main[q['j'].clamp_min(0)]]).sum(1)
+
+    def update(self, contact, solver, dt):
+        r"""Account for the increment that the contact has just computed (called at the end of its ``forces``)"""
+        new = [self._pairs(p) for p in contact.passes]
+        old, uo = self.old if self.old is not None else (None, None)
+        self.old = (new, solver.u.clone())
+        if old is None:
+            return
+        du = solver.u - uo
+        for ip, (p, a, b) in enumerate(zip(contact.passes, old, new)):
+            i = torch.nonzero((a['j'] >= 0) | (b['j'] >= 0)).reshape(-1)
+            if not len(i):
+                continue
+            q = type('P', (), dict(sec=p.sec[i], main=p.main))
+            a, b = ({k: v[i] for k, v in s.items()} for s in (a, b))
+            sa, sb = self._slip(q, a, du), self._slip(q, b, du)
+            W = 0.5 * ((a['F'] * sa).sum(-1) + (b['F'] * sb).sum(-1))
+            C = W + 0.5 * b['k'] * b['e'] ** 2 - 0.5 * a['k'] * a['e'] ** 2 + b['cvv'] * dt + b['diss']
+            gap = p.gs[i] + p.gm[b['j'].clamp_min(0)]
+            Fb = b['F'].norm(dim=-1)
+            # closing displacement along the force; the force of a pair may vanish or pull (damping)
+            vn = -(sb * b['F']).sum(-1) / Fb.clamp_min(1e-300)
+            grow = b['e'] - a['e'] - vn.abs() > 1e-2 * gap
+            is_new, gone = a['j'] < 0, b['j'] < 0
+            dk = b['k'] - a['k']
+            cause = torch.zeros_like(i)
+            for c, m in ((6, dk < -1e-9 * a['k']), (5, dk > 1e-9 * a['k']), (4, grow), (3, a['j'] != b['j']), (1, is_new), (2, is_new & grow),
+                         (7, gone)):
+                cause[m] = c
+            T = self.table.setdefault(p.kind, torch.zeros(len(CAUSES), 3, dtype=W.dtype, device=W.device))
+            T.index_add_(0, cause, torch.stack([C, W, torch.ones_like(W)], 1))
+            j = torch.where(gone, a['j'], b['j'])
+            if self.part is not None:
+                self.part = self.part.to(i.device)
+                m = int(self.part.max()) + 1
+                P = self.parts.setdefault(p.kind, torch.zeros(m * m, dtype=W.dtype, device=W.device))
+                P.index_add_(0, self.part[p.sec[i].reshape(len(i), -1)[:, 0]] * m + self.part[p.main[j][:, 0]], C)
+            floor = abs(self.events[-1]['created']) if len(self.events) >= self.top else 0.
+            v, t = C.abs().topk(min(self.top, len(C)))
+            t = t[v > floor].tolist()
+            for r in t:
+                self.events.append(dict(created=float(C[r]), given=float(W[r]), cause=CAUSES[int(cause[r])], inc=solver.inc + 1, time=solver.t + dt,
+                                        kind=p.kind, sec=p.sec[i[r]].reshape(-1).tolist(), main=int(j[r]), main_old=int(a['j'][r]),
+                                        main_nodes=p.main[j[r]].tolist(), gap=float(gap[r]), e_old=float(a['e'][r]), e=float(b['e'][r]),
+                                        k_old=float(a['k'][r]), k=float(b['k'][r]), closing=float(vn[r]), F_old=a['F'][r].tolist(), F=b['F'][r].tolist()))
+            if t:
+                self.events = sorted(self.events, key=lambda d: -abs(d['created']))[:self.top]
+
+    def summary(self):
+        r"""Sums as a dict of plain numbers: ``created`` and ``given`` {kind: {cause: value}}, ``count``, ``parts`` {kind: {(secondary, main) names: created}}"""
+        out = dict(created={}, given={}, count={}, parts={}, events=self.events)
+        for kind, T in self.table.items():
+            for c, name in enumerate(('created', 'given', 'count')):
+                out[name][kind] = dict(zip(CAUSES, T[:, c].tolist()))
+        for kind, P in self.parts.items():
+            m = int(round(len(P) ** 0.5))
+            nm = self.names or [str(q) for q in range(m)]
+            out['parts'][kind] = {'%s > %s' % (nm[q // m], nm[q % m]): v for q, v in enumerate(P.tolist()) if v}
+        return out
+
+    def report(self, parts=12, events=10):
+        r"""The sums as a text
+
+        Parameters
+        ----------
+        parts, events : int, optional
+            Numbers of pairs of parts and of single events to list.
+
+        Returns
+        -------
+        str
+        """
+        s, L = self.summary(), []
+        for kind in s['created']:
+            L.append('%-3s %-14s %12s %12s %12s' % (kind, 'cause', 'created', 'given out', 'pairs x inc'))
+            for c in CAUSES:
+                L.append('    %-14s %12.4g %12.4g %12d' % (c, s['created'][kind][c], s['given'][kind][c], s['count'][kind][c]))
+            L.append('    %-14s %12.4g %12.4g' % ('sum', sum(s['created'][kind].values()), sum(s['given'][kind].values())))
+            for k, v in sorted(s['parts'].get(kind, {}).items(), key=lambda q: -abs(q[1]))[:parts]:
+                L.append('    %-30s %12.4g' % (k, v))
+        for e in self.events[:events]:
+            L.append('  inc %(inc)d %(kind)s node %(sec)s segment %(main)d (before %(main_old)d) %(cause)s: created %(created).4g, gap %(gap).4g, '
+                     'e %(e_old).4g -> %(e).4g, k %(k_old).4g -> %(k).4g, closing %(closing).4g' % e)
+        return '\n'.join(L)

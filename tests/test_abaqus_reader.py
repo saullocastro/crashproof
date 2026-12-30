@@ -479,6 +479,7 @@ def test_rigid_body_coupling_general_contact_output(tmp_path):
     assert m.v0[rb.master, 2] == -1000.
     ct = m.contacts[0]
     assert isinstance(ct, Type25) and ct.fric == 0.2
+    assert ct.jump_shift and ct.crossing == 'passage'            # the laws that keep the energy
     assert m.dt_min_target == 1e-7
     out = m.abaqus.output
     assert out['hist_dt'] == 1e-6 and out['node_history'][0][0] == 'RP' and out['energy']

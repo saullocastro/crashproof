@@ -94,6 +94,7 @@ struct T25Params {
     double fric, C1, C2, C3, C4, C5;
     double vis_s;
     int inacti, ishape, pen_jump;
+    int crossing;                      // rule for nodes behind a mid-surface: 0 'normal', 1 'passage'
 };
 
 struct PassArrays : fexb::DesignRows {
@@ -113,6 +114,7 @@ struct PassArrays : fexb::DesignRows {
     const int32_t *skey, *mkey;
     const bool *s_in_m, *m_in_s;
     double *p0, *pold, *kold, *ft, *side, *pshift, *kimp;
+    double* last;                      // pen_jump 2: n, ws (2), wm (4) of the previous pair (nsec, 9), or null
     double xcap;                       // largest gap extension of pen_jump 2
     const double* xcapd = nullptr;     // the same per design of a batch (row des), or null: xcap
     int64_t* hseg;
@@ -757,12 +759,16 @@ FEX_HD inline bool in_front(double sd, double d, bool lateral, bool border, doub
 //   has      the node remembers a side (side_i, nh)
 //   side_i   remembered side, +-1
 //   nh       (3,) unit normal of the remembered segment
+//   dt       time increment [time], for P.crossing 1
 //   g        out, distance, penetration, gap, normal, weights, side and validity
 // Notes:
 //   With d the distance to the closest point, s the signed distance and g the gap:
 //   shell: p = g - d for d < g. A node on the other side than the remembered one (carried to
 //   this segment by the sign of the product of the two normals) has crossed the mid-surface and
 //   gets p = g + d and the normal of the remembered side, so it is pushed back.
+//   With P.crossing 1 a node counts as crossed only after it passed the segment: it changed the side in
+//   the increment at a distance not above its relative displacement, or was behind before (side_i = +-2);
+//   then p = g + |s|.
 //   solid: one sided, p = g - s for -depth < s < g, if in_front holds. s is +-d, or the distance
 //   to the plane for a node below it beside an edge. The normal is the one of the segment once
 //   s <= 0.
@@ -776,7 +782,7 @@ FEX_HD inline bool in_front(double sd, double d, bool lateral, bool border, doub
 //   contact_extra.py, Type24._penetration (KEEP).
 template <bool KEEP = false>
 FEX_HD inline void ns_pair(const T25Params& P, const PassArrays& A, const NodeArrays& N, int i, int j,
-                           const double* xp, bool has, double side_i, const double* nh, PairGeo& g) {
+                           const double* xp, bool has, double side_i, const double* nh, double dt, PairGeo& g) {
     const int32_t* m = A.main + 4 * j;
     bool tri = m[2] == m[3];
     double xs[4][3], h[4], xc[3], B[3];
@@ -834,12 +840,28 @@ FEX_HD inline void ns_pair(const T25Params& P, const PassArrays& A, const NodeAr
         if (side_ref == 0) side_ref = side_now;
     }
     bool border2 = (P.ishape == 1) && border && !solid;
+    if (P.crossing == 1 && has && !solid) {
+        // Type25._passed: behind the mid-surface only after a passage; side +-2 marks these nodes
+        bool behind;
+        if (fabs(side_i) > 1.5) behind = (side_ref > 0 ? 1. : -1.) != side_now;
+        else {
+            double dl[3];
+            const int32_t is = A.sec[i];
+            for (int c = 0; c < 3; c++) {
+                double vm = h[0] * N.v[3 * m[0] + c];
+                for (int q = 1; q < 4; q++) vm = vm + h[q] * N.v[3 * m[q] + c];
+                dl[c] = (N.v[3 * is + c] - vm) * dt;
+            }
+            behind = ((sd >= 0) != (sd - dot3(dl, nseg) >= 0)) && d <= norm3(dl);
+        }
+        side_ref = behind ? -side_now : side_now;
+    }
     bool crossed = !solid && (side_ref != side_now) && !border2;
     if (crossed) {
-        pen = gap + d;
+        pen = gap + (P.crossing == 1 ? fabs(sd) : d);
         n[0] = side_ref * nseg[0]; n[1] = side_ref * nseg[1]; n[2] = side_ref * nseg[2];
     }
-    g.side = solid ? 1. : side_ref;
+    g.side = solid ? 1. : (P.crossing == 1 ? (crossed ? 2. * side_ref : side_now) : side_ref);
     g.pen = pen;
     g.valid = valid;
     g.n[0] = n[0]; g.n[1] = n[1]; g.n[2] = n[2];
@@ -927,8 +949,9 @@ FEX_HD inline void ee_pair(const T25Params& P, const PassArrays& A, const NodeAr
 //   if p grew by more than the closing motion dp = max(-vn dt, 0), k = (k_old p_old + k dp) / p,
 //   so a jump of p adds no force.
 //   pen_jump 2: a jump goes into the shift s of the penetration reference, and the force acts
-//   on e = p - s, which changes only by normal motion; k is kept as well. Without e > 0 the
-//   pair has no force.
+//   on e = p - s; k is kept as well. e follows from the energy balance of the increment,
+//   e = c1 / 2 + sqrt(c1^2 / 4 + e_old (e_old + c0)), with the closing displacements c0 along the
+//   previous pair and c1 along this one. Without e > 0 the pair has no force.
 //   Friction: ft = ft_old - alpha K vrel dt, projected on the tangent plane and reduced to
 //   mu |Fn| when larger; the dissipation is (ft - Ft) . Ft / K.
 //   Contact time step 2 sqrt(mh / k); stiffness sent to the nodes k + c / dt.
@@ -962,38 +985,48 @@ FEX_HD inline void pair_forces(const T25Params& P, const PassArrays& A, const No
     double k = 0.5 * K;
     double vn = dot3(vrel, n);
     if (P.pen_jump == 2) {
-        // Type25._jump_shift: the elastic penetration e = q - s moves only by normal motion
+        // Type25._jump_shift: the elastic penetration e = q - s changes by the work of the force
         double s = A.pshift[i];
         double qr = pen - shift_ext(A, i);
         double pold = A.pold[i], kold = A.kold[i];
         bool fresh = pold <= 0;
         double e = qr - s;
         double tol = 1e-10 * dmax(g.gap, TINY);
+        double dk = -vn * dt;                   // a fresh pair has pold = 0: at most the closing motion
+        double hi = pold + dmax(dk, 0.), lo = pold + dmin(dk, 0.);
+        e = (e > hi + tol) ? hi : ((e < lo - tol) ? lo : e);
         if (!fresh) {
-            double dk = -vn * dt;
-            double hi = pold + dmax(dk, 0.), lo = pold + dmin(dk, 0.);
-            e = (e > hi + tol) ? hi : ((e < lo - tol) ? lo : e);
+            const double* a = A.last + 9 * i;
+            const int64_t j0 = A.hseg[i];
+            double c0 = dk;                     // no record of the previous pair (older restart file, hand-over)
+            if (j0 >= 0 && dot3(a, a) > 0.5) {
+                const int32_t* m0 = A.main + A.nms * j0;
+                double d0[3];
+                for (int c = 0; c < 3; c++) {
+                    double us = a[3] * N.v[3 * sn[0] + c], um = a[5] * N.v[3 * m0[0] + c];
+                    for (int q = 1; q < A.nss; q++) us = us + a[3 + q] * N.v[3 * sn[q] + c];
+                    for (int q = 1; q < A.nms; q++) um = um + a[5 + q] * N.v[3 * m0[q] + c];
+                    d0[c] = us - um;
+                }
+                c0 = -dot3(a, d0) * dt;
+            }
+            const double rad = 0.25 * dk * dk + pold * (pold + c0);
+            e = rad > 0 ? 0.5 * dk + sqrt(rad) : 0.;
             k = kold;
         }
-        double sn = qr - e;
+        double snew = qr - e;
         const double xcap = xcap_of(A, i);
-        bool cap = sn < -xcap;
+        bool cap = snew < -xcap;
         if (cap) {
             e = qr + xcap;
-            sn = -xcap;
-        }
-        if (A.kind == 0) {
-            A.side[i] = g.side;
-            A.hseg[i] = j;
+            snew = -xcap;
         }
         if (!(e > tol)) {
             // selected pair without elastic penetration: no force, reference at q
             A.pshift[i] = dmax(qr, 0.);
             A.sel[i] = -1;
-            if (A.kind == 0) {          // no side memory without force
-                A.side[i] = 0.;
-                A.hseg[i] = -1;
-            }
+            A.side[i] = 0.;             // no side memory without force
+            A.hseg[i] = -1;
             A.pold[i] = 0.;
             A.kold[i] = 0.;
             for (int q = 0; q < 3; q++) A.ft[3 * i + q] = 0.;
@@ -1001,8 +1034,12 @@ FEX_HD inline void pair_forces(const T25Params& P, const PassArrays& A, const No
             o[O_DTC] = INFINITY;
             return;
         }
-        A.pshift[i] = sn;
+        A.pshift[i] = snew;
         pen = e;
+        A.hseg[i] = j;
+        double* a = A.last + 9 * i;
+        for (int c = 0; c < 3; c++) a[c] = n[c];
+        for (int q = 0; q < 6; q++) a[3 + q] = g.w[q];
     } else if (P.pen_jump) {
         double dpen = dmax(-vn * dt, 0.);
         double pold = A.pold[i], kold = A.kold[i];
@@ -1112,7 +1149,7 @@ FEX_HD inline void t25_secondary(const T25Params& P, const PassArrays& A, const 
             seg_normal(xs, nh);
         }
         for (int k = k0; k < k1; k++) {
-            ns_pair<KEEP>(P, A, N, i, A.cj[k], xp, has, side_i, nh, g);
+            ns_pair<KEEP>(P, A, N, i, A.cj[k], xp, has, side_i, nh, dt, g);
             finish_pen(P, p0, g);
             if (g.valid && (kbest < 0 || g.d < best.d)) {
                 best = g; kbest = k;
