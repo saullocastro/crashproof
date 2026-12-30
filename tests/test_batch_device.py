@@ -389,7 +389,7 @@ def test_tube_with_self_contact(monkeypatch):
 
 
 #: state of a pass per entity
-PASS = ('hseg', 'sel', 'out', 'p0', 'pold', 'kold', 'ft', 'side', 'pshift', 'kimp', 'dsec', 'dmain')
+PASS = ('hseg', 'sel', 'out', 'p0', 'pold', 'kold', 'ft', 'side', 'pshift', 'kimp', 'last', 'dsec', 'dmain')
 
 
 def same_contact(a, b):
