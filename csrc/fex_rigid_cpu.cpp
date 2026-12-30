@@ -10,6 +10,7 @@
 // Tied interface (fex_tied.h, tensor lists in fex_tied_bind.h), one interface per call:
 //   tie_velocity(tie, node, rotc, dtv)      velocities of the secondary nodes
 //   tie_acceleration(tie, node, rotc)       transferred forces, main and secondary accelerations
+//   tie_follow(tie, node, rotc)             accelerations of the secondary nodes again, after those of the main nodes changed
 //   tie_reactions(tie, node, rotc, dtv)     reactions at prescribed main dofs, impulses
 // The interface sums run over the secondary nodes in their order.
 // =======================================================================================
@@ -74,32 +75,57 @@ static void reactions(std::vector<torch::Tensor> body, std::vector<torch::Tensor
 }
 
 // tie_velocity_node for all secondary nodes. The loops of a tie write only to the node of the loop index, so the
-// result does not depend on the number of threads; small interfaces run on one.
+// result does not depend on the number of threads; very small interfaces run on one.
+constexpr int TIE_PAR = 256;
 static void tie_velocity(std::vector<torch::Tensor> tie, std::vector<torch::Tensor> node, int64_t rotc,
                          torch::Tensor dtv) {
     fext::TieArrays T = fext::make_tie(tie, rotc);
     fext::TieNodes N = fext::make_tie_nodes(node);
     double dt = dtv.data_ptr<double>()[0];
-#pragma omp parallel for schedule(static) if (T.ns > 2000)
+#pragma omp parallel for schedule(static) if (T.ns > TIE_PAR)
     for (int i = 0; i < T.ns; i++) fext::tie_velocity_node(T, N, i, dt);
 }
 
-// The three passes tie_force_node, tie_main_node and tie_accel_node, then the interface sums.
+// The three passes tie_force_node, tie_main_node and tie_accel_node, then the interface sums. The sums run over blocks of fixed size
+// that are added in their order, so they do not depend on the number of threads either.
 static void tie_acceleration(std::vector<torch::Tensor> tie, std::vector<torch::Tensor> node, int64_t rotc) {
     fext::TieArrays T = fext::make_tie(tie, rotc);
     fext::TieNodes N = fext::make_tie_nodes(node);
-#pragma omp parallel for schedule(static) if (T.ns > 2000)
-    for (int i = 0; i < T.ns; i++) fext::tie_force_node(T, N, i);
-#pragma omp parallel for schedule(static) if (T.ns > 2000)
-    for (int q = 0; q < T.nq; q++) fext::tie_main_node(T, N, q);
-#pragma omp parallel for schedule(static) if (T.ns > 2000)
-    for (int i = 0; i < T.ns; i++) fext::tie_accel_node(T, N, i);
-    double s[9] = {0., 0., 0., 0., 0., 0., 0., 0., 0.};
-    for (int i = 0; i < T.ns; i++) {
-        for (int c = 0; c < 3; c++) s[c] += T.fsec[3 * i + c];
-        for (int c = 0; c < 6; c++) s[3 + c] += T.fnft[6 * i + c];
+    constexpr int B = 512;
+    const int nb = (T.ns + B - 1) / B;
+    std::vector<double> part(9 * (size_t)nb, 0.);
+#pragma omp parallel if (T.ns > TIE_PAR)
+    {
+#pragma omp for schedule(static)
+        for (int b = 0; b < nb; b++) {
+            double s[9] = {0., 0., 0., 0., 0., 0., 0., 0., 0.};
+            for (int i = b * B; i < T.ns && i < (b + 1) * B; i++) {
+                fext::tie_force_node(T, N, i);
+                for (int c = 0; c < 3; c++) s[c] += T.fsec[3 * i + c];
+                for (int c = 0; c < 6; c++) s[3 + c] += T.fnft[6 * i + c];
+            }
+            for (int c = 0; c < 9; c++) part[9 * (size_t)b + c] = s[c];
+        }
+#pragma omp for schedule(static)
+        for (int q = 0; q < T.nq; q++) fext::tie_main_node(T, N, q);
+#pragma omp for schedule(static)
+        for (int i = 0; i < T.ns; i++) fext::tie_accel_node(T, N, i);
     }
+    double s[9] = {0., 0., 0., 0., 0., 0., 0., 0., 0.};
+    for (int b = 0; b < nb; b++)
+        for (int c = 0; c < 9; c++) s[c] += part[9 * (size_t)b + c];
     for (int c = 0; c < 9; c++) T.sums[c] = s[c];
+}
+
+// tie_accel_node for all secondary nodes with the offsets of the present geometry.
+static void tie_follow(std::vector<torch::Tensor> tie, std::vector<torch::Tensor> node, int64_t rotc) {
+    fext::TieArrays T = fext::make_tie(tie, rotc);
+    fext::TieNodes N = fext::make_tie_nodes(node);
+#pragma omp parallel for schedule(static) if (T.ns > TIE_PAR)
+    for (int i = 0; i < T.ns; i++) {
+        if (T.rotc) fext::tie_offset(T, N, i, T.dsec + 3 * i);
+        fext::tie_accel_node(T, N, i);
+    }
 }
 
 // tie_reaction_node for all main nodes; the impulses grow by the interface sums times dt.
@@ -107,6 +133,7 @@ static void tie_reactions(std::vector<torch::Tensor> tie, std::vector<torch::Ten
                           torch::Tensor dtv) {
     fext::TieArrays T = fext::make_tie(tie, rotc);
     fext::TieNodes N = fext::make_tie_nodes(node);
+#pragma omp parallel for schedule(static) if (T.nq > TIE_PAR)
     for (int q = 0; q < T.nq; q++) fext::tie_reaction_node(T, N, q);
     double dt = dtv.data_ptr<double>()[0];
     for (int c = 0; c < 6; c++) T.impulse[c] = T.impulse[c] + T.sums[3 + c] * dt;
@@ -116,6 +143,7 @@ static void tie_reactions(std::vector<torch::Tensor> tie, std::vector<torch::Ten
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("tie_velocity", &tie_velocity);
     m.def("tie_acceleration", &tie_acceleration);
+    m.def("tie_follow", &tie_follow);
     m.def("tie_reactions", &tie_reactions);
     m.def("velocity", &velocity);
     m.def("acceleration", &acceleration);
