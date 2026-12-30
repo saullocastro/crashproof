@@ -16,7 +16,7 @@
 // Arrays (row-major): X0, u, v, f (nn, 3), mass, stifn, sk (nn,)
 //   edge (ne, 2) nodes, h, ke, len (ne,), round, level (ne,), seg (ne, 4) segment of the shell normal
 //   ci, cj (m,) edges of the pairs; S, Snew (m, 12) state; o (m, 19) results; g (m, 11) geometry; recv (m,)
-//   open (ne, 2): nodes at the free end of a line
+//   count (ne, 2): edges that take part at the two nodes; 1 at the free end of a line
 //   group (m, 4), gptr, gpair, flip (m, 4), gflip: pairs with the same node of both edges
 //   nptr (nn + 1,), ent (4 m,): 4 pair + slot of the entries of a node
 // =======================================================================================
@@ -34,11 +34,11 @@ constexpr double LATERAL = 0.01, PARALLEL = 1e-6;
 struct Arrays {
     int nn, m;
     const double *X0, *u, *v, *mass, *h, *ke, *len;
-    const int32_t *edge, *round, *level, *seg, *ci, *cj, *group, *gptr, *gpair, *flip, *gflip, *open, *nptr, *ent;
+    const int32_t *edge, *round, *level, *seg, *ci, *cj, *group, *gptr, *gpair, *flip, *gflip, *count, *nptr, *ent;
     const double* S;
     double *Snew, *o, *g, *f, *stifn, *sk;
     int32_t* recv;
-    double fric, vis, stfac, mdt;
+    double fric, vis, stfac, mdt[2];
 };
 // columns of g: n (3), signed distance, distance, s, t, then flags
 enum { G_SIG = 3, G_D = 4, G_S = 5, G_T = 6, G_GEO = 7, G_END = 8, G_BALL = 9, G_PASS = 10 };
@@ -109,8 +109,8 @@ FEX_HD inline void e_geometry(const Arrays& A, int k, double dt) {
     const bool passed = !on && !par && (up != (q - dot3(dl, nx) >= 0)) && (d * d <= dot3(dl, dl));
     const double sg = on ? (dot3(S + 4, nx) >= 0 ? 1. : -1.) : (up != passed ? 1. : -1.);
     double sig = q * sg;
-    const int32_t *oi = A.open + 2 * i, *oj = A.open + 2 * j;
-    const bool end = (s <= 0 && oi[0]) || (s >= 1 && oi[1]) || (t <= 0 && oj[0]) || (t >= 1 && oj[1]);
+    const int32_t *oi = A.count + 2 * i, *oj = A.count + 2 * j;    // 1: the free end of a line
+    const bool end = (s <= 0 && oi[0] == 1) || (s >= 1 && oi[1] == 1) || (t <= 0 && oj[0] == 1) || (t >= 1 && oj[1] == 1);
     const bool ball = A.round[i] && A.round[j] && (end || (par && hi > lo)) && (!on || sig > 0) && d > 0;
     for (int w = 0; w < 3; w++) g[w] = ball ? r[w] / dmax(d, TINY) : nx[w] * sg;
     if (ball) sig = d;
@@ -187,7 +187,10 @@ FEX_HD inline void e_force(const Arrays& A, int k, double dt) {
     const double s = g[G_S], t = g[G_T];
     const double w2 = (1. - s) * (1. - s) / dmax(A.mass[ea[0]], TINY) + s * s / dmax(A.mass[ea[1]], TINY) +
                       (1. - t) * (1. - t) / dmax(A.mass[eb[0]], TINY) + t * t / dmax(A.mass[eb[1]], TINY);
-    kk = old ? S[2] : dmin(kk, A.mdt / (w2 * dt * dt));     // a pair takes about ten increments from touch to release
+    // at a node all its edges touch, and the stiffnesses of their pairs add up
+    const int32_t *oi = A.count + 2 * i, *oj = A.count + 2 * j;
+    const int ni = s <= LATERAL ? oi[0] : s >= 1. - LATERAL ? oi[1] : 1, nj = t <= LATERAL ? oj[0] : t >= 1. - LATERAL ? oj[1] : 1;
+    kk = old ? S[2] : dmin(kk, A.mdt[A.round[i] || A.round[j]] / (w2 * dt * dt * ni * nj));
     double dl[3];
     slip(A, ea, eb, s, t, dt, dl);
     const double c1 = -dot3(dl, n);

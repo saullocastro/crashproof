@@ -16,6 +16,7 @@ import torch
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'verif', 'crash', 'edge_contact'))
 import edge_compare as compare  # noqa: E402
 import edge_decks as decks  # noqa: E402
+import erosion  # noqa: E402
 
 from crashproof.explicit.contact import Surface  # noqa: E402
 from crashproof.explicit.contact_audit import ContactAudit  # noqa: E402
@@ -213,10 +214,39 @@ def test_compiled_equals_torch(case):
 
 
 def test_channels_do_not_pass_as_in_abaqus():
-    r"""Free edges of two open channels: without edges they pass (14.4), with edges they stop each other (3.3; Abaqus 5.25)"""
+    r"""Free edges of two open channels: without edges they pass (14.4), with edges they stop each other as
+    in Abaqus (5.26 and 9.74; 3.4 and 11.6 with the softer limit 0.1 of the pair stiffness, which makes the impact longer)"""
     (s0, H0, E0), (s1, H1, E1) = compare.run(decks.tubes(), True, contact_edges=False), compare.run(decks.tubes(), True)
-    assert H0['U_B'][-1, 3] < -14. and -6. < H1['U_B'][-1, 3] < -2.
+    assert H0['U_B'][-1, 3] < -14. and H1['U_B'][-1, 3] == pytest.approx(-5.26, abs=0.5) and H1['U_A'][-1, 3] == pytest.approx(-9.74, abs=0.5)
     assert s1.momentum_error < 1e-12 and np.abs(E1[:, 4] / E1[0, 4] - 1).max() < 5e-3
+
+
+# mean u_z (mm) and v_z (mm/s) of the plates at the end, Abaqus/Explicit 2021
+ERODED = {'erosion_folds': dict(F=(-8., -5000.), N=(-2.45, -1034.), E=(-8., -5000.), G=(4.41, 4577.), P=(3.42, 4546.)), 'erosion_nodes': dict(N=(-8., -5000.))}
+
+
+@pytest.mark.parametrize('case', list(ERODED))
+def test_deleted_elements_as_in_abaqus(case):
+    r"""Faces and edges of deleted elements leave the contact, no border appears beside them, a fold stays with one flank, and the nodes stay
+    unless the deck asks for ``NODAL EROSION=YES`` (deck of ``verif/crash/edge_contact/erosion.py``)"""
+    s, H = erosion.run(erosion.deck(erosion.VARIANTS[case]))
+    assert min(int(b.active.sum()) for b in s.model.blocks) == 0          # all weak elements are gone
+    for name, (u, v) in ERODED[case].items():
+        assert H[name][-1, 1] == pytest.approx(u, abs=0.25) and H[name][-1, 2] == pytest.approx(v, abs=250.), name
+
+
+@pytest.mark.parametrize('lines, stay', [([], True), (['*CONTACT CONTROLS ASSIGNMENT, NODAL EROSION=NO'], True), ([erosion.CONTROLS], False)])
+def test_reader_maps_the_deletion(lines, stay, tmp_path):
+    r"""``NODAL EROSION`` and the deletion of faces and edges reach both contacts"""
+    c, e = read(erosion.deck(lines), tmp_path).contacts
+    assert c.idel == e.idel == 1 and c.node_erosion is not stay and not e.new_borders
+
+
+def test_deleted_elements_compiled():
+    r"""The deletion of faces with the nodes kept: compiled equal to torch"""
+    a, b = (erosion.run(erosion.deck(T=5e-4), compiled=k)[0] for k in (False, True))
+    assert [type(c).__name__ for c in b.model.contacts] == ['FusedType25', 'FusedEdgeContact']
+    assert a.model.contacts[0].energy > 0 and float((a.u - b.u).abs().max()) < 1e-9
 
 
 def read(text, tmp_path, **kw):
@@ -307,16 +337,48 @@ def test_exclusion_by_the_gap_of_the_pair():
 
 @pytest.mark.parametrize('cls', CLASSES)
 def test_stiff_pair_keeps_the_energy(cls):
-    r"""Two light chains of edges cross at their nodes, four pairs at one point, stiffness far above m / dt^2: the limit keeps the energy"""
-    err = []
-    for limit in (0.1, 2.):
-        worst = 0.
-        for z in np.linspace(0.3, 0.307, 6)[:-1]:           # where in the increment of 0.007 the contact begins decides
-            c = cls(lines=Lines([(0, 1), (1, 2), (3, 4), (4, 5)], size=0.2, kline=2e7), vis_s=0., stfac_mdt=limit)
-            X = [[-1., 0., 0.], [0., 0., 0.], [1., 0., 0.], [0., -1., z], [0., 0., z], [0., 1., z]]
-            s = Points(X, c, v=[[0, 0, 0]] * 3 + [[0, 0, -7.]] * 3, dt=1e-3)
-            for _ in range(60):
-                s.step()
-            worst = max(worst, abs(float((s.v ** 2).sum()) / 147. - 1.))
-        err.append(worst)
-    assert err[0] < 0.01 and err[1] > 1.
+    r"""Two light chains of edges cross at their nodes, four pairs at one point, or between them, stiffness far above m / dt^2: the limit keeps
+    the energy, and without the limit it is lost"""
+    err = {}
+    for nodes in (True, False):
+        for limit in (0.1, 1e6):
+            worst = 0.
+            for z in np.linspace(0.3, 0.307, 6)[:-1]:       # where in the increment of 0.007 the contact begins decides
+                if nodes:
+                    E, X = [(0, 1), (1, 2), (3, 4), (4, 5)], [[-1., 0., 0.], [0., 0., 0.], [1., 0., 0.], [0., -1., z], [0., 0., z], [0., 1., z]]
+                else:
+                    E, X = [(0, 1), (2, 3)], [[-1., 0., 0.], [1., 0., 0.], [0., -1., z], [0., 1., z]]
+                n = len(X) // 2
+                c = cls(lines=Lines(E, size=0.2, kline=2e7), vis_s=0., stfac_mdt=limit)
+                s = Points(X, c, v=[[0, 0, 0]] * n + [[0, 0, -7.]] * n, dt=1e-3)
+                for _ in range(60):
+                    s.step()
+                worst = max(worst, abs(float((s.v ** 2).sum()) / (49. * n) - 1.))
+            err[nodes, limit] = worst
+    assert err[True, 0.1] < 0.01 and err[False, 0.1] < 0.02 and min(err[True, 1e6], err[False, 1e6]) > 1., err
+
+
+@pytest.mark.parametrize('cls', CLASSES)
+def test_limit_of_borders_and_of_the_others(cls):
+    r"""The first number of ``stfac_mdt`` is for two free borders, the second for every other pair; at a node it is shared by the edges there"""
+    X = np.array([[0., 0, 0], [2, 0, 0], [2, 0, 2], [0, 0, 2], [1, -1, -.1], [1, 1, -.1], [1, 1, -2.1], [1, -1, -2.1]])
+    surf = lambda: Surface([[0, 1, 2, 3], [4, 5, 6, 7]], thick=1., kseg=1e12)
+    k = {}
+    for name, kw, at in (('borders', {}, 1.), ('fold', dict(lines=Lines([(4, 5)], size=1., kline=1e12), borders=False), None), ('node', {}, 0.)):
+        Y = X.copy()
+        if name == 'fold':
+            kw = dict(kw, lines=Lines([(0, 1), (4, 5)], size=1., kline=1e12))
+        if name == 'node':
+            Y[4:, 0] = 0.                                    # over the corner of the first plate
+        Y[4:, 2] += 0.09
+        c = cls(surf(), stfac_mdt=(0.3, 0.1), vis_s=0., **kw)
+        s = Points(Y, c, v=[[0, 0, 0]] * 4 + [[0, 0, 100.]] * 4, dt=1e-3)
+        for _ in range(3):
+            s.step()
+            q = c.passes[0].state
+            if (q[:, 2] > 0).any():
+                break
+        k[name] = float(q[:, 2].max()) * 1e-6
+    # unit masses: sum of w^2 / m is 1 between the nodes and 3/2 at the corner, where two edges meet
+    assert k == pytest.approx(dict(borders=0.3, fold=0.1, node=0.3 / 1.5 / 2), rel=1e-6), k
+

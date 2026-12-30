@@ -33,6 +33,7 @@ struct FiBlockBase : ShellBlockBase {
                     "fex_shell4fi: state of the points");
         TORCH_CHECK(P.dn == 0. || F.Ng != F.Nel, "fex_shell4fi: Nel is the array of Ng");
         TORCH_CHECK(P.m.type == 0 || P.sm || P.nsv == 3, "fex_shell4fi: state variables of the material");
+        TORCH_CHECK(!A.kdr || T[21].numel() == ne, "fex_shell4fi: energy of the drill penalty");
         F.nofilter = p.back() != 0.;
         p.pop_back();
         mat = P.sm ? (curves(P, p) ? 3 : 2) : P.m.type;

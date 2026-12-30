@@ -35,13 +35,14 @@ OPTIONS = {
     'elastic+N3': ('elastic', dict(N=3)), 'jc+N1': ('jc', dict(N=1)), 'jc+N4': ('jc', dict(N=4)), 'jc+N15': ('jc', dict(N=15)),
     'jc+simpson': ('jc', dict(thickness_rule='simpson')), 'jc+simpson11': ('jc', dict(thickness_rule='simpson', N=11)),
     'jc+thick0': ('jc', dict(ithick=False)), 'jc+dn0': ('jc', dict(dn=0.)), 'jc+drill': ('jc', dict(drilling=0.1)),
+    'jc+drilln': ('jc', dict(drilling=1., drill_model='nodal')),
     'jc+both': ('jc', dict(inplane_shear='both')), 'jc+full': ('jc', dict(inplane_shear='full')),
     'jc+mean': ('jc', dict(shear_sampling='mean', inplane_shear='both', drilling=0.1)), 'jc+g1': ('jc', dict(gauss_axes='g1')),
     'jc+rot0': ('jc', dict(rotation_correction='none')), 'jc+dtdel': ('jc', DTDEL),
     'jc+dtdel_el': ('jc', dict(attr=dict(dt_delete_ratio=0.75, dt_delete_per_element=True))),
 }
 c3.CLS['f'] = Shell4FI
-c3.STATE = tuple(x for x in c3.STATE if x != 'edmd') + ('Ng', 'Mg', 'Qg', '_Nel', 'edamp', 'taud')
+c3.STATE = tuple(x for x in c3.STATE if x != 'edmd') + ('Ng', 'Mg', 'Qg', '_Nel', 'edamp', 'taud', 'edrill')
 c3.CASES.clear()
 CASES = c3.CASES
 for _m, _f in list(c3.BASIC.items()) + list(csf.MATS.items()) + list(c3.TENSION.items()):

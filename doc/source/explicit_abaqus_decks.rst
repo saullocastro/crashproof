@@ -102,7 +102,12 @@ Supported keywords
     * - ``S4``, ``S3R``, ``S3``
       - :class:`~crashproof.explicit.shell4fi.Shell4FI`,
         :class:`~crashproof.explicit.shell3.Shell3` (approximated); ``s4='qeph'`` or ``'shell4'`` of the reader takes a shell with one point
-        in the plane for ``S4``, :class:`~crashproof.explicit.shell4.ShellQEPH` or :class:`~crashproof.explicit.shell4.Shell4`: cheaper
+        in the plane for ``S4``, :class:`~crashproof.explicit.shell4.ShellQEPH` or :class:`~crashproof.explicit.shell4.Shell4`: cheaper.
+        ``S4`` has the drill penalty of Abaqus (:ref:`numbers <shell4fi-drill>`); ``Shell3`` has none, while S3R shows one in Abaqus
+    * - ``*SECTION CONTROLS``, eighth entry; ``DRILL STIFFNESS``
+      - factor of the drill penalty of ``S4`` and ``S4R``; ``OFF`` only for ``S3RS`` and ``S4RS``, as in Abaqus
+    * - ``*CONTACT CONTROLS ASSIGNMENT, NODAL EROSION``
+      - ``NO`` (default): the nodes of deleted elements stay in the general contact; ``YES``: they leave it
     * - ``*SHELL SECTION`` on ``SC8R``
       - :class:`~crashproof.explicit.tshell.TShell8`, homogeneous only
     * - ``*SOLID SECTION`` on ``C3D8R``
@@ -304,6 +309,14 @@ into the deck. ``*SURFACE PROPERTY ASSIGNMENT, PROPERTY=FEATURE EDGE CRITERIA`` 
 ``ALL EDGES``, an angle, a secondary angle or ``ALL REMAINING EDGES``, ``ORIGINAL`` and ``CURRENT``. A criterion of a single surface is
 reported and not used, ``PICKED EDGES`` is refused. ``CONTACT INCLUSIONS`` of two different surfaces has no contact edge to edge (reported).
 ``model_from_abaqus(..., contact_edges=False)`` reads a deck without it.
+
+Deleted elements take their faces and edges out of the general contact, and no new border appears beside them: a crack has no edges that touch other
+edges. A fold that takes part stays as long as one of its flanks. The nodes stay as free masses that hit the faces which are left, unless ``NODAL EROSION=YES``. This is what the
+Abaqus 2021 Interactions Guide says ("Modeling surface erosion") and what small runs show (:doc:`explicit_verification`). ``EdgeContact(new_borders=True)``, the default of
+the class outside of the reader, does make the new borders. ``ALL EXTERIOR`` takes the outer faces of the undeformed solids only, as in Abaqus; faces that appear inside a solid do not take part.
+
+A node on a free border of a shell acts as a sphere around the node, so a plate that comes with its edge first touches half its thickness too early.
+Abaqus/Explicit moves these spheres inwards (Interactions Guide 2021, thickness reductions of the general contact), and two such plates meet when their borders do.
 
 Approximations to keep in mind when comparing with Abaqus: the hourglass
 controls of S4R and C3D8R other than ``ENHANCED`` (crashproof's own

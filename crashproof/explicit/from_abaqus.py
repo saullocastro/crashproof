@@ -1105,7 +1105,7 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
 
     - ``*SHELL SECTION`` on ``S4R``/``S4RS`` -> :class:`~crashproof.explicit.shell4.Shell4`
       (Belytschko-Tsay, ``drilling = 1``: the drill penalty of Abaqus S4R), ``S4`` ->
-      :class:`~crashproof.explicit.shell4fi.Shell4FI` (approximated), ``S3R``/``S3`` ->
+      :class:`~crashproof.explicit.shell4fi.Shell4FI` (approximated; ``drill_model='nodal'``, ``drilling = 1``), ``S3R``/``S3`` ->
       :class:`~crashproof.explicit.shell3.Shell3` (approximated). Homogeneous sections:
       ``N`` (odd, at most 15) equally spaced points with Simpson weights, as Abaqus
       (``thickness_rule``; ``GAUSS`` integration: equally spaced points, approximated). ``COMPOSITE``:
@@ -1749,8 +1749,13 @@ def _section_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, bulk, shell_ithi
         rep.params(ctl, ('NAME', 'HOURGLASS', 'ELEMENT DELETION', 'MAX DEGRADATION',
                          'DISTORTION CONTROL', 'DRILL STIFFNESS'),
                    harmless=('KINEMATIC SPLIT', 'SECOND ORDER ACCURACY', 'LENGTH RATIO'))
-        if any(_trim(r) for r in ctl.data):
+        row = _controls_row(ctl)
+        if any(row[:3] + row[5:7]) or any(_trim(r) for r in ctl.data[1:]):
             rep.approx(ctl, 'hourglass scale factors not used')
+        if any(row[3:5]):
+            rep.approx(ctl, 'scale factors of the bulk viscosity not used')
+        if row[7] and et not in _SHELL_TYPES:
+            rep.ignored(ctl, 'scale factor of the drill stiffness: not a shell')
         if (ctl.pname('DISTORTION CONTROL') or 'NO') == 'YES':
             rep.approx(ctl, 'DISTORTION CONTROL not reproduced')
         if (ctl.pname('ELEMENT DELETION') or 'YES') == 'NO':
@@ -2011,9 +2016,7 @@ def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem
     shear = _shell_shear(kw, et, material, t_total, given, rep)
     if shear is None:
         return None
-    drill = 1.
-    if ctl is not None and ctl.has('DRILL STIFFNESS'):
-        drill = float(ctl.p('DRILL STIFFNESS'))
+    drill = _drill_factor(ctl, et, rep)
     if et in ('S4R', 'S4RS'):
         from crashproof.explicit.shell4 import Shell4
         blk = Shell4(conn, t_total, material, N=N, drilling=drill, ithick=shell_ithick,
@@ -2031,8 +2034,9 @@ def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem
         rep.approx(kw, "S4 -> Shell4 (Belytschko-Tsay, one point in the plane, viscous-elastic hourglass control; s4='shell4')")
     elif et == 'S4':
         from crashproof.explicit.shell4fi import Shell4FI
-        blk = Shell4FI(conn, t_total, material, N=N, ithick=shell_ithick, thickness_rule=hrule, shear_factor=shear)
-        rep.approx(kw, 'S4 -> Shell4FI (QBAT, fully integrated)')
+        blk = Shell4FI(conn, t_total, material, N=N, ithick=shell_ithick, thickness_rule=hrule, shear_factor=shear,
+                       drilling=drill, drill_model='nodal')
+        rep.approx(kw, 'S4 -> Shell4FI (QBAT, fully integrated, drill penalty %g)' % drill)
     else:
         from crashproof.explicit.shell3 import Shell3
         blk = Shell3(conn, t_total, material, N=N, ithick=shell_ithick, thickness_rule=hrule, shear_factor=shear)
@@ -2040,6 +2044,26 @@ def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem
     for r, e in enumerate(sel):
         elem_seg_k[int(e)] = (t_total, Emax * t_total)
     return blk
+
+
+def _controls_row(ctl):
+    r"""The first data line of ``*SECTION CONTROLS`` as eight strings: scale factors of the hourglass stiffness (three), of the linear
+    and the quadratic bulk viscosity, two that Abaqus/Explicit does not use, and of the drill stiffness of shells"""
+    r = [str(x).strip() for x in ctl.data[0]] if ctl.data else []
+    return (r + [''] * 8)[:8]
+
+
+def _drill_factor(ctl, et, rep):
+    r"""Scale factor of the drill stiffness of a shell section: 1, or the eighth entry of ``*SECTION CONTROLS``; ``DRILL STIFFNESS=OFF``
+    switches it off, but only in S3RS and S4RS (the finite-strain shells of Abaqus/Explicit always have it)"""
+    if ctl is None:
+        return 1.
+    v = _controls_row(ctl)[7]
+    if ctl.has('DRILL STIFFNESS') and ctl.pname('DRILL STIFFNESS') == 'OFF':
+        if et in ('S3RS', 'S4RS'):
+            return 0.
+        rep.ignored(ctl, 'DRILL STIFFNESS=OFF on %s: Abaqus/Explicit has no such choice for this element' % et)
+    return _float(v) if v else 1.
 
 
 def _transverse_shear(o, rep):
@@ -3099,6 +3123,7 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
     cohesive = []
     other_fric = []
     criteria = {}
+    node_erosion = False
     for o in kw.options:
         if o.name == 'CONTACT INCLUSIONS':
             rep.params(o, ('ALL EXTERIOR',))
@@ -3132,6 +3157,10 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
         elif o.name == 'SURFACE PROPERTY ASSIGNMENT' and o.pname('PROPERTY') == 'FEATURE EDGE CRITERIA':
             rep.params(o, ('PROPERTY',))
             criteria = _edge_criteria(o, rep)
+        elif o.name == 'CONTACT CONTROLS ASSIGNMENT' and o.pname('NODAL EROSION'):
+            rep.params(o, ('NODAL EROSION',))
+            node_erosion = o.pname('NODAL EROSION') == 'YES'
+            rep.mapped(o, 'the nodes of deleted elements %s the contact' % ('leave' if node_erosion else 'stay in'))
         elif o.name == 'CONTACT EXCLUSIONS':
             rep.error(o, 'contact exclusions')
         elif o.name == 'CONTACT FORMULATION' and (o.pname('TYPE') or '') == 'PURE MASTER-SLAVE':
@@ -3182,7 +3211,7 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
         if surfs is None:
             continue
         # the laws that keep the energy in folding shells (contact.rst), not those of a Radioss deck
-        ct = Type25(surfs[0], surfs[1], fric=fric, penetration_jump='shift', crossing='passage')
+        ct = Type25(surfs[0], surfs[1], fric=fric, penetration_jump='shift', crossing='passage', idel=1, node_erosion=node_erosion)
         ct.name = 'general contact %s/%s' % (s1, s2 or s1)
         contacts.append(ct)
         made.append(ct)
@@ -3197,7 +3226,7 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
         opt = dict(dict(angle=None, borders=True), **criteria)
         if ln is None and opt['angle'] is None and not (opt['borders'] and _has_border(surfs[0])):
             continue
-        ce = EdgeContact(surfs[0], ln, fric=fric, name='edges of ' + ct.name, **opt)
+        ce = EdgeContact(surfs[0], ln, fric=fric, name='edges of ' + ct.name, new_borders=False, **opt)
         contacts.append(ce)
         rep.approx(kw, 'edges of the general contact -> EdgeContact: %s%s' % (
             'free borders of shells' if opt['borders'] else 'no borders', '' if opt['angle'] is None else ', folds from %g degrees' % opt['angle']))

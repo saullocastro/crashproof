@@ -67,7 +67,7 @@ class FusedEdgeContact(EdgeContact):
         nptr = torch.zeros(self.nn + 1, dtype=torch.int32, device=self.dev)
         nptr[1:] = torch.cumsum(torch.bincount(nd, minlength=self.nn), 0)
         m, f64 = len(i), dict(dtype=torch.float64, device=self.dev)
-        self._lists = ([i32(t) for t in (p.sec, p.round, p.level, p.seg, i, j, p.group, p.gptr, p.gpair, p.flip, p.gflip, p.open)] +
+        self._lists = ([i32(t) for t in (p.sec, p.round, p.level, p.seg, i, j, p.group, p.gptr, p.gpair, p.flip, p.gflip, p.count)] +
                        [nptr, i32(order), torch.zeros(m, dtype=torch.int32, device=self.dev)],
                        torch.zeros(m, 11, **f64), torch.zeros(self.nn, **f64), load_ext('edge_' + ('cuda' if self.dev.type == 'cuda' else 'cpu')))
 
@@ -81,7 +81,7 @@ class FusedEdgeContact(EdgeContact):
         self._F = torch.empty(self.nn, 3, **f64)
         c = lambda t: t.contiguous()
         ext.step([c(t) for t in (solver.X0, solver.u, solver.v, contact_masses(solver), p.gs, p.ks, p.length, p.state)] +
-                 [new, o, geo, self._F, self.stifn, sk], ints, [self.fric, self.vis_s, self.stfac, self.stfac_mdt], float(dt))
+                 [new, o, geo, self._F, self.stifn, sk], ints, [self.fric, self.vis_s, self.stfac, *self.stfac_mdt], float(dt))
         return new, o
 
     def _sums(self, solver, new, o):

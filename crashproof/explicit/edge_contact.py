@@ -55,10 +55,14 @@ class EdgeContact(_Interface):
         Critical damping ratio along the normal. Default ``None``: 0.05.
     stfac : float
         Factor of the stiffness. Default 1.
-    stfac_mdt : float
-        Largest `\omega^2\Delta t^2` of a single pair: the stiffness of a new pair is limited to it. Default 0.1 (ten increments from touch to release).
+    stfac_mdt : float or (float, float)
+        Largest `\omega^2\Delta t^2` of a single pair, to which the stiffness of a new pair is limited: that of two free borders and that of all
+        other pairs; one number for both. Default (0.3, 0.1): six and ten increments from touch to release.
     idel : int
-        1 (default): edges of deleted elements leave the contact, and an edge with one remaining segment becomes a free border. 0: no.
+        1 (default): edges of deleted elements leave the contact. 0: no.
+    new_borders : bool
+        ``True`` (default): with ``idel``, an edge with one remaining segment becomes a free border. ``False``: no new borders, and a fold
+        stays a fold as long as one of its segments is there (general contact of Abaqus/Explicit).
     tstart, tstop, rebuild_every, margin, name
         As :class:`~crashproof.explicit.contact.Type7`.
 
@@ -94,8 +98,12 @@ class EdgeContact(_Interface):
 
     The sum is over the pairs `d` that ended in this increment and gave their energy to this one. A new pair starts with its
     closing displacement at most. The stiffness is `k = k_1 k_2 / (k_1 + k_2)` with the segment stiffness `E t` of both edges, half of
-    `E t` for equal shells as in TYPE25, but at most `0.1 / (\Delta t^2 \sum_a w_a^2 / m_a)`. Without this limit light edges bounce within two or three
-    increments, and the last force before a pair opens, which acts over the whole increment, gives out more than was stored. The damping force is `-c v_n`, `c = \zeta\sqrt{2 k m_h}`, and friction is
+    `E t` for equal shells as in TYPE25, but at most `\mu / (\Delta t^2 \nu \sum_a w_a^2 / m_a)` with `\mu` = :attr:`stfac_mdt`. Without this limit light edges bounce within two or
+    three increments, and the last force before a pair opens, which acts over the whole increment, gives out more than was stored. `\nu` is 1 between
+    the nodes; where two edges cross at a node, all edges of that node touch and the stiffnesses of their pairs add up, and `\nu` is the product of
+    the numbers of edges at both nodes. Two borders have `\mu` = 0.3, close to what Abaqus/Explicit shows in the same models; a softer pair makes
+    the impact of two borders longer, and thin parts rebound faster. Folds, edges of solids and lines keep 0.1: the nodes of the surface contact
+    press on the same places, and with 0.3 both together created energy in models where all elements are at the limit of the time step. The damping force is `-c v_n`, `c = \zeta\sqrt{2 k m_h}`, and friction is
     incremental with the tangential stiffness `2 k`.
 
     **From one edge to the next.** Both partners change when a contact point slides along a border: the pair ends where the point leaves
@@ -129,8 +137,8 @@ class EdgeContact(_Interface):
     #: why the device-time mode of the solver refuses it
     device_time = 'contact edge to edge (EdgeContact): its deletions and its search need numbers on the host'
 
-    def __init__(self, surface=None, lines=None, angle=None, angle2=None, borders=True, evolving=False, fric=0., vis_s=None, stfac=1., stfac_mdt=0.1,
-                 idel=1, tstart=0., tstop=0., rebuild_every=20, margin=None, name='edges'):
+    def __init__(self, surface=None, lines=None, angle=None, angle2=None, borders=True, evolving=False, fric=0., vis_s=None, stfac=1., stfac_mdt=(0.3, 0.1),
+                 idel=1, new_borders=True, tstart=0., tstop=0., rebuild_every=20, margin=None, name='edges'):
         self._common(fric, 0, (), 0, 0., 0.05 if vis_s is None else vis_s, stfac, 4, 0., 0., rebuild_every, margin, tstart, tstop, name, idel)
         if surface is None and lines is None:
             raise ValueError('%s: a surface or lines expected' % name)
@@ -139,8 +147,12 @@ class EdgeContact(_Interface):
                 raise ValueError('%s: feature angle %g not in 0 to 180 degrees' % (name, a))
         if angle2 is not None and (angle is None or angle2 > angle):
             raise ValueError('%s: angle2 needs a larger angle' % name)
-        self.surface, self.lines, self.stfac_mdt = surface, lines, float(stfac_mdt)
+        self.surface, self.lines = surface, lines
+        self.stfac_mdt = tuple(float(q) for q in np.broadcast_to(stfac_mdt, 2))
+        if min(self.stfac_mdt) <= 0.:
+            raise ValueError('%s: stfac_mdt %s, positive numbers expected' % (name, self.stfac_mdt))
         self.angle, self.angle2, self.borders, self.evolving = angle, angle2, bool(borders), bool(evolving)
+        self.new_borders = bool(new_borders)
         self.lost, self.npassed = 0., 0
 
     # --- set-up ---
@@ -205,10 +217,15 @@ class EdgeContact(_Interface):
             s, (ed, sg) = self.surface, self._es
             alive = s.seg_alive() if self.idel else torch.ones(s.ns, dtype=torch.bool, device=dev)
             a = alive[sg]
-            cnt = torch.zeros(n, dtype=torch.long, device=dev).index_add_(0, ed[a], torch.ones_like(ed[a]))
+            left = cnt = torch.zeros(n, dtype=torch.long, device=dev).index_add_(0, ed[a], torch.ones_like(ed[a]))
             lo = torch.full((n,), s.ns, dtype=torch.long, device=dev).scatter_reduce(0, ed[a], sg[a], 'amin')
             hi = torch.full((n,), -1, dtype=torch.long, device=dev).scatter_reduce(0, ed[a], sg[a], 'amax')
             i0, i1 = lo.clamp_max(s.ns - 1), hi.clamp_min(0)
+            near = i0                                       # a segment that is there, for the normal
+            if not self.new_borders:                        # the edges of the mesh as it was
+                cnt = torch.bincount(ed, minlength=n)
+                i0 = torch.full((n,), s.ns, dtype=torch.long, device=dev).scatter_reduce(0, ed, sg, 'amin')
+                i1 = torch.full((n,), -1, dtype=torch.long, device=dev).scatter_reduce(0, ed, sg, 'amax')
             shell = (s.thick[i0] > 0) | (s.thick[i1] > 0)
             border = (cnt == 1) & shell
             level = torch.where(border, int(self.borders), 0)
@@ -218,15 +235,18 @@ class EdgeContact(_Interface):
                 nrm = segment_normal(xs)
                 c = xs.mean(1)
                 ang = torch.rad2deg(torch.acos((nrm[i0] * nrm[i1]).sum(-1).clamp(-1., 1.)))
+                if self.evolving and not self.new_borders:  # the nodes of a deleted element fly away: the angle of the initial configuration
+                    n0 = segment_normal(s.X0[s.segs])
+                    ang = torch.where(left < cnt, torch.rad2deg(torch.acos((n0[i0] * n0[i1]).sum(-1).clamp(-1., 1.))), ang)
                 # a solid has edges only where it is convex
                 convex = shell | (((c[i1] - c[i0]) * nrm[i0]).sum(-1) + ((c[i0] - c[i1]) * nrm[i1]).sum(-1) < 0)
                 fold = (cnt >= 2) & convex
                 if self.angle2 is not None:
                     level = torch.where(fold & (ang >= self.angle2 - 1e-6), 2, level)
                 level = torch.where(fold & (ang >= self.angle - 1e-6), 1, level)
-            p.level[:n] = level
+            p.level[:n] = torch.where(left > 0, level, 0)
             p.round[:n] = torch.where(border, SEGMENT, ROUND)
-            p.seg[:n] = s.segs[i0]
+            p.seg[:n] = s.segs[near]
         if self.lines is not None:
             ok = torch.ones(self.lines.nl, dtype=torch.long, device=dev)
             if self.idel:
@@ -237,7 +257,8 @@ class EdgeContact(_Interface):
             p.level[n:] = ok
         e = p.sec[p.level > 0].reshape(-1)
         cnt = torch.zeros(len(x), dtype=torch.long, device=dev).index_add_(0, e, torch.ones_like(e))
-        p.open = cnt[p.sec] == 1                            # nodes at the free end of a line
+        p.count = cnt[p.sec]                                # edges that take part at the nodes; 1 at the free end of a line
+        p.open = p.count == 1
 
     def _count_alive(self):
         r"""Number of elements alive behind the edges (device scalar)"""
@@ -478,7 +499,10 @@ class EdgeContact(_Interface):
         m, s, t = contact_masses(solver), g['s'], g['t']
         w2 = (1. - s) ** 2 / m[p.sec[i, 0]].clamp_min(_TINY) + s ** 2 / m[p.sec[i, 1]].clamp_min(_TINY) + \
             (1. - t) ** 2 / m[p.main[j, 0]].clamp_min(_TINY) + t ** 2 / m[p.main[j, 1]].clamp_min(_TINY)
-        k = torch.minimum(k, self.stfac_mdt / (w2 * dt * dt))
+        # at a node all its edges touch, and the stiffnesses of their pairs add up
+        at = lambda q, c: torch.where(q <= LATERAL, c[:, 0], torch.where(q >= 1. - LATERAL, c[:, 1], 1))
+        mu = k.new_tensor(self.stfac_mdt)[((p.round[i] != SEGMENT) | (p.round[j] != SEGMENT)).long()]
+        k = torch.minimum(k, mu / (w2 * dt * dt * at(s, p.count[i]) * at(t, p.count[j])))
         k = torch.where(old, k0, k)
         c1 = -_dot(dl, n)
         rad = 0.25 * c1 * c1 + 2. * (torch.where(old, own, 0. * own) + D) / k.clamp_min(_TINY)
