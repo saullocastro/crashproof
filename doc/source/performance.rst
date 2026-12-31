@@ -767,7 +767,7 @@ only from its documentation.
   shells, 1.2 times for ``C3D4`` and hardly for flowing shells. Against its double precision crashproof needs 0.3 to 0.97 of the time per increment on one thread and up to 1.14 on eight, in all cases but the small one. In the coupon solver single precision gains nothing on the CPU
   (``verif/crash/cpu_abaqus/precision.py``: ``fp64`` 21-24, ``fp32`` 30-33 ms), because its loops take one element at a time; it can pay only where it doubles the lanes of a vector.
 - **Threads.** From one to eight threads crashproof gains a factor of 4.8 to 6.8 in the cases with 6,000 elements or more, Abaqus 4.8 to 7.5, and more than crashproof in all of them but the tied sheets. This is why the ratios on eight threads are
-  the worse ones, most of all for the tetrahedra. Which part of the increment stays behind was not examined.
+  the worse ones, most of all for the tetrahedra. For shells :ref:`performance-threads` shows which part stays behind.
 - **Geometry of S4R.** ``Shell4`` computes its geometry, hourglass control and forces one element at a time; only the plastic points go through a vector loop. An elastic increment of 40,000 elements on one thread spends 16.1 of its 18.8 ms in these loops, where Abaqus needs 14.2 ms for everything.
 - **Small models.** With 1,000 elements on 8 threads the loops over the elements take 0.15 of 0.31 ms, those over the nodes, on one thread below 4,096 nodes, 0.07 and the calls from Python 0.08; the last two alone are three quarters of the whole increment of Abaqus (0.20 ms).
 
@@ -846,3 +846,75 @@ on 8 threads are not much above the scatter. On one thread, runs of the two vers
 **F-28 section** of the drop test in :doc:`explicit_verification` (152,161 S4, 176,411 nodes, general contact, ties; data CC-BY-4.0, DOI 10.5281/zenodo.7724227), measured earlier in December 2026 on 8 threads and
 not repeated here: 30.5 ms per increment in early flight, Abaqus 42.7 (single) and 66.4 (double), with 0.94 of its increment, so 0.76 of its time; 32.2 ms in the crush, timed from a restart, where Abaqus
 cannot start. Of the 30.5 ms the shells take 20.4, the nodes 4.3, the ties 3.0, the contacts 1.3, penalty ties and gravity 1.1.
+
+.. _performance-threads:
+
+Gain with the number of threads
+-------------------------------
+
+Two models of S4 with 30,000 and 150,000 elements each (``verif/crash/cpu_threads/models.py``): ``crush``, square tubes side by side with doublers tied surface to surface, crushed with 60 m/s, with
+general contact in the folds and between the tubes; ``sheet``, a flat sheet that flows, without contact and ties. All runs start from one restart file at 70 % of the end time and time the same
+increments (``bench.py``), each thread on its own core of one socket, the memory bound to that socket, smallest of three runs.
+
+@TABLE@
+
+**Where the time was lost**, on 8 threads, against an eighth of the time on one. The clock comes from the counters of the processor (``counters.py``), the imbalance from the processor time of each thread.
+
+.. list-table:: Lost time per increment before the repairs
+    :header-rows: 1
+
+    * -
+      - crush 30,000
+      - crush 150,000
+      - sheet 30,000
+      - sheet 150,000
+    * - all, ms of the increment on 8 threads
+      - 4.8 of 14.4
+      - 15.9 of 66.3
+      - 2.3 of 11.7
+      - 9.2 of 55.9
+    * - lower clock
+      - 38 %
+      - 61 %
+      - 65 %
+      - 80 %
+    * - shells, without the clock: unequal shares
+      - 28 %
+      - 7 %
+      - 27 %
+      - 15 %
+    * - contact, without the clock
+      - 24 %
+      - 22 %
+      -
+      -
+    * - ties, without the clock
+      - 3 %
+      - 1 %
+      -
+      -
+    * - nodes, time step, Python
+      - 7 %
+      - 9 %
+      - 8 %
+      - 5 %
+
+- **Clock.** One thread ran the vector loop of the shells at 2.6 GHz, eight at 2.26 GHz, with the same number of instructions per cycle (1.08 and 1.07). The scalar loops went from 3.5 to 2.6-2.9 GHz. A processor with eight busy cores
+  is slower than with one; no program gets this part back, and it limits the gain of these loops to about 7. AVX2 has the higher clock (2.3 against 2.1 GHz, on a busier node), but takes 4 to 7 % longer than AVX-512.
+- **Memory** is no limit for the shells: an increment moves 1 GB/s of cache misses per thread where the triad reaches 50 GB/s for 8 threads (300 MB; 12 GB/s for one, so a loop that only copies gains 4.2), and a shell takes 14 % longer in a sheet of 150,000 than in one of 8,000 that fits into the cache. The loops over the nodes do come
+  near it: 8 to 10 GB/s on one thread.
+- **False sharing** was looked for and not found: writing the flags of the elements only when they change, or in chunks of whole cache lines, changed the loop by less than 2 %, and so did prefetching.
+- **Two sockets.** All eight cores were on one. Without a bound, about half of the pages came from the other socket, because the file cache filled the memory of the first one; for 150,000 shells that cost 4 %.
+  ``numactl --membind`` with the node of the cores avoids it.
+- **Parallel regions** cost 1.8 us each on 8 threads, below 0.1 ms per increment for a few blocks. Python and torch between the compiled blocks took 0.1 to 0.2 ms.
+
+**Repaired**, at the same bits for any number of threads:
+
+- The list of all candidate pairs of each node, sorted in torch after every search, is gone where only the pairs that can touch are looked at. A search in the large crush took 435 ms, as much as six increments, and now 150 ms; it comes every 80 increments.
+  Pairs that a tie joins are left out inside the search.
+- The blocks of ``Shell4FI`` are divided into as many pieces for each thread. Chunks of a fixed length gave some threads 17 and others 16 of them.
+- The loops over prescribed dofs ran on one thread.
+- Ties of fewer than 256 nodes ran on one thread. This counts in models of many parts: with a section and two ties for each of the 16 tubes (``parts30``) the ties took 5.1 ms of 20.8.
+
+**What remains.** The clock, and shells that flow next to shells that do not (balance 0.91 for the crush with 30,000).
+

@@ -49,6 +49,7 @@ cheap: on the crash tube it holds the pairs within ``g + m`` of each other inste
 **On the CPU** TYPE25 and TYPE24 evaluate only the pairs that can touch, by a bound of the motion of the nodes, and add up only where there is a force
 (``csrc/fex_contact_near.h``, :mod:`crashproof.explicit.near_contact`, theory in :doc:`/compiled_blocks`). TYPE7 looks at all its pairs; its search test and assembly are
 compiled loops too. The search sorts the secondary entities into the grid and starts from the main ones (``csrc/fex_contact_search.h``), with the same candidates.
+It leaves the pairs that a tie joins out itself (``set_tied``), and the lists of the pairs of each node are made only for a path that looks at all pairs.
 Forces and history are the same bit for bit.
 
 **Difference from torch.** The operations of a pair are the same, but torch takes the closest points and the sums of the energies

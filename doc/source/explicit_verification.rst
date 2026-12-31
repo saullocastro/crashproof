@@ -277,6 +277,10 @@ Shell elements
       - all models of ``tests/test_fused_contact.py`` and ``tests/test_fused_contact7.py`` (TYPE25, TYPE24, TYPE7) at two times and three margins; 300 faces from 0.03 to 30 in size,
         solid and shell (``tests/test_contact_near.py``)
       - the lists of the grid search of the GPU, pair for pair
+    * - gain with threads (:ref:`performance-threads`): sums of the contact without lists, tied pairs left out in the search, prescribed dofs and small ties on several threads
+      - four tubes with sections, ties and contact, 7,360 shells, 150 increments on 1 and 3 threads; the search with and without the ties; 15,000 prescribed dofs against a loop over them
+        (``tests/test_thread_scaling.py``); the models of the benchmark before and after, on 1 to 8 threads (``verif/crash/cpu_threads/bench.py``)
+      - the same bits
     * - vector loops of ``Hex8R`` and of the points of ``Shell4``, ``ShellQEPH``, ``Shell3``; damaged plies
       - distorted blocks that flow, 60 increments, five settings of ``Hex8R``, three hardening laws with 3 and 9 points, 13 plies with Hashin and Puck damage through all modes; each instruction set and the
         loop for one element, and 25 ``Shell4`` in three orders, some of them deleted (``tests/test_vector_loops.py``); against torch ``test_fused_solid.py``, ``test_fused_shell.py``, ``test_fused_shell3.py``
