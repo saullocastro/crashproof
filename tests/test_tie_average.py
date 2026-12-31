@@ -167,3 +167,25 @@ def test_reader_refuses_another_place_of_the_pin(tmp_path):
     p = _deck(tmp_path / 'a.inp', chain=False, extra=', TYPE=SURFACE TO SURFACE, NO ROTATION, CONSTRAINT RATIO=0.5')
     with pytest.raises(NotImplementedError, match='CONSTRAINT RATIO'):
         _model(p)
+
+
+@pytest.mark.parametrize('extra', [', TYPE=SURFACE TO SURFACE, NO ROTATION', ', NO ROTATION', ', TYPE=SURFACE TO SURFACE'], ids=['averaged, pinned', 'pinned at the face', 'averaged, rotations'])
+def test_modes_of_tied_plates(tmp_path, extra):
+    r"""The lowest frequency of two free tied plates is that of the motion that starts with the velocities of its mode, within 0.1 % (before the arm of the pin was in the modes: 37 % too low surface to surface)"""
+    from crashproof.explicit.fused_shell import fuse_model
+    from crashproof.explicit.modes import lowest_modes
+    m = _model(_deck(tmp_path / 'a.inp', push=False, chain=False, T=1., extra=extra))
+    fuse_model(m)
+    s = CrashSolver(m)
+    r = lowest_modes(s, n=1)
+    f, shape = float(np.asarray(r.frequency)[0]), np.asarray(r.shapes)[0].reshape(s.nn, 6)
+    q = shape / abs(shape[:, :3]).max()                                    # mm/s: small motion
+    s.v[:], s.w[:] = torch.as_tensor(q[:, :3]), torch.as_tensor(q[:, 3:])
+    p, t, u = q[:, :3] * s.mass.numpy()[:, None], [], []
+    while s.t < 1.3 / f:
+        s.step(s.next_dt())
+        t.append(s.t), u.append(float((p * s.u.numpy()).sum()))
+    t, u = np.array(t), np.array(u)
+    k = np.flatnonzero(u[1:] * u[:-1] < 0.)[:2]
+    zero = t[k] - u[k] * (t[k + 1] - t[k]) / (u[k + 1] - u[k])
+    assert 0.5 / (zero[1] - zero[0]) == pytest.approx(f, rel=1e-3)

@@ -434,12 +434,16 @@ def _constraints(s):
             on = N(r.tied)
             sl, seg, H = N(r.sec)[on], N(r.seg)[on], N(r.H)[on]
             d = x[sl] - (H[:, :, None] * x[seg]).sum(1)
+            arm = 0. * d if r._arm is None else N(r._arm)[on]
             for a in range(H.shape[1]):
                 h = H[:, a, None, None]
                 tie.add(sl, 0, seg[:, a], 0, h * I3)
                 if r.rotc:
-                    tie.add(sl, 0, seg[:, a], 3, h * _skew(d))
-                    tie.add(sl, 3, seg[:, a], 3, h * I3)
+                    tie.add(sl, 0, seg[:, a], 3, h * _skew(d - arm))
+                    if not r.free_rotation:
+                        tie.add(sl, 3, seg[:, a], 3, h * I3)
+            if r._arm is not None:                       # pinned away from the secondary node: this part of the offset turns with the node
+                tie.add(sl, 0, sl, 3, _skew(arm))
         else:
             raise NotImplementedError('modes: the constraint %s (%s) is not supported; rigid bodies, RBE2, RBE3 and TYPE2 ties are'
                                       % (getattr(r, 'name', ''), type(r).__name__))
