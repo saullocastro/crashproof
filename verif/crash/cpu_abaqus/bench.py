@@ -2,7 +2,7 @@ r"""Time per increment of crashproof and of Abaqus/Explicit on the same cores of
 
     python bench.py OUT.jsonl [--cases ...] [--threads 1 2 4 8] [--repeat 3] [--cores auto | 17,19,...] [--codes abaqus-single abaqus-double crashproof]
                     [--root before=FOLDER after=FOLDER] [--deck f28=PATH] [--restart f28=PATH]
-    python bench.py OUT.jsonl --codes crashproof --bound                (with the closer bound of the time step; or the code crashproof-element beside the others)
+    python bench.py OUT.jsonl --codes crashproof --bound                (with the closer bound of the time step; or the codes crashproof-element, -standard, -global beside the others)
     python bench.py --table OUT.jsonl
 
 Runs one process at a time, pinned with ``taskset`` to one hardware thread per core of one socket: the quietest ones just before the run, or the first
@@ -112,7 +112,7 @@ def abaqus(deck, threads, cores, double, T):
     return dict(ms=1e3 * (b[0] - a[0]) / (b[1] - a[1]), n=b[1] - a[1], dt=(b[2] - a[2]) / (b[1] - a[1]))
 
 
-def crashproof(deck, threads, T, restart=None, margin=1., bound='standard'):
+def crashproof(deck, threads, T, restart=None, margin=1., bound=''):
     r"""In a process of its own (``--one``): the interval in as many parts as there are numbers of threads, twice over"""
     import warnings
     import torch
@@ -124,7 +124,10 @@ def crashproof(deck, threads, T, restart=None, margin=1., bound='standard'):
     warnings.simplefilter('ignore')
     torch.set_num_threads(max(threads))
     m = model_from_abaqus(deck)
-    if bound != 'standard':
+    if bound == 'global':
+        from crashproof.explicit.global_step import set_global_step
+        set_global_step(m)
+    elif bound:
         from crashproof.explicit.step_bound import set_step_bound
         set_step_bound(m, bound)
     fuse_model(m)
@@ -183,7 +186,7 @@ def main(argv=None):
     p.add_argument('--deck', nargs='+', help='case=path of another deck')
     p.add_argument('--restart', nargs='+', help='case=restart file: time from there (crashproof only)')
     p.add_argument('--margin', type=float, help='margin of the contact search, length (default 1)')
-    p.add_argument('--bound', nargs='?', const='element', help='closer bound of the element time steps (set_step_bound)')
+    p.add_argument('--bound', nargs='?', const='element', choices=('element', 'standard', 'global'), help='set_step_bound, or set_global_step for global; default: as the elements come')
     p.add_argument('--until', type=float, default=None, help='end time of the decks of --deck')
     a = p.parse_args(argv)
     if a.table:
@@ -191,7 +194,7 @@ def main(argv=None):
     decks, starts = pairs(a.deck), pairs(a.restart)
     if a.one:
         a.margin = a.margin or 1.
-        print('RESULT ' + json.dumps(crashproof(decks[a.one], a.threads, a.until, starts.get(a.one), a.margin, a.bound or 'standard')))
+        print('RESULT ' + json.dumps(crashproof(decks[a.one], a.threads, a.until, starts.get(a.one), a.margin, a.bound or '')))
         return
     sys.path.insert(0, HERE)
     import decks as own
@@ -209,7 +212,7 @@ def main(argv=None):
                         f.write(json.dumps(q) + '\n')
                     print('%-9s %-22s %d threads %8.3f ms  %5d increments of %.4g  load %.1f  others %s' % (
                         case, q['code'], q['threads'], q['ms'], q['n'], q['dt'], q['load'][1], q['others']), flush=True)
-                own_code, bound = code.startswith('crashproof'), 'element' if code == 'crashproof-element' else a.bound
+                own_code, bound = code.startswith('crashproof'), code.partition('-')[2] or a.bound
                 if not own_code and case in starts:
                     continue
                 for k in a.threads if not own_code else [max(a.threads)]:
