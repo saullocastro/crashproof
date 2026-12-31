@@ -1231,6 +1231,11 @@ Constraints, walls, loads and contact
       - nan and both infinities in 17 places of a model (coordinates, velocities, masses, loads, amplitudes, motions, thickness, laws, contact, damping)
         and 6 of an Abaqus deck; infinite limits (``tests/test_finite_input.py``)
       - refused in the set-up with the array and the first index, or keyword, line and item; the limits are accepted
+    * - energies that are not finite
+      - load that grows beyond all numbers half way: torch, compiled, device-time mode, batch of three, two processes; history, frame, restart file, end of
+        the run (``tests/test_finite_energies.py``)
+      - error with time and increment at the next output; rows and the last good restart file stay; the other designs of the batch finish; both
+        processes stop; no further reading of the energies from the device
     * -
       - time step of crushed three-node shells: strip pressed to a tenth of its height in torch, compiled and device-time blocks, the step
         against its definition (``tests/test_shell3.py``); QA tube ``crashtriangles`` with 1, 0.4 and 0.15 times the increment

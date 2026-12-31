@@ -152,7 +152,7 @@ from .distributed_hooks import (DAMPING, MONITORS, NODAL_DAMPING, Monitors, Noda
                                 local_damping, restrict_damping, sensors_of, ungate)
 from .fastener import Fasteners
 from .fibre_beam import FibreBeam
-from .finite import check_input
+from .finite import check_energies, check_input
 from .fused_rigid import FusedRigidBody
 from .fused_tied import FusedTiedType2
 from .handover import StateHook
@@ -2269,7 +2269,7 @@ class DistributedOutput:
     def _sync(self, full):
         r"""Fill the view of process 0 (collective)"""
         s, v = self.s, self.view
-        E = s.energies()
+        E = self._E = s.energies()                             # the same in every process
         nd = s.gather_nodal(_NODAL) if full else None
         el = s.gather_elements(None if full else ('active',))
         if v is None:
@@ -2336,13 +2336,22 @@ class DistributedOutput:
             self.view.inc = inc
         if self.out is not None:
             self.out.after_step(self.view)
+        if hist or frame:
+            self._check()
+
+    def _check(self):
+        r"""Stop all processes when the energies of the model, which every process has, are not finite"""
+        if not all(np.isfinite(v) for v in self._E.values()):
+            check_energies(self._E, float(self.s.t), self.s.inc)
 
     def close(self):
         r"""Last history row and frame, ``summary.json`` (collective); the summary in process 0"""
         self._sync(True)
         if self in self.s.model.monitors:
             self.s.model.monitors.remove(self)
-        return self.out.close() if self.out is not None else None
+        out = self.out.close() if self.out is not None else None
+        self._check()
+        return out
 
     def run(self, T=None):
         r"""Run the solver with the output

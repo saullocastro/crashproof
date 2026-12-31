@@ -159,7 +159,30 @@ def check_energies(E, t, inc):
     ------
     NotFiniteError
         One of the energies is nan or infinite.
+
+    See Also
+    --------
+    check_solver : The same for the state of a solver.
     """
     bad = ['%s = %s' % (k, v) for k, v in E.items() if not math.isfinite(v)]
     if bad:
         raise NotFiniteError('energies not finite at t = %g (increment %d): %s' % (t, inc, ', '.join(bad)))
+
+
+def check_solver(solver):
+    r""":func:`check_energies` for the present state of a solver; in a decomposed run all processes stop (collective)
+
+    Parameters
+    ----------
+    solver : CrashSolver
+        The solver, between two increments.
+
+    Notes
+    -----
+    In the device-time mode the energies are read from the device once per increment, however often they are asked for.
+    """
+    E = solver.E
+    bad = not all(math.isfinite(v) for v in E.values())
+    if solver._any(bad):
+        check_energies(E, solver.t, solver.inc)
+        raise NotFiniteError('energies not finite at t = %g (increment %d), in another process' % (solver.t, solver.inc))

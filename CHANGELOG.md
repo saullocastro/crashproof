@@ -258,6 +258,8 @@ take the section "Unreleased".
 - **A run in the device-time mode whose time increment becomes zero or not a number** ends with an error. Before, it did not end.
 
 ### Fixed
+- **A run whose energies are not finite ends with an error** (`NotFiniteError`, with time and increment) at the next history row, frame or restart file, or at its end. It went on to the end time and was reported as finished. The run folder has the state
+  `failed` and all rows; the last good restart file stays, `save_restart` refuses such a state. In a batch only the design concerned fails, all processes of a decomposed run stop. `StopCriteria` ends a run as before, with its reason.
 - **Input that is not finite is refused in the set-up**, with the name of the array and the first index (`crashproof.explicit.finite`): coordinates, initial velocities, masses, loads, amplitudes, motions, thicknesses, constants of materials,
   contacts and hooks; in Abaqus decks with the keyword, its line and the item. A nan in one load gave a run that reached its end after a few increments, or looked healthy. Limits that are infinite on purpose (no failure strain, a tie that does not
   break) stay allowed.

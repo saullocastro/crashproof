@@ -34,7 +34,7 @@ from .batch_contact import JoinedContact, joinable
 from .determinism import index_add
 from .device_loads import DeviceLoads, hostprop
 from .distributed import _CONSTANT, _PER_ELEMENT, BLOCKS, _torch_class
-from .finite import check_input
+from .finite import NotFiniteError, check_input
 from .handover import StateHook
 from .joint_sum import start_joints
 from .model import Amplitude, CrashModel, Load, Prescribed
@@ -989,6 +989,9 @@ class BatchSolver(CrashSolver):
     def _check_input(self, model):
         r"""Nothing: the whole models were looked at before"""
 
+    def _check_end(self):
+        r"""Nothing: a design whose energies are not finite has failed, and the others have their results"""
+
     # -- sums per design -------------------------------------------------------------------------
     def _per_design(self, x):
         r"""Sums of a nodal quantity ``x`` (nn,) over the nodes of each design (list of floats)"""
@@ -1137,6 +1140,12 @@ class BatchSolver(CrashSolver):
                     q.after_step(v)
                 if getattr(q, 'stop', False):
                     v.stop, v.reason = True, v.reason or getattr(q, 'reason', '') or type(q).__name__
+        except NotFiniteError as e:
+            if not self.device_time:
+                self._finish(v, 'failed', str(e), e)
+                return
+            self._free, self._next_look, self._checked = 0, 0, -1      # the next look ends it, with its last finite increment
+            return
         except Exception as e:  # noqa: BLE001 - the others go on
             self._finish(v, 'failed', '%s: %s at t = %g' % (type(e).__name__, e, v.t), e)
             return

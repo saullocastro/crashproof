@@ -189,6 +189,8 @@ its first step and so still limits the increment, unless one of the time-step op
 **Numbers that are not finite.** A nan or an infinite number in the input is refused in the set-up, with the name of the array and the first
 index, or the keyword, line and item of an Abaqus deck (:mod:`crashproof.explicit.finite`): one such load spreads through the forces, and the run may
 still look healthy. Constants that are infinite on purpose are accepted, such as a failure strain or the force at which a tie breaks.
+A run whose energies are no longer finite stops at its next output (a history row, a frame, a restart file, the end of the run) with
+:class:`~crashproof.explicit.finite.NotFiniteError`, which names the time and the increment. Between two outputs nothing is looked at, so the cause lies in the interval before.
 
 **When the increment falls towards zero.** A run whose increment becomes very short does not end. The solver warns once when the
 increment is below 1 % of the first one, and names the element, joint, contact or node that sets it, its part and what

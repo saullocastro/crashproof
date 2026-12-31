@@ -45,6 +45,8 @@ import zlib
 import numpy as np
 import torch
 
+from .finite import check_solver
+
 FORMAT = 1
 _LEAF_TYPES = (torch.Tensor, np.ndarray, numbers.Number, str, bytes, type(None), np.generic)
 #: model attributes that are input rather than state (kept from the new model on loading)
@@ -190,13 +192,20 @@ def save_restart(solver, path, extra=None, meta=None):
     -------
     dict
         ``{'t', 'inc', 'n'}``: time, increment counter and number of entries written.
+
+    Raises
+    ------
+    NotFiniteError
+        The energies are not finite; nothing is written, so an earlier file of this name stays.
     """
+    check_solver(solver)
+    t = solver.t
     st = state_of(solver, extra)
     keys = list(st)
     torch.save({'format': FORMAT, 'keys': keys, 'values': [st[k] for k in keys], 'types': _types(solver.model),
                 'envelopes': [x.saved() for x in _assessments(solver)],
-                't': solver.t, 'inc': solver.inc, 'meta': meta or {}, 'partition': _partition(solver)}, path)
-    return {'t': solver.t, 'inc': solver.inc, 'n': len(keys)}
+                't': t, 'inc': solver.inc, 'meta': meta or {}, 'partition': _partition(solver)}, path)
+    return {'t': t, 'inc': solver.inc, 'n': len(keys)}
 
 
 def _get(obj, step):
