@@ -14,9 +14,6 @@ void loop_hex(const HexParams& P, const HexArrays& S, double dt, double alpha);
 inline bool mat_v_ok(const SolidMat& M, int nsv) {
     return !M.x.fm && !M.x.therm && (M.type == 0 || (M.type == 1 && nsv >= 4));
 }
-// pt_v_ok: whether the vector loops of fex_solid_pt_v.h take the block (those of fex_solid_v.h take every Hex8R)
-inline bool pt_v_ok(const PtParams& P) { return P.kind <= 1 && mat_v_ok(P.m, P.nsv); }
-inline bool pt_v_ok(const TetParams& P) { return mat_v_ok(P.m, P.nsv); }
 #define FEX_HV_DECL(ns) namespace ns { void loop_hex(const HexParams& P, const HexArrays& S, double dt, double alpha); \
                                        void loop_hex_dt(const HexParams& P, const HexArrays& S); \
                                        void loop_pt(const PtParams& P, const PtArrays& S, double dt, double alpha, int phase); \

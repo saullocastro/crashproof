@@ -1,11 +1,11 @@
 // =======================================================================================
-// fex_solid_pt_v.h: one increment of the tetrahedra Tet4 (both pressures) and Tet10M for the lanes of a vector (CPU).
+// fex_solid_pt_v.h: one increment of the tetrahedra Tet4 (both pressures) and Tet10M and of the wedge Penta6 for the lanes of a vector (CPU).
 //
 // The same mechanics as tet_element (fex_solid.h) and pt_element, pt_nodal_pressure, pt_dt (fex_solid_pt.h; theory and references there and
-// in crashproof/explicit/tetpenta.py, the torch reference), equal to them to round-off, for the settings of pt_v_ok: elastic or
-// Johnson-Cook J2 points without failure model and heating. What differs:
+// in crashproof/explicit/tetpenta.py, the torch reference), equal to them to round-off. Points without a vector form of their material are
+// updated lane by lane (lane_update of fex_solid_v.h). What differs:
 //   - the gradient vectors of the points stay in the factors B_gI = W_g sum_a C_ga P_aI (tet_geo): strains, forces and lengths take
-//     the sums over the nodes I once for each of the four functions a, not for each point and function;
+//     the sums over the nodes I once for each of the four functions a, not for each point and function (the wedge has a gradient per point);
 //   - the 4 x 4 matrices are symmetric and positive definite, so that they are inverted without pivots;
 //   - the time step of the new geometry is written with the forces, so that the geometry is not built again for it;
 //   - the second pass of the nodal pressure takes volume and strains of the middle of the increment from the first.
@@ -13,9 +13,11 @@
 // =======================================================================================
 
 // TetGeo: geometry of NG points: B_gI = W_g sum_a C_ga P_aI, the weights W_g, their sum V and ok (all volumes positive).
-// Notes: Tet4 has one function: P_I = b_I, C = 1 / V, W = V. sum_g B_gI = sum_a P_aI, since sum_g W_g C_ga = 1.
+// Notes: Tet4 has one function: P_I = b_I, C = 1 / V, W = V. sum_g B_gI = sum_a P_aI, since sum_g W_g C_ga = 1. Penta6 has one function per
+//   point (OWN): P_gI = B_gI, C_ga = 1 / W_g for a = g and 0 else, which the sums over a leave out.
 template <int NEN, int NG>
 struct TetGeo {
+    static constexpr bool OWN = NEN == 6;
     V P[NG][NEN][3], C[NG][NG], W[NG], vol;
     VI ok;
 };
@@ -110,6 +112,36 @@ inline void tet_geo(const double* gt, const V x[10][3], TetGeo<10, 4>& G) {
     }
 }
 
+// tet_geo: geometry of Penta6 (penta_geom), gt the shape derivatives at the six points.
+// References: tetpenta.py, Penta6._geom (torch reference).
+inline void tet_geo(const double* gt, const V x[6][3], TetGeo<6, 6>& G) {
+    V y[6][3];
+    for (int a = 0; a < 6; a++) for (int i = 0; i < 3; i++) y[a][i] = x[a][i] - x[0][i];
+    G.ok = ~VI{};
+    for (int g = 0; g < 6; g++) {
+        const double* dN = gt + 18 * g;
+        V J[3][3], C[3][3];                             // columns of the Jacobian, rows of its adjugate
+        for (int j = 0; j < 3; j++)
+            for (int i = 0; i < 3; i++) {
+                V s = y[1][i] * dN[3 + j];
+                for (int a = 2; a < 6; a++) s += y[a][i] * dN[3 * a + j];
+                J[j][i] = s;
+            }
+        for (int j = 0; j < 3; j++) cross_v(J[(j + 1) % 3], J[(j + 2) % 3], C[j]);
+        const V W = vdot(J[0], C[0]) * (1. / 6.);
+        for (int a = 0; a < 6; a++)
+            for (int i = 0; i < 3; i++) G.P[g][a][i] = (dN[3 * a] * C[0][i] + dN[3 * a + 1] * C[1][i] + dN[3 * a + 2] * C[2][i]) * (1. / 6.);
+        G.W[g] = W;
+        G.ok &= W > 0.;
+    }
+    G.vol = V{};
+    for (int g = 0; g < 6; g++) {
+        G.W[g] = sel(G.ok, G.W[g], V{} + 1.);
+        G.C[g][g] = 1. / G.W[g];
+        G.vol += G.W[g];
+    }
+}
+
 // tet_len_v: characteristic length of the element (pt_char_length).
 // Notes: sum_g |B_gI|^2 / W_g = sum_ab Z_ab P_aI . P_bI with Z_ab = sum_g W_g C_ga C_gb.
 template <int NEN, int NG>
@@ -117,9 +149,10 @@ inline V tet_len_v(const TetGeo<NEN, NG>& G, const V* mf) {
     V im[NEN], s = V{};
     for (int I = 0; I < NEN; I++) im[I] = 1. / mf[I];
     for (int a = 0; a < NG; a++)
-        for (int b = a; b < NG; b++) {
+        for (int b = a; b < (G.OWN ? a + 1 : NG); b++) {
             V z = V{}, p = V{};
-            for (int g = 0; g < NG; g++) z += G.W[g] * G.C[g][a] * G.C[g][b];
+            if (G.OWN) z = G.C[a][a];
+            else for (int g = 0; g < NG; g++) z += G.W[g] * G.C[g][a] * G.C[g][b];
             for (int I = 0; I < NEN; I++) p += vdot(G.P[a][I], G.P[b][I]) * im[I];
             s += (a == b ? 1. : 2.) * z * p;
         }
@@ -130,8 +163,18 @@ inline V tet_len_v(const TetGeo<NEN, NG>& G, const V* mf) {
 template <int NEN>
 inline void tet_frame_v(const PtArrays& S, int e, int nl, const V x[NEN][3], V* R) {
     V C[9], J[9], F[9];
-    for (int i = 0; i < 3; i++) for (int k = 0; k < 3; k++) C[3 * i + k] = x[k + 1][i] - x[0][i];
-    for (int k = 0; k < 9; k++) J[k] = vget(S.J0i + 9L * e + k, 9, nl);
+    if constexpr (NEN == 6) {                           // Jacobian at the centre
+        const double* dN0 = S.gt + 108;
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++) {
+                V s = (x[1][i] - x[0][i]) * dN0[3 + j];
+                for (int a = 2; a < 6; a++) s += (x[a][i] - x[0][i]) * dN0[3 * a + j];
+                C[3 * i + j] = s;
+            }
+    } else {
+        for (int i = 0; i < 3; i++) for (int k = 0; k < 3; k++) C[3 * i + k] = x[k + 1][i] - x[0][i];
+    }
+    vgetn<9>(S.J0i + 9L * e, 9, nl, J);
     mul3v(C, J, F);
     polar_v(F, R);
 }
@@ -148,6 +191,12 @@ template <int NEN, int NG>
 inline void tet_put_dt(const PtParams& P, const PtArrays& S, int e, int nl, const TetGeo<NEN, NG>& G, const V* mf, const V v[NEN][3], V L,
                        VI ok) {
     V d = L / P.cs * P.dtf;
+    if (P.m.type == 2)                                  // current tangent of the hyperelastic material
+        for (int l = 0; l < FEX_VL; l++) {
+            double m = 0.;
+            for (int g = 0; g < NG; g++) m = dmax(hyper_wave(P.m, S.sv + (long)P.nsv * (NG * (e + (l < nl ? l : nl - 1)) + g)), m);
+            d[l] = d[l] * sqrt(P.m.wave / m);
+        }
     if (P.sb) {                                         // A_gI = B_gI / sqrt(W_g m_I) = sqrt(W_g / m_I) sum_a C_ga P_aI
         V A[NG][NEN][3], im[NEN], tv = V{};
         const V one = V{} + 1., V1 = sel(ok, G.vol, one);
@@ -157,8 +206,8 @@ inline void tet_put_dt(const PtParams& P, const PtArrays& S, int e, int nl, cons
             const V w = vsqrt(G.W[g]);
             for (int I = 0; I < NEN; I++)
                 for (int i = 0; i < 3; i++) {
-                    V s = G.C[g][0] * G.P[0][I][i];
-                    for (int a = 1; a < NG; a++) s += G.C[g][a] * G.P[a][I][i];
+                    V s = G.C[g][G.OWN ? g : 0] * G.P[G.OWN ? g : 0][I][i];
+                    if (!G.OWN) for (int a = 1; a < NG; a++) s += G.C[g][a] * G.P[a][I][i];
                     A[g][I][i] = s * (w * im[I]);
                 }
         }
@@ -178,17 +227,38 @@ inline void tet_dt_batch(const PtParams& P, const PtArrays& S, int e, int nl) {
     TetGeo<NEN, NG> G;
     tet_nodes<NEN>(S, e, nl, v, x);
     tet_geo(S.gt, x, G);
-    for (int a = 0; a < NEN; a++) mf[a] = vget(S.mfrac + (long)NEN * e + a, NEN, nl);
+    vgetn<NEN>(S.mfrac + (long)NEN * e, NEN, nl, mf);
     tet_put_dt(P, S, e, nl, G, mf, v, tet_len_v(G, mf), G.ok);
+}
+
+// pt_defgrad_v: deformation gradient of the point g from the start of the analysis (pt_F), in the element axes for su = 0.
+template <int NEN, int NG>
+inline void pt_defgrad_v(const PtParams& P, const PtArrays& S, int e, int g, int nl, const V x[NEN][3], V V1, const V* E, V* F) {
+    V X[3 * NEN], H[9], G[9];
+    vgetn<3 * NEN>(S.gradX + 3L * NEN * ((long)NG * e + g), 3L * NEN * NG, nl, X);
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) {
+            V s = V{};
+            for (int a = 0; a < NEN; a++) s += x[a][i] * X[3 * a + j];
+            G[3 * i + j] = s;
+        }
+    if (P.vol == 1) {
+        const V J = inv3v(G, H), Jb = V1 / vget(S.V0 + e, 1, nl);
+        const VI ok = (J > 0.) & (Jb > 0.);
+        const V c = sel(ok, vexp((1. / 3.) * vlog(sel(ok, Jb / J, V{} + 1.))), V{} + 1.);
+        for (int k = 0; k < 9; k++) G[k] = G[k] * c;
+    }
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) F[3 * i + j] = P.su == 0 ? E[i] * G[j] + E[3 + i] * G[3 + j] + E[6 + i] * G[6 + j] : G[3 * i + j];
 }
 
 // tet_batch: one increment of the elements e .. e + nl - 1 (pt_element) and their time steps (pt_dt).
 // Parameters:
-//   MAT    0 elastic, 1 J2
+//   MAT    0 elastic, 1 J2 (Johnson-Cook or tabulated hardening), 2 every other material, lane by lane
 //   phase  0 the whole element; 1, 2 before and after the averages of the nodal pressure
 // Notes: writes only the rows of these elements. The work array wk of the nodal pressure has the layout of pt_element, but the
 //   entry 21, there a copy of entry 19 (symmetric stress), holds the volume of the middle of the increment, 0 for an inactive element.
-// References: tetpenta.py, _PointSolid.forces, Tet4, Tet10M (torch reference).
+// References: tetpenta.py, _PointSolid.forces, Tet4, Tet10M, Penta6 (torch reference).
 template <int NEN, int NG, int MAT>
 inline void tet_batch(const PtParams& P, const PtArrays& S, int e, int nl, double dt0, double alpha0, int phase) {
     const SolidMat& M = P.m;
@@ -210,13 +280,10 @@ inline void tet_batch(const PtParams& P, const PtArrays& S, int e, int nl, doubl
         for (int g = 0; g < NG; g++) {
             const double* w = S.wk + (long)PTWK * (NG * e + g);
             static const int K[6] = {18, 22, 26, 19, 23, 20};
-            for (int i = 0; i < 6; i++) {
-                so[g][i] = vget(w + i, PTWK * NG, nl);
-                sn[g][i] = vget(w + 6 + i, PTWK * NG, nl);
-                de[g][i] = vget(w + 12 + i, PTWK * NG, nl);
-                Sg[g][i] = vget(w + K[i], PTWK * NG, nl);
-            }
-            Wm[g] = vget(w + 21, PTWK * NG, nl);
+            V r[PTWK];
+            vgetn<PTWK>(w, PTWK * NG, nl, r);
+            for (int i = 0; i < 6; i++) { so[g][i] = r[i]; sn[g][i] = r[6 + i]; de[g][i] = r[12 + i]; Sg[g][i] = r[K[i]]; }
+            Wm[g] = r[21];
             for (int l = 0; l < FEX_VL; l++) fl[g][l] = S.failed[NG * (e + (l < nl ? l : nl - 1)) + g] ? -1 : 0;
         }
         on = Wm[0] > 0.;
@@ -240,7 +307,10 @@ inline void tet_batch(const PtParams& P, const PtArrays& S, int e, int nl, doubl
         V trb = V{};
         for (int a = 0; a < NG; a++) trb += h[a][0] + h[a][4] + h[a][8];
         trb = trb / Vm;
-        V Em[9], E1[9], ded = V{};
+        V Em[9], E1[9], ded = V{}, dmd = V{}, clen = V{} - 1.;
+        int el[FEX_VL];
+        for (int l = 0; l < FEX_VL; l++) el[l] = e + (l < nl ? l : nl - 1);
+        if (MAT == 2 && M.x.fm && M.x.csrc == 1) for (int l = 0; l < nl; l++) clen[l] = pow(S.V0[e + l], 1. / 3.);
         if (P.su == 0) {
             tet_frame_v<NEN>(S, e, nl, xm, Em);
             tet_frame_v<NEN>(S, e, nl, x1, E1);
@@ -248,10 +318,11 @@ inline void tet_batch(const PtParams& P, const PtArrays& S, int e, int nl, doubl
         for (int g = 0; g < NG; g++) {
             const long r = (long)NG * e + g;
             double *sig = S.sig + 6 * r, *slo = S.sig_loc + 6 * r;
-            V H[9], A[9], Hl[9];
+            V H[9], A[9], Hl[9], sig0[6];
+            vgetn<6>(sig, 6 * NG, nl, sig0);
             for (int k = 0; k < 9; k++) {
-                V s = Gm.C[g][0] * h[0][k];
-                for (int a = 1; a < NG; a++) s += Gm.C[g][a] * h[a][k];
+                V s = Gm.C[g][G.OWN ? g : 0] * h[G.OWN ? g : 0][k];
+                if (!G.OWN) for (int a = 1; a < NG; a++) s += Gm.C[g][a] * h[a][k];
                 H[k] = s;
             }
             if (P.vol == 1) {
@@ -264,9 +335,9 @@ inline void tet_batch(const PtParams& P, const PtArrays& S, int e, int nl, doubl
                 for (int i = 0; i < 3; i++)
                     for (int j = 0; j < 3; j++) A[3 * i + j] = Em[i] * H[j] + Em[3 + i] * H[3 + j] + Em[6 + i] * H[6 + j];
                 mul3v(A, Em, Hl);
-                for (int i = 0; i < 6; i++) so[g][i] = vget(slo + i, 6 * NG, nl);
+                vgetn<6>(slo, 6 * NG, nl, so[g]);
             } else {                                    // Hughes-Winget rotation of the stress
-                V B[9], C[9], T[6];
+                V B[9], C[9];
                 for (int i = 0; i < 3; i++)
                     for (int j = 0; j < 3; j++) {
                         const V w = 0.25 * (H[3 * i + j] - H[3 * j + i]);
@@ -275,8 +346,13 @@ inline void tet_batch(const PtParams& P, const PtArrays& S, int e, int nl, doubl
                     }
                 inv3v(A, C);
                 mul3v(C, B, A);
-                for (int i = 0; i < 6; i++) T[i] = vget(sig + i, 6 * NG, nl);
-                rot3v(A, T, so[g]);
+                rot3v(A, sig0, so[g]);
+                if (MAT == 2 && M.type == 3)
+                    for (int l = 0; l < nl; l++) {
+                        double q[9];
+                        for (int k = 0; k < 9; k++) q[k] = A[k][l];
+                        rotate_sv(M, q, S.sv + (long)P.nsv * (NG * (e + l) + g));
+                    }
                 for (int k = 0; k < 9; k++) Hl[k] = H[k];
             }
             d[0] = Hl[0]; d[1] = Hl[4]; d[2] = Hl[8]; d[3] = Hl[1] + Hl[3]; d[4] = Hl[5] + Hl[7]; d[5] = Hl[2] + Hl[6];
@@ -284,39 +360,49 @@ inline void tet_batch(const PtParams& P, const PtArrays& S, int e, int nl, doubl
             if (MAT == 0) {
                 const V tr = M.lam * (d[0] + d[1] + d[2]);
                 for (int i = 0; i < 6; i++) sn[g][i] = i < 3 ? so[g][i] + (tr + 2. * M.G * d[i]) : so[g][i] + M.G * d[i];
+            } else if (MAT == 2) {
+                V F[9];
+                if (M.type == 2) pt_defgrad_v<NEN, NG>(P, S, e, g, nl, x1, G.vol, E1, F);
+                const PtUpdate u = lane_update(M, S.tab, S.sv + (long)P.nsv * r, (long)P.nsv * NG, P.nsv, el, nl, on, d, so[g], dt, alpha, clen, F, sn[g]);
+                fl[g] = u.failed;
+                ded += sel(on, Wm[g] * u.dener, V{});
+                dmd += sel(on, Wm[g] * u.dmd, V{});
             } else {
                 V sv[4], sv1[4], dener;
                 double* s = S.sv + (long)P.nsv * r;
-                for (int k = 0; k < 4; k++) sv[k] = vget(s + k, P.nsv * NG, nl);
+                vgetn<4>(s, P.nsv * NG, nl, sv);
                 j2_v(M, S.tab, d, so[g], sv, dt, alpha, sn[g], sv1, dener);
-                for (int k = 0; k < 4; k++) {
-                    sv1[k] = sel(on, sv1[k], sv[k]);
-                    vput(s + k, P.nsv * NG, nl, sv1[k]);
-                }
+                for (int k = 0; k < 4; k++) sv1[k] = sel(on, sv1[k], sv[k]);
+                vputn<4>(s, P.nsv * NG, nl, sv1);
                 fl[g] = sv1[0] > M.eps_max;
                 ded += sel(on, Wm[g] * dener, V{});
             }
-            for (int l = 0; l < nl; l++) S.failed[NG * (e + l) + g] = fl[g][l] != 0;
             for (int i = 0; i < 6; i++) sn[g][i] = sel(on, sn[g][i], so[g][i]);
             if (P.su == 0) {
-                for (int i = 0; i < 6; i++) vput(slo + i, 6 * NG, nl, sn[g][i]);
+                vputn<6>(slo, 6 * NG, nl, sn[g]);
                 rot3v(E1, sn[g], Sg[g]);
             } else {
                 for (int i = 0; i < 6; i++) Sg[g][i] = sn[g][i];
             }
-            for (int i = 0; i < 6; i++) vput(sig + i, 6 * NG, nl, sel(on, Sg[g][i], vget(sig + i, 6 * NG, nl)));
+            for (int i = 0; i < 6; i++) sig0[i] = sel(on, Sg[g][i], sig0[i]);
+            vputn<6>(sig, 6 * NG, nl, sig0);
         }
+        if (MAT == 2 && M.x.fm && M.x.npts > 1) {       // FailureMaterial with npts = NG: element decision
+            VI any1 = VI{};
+            for (int g = 0; g < NG; g++) any1 |= fl[g];
+            for (int g = 0; g < NG; g++) fl[g] = any1;
+        }
+        for (int g = 0; g < NG; g++) for (int l = 0; l < nl; l++) S.failed[NG * (e + l) + g] = fl[g][l] != 0;
+        if (MAT == 2 && M.x.fm) vput(S.edmd + e, 1, nl, vget(S.edmd + e, 1, nl) + dmd);
         if (MAT) vput(S.edis + e, 1, nl, vget(S.edis + e, 1, nl) + ded);
         if (phase == 1) {
             static const int K[9] = {0, 3, 5, 3, 1, 4, 5, 4, 2};
             for (int g = 0; g < NG; g++) {
                 double* w = S.wk + (long)PTWK * (NG * e + g);
-                for (int i = 0; i < 6; i++) {
-                    vput(w + i, PTWK * NG, nl, so[g][i]);
-                    vput(w + 6 + i, PTWK * NG, nl, sn[g][i]);
-                    vput(w + 12 + i, PTWK * NG, nl, de[g][i]);
-                }
-                for (int k = 0; k < 9; k++) vput(w + 18 + k, PTWK * NG, nl, k == 3 ? sel(on, Wm[g], V{}) : Sg[g][K[k]]);
+                V r[PTWK];
+                for (int i = 0; i < 6; i++) { r[i] = so[g][i]; r[6 + i] = sn[g][i]; r[12 + i] = de[g][i]; }
+                for (int k = 0; k < 9; k++) r[18 + k] = k == 3 ? sel(on, Wm[g], V{}) : Sg[g][K[k]];
+                vputn<PTWK>(w, PTWK * NG, nl, r);
             }
             const V Vn = sel(on, G.W[0], V{});
             vput(S.pv + e, 1, nl, ((Sg[0][0] + Sg[0][1]) + Sg[0][2]) * (1. / 3.) * Vn);
@@ -356,7 +442,7 @@ inline void tet_batch(const PtParams& P, const PtArrays& S, int e, int nl, doubl
     dW = sel(on, dW, V{});
     // bulk viscosity on the mean volumetric rate
     V mf[NEN], q;
-    for (int a = 0; a < NEN; a++) mf[a] = vget(S.mfrac + (long)NEN * e + a, NEN, nl);
+    vgetn<NEN>(S.mfrac + (long)NEN * e, NEN, nl, mf);
     ev = ev / Vm / dt;
     const V rho = M.rho * vget(S.V0 + e, 1, nl) / V1, L = tet_len_v(G, mf);
     if ((P.bvf & 1) == 0) {
@@ -381,8 +467,8 @@ inline void tet_batch(const PtParams& P, const PtArrays& S, int e, int nl, doubl
     for (int a = 0; a < NG; a++) {
         V R[6];
         for (int i = 0; i < 6; i++) R[i] = i < 3 ? -q : V{};
-        for (int g = 0; g < NG; g++) {
-            const V w = NG == 1 ? one : G.W[g] * G.C[g][a];
+        for (int g = G.OWN ? a : 0; g < (G.OWN ? a + 1 : NG); g++) {
+            const V w = NG == 1 || G.OWN ? one : G.W[g] * G.C[g][a];
             for (int i = 0; i < 3; i++) R[i] += w * (Sg[g][i] + dp[g]);
             for (int i = 3; i < 6; i++) R[i] += w * Sg[g][i];
         }
@@ -390,7 +476,8 @@ inline void tet_batch(const PtParams& P, const PtArrays& S, int e, int nl, doubl
         for (int I = 0; I < NEN; I++) for (int i = 0; i < 3; i++) f[I][i] += vdot(St + 3 * i, G.P[a][I]);
     }
     double* fo = S.fe + 3L * NEN * e;
-    for (int I = 0; I < NEN; I++) for (int i = 0; i < 3; i++) vput(fo + 3 * I + i, 3 * NEN, nl, sel(on, f[I][i], V{}));
+    for (int I = 0; I < NEN; I++) for (int i = 0; i < 3; i++) f[I][i] = sel(on, f[I][i], V{});
+    vputn<3 * NEN>(fo, 3 * NEN, nl, f[0]);
     vput(S.eint + e, 1, nl, vget(S.eint + e, 1, nl) + dW + dvd);
     vput(S.V + e, 1, nl, sel(on, V1, vget(S.V + e, 1, nl)));
     VI dead = P.ero == 0 ? VI{} : ~VI{};

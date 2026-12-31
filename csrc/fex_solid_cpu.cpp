@@ -113,7 +113,7 @@ struct TshBlock : fexv::TshBlockBase {
 struct TetBlock : fexv::TetBlockBase {
     PtIsa isa;              // the vector loops are those of the point solids (point)
     TetBlock(std::vector<torch::Tensor> T, std::vector<double> p)
-        : fexv::TetBlockBase(T, p), isa(fexv::pt_v_ok(P), {nullptr, nullptr}, FEX_ISA_SETS(loop_pt)) {}
+        : fexv::TetBlockBase(T, p), isa(true, {nullptr, nullptr}, FEX_ISA_SETS(loop_pt)) {}
     // point: settings and arrays of the block as those of a point solid of kind 0 with the pressure of the element.
     // Notes: no table gt, no work arrays of the nodal pressure.
     // References: none (binding).
@@ -158,7 +158,7 @@ struct TetBlock : fexv::TetBlockBase {
 struct PtBlock : fexv::PtBlockBase {
     PtIsa isa;
     PtBlock(std::vector<torch::Tensor> T, std::vector<double> p)
-        : fexv::PtBlockBase(T, p), isa(fexv::pt_v_ok(P), {fexv::pt_loop(P.kind), fexv::loop_pt_dt}, FEX_ISA_SETS(loop_pt)) {}
+        : fexv::PtBlockBase(T, p), isa(true, {fexv::pt_loop(P.kind), fexv::loop_pt_dt}, FEX_ISA_SETS(loop_pt)) {}
     void forces(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, double dt, double alpha) {
         fexv::PtArrays S = with_nodes(X0, u, v, fint);
         const fexv::PtParams& P = this->P;

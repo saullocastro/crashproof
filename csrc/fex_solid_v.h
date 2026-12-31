@@ -285,7 +285,8 @@ inline void jc_v(const SolidMat& M, V ep, V q, V& s, V& H) {
     } else {
         const V p = vpow(vmax(ep, V{}), M.n);
         s = (M.a + M.b * p) * q;
-        H = M.n * M.b * q * sel(ep > 1e-12, p / vmax(ep, V{} + 1e-12), V{} + pow(1e-12, M.n - 1.));
+        const VI pos = ep > 1e-12;                      // the slope at zero with the power of the library only where a lane asks for it
+        H = M.n * M.b * q * sel(pos, p / vmax(ep, V{} + 1e-12), V{} + (any(~pos) ? pow(1e-12, M.n - 1.) : 0.));
     }
     const VI cap = s >= smax;
     s = sel(cap, smax, s);
@@ -473,7 +474,10 @@ inline PtUpdate lane_update(const SolidMat& M, const double* tab, double* sv, lo
     PtUpdate r = {V{}, V{}, VI{}};
     for (int i = 0; i < 6; i++) sn[i] = so[i];
     for (int l = 0; l < nl; l++) {
-        if (!on[l]) continue;
+        if (!on[l]) {
+            if (nsv) r.failed[l] = (M.type >= 4 ? foam_delete(M, sv + st * l) : mat_delete(M, sv + st * l)) ? -1 : 0;
+            continue;
+        }
         double dl[6], sl[6], out[6], sv1[MAXSVS], z[4] = {0., 0., 0., 0.}, Fl[9], *s = sv + st * l, den, dmd = 0.;
         for (int i = 0; i < 6; i++) { dl[i] = d[i][l]; sl[i] = so[i][l]; }
         if (M.type >= 4) {
@@ -482,7 +486,7 @@ inline PtUpdate lane_update(const SolidMat& M, const double* tab, double* sv, lo
         } else {
             if (M.type == 2) for (int k = 0; k < 9; k++) Fl[k] = F[k][l];
             mat_update(M, tab, dl, sl, nsv ? s : z, dt[l], alpha[l], clen[l], out, sv1, den, dmd, Fl);
-            r.failed[l] = mat_delete(M, sv1) ? -1 : 0;
+            r.failed[l] = nsv && mat_delete(M, sv1) ? -1 : 0;
         }
         for (int k = 0; k < nsv; k++) s[k] = sv1[k];
         for (int i = 0; i < 6; i++) sn[i][l] = out[i];

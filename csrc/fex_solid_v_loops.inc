@@ -32,18 +32,24 @@ static void loop_tet_mat(const PtParams& P, const PtArrays& S, double dt, double
         tet_batch<NEN, NG, MAT>(P, S, e, P.ne - e < FEX_VL ? P.ne - e : FEX_VL, dt, alpha, phase);
     }
 }
+template <int NEN, int NG>
+static void loop_tet(const PtParams& P, const PtArrays& S, double dt, double alpha, int phase) {
+    if (!mat_v_ok(P.m, P.nsv)) loop_tet_mat<NEN, NG, 2>(P, S, dt, alpha, phase);
+    else if (P.m.type == 0) loop_tet_mat<NEN, NG, 0>(P, S, dt, alpha, phase);
+    else loop_tet_mat<NEN, NG, 1>(P, S, dt, alpha, phase);
+}
 void loop_pt(const PtParams& P, const PtArrays& S, double dt, double alpha, int phase) {
-    if (P.kind == 0 && P.m.type == 0) loop_tet_mat<4, 1, 0>(P, S, dt, alpha, phase);
-    else if (P.kind == 0) loop_tet_mat<4, 1, 1>(P, S, dt, alpha, phase);
-    else if (P.m.type == 0) loop_tet_mat<10, 4, 0>(P, S, dt, alpha, phase);
-    else loop_tet_mat<10, 4, 1>(P, S, dt, alpha, phase);
+    if (P.kind == 0) loop_tet<4, 1>(P, S, dt, alpha, phase);
+    else if (P.kind == 1) loop_tet<10, 4>(P, S, dt, alpha, phase);
+    else loop_tet<6, 6>(P, S, dt, alpha, phase);
 }
 void loop_pt_dt(const PtParams& P, const PtArrays& S) {
 #pragma omp parallel for schedule(static)
     for (int b = 0; b < (P.ne + FEX_VL - 1) / FEX_VL; b++) {
         const int e = b * FEX_VL, nl = P.ne - e < FEX_VL ? P.ne - e : FEX_VL;
         if (P.kind == 0) tet_dt_batch<4, 1>(P, S, e, nl);
-        else tet_dt_batch<10, 4>(P, S, e, nl);
+        else if (P.kind == 1) tet_dt_batch<10, 4>(P, S, e, nl);
+        else tet_dt_batch<6, 6>(P, S, e, nl);
     }
 }
 }  // namespace FEX_HV_NS

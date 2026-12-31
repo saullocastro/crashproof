@@ -202,8 +202,8 @@ TET = {'elastic': (Tet4, lambda: ElasticSolid(E, NU, RHO), {}),
 
 def tets(cls, n=2):
     r"""5 or 6 tetrahedra per cell of a disturbed grid, mid-edge nodes off the edges: no multiple of 8 elements"""
-    X, conn = box_mesh(n, n, n, (5. * n,) * 3, kind='tet4' if cls is Tet4 else 'tet10')
-    X = X + (.6 if cls is Tet4 else .15) * np.random.default_rng(0).standard_normal(X.shape)
+    X, conn = box_mesh(n, n, n, (5. * n,) * 3, kind={Tet4: 'tet4', Tet10M: 'tet10', Penta6: 'penta6'}[cls])
+    X = X + (.15 if cls is Tet10M else .6) * np.random.default_rng(0).standard_normal(X.shape)
     conn = conn[:len(conn) - (len(conn) % 8 == 0) * 3]
     return X, conn
 
@@ -231,12 +231,31 @@ def test_tetrahedra_time_step_with_the_forces(cls):
     assert not torch.equal(b.stable_dt_current(s), out[1])
 
 
-def test_settings_that_stay_scalar():
-    X, conn = box_mesh(2, 1, 1, kind='penta6')
-    s, b, _ = run(Penta6(conn, ElasticSolid(E, NU, RHO)), X, None, steps=1)
-    assert b.isa == 'scalar'
-    with pytest.raises(RuntimeError, match='not available'):
-        b.isa = 'base'
+PTS = {'tabulated': (TABM, 1), 'failure': (failing(JCM, lambda: JohnsonCookFailure(.012)), 1), 'neo-Hooke': (lambda: neo_hooke(.5, .2, 1.1e-6), 0),
+       'JC': (JCM, 1), 'elastic': (lambda: ElasticSolid(E, NU, RHO), 0),
+       'damage': (failing(JCM, lambda: DuctileDamage([(DuctileInitiation([(.004, 0.)]), DamageEvolution('displacement', .02))])), 1),
+       'linear viscoelastic': (lambda: Viscoelastic(ElasticSolid(E, NU, RHO), [.3], [.1], [.1]), 0), 'foam': (ALL['foam'][0], 0)}
+
+
+@pytest.mark.parametrize('su', ('jaumann', 'corotational'))
+@pytest.mark.parametrize('case', PTS)
+@pytest.mark.parametrize('cls', (Tet4, Tet10M, Penta6))
+def test_tetrahedra_and_wedges_with_all_materials(cls, case, su):
+    mat, plastic = PTS[case]
+    if case == 'foam' and cls is not Tet4:
+        pytest.skip('foams run on Hex8R and Tet4 only')
+    X, conn = tets(cls)
+
+    def make():
+        m = mat()
+        if isinstance(m, FailureMaterial):
+            m = FailureMaterial(m.material, m.criteria, npts=cls.ng)
+        return cls(conn, m, stress_update=su, **(dict(bv_energy='trapezoid') if su == 'jaumann' else {}))
+    out = compare(make, X, floor=1e-6)
+    if plastic:
+        assert float(out[3][..., 0].max()) > 4e-3
+    if case == 'failure':
+        assert 0 < int(out[-1].sum()) < len(conn)
 
 
 @pytest.mark.parametrize('kind', ['bt', 'qeph', 'tri'])
