@@ -81,15 +81,19 @@ def elements():
     return out
 
 
-def deck(el=None):
+def deck(el=None, nodes=None):
+    r"""The deck; ``nodes``: numbers of the corners of each element if elements share nodes (:mod:`patch`)"""
+    seen = set()
     L, A, B, S = ['*HEADING', 'given motions', '*NODE, NSET=all'], [], [], []
     times = DT * np.arange(N + 1)
     for k, (name, X, u, m) in enumerate(el or elements()):
-        ids = 4 * k + 1 + np.arange(4)
-        L += ['%d, %.15g, %.15g, %.15g' % (i, *x) for i, x in zip(ids, X)]
+        ids = 4 * k + 1 + np.arange(4) if nodes is None else nodes[k]
+        new = [i not in seen for i in ids]
+        seen.update(ids)
+        L += ['%d, %.15g, %.15g, %.15g' % (i, *x) for i, x, q in zip(ids, X, new) if q]
         S += ['*ELEMENT, TYPE=S4, ELSET=E%d' % (k + 1), '%d, %d, %d, %d, %d' % (k + 1, *ids), '*SHELL SECTION, ELSET=E%d, MATERIAL=%s' % (k + 1, m), '%g, 5' % T]
         for a, i in enumerate(ids):
-            for d in range(6):
+            for d in range(6 if new[a] else 0):
                 v = u[:, a, d]
                 if not np.abs(v).max():
                     B.append('%d, %d, %d' % (i, d + 1, d + 1))

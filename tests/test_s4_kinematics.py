@@ -44,6 +44,21 @@ def test_former_kinematics_lock_in_plane_bending(runs):
     assert given_motion.errors(runs[2][k], {n: np.array(v) for n, v in runs[0]['plane_bending_e'].items()})[0] > .1
 
 
+def test_patches_of_two_by_two():
+    r"""Four elements that share nodes, one node moved in the plane, one corner out of it: forces within 2 % and stresses within 1.6 % of Abaqus, twist is the worst; the former
+    element has 7 to 33 % in twist and in-plane bending. Normals at common nodes are not averaged: the error of the warped patch is not larger than that of the flat one"""
+    import patch
+    with open(os.path.join(VERIF, 'shell_s4', 'patch_measured.json')) as f:
+        ref = json.load(f)
+    new, old = patch.run(ref['increments']), patch.run(ref['increments'], kinematics='qbat', shear_field='centre')
+    for (n, _, _, m), a, b in zip(patch.patches(), new, old):
+        r = {k: np.array(v) for k, v in ref['cases'][n + '_' + m].items()}
+        e, twist = patch.errors(a, r), n.endswith('twist')
+        assert e[0] < (.02 if twist else .005) and e[2] < (.016 if twist else .0025) and e[1] < .08, (n, m, e)
+        if twist or n.endswith('plane_bending'):
+            assert patch.errors(b, r)[0] > .07 and patch.errors(b, r)[2] > .1
+
+
 def _element(X, **options):
     from crashproof.explicit.plane_stress import ElasticPlaneStress
     from crashproof.explicit.shell4fi import Shell4FI

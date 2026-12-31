@@ -183,6 +183,9 @@ One element whose nodes follow a given motion, largest error of the nodal forces
     * - bending, then rotation by a finite angle
       - 8e-5
       - 0.005
+    * - patch of four elements, one node moved in the plane, one out of it (``patch.py``): twist; in-plane bending
+      - 0.20; 0.071
+      - 0.017; 0.002
     * - ten elements of the folding column, their real motion: plastic strain
       - 0.4 to 2.9 %
       - below 0.1 %
@@ -204,7 +207,7 @@ One element whose nodes follow a given motion, largest error of the nodal forces
       -
 
 Left out: a term of the transverse shear on quadrilaterals that are neither parallelograms nor symmetric trapezoids, whose coefficients the manual does not give (up to 2.5 % of the shear forces on moderately distorted elements).
-The last three rows of the first table are not explained either. The compiled element takes 1.7 % more time per increment than with the default.
+Not explained either: twist on skew, in-plane bending on warped elements, the rotation after bending, and the nodal moments of the patch, up to 8 % off in bending. The compiled element takes 1.7 % more time per increment than with the default.
 The notebook :doc:`notebooks/ex_s4_given_motion` runs the comparison.
 
 .. _shell4fi-drill:
