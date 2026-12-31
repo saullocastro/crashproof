@@ -345,6 +345,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../verification.html">
     Verification
   </a>
@@ -685,6 +692,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../verification.html">
     Verification
   </a>
@@ -851,7 +865,13 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_audit.html">crashproof.explicit.contact_audit</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.increment_penalty.html">crashproof.explicit.increment_penalty</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.border_points.html">crashproof.explicit.border_points</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.edge_contact.html">crashproof.explicit.edge_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_edge.html">crashproof.explicit.fused_edge</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.near_contact.html">crashproof.explicit.near_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
 </ul>
@@ -867,6 +887,9 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1430,6 +1453,12 @@ default</p>
 (<code class="docutils literal notranslate"><span class="pre">stress_update</span> <span class="pre">=</span> <span class="pre">'corotational'</span></code> and <code class="docutils literal notranslate"><span class="pre">E1</span></code> given) it is <span class="math notranslate nohighlight">\(\boldsymbol E^T\boldsymbol F\)</span>.</p>
 </dd></dl>
 
+<dl class="py attribute">
+<dt class="sig sig-object py" id="crashproof.explicit.hex8r.Hex8R.dt_bound">
+<span class="sig-name descname"><span class="pre">dt_bound</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'standard'</span></span><a class="headerlink" href="#crashproof.explicit.hex8r.Hex8R.dt_bound" title="Link to this definition">#</a></dt>
+<dd><p>bound of the time step: ‘standard’ or ‘element’ (<a class="reference internal" href="crashproof.explicit.step_bound.html#module-crashproof.explicit.step_bound" title="crashproof.explicit.step_bound"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.step_bound</span></code></a>)</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.hex8r.Hex8R.forces">
 <span class="sig-name descname"><span class="pre">forces</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">s</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.hex8r.Hex8R.forces" title="Link to this definition">#</a></dt>
@@ -1631,6 +1660,7 @@ stabilisation symmetric (see <a class="reference internal" href="#crashproof.exp
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.hex8r.Hex8R"><code class="docutils literal notranslate"><span class="pre">Hex8R</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.hex8r.Hex8R.char_length"><code class="docutils literal notranslate"><span class="pre">Hex8R.char_length()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.hex8r.Hex8R.deformation_gradient"><code class="docutils literal notranslate"><span class="pre">Hex8R.deformation_gradient()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.hex8r.Hex8R.dt_bound"><code class="docutils literal notranslate"><span class="pre">Hex8R.dt_bound</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.hex8r.Hex8R.forces"><code class="docutils literal notranslate"><span class="pre">Hex8R.forces()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.hex8r.Hex8R.gradients"><code class="docutils literal notranslate"><span class="pre">Hex8R.gradients()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.hex8r.Hex8R.masses"><code class="docutils literal notranslate"><span class="pre">Hex8R.masses()</span></code></a></li>

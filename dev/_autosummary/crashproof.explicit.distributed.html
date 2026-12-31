@@ -345,6 +345,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../verification.html">
     Verification
   </a>
@@ -685,6 +692,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../verification.html">
     Verification
   </a>
@@ -851,7 +865,13 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_audit.html">crashproof.explicit.contact_audit</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.increment_penalty.html">crashproof.explicit.increment_penalty</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.border_points.html">crashproof.explicit.border_points</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.edge_contact.html">crashproof.explicit.edge_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_edge.html">crashproof.explicit.fused_edge</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.near_contact.html">crashproof.explicit.near_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
 </ul>
@@ -867,6 +887,9 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1061,7 +1084,7 @@ deletion flags of its elements (<code class="docutils literal notranslate"><span
 <p><strong>Sensors and monitors</strong> (<code class="xref py py-class docutils literal notranslate"><span class="pre">Monitors</span></code>). Every process evaluates them at the end of the
 increment on the state of the whole model (<code class="xref py py-class docutils literal notranslate"><span class="pre">GlobalState</span></code>), of which it gathers only the
 arrays that they read. They so switch in the same increment everywhere. The energies are sums in the order of one process where a
-sensor compares them; the energy error of <code class="docutils literal notranslate"><span class="pre">StopCriteria</span></code> is a sum over the processes, equal to that of one process to round-off.</p>
+sensor compares them (<a class="reference internal" href="crashproof.explicit.sensors.html#crashproof.explicit.sensors.EnergySensor" title="crashproof.explicit.sensors.EnergySensor"><code class="xref py py-class docutils literal notranslate"><span class="pre">EnergySensor</span></code></a> adds them itself); the energy error of <code class="docutils literal notranslate"><span class="pre">StopCriteria</span></code> is a sum over the processes, equal to that of one process to round-off.</p>
 <p><strong>Tet4 with nodal pressure</strong> (<code class="xref py py-class docutils literal notranslate"><span class="pre">NodalPressureSum</span></code>). The nodal volumes and pressure terms of
 the interface nodes are exchanged as the forces are, between the two halves of the element kernel: a second exchange per increment.</p>
 <p><strong>Restart.</strong> One file per process: <a class="reference internal" href="crashproof.explicit.restart.html#crashproof.explicit.restart.rank_path" title="crashproof.explicit.restart.rank_path"><code class="xref py py-func docutils literal notranslate"><span class="pre">crashproof.explicit.restart.rank_path()</span></code></a>.</p>

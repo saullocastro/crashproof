@@ -345,6 +345,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../verification.html">
     Verification
   </a>
@@ -685,6 +692,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../verification.html">
     Verification
   </a>
@@ -851,7 +865,13 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_audit.html">crashproof.explicit.contact_audit</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.increment_penalty.html">crashproof.explicit.increment_penalty</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.border_points.html">crashproof.explicit.border_points</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.edge_contact.html">crashproof.explicit.edge_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_edge.html">crashproof.explicit.fused_edge</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.near_contact.html">crashproof.explicit.near_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
 </ul>
@@ -867,6 +887,9 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1061,6 +1084,8 @@ rotation of the section, as Abaqus. Default <code class="docutils literal notran
 </dd>
 <dt><strong>edamp</strong><span class="classifier">(ne,) tensor</span></dt><dd><p>Cumulative work of the damping forces (not included in <code class="docutils literal notranslate"><span class="pre">eint</span></code>, as in OpenRadioss).</p>
 </dd>
+<dt><strong>evd</strong><span class="classifier">(ne,) tensor</span></dt><dd><p>Work of the bulk viscosity, part of <code class="docutils literal notranslate"><span class="pre">eint</span></code> (<a class="reference internal" href="crashproof.explicit.line_viscosity.html#module-crashproof.explicit.line_viscosity" title="crashproof.explicit.line_viscosity"><code class="xref py py-mod docutils literal notranslate"><span class="pre">line_viscosity</span></code></a>).</p>
+</dd>
 <dt><strong>active</strong><span class="classifier">(ne,) bool tensor</span></dt><dd><p>Elements not removed.</p>
 </dd>
 <dt><strong>off</strong><span class="classifier">(ne,) tensor</span></dt><dd><p>Element factor of the progressive removal (1 intact, 0 removed).</p>
@@ -1156,6 +1181,9 @@ its runs of single elements follow the axial strain rate times the element lengt
 \dot\kappa_{y,z} L I \sqrt{2 E \rho}\)</span>, added to the elastic resultants for the nodal forces
 only. The default <code class="docutils literal notranslate"><span class="pre">df</span> <span class="pre">=</span> <span class="pre">0.01</span></code> is that of the Radioss Reference Guide (<code class="docutils literal notranslate"><span class="pre">/PROP/TYPE3</span></code>);
 the forces match the OpenRadioss runs of <code class="docutils literal notranslate"><span class="pre">verif/crash/connectors/beam</span></code>.</p>
+<p><strong>Bulk viscosity</strong>: none by default. The attribute <code class="docutils literal notranslate"><span class="pre">b_lin</span></code> above 0 adds the axial force and bending moments of Abaqus/Explicit
+(<a class="reference internal" href="crashproof.explicit.line_viscosity.html#crashproof.explicit.line_viscosity.viscous_constants" title="crashproof.explicit.line_viscosity.viscous_constants"><code class="xref py py-func docutils literal notranslate"><span class="pre">viscous_constants()</span></code></a>), in the nodal forces only; nothing in shear and torsion. It adds <span class="math notranslate nohighlight">\(b_1\)</span> to
+<span class="math notranslate nohighlight">\(\delta\)</span> below, and <span class="math notranslate nohighlight">\(b_1 \sqrt{\rho L_0 L/E}\)</span> to <span class="math notranslate nohighlight">\(c\)</span> over the stiffness of the axial and the bending modes.</p>
 <p><strong>Nodal forces and moments</strong> (the gradient of the internal power
 <span class="math notranslate nohighlight">\(L (F \cdot \dot\varepsilon + M \cdot \dot\kappa)\)</span>):
 <span class="math notranslate nohighlight">\(\boldsymbol{f}_2 = -\boldsymbol{f}_1 = (F_1, F_2, F_3)\)</span>,

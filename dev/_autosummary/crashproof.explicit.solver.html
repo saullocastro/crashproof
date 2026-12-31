@@ -345,6 +345,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../verification.html">
     Verification
   </a>
@@ -685,6 +692,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../verification.html">
     Verification
   </a>
@@ -851,7 +865,13 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_audit.html">crashproof.explicit.contact_audit</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.increment_penalty.html">crashproof.explicit.increment_penalty</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.border_points.html">crashproof.explicit.border_points</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.edge_contact.html">crashproof.explicit.edge_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_edge.html">crashproof.explicit.fused_edge</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.near_contact.html">crashproof.explicit.near_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
 </ul>
@@ -867,6 +887,9 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1095,11 +1118,19 @@ Concentrated loads, follower pressure, gravity and prescribed motions need ampli
 all kinds of <a class="reference internal" href="crashproof.explicit.model.html#crashproof.explicit.model.Amplitude" title="crashproof.explicit.model.Amplitude"><code class="xref py py-class docutils literal notranslate"><span class="pre">Amplitude</span></code></a>, also switched by a sensor
 (<a class="reference internal" href="crashproof.explicit.device_loads.html#module-crashproof.explicit.device_loads" title="crashproof.explicit.device_loads"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.device_loads</span></code></a>). Sensors and stop criteria are evaluated on the device; the host looks at them
 when it is time to (<a class="reference internal" href="crashproof.explicit.sensors.html#crashproof.explicit.sensors.DeviceMonitors" title="crashproof.explicit.sensors.DeviceMonitors"><code class="xref py py-class docutils literal notranslate"><span class="pre">DeviceMonitors</span></code></a>). <code class="docutils literal notranslate"><span class="pre">nodal_dt.dt_node</span></code> and <code class="docutils literal notranslate"><span class="pre">nodal_dt.node</span></code> are not updated in this mode.</p>
+<p><strong>Compiled nodal loops</strong> (<code class="docutils literal notranslate"><span class="pre">compiled_step</span></code>). On the CPU a model with compiled parts also moves its nodes with compiled loops
+(<a class="reference internal" href="crashproof.explicit.fused_step.html#module-crashproof.explicit.fused_step" title="crashproof.explicit.fused_step"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.fused_step</span></code></a>): the same motion bit for bit, and energies that are evaluated when they are read. <code class="docutils literal notranslate"><span class="pre">False</span></code> keeps torch.</p>
 <dl class="py property">
 <dt class="sig sig-object py" id="crashproof.explicit.solver.CrashSolver.E">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">E</span></span><a class="headerlink" href="#crashproof.explicit.solver.CrashSolver.E" title="Link to this definition">#</a></dt>
 <dd><p>Energies (dict of floats; in the device-time mode read from the device, one
 synchronisation per increment)</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="crashproof.explicit.solver.CrashSolver.compiled_step">
+<span class="sig-name descname"><span class="pre">compiled_step</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#crashproof.explicit.solver.CrashSolver.compiled_step" title="Link to this definition">#</a></dt>
+<dd><p>nodal loops compiled (fused_step.py): True or False, None: decided at the first increment. On the class: for all solvers</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1201,7 +1232,9 @@ increment from the value without them. Sets and returns <a class="reference inte
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>dt</strong><span class="classifier">float, optional</span></dt><dd><p>Increment, in s. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: <a class="reference internal" href="#crashproof.explicit.solver.CrashSolver.dt" title="crashproof.explicit.solver.CrashSolver.dt"><code class="xref py py-attr docutils literal notranslate"><span class="pre">dt</span></code></a>, shortened to end at <code class="docutils literal notranslate"><span class="pre">model.T</span></code>.</p>
+<dt><strong>dt</strong><span class="classifier">float, optional</span></dt><dd><p>Increment, in s. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: that of <a class="reference internal" href="#crashproof.explicit.solver.CrashSolver.next_dt" title="crashproof.explicit.solver.CrashSolver.next_dt"><code class="xref py py-meth docutils literal notranslate"><span class="pre">next_dt()</span></code></a>, shortened to end at <code class="docutils literal notranslate"><span class="pre">model.T</span></code>. With contacts whose stiffness follows
+the increment (<code class="docutils literal notranslate"><span class="pre">follows_dt</span></code>) <a class="reference internal" href="#crashproof.explicit.solver.CrashSolver.next_dt" title="crashproof.explicit.solver.CrashSolver.next_dt"><code class="xref py py-meth docutils literal notranslate"><span class="pre">next_dt()</span></code></a> is evaluated for a given one too, unless the caller has done it: the stiffness
+belongs to the increment that the model would take, not to one that was cut.</p>
 </dd>
 </dl>
 </dd>
@@ -1352,6 +1385,7 @@ written here, a torch block evaluates them; with another value the two would tak
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#central-difference-solver-of-the-general-explicit-model-crashproof-explicit-solver">Central-difference solver of the general explicit model (<code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.solver</span></code>)</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.CrashSolver"><code class="docutils literal notranslate"><span class="pre">CrashSolver</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.CrashSolver.E"><code class="docutils literal notranslate"><span class="pre">CrashSolver.E</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.CrashSolver.compiled_step"><code class="docutils literal notranslate"><span class="pre">CrashSolver.compiled_step</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.CrashSolver.current_dt"><code class="docutils literal notranslate"><span class="pre">CrashSolver.current_dt()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.CrashSolver.device_time_support"><code class="docutils literal notranslate"><span class="pre">CrashSolver.device_time_support()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.CrashSolver.drop_dt"><code class="docutils literal notranslate"><span class="pre">CrashSolver.drop_dt()</span></code></a></li>

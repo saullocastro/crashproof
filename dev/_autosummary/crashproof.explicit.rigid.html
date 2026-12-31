@@ -345,6 +345,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../verification.html">
     Verification
   </a>
@@ -685,6 +692,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../verification.html">
     Verification
   </a>
@@ -851,7 +865,13 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_audit.html">crashproof.explicit.contact_audit</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.increment_penalty.html">crashproof.explicit.increment_penalty</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.border_points.html">crashproof.explicit.border_points</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.edge_contact.html">crashproof.explicit.edge_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_edge.html">crashproof.explicit.fused_edge</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.near_contact.html">crashproof.explicit.near_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
 </ul>
@@ -867,6 +887,9 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1452,6 +1475,9 @@ on the solver); the nodal masses themselves are read at every call.</p>
 <p>A tied secondary node moves with its main segment, <span class="math notranslate nohighlight">\(v_s = \sum_j H_j v_j\)</span>, and a force <span class="math notranslate nohighlight">\(F\)</span>
 on it goes to the main nodes as <span class="math notranslate nohighlight">\(H_j F\)</span>; with lumped masses its acceleration is
 <span class="math notranslate nohighlight">\(F \sum_j H_j^2/m_j\)</span>, which gives the effective mass above (exact for the lumped system).
+In a chain, where main nodes are secondary nodes of another tie, the <span class="math notranslate nohighlight">\(v_j\)</span> depend on common
+masses and the sum is too small; there the lower bound of the mass <span class="math notranslate nohighlight">\(1/m_s = \sum_j |H_j| \sum_j
+|H_j|/m_j\)</span> is used (Cauchy-Schwarz inequality), with the masses <span class="math notranslate nohighlight">\(m_j\)</span> of the next tie.
 Without it the massless secondary nodes (the usual case: a skin or a part tied to another,
 then hit) gave a contact time step of zero. Secondary nodes released by a rupture get
 their mass back and keep it here. The tied part has no host synchronisation (the masses

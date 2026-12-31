@@ -345,6 +345,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../verification.html">
     Verification
   </a>
@@ -685,6 +692,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../verification.html">
     Verification
   </a>
@@ -851,7 +865,13 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_audit.html">crashproof.explicit.contact_audit</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.increment_penalty.html">crashproof.explicit.increment_penalty</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.border_points.html">crashproof.explicit.border_points</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.edge_contact.html">crashproof.explicit.edge_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_edge.html">crashproof.explicit.fused_edge</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.near_contact.html">crashproof.explicit.near_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
 </ul>
@@ -867,6 +887,9 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1154,7 +1177,7 @@ per node; the sum is the force of a loaded edge or reference point).</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="crashproof.explicit.from_abaqus.model_from_abaqus">
-<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.from_abaqus.</span></span><span class="sig-name descname"><span class="pre">model_from_abaqus</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">strict</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell_ithick</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">c3d8</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'hex8r'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">c3d10</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'error'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">thickness_rule</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'simpson'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hg_visc_energy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'end'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">s4</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'shell4fi'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.from_abaqus.model_from_abaqus" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.from_abaqus.</span></span><span class="sig-name descname"><span class="pre">model_from_abaqus</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">strict</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shell_ithick</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">c3d8</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'hex8r'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">c3d10</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'error'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">thickness_rule</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'simpson'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hg_visc_energy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'end'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">s4</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'shell4fi'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">contact_edges</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.from_abaqus.model_from_abaqus" title="Link to this definition">#</a></dt>
 <dd><p>Build a <a class="reference internal" href="crashproof.explicit.model.html#crashproof.explicit.model.CrashModel" title="crashproof.explicit.model.CrashModel"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrashModel</span></code></a> from an Abaqus/Explicit deck</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -1194,6 +1217,8 @@ S4; <code class="docutils literal notranslate"><span class="pre">'qeph'</span></
 <a class="reference internal" href="crashproof.explicit.shell4.html#crashproof.explicit.shell4.Shell4" title="crashproof.explicit.shell4.Shell4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4</span></code></a>, one point with viscous-elastic hourglass control as for S4R: cheaper, and reported as
 approximated.</p>
 </dd>
+<dt><strong>contact_edges</strong><span class="classifier">bool</span></dt><dd><p>Contact edge to edge in the general contact, as Abaqus/Explicit has it (default); <code class="docutils literal notranslate"><span class="pre">False</span></code>: nodes against faces only.</p>
+</dd>
 </dl>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -1215,7 +1240,7 @@ translation and rotation, <code class="docutils literal notranslate"><span class
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">*SHELL</span> <span class="pre">SECTION</span></code> on <code class="docutils literal notranslate"><span class="pre">S4R</span></code>/<code class="docutils literal notranslate"><span class="pre">S4RS</span></code> -&gt; <a class="reference internal" href="crashproof.explicit.shell4.html#crashproof.explicit.shell4.Shell4" title="crashproof.explicit.shell4.Shell4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4</span></code></a>
 (Belytschko-Tsay, <code class="docutils literal notranslate"><span class="pre">drilling</span> <span class="pre">=</span> <span class="pre">1</span></code>: the drill penalty of Abaqus S4R), <code class="docutils literal notranslate"><span class="pre">S4</span></code> -&gt;
-<a class="reference internal" href="crashproof.explicit.shell4fi.html#crashproof.explicit.shell4fi.Shell4FI" title="crashproof.explicit.shell4fi.Shell4FI"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4FI</span></code></a> (approximated), <code class="docutils literal notranslate"><span class="pre">S3R</span></code>/<code class="docutils literal notranslate"><span class="pre">S3</span></code> -&gt;
+<a class="reference internal" href="crashproof.explicit.shell4fi.html#crashproof.explicit.shell4fi.Shell4FI" title="crashproof.explicit.shell4fi.Shell4FI"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4FI</span></code></a> (approximated; <code class="docutils literal notranslate"><span class="pre">drill_model='nodal'</span></code>, <code class="docutils literal notranslate"><span class="pre">drilling</span> <span class="pre">=</span> <span class="pre">1</span></code>), <code class="docutils literal notranslate"><span class="pre">S3R</span></code>/<code class="docutils literal notranslate"><span class="pre">S3</span></code> -&gt;
 <a class="reference internal" href="crashproof.explicit.shell3.html#crashproof.explicit.shell3.Shell3" title="crashproof.explicit.shell3.Shell3"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell3</span></code></a> (approximated). Homogeneous sections:
 <code class="docutils literal notranslate"><span class="pre">N</span></code> (odd, at most 15) equally spaced points with Simpson weights, as Abaqus
 (<code class="docutils literal notranslate"><span class="pre">thickness_rule</span></code>; <code class="docutils literal notranslate"><span class="pre">GAUSS</span></code> integration: equally spaced points, approximated). <code class="docutils literal notranslate"><span class="pre">COMPOSITE</span></code>:
@@ -1274,7 +1299,9 @@ directly, <code class="docutils literal notranslate"><span class="pre">*VISCOELA
 <span class="pre">FACTOR</span></code> times 0.9 -&gt; <code class="docutils literal notranslate"><span class="pre">dt_factor</span></code>; <code class="docutils literal notranslate"><span class="pre">DIRECT</span> <span class="pre">USER</span> <span class="pre">CONTROL</span></code> and <code class="docutils literal notranslate"><span class="pre">FIXED</span> <span class="pre">TIME</span>
 <span class="pre">INCREMENTATION</span></code> cap the increment (approximated); <code class="docutils literal notranslate"><span class="pre">*FIXED</span> <span class="pre">MASS</span> <span class="pre">SCALING</span></code> or <code class="docutils literal notranslate"><span class="pre">*VARIABLE</span>
 <span class="pre">MASS</span> <span class="pre">SCALING</span></code> with <code class="docutils literal notranslate"><span class="pre">DT</span></code> and <code class="docutils literal notranslate"><span class="pre">TYPE=BELOW</span> <span class="pre">MIN</span></code> (whole model) -&gt; <code class="docutils literal notranslate"><span class="pre">dt_min_target</span></code>;
-<code class="docutils literal notranslate"><span class="pre">*BULK</span> <span class="pre">VISCOSITY</span></code> -&gt; the bulk viscosity of the solid and thick-shell blocks.</p>
+<code class="docutils literal notranslate"><span class="pre">*BULK</span> <span class="pre">VISCOSITY</span></code> (absent: the defaults 0.06, 1.2 of Abaqus) -&gt; the bulk viscosity of the solid and thick-shell blocks and the
+linear one of the shells (<a class="reference internal" href="crashproof.explicit.shell_viscosity.html#module-crashproof.explicit.shell_viscosity" title="crashproof.explicit.shell_viscosity"><code class="xref py py-mod docutils literal notranslate"><span class="pre">shell_viscosity</span></code></a>), beams and trusses
+(<a class="reference internal" href="crashproof.explicit.line_viscosity.html#module-crashproof.explicit.line_viscosity" title="crashproof.explicit.line_viscosity"><code class="xref py py-mod docutils literal notranslate"><span class="pre">line_viscosity</span></code></a>), times the scale factors of <code class="docutils literal notranslate"><span class="pre">*SECTION</span> <span class="pre">CONTROLS</span></code> (not for beams, as in Abaqus).</p>
 <p><strong>Kinematics and loads.</strong> <code class="docutils literal notranslate"><span class="pre">*BOUNDARY</span></code> (model data and step; dofs, <code class="docutils literal notranslate"><span class="pre">ENCASTRE</span></code>,
 <code class="docutils literal notranslate"><span class="pre">PINNED</span></code>, <code class="docutils literal notranslate"><span class="pre">XSYMM</span></code>…, <code class="docutils literal notranslate"><span class="pre">TYPE=DISPLACEMENT</span></code> and <code class="docutils literal notranslate"><span class="pre">VELOCITY</span></code> with <code class="docutils literal notranslate"><span class="pre">AMPLITUDE</span></code>; the
 step’s <code class="docutils literal notranslate"><span class="pre">AMPLITUDE</span></code> parameter for those without one, default <code class="docutils literal notranslate"><span class="pre">STEP</span></code>), <code class="docutils literal notranslate"><span class="pre">*INITIAL</span>
@@ -1295,7 +1322,9 @@ behavior -&gt; <a class="reference internal" href="crashproof.explicit.fastener.
 -&gt; one self-contact <a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.Type25" title="crashproof.explicit.contact.Type25"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type25</span></code></a> over all shell, rigid and
 exterior brick faces, with <code class="docutils literal notranslate"><span class="pre">penetration_jump='shift'</span></code> and <code class="docutils literal notranslate"><span class="pre">crossing='passage'</span></code>, which keep the energy in folding shells
 (set both attributes of the contact before the solver is made for the laws of TYPE25: <code class="docutils literal notranslate"><span class="pre">jump_shift</span> <span class="pre">=</span> <span class="pre">False</span></code>,
-<code class="docutils literal notranslate"><span class="pre">crossing</span> <span class="pre">=</span> <span class="pre">'normal'</span></code>); <code class="docutils literal notranslate"><span class="pre">*CONTACT</span> <span class="pre">PROPERTY</span> <span class="pre">ASSIGNMENT</span></code> (global) -&gt; friction.
+<code class="docutils literal notranslate"><span class="pre">crossing</span> <span class="pre">=</span> <span class="pre">'normal'</span></code>), and an <a class="reference internal" href="crashproof.explicit.edge_contact.html#crashproof.explicit.edge_contact.EdgeContact" title="crashproof.explicit.edge_contact.EdgeContact"><code class="xref py py-class docutils literal notranslate"><span class="pre">EdgeContact</span></code></a> for the edges: the free borders of the shells,
+the beams and trusses, and the folds that <code class="docutils literal notranslate"><span class="pre">*SURFACE</span> <span class="pre">PROPERTY</span> <span class="pre">ASSIGNMENT,</span> <span class="pre">PROPERTY=FEATURE</span> <span class="pre">EDGE</span> <span class="pre">CRITERIA</span></code> asks for (only
+borders without it, as Abaqus 2021 does); <code class="docutils literal notranslate"><span class="pre">*CONTACT</span> <span class="pre">PROPERTY</span> <span class="pre">ASSIGNMENT</span></code> (global) -&gt; friction.
 <code class="docutils literal notranslate"><span class="pre">*CONTACT</span> <span class="pre">PAIR</span></code> -&gt; <a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.Type7" title="crashproof.explicit.contact.Type7"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type7</span></code></a> (nodes of the first
 surface on the segments of the second), or with <code class="docutils literal notranslate"><span class="pre">*COHESIVE</span> <span class="pre">BEHAVIOR</span></code> -&gt;
 <a class="reference internal" href="crashproof.explicit.cohesive_contact.html#crashproof.explicit.cohesive_contact.CohesiveContact" title="crashproof.explicit.cohesive_contact.CohesiveContact"><code class="xref py py-class docutils literal notranslate"><span class="pre">CohesiveContact</span></code></a>. <code class="docutils literal notranslate"><span class="pre">*FRICTION</span></code> (Coulomb

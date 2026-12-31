@@ -1,0 +1,6 @@
+﻿crashproof.explicit.fused\_step
+===============================
+
+.. automodule:: crashproof.explicit.fused_step
+    :members:
+    :show-inheritance:

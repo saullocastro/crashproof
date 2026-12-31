@@ -1,0 +1,6 @@
+﻿crashproof.explicit.border\_points
+==================================
+
+.. automodule:: crashproof.explicit.border_points
+    :members:
+    :show-inheritance:

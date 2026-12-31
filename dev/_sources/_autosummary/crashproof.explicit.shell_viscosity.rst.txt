@@ -1,0 +1,6 @@
+﻿crashproof.explicit.shell\_viscosity
+====================================
+
+.. automodule:: crashproof.explicit.shell_viscosity
+    :members:
+    :show-inheritance:

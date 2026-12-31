@@ -345,6 +345,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="verification.html">
     Verification
   </a>
@@ -680,6 +687,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="explicit_verification.html">
     Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
   </a>
 </li>
 
@@ -1034,6 +1048,42 @@ Numerical Methods in Engineering, 15(9), 1413-1418.
 <a class="reference external" href="https://doi.org/10.1002/nme.1620150914">https://doi.org/10.1002/nme.1620150914</a></p></li>
 </ul>
 </section>
+<section id="closer-bound-of-the-time-step">
+<span id="closer-time-step"></span><h2>Closer bound of the time step<a class="headerlink" href="#closer-bound-of-the-time-step" title="Link to this heading">#</a></h2>
+<p>The increment of an explicit analysis must stay below <span class="math notranslate nohighlight">\(2/\omega_{max}\)</span> of the mesh, and the largest frequency of a mesh is at most that of its worst
+element taken alone. The standard steps bound the frequency of the element by a Cauchy-Schwarz sum, which is simple and too careful: by 1.2 for a tetrahedron of a
+regular mesh and by 2 for a ten-node tetrahedron. With <code class="docutils literal notranslate"><span class="pre">dt_bound</span> <span class="pre">=</span> <span class="pre">'element'</span></code> (<a class="reference internal" href="_autosummary/crashproof.explicit.step_bound.html#module-crashproof.explicit.step_bound" title="crashproof.explicit.step_bound"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.step_bound</span></code></a>, off by default) a block takes</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">Hex8R</span></code> and <code class="docutils literal notranslate"><span class="pre">Tet4</span></code>: the exact frequency of the element, the largest root of a cubic in the invariants of <span class="math notranslate nohighlight">\(\sum_I \boldsymbol b_I \boldsymbol b_I^T\)</span>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Tet10M</span></code> and <code class="docutils literal notranslate"><span class="pre">Penta6</span></code>: a bound from the matrices of the divergence and of the gradient at the points, 5 % above the exact one or less for good shapes;</p></li>
+<li><p>for all of them the bulk viscosity, and for <code class="docutils literal notranslate"><span class="pre">Hex8R</span></code> the hourglass control, which the standard step leaves out;</p></li>
+<li><p>layered shells (<code class="docutils literal notranslate"><span class="pre">Shell4</span></code>, <code class="docutils literal notranslate"><span class="pre">Shell4FI</span></code>, <code class="docutils literal notranslate"><span class="pre">Shell3</span></code>): the frequency of the element with its section turned to the ply angles.</p></li>
+</ul>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.step_bound</span><span class="w"> </span><span class="kn">import</span> <span class="n">set_step_bound</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">model_from_abaqus</span><span class="p">(</span><span class="s1">'drop.inp'</span><span class="p">)</span>
+<span class="n">set_step_bound</span><span class="p">(</span><span class="n">model</span><span class="p">)</span>                <span class="c1"># before the blocks are compiled and the solver is made</span>
+<span class="n">solver</span> <span class="o">=</span> <span class="n">CrashSolver</span><span class="p">(</span><span class="n">model</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The longer increment has its price in each increment; <a class="reference internal" href="performance.html#performance-cpu-abaqus"><span class="std std-ref">CPU against Abaqus/Explicit</span></a> has the times. It pays for <code class="docutils literal notranslate"><span class="pre">Tet10M</span></code> and laminates and hardly for <code class="docutils literal notranslate"><span class="pre">Hex8R</span></code>.</p>
+<p>Why the frequency of one element is enough, also with damping, and what the bound leaves to the safety factor of the solver, is shown at
+<a class="reference internal" href="_autosummary/crashproof.explicit.step_bound.html#crashproof.explicit.step_bound.step" title="crashproof.explicit.step_bound.step"><code class="xref py py-func docutils literal notranslate"><span class="pre">step()</span></code></a>; the bounds themselves at <a class="reference internal" href="_autosummary/crashproof.explicit.step_bound.html#crashproof.explicit.step_bound.one_point" title="crashproof.explicit.step_bound.one_point"><code class="xref py py-func docutils literal notranslate"><span class="pre">one_point()</span></code></a>,
+<a class="reference internal" href="_autosummary/crashproof.explicit.step_bound.html#crashproof.explicit.step_bound.point_solid" title="crashproof.explicit.step_bound.point_solid"><code class="xref py py-func docutils literal notranslate"><span class="pre">point_solid()</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.step_bound.html#crashproof.explicit.step_bound.hexahedron" title="crashproof.explicit.step_bound.hexahedron"><code class="xref py py-func docutils literal notranslate"><span class="pre">hexahedron()</span></code></a> and <a class="reference internal" href="_autosummary/crashproof.explicit.step_bound.html#crashproof.explicit.step_bound.laminate_factor" title="crashproof.explicit.step_bound.laminate_factor"><code class="xref py py-func docutils literal notranslate"><span class="pre">laminate_factor()</span></code></a>.</p>
+<p><strong>Contact.</strong> The solver takes the smaller one of the steps of elements and contacts. That is not a bound: a node that a spring and its
+elements each drive at their own limit needs a step <span class="math notranslate nohighlight">\(\sqrt 2\)</span> times shorter. The careful standard steps have hidden it. With the option the stiffnesses are added,
+<span class="math notranslate nohighlight">\(\Delta t = (\Delta t_e^{-2} + \Delta t_c^{-2})^{-1/2}\)</span>. Springs of penalty ties are not counted.</p>
+<p><strong>What keeps the standard step.</strong> Hyperelastic, viscoelastic, foam and tabulated materials, solid-shells, shells of one material, and <code class="docutils literal notranslate"><span class="pre">ShellQEPH</span></code>: with its physical hourglass stiffness
+and damping the critical step of a square quasi-isotropic element is 10 % shorter than the one-point frequency says. The option is refused together with the nodal time step, selective mass scaling and
+the damaged time step of plies.</p>
+<p><strong>The standard step of layered shells is not a bound of the element either.</strong> For one elongated unidirectional <code class="docutils literal notranslate"><span class="pre">Shell4</span></code> it is up to 1.18 times the critical step of the element alone (whole stiffness and damping,
+25 random shapes). The factor 0.9 of the solver and the neighbours of the element cover part of it.</p>
+<p><strong>A bound of the whole mesh</strong> would gain more. Abaqus/Explicit starts with element estimates and changes to a global estimate of the largest frequency
+of the model, from the current dilatational wave speed, once that is accurate enough and worth its cost; it is not used, among others, with material damping, dashpots, thick
+shells or adaptive meshing (Abaqus 2021, Analysis Guide, <em>Explicit dynamic analysis</em>). The same section has an improved element length, on by default, for solids and plane-stress elements. What a global estimate could
+still bring here is the ratio of the increments in <a class="reference internal" href="performance.html#performance-cpu-abaqus"><span class="std std-ref">CPU against Abaqus/Explicit</span></a>. It is not built: a power iteration approaches the largest frequency from below, so it needs a margin, and a new contact raises the
+frequency within one increment.</p>
+</section>
 </section>
 
 
@@ -1087,6 +1137,7 @@ Numerical Methods in Engineering, 15(9), 1413-1418.
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#solid-shell">Solid-shell</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#tetrahedra-and-wedges">Tetrahedra and wedges</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#references">References</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#closer-bound-of-the-time-step">Closer bound of the time step</a></li>
 </ul>
   </nav></div>
 

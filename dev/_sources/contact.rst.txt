@@ -31,6 +31,9 @@ Coulomb friction and a contact time step that enters the increment.
   general penalty contact with the gap, stiffness and penetration rules of
   that interface.
 
+* :class:`~crashproof.explicit.edge_contact.EdgeContact`: edges of shells, solids, beams and trusses with a memory per pair of edges, for use
+  beside a node-to-surface contact; the edges of the general contact of Abaqus decks.
+
 Segments of eroded elements are switched off (``Idel``). The search is a
 sort-based spatial hash rebuilt with a margin; the closest segment of each
 node is a scatter minimum and the nodal forces are summed by sorting the
@@ -130,11 +133,57 @@ the other two took up 1.2e7. The pairs of the default laws also fed stiff vibrat
 the struts; the elements book such vibrations with a second-order error, so the energy balance drifted too. The two laws cost 1 to 2 ms
 of the 74 ms of an increment (8 threads).
 
+**Which segments of its own surface a node ignores.** In self-contact a node ignores the segments of its connected mesh that are nearer than a limit in the initial
+configuration, by default twice its gap and the largest gap of the whole surface. One thick part then hides contacts between thin ones. ``exclusion='pair'`` of
+:class:`~crashproof.explicit.contact.Type25` (torch and compiled, off by default) takes twice the gap of the pair instead.
+
 **Where does the contact energy come from?**
 :class:`~crashproof.explicit.contact_audit.ContactAudit` answers this for a run:
 the energy created and given out by cause (false crossings appear as *jump* or
 *other segment*, the ratchet as *stiffer*), by pairs of parts, and the largest single
 events with node, segment, penetrations and stiffness.
+
+**Contact edge to edge.** Two sheets can cross with their edges while no node comes near a face: nodes against segments then see nothing, and the
+sheets pass through each other. :class:`~crashproof.explicit.edge_contact.EdgeContact` holds them. It differs from the edge pass of
+TYPE25 (``iedge``) and from TYPE11 in three points:
+
+* *The memory belongs to the pair*, not to one of its edges, because both partners change when a contact point slides along a border. A pair that
+  ends at the end of an edge gives its stored energy, friction force and side to the nearest pair that has a node of each of its edges.
+* *The side is kept.* The pair knows on which side of each other the edges were, and pushes them back after a passage. The gap of two free borders that
+  meet head-on is zero, because the thickness acts along the normal of the shell only; there the pair begins with the passage.
+* *The energy is kept*: the elastic penetration follows from the energy balance of the increment, as with ``penetration_jump='shift'``, with the energy
+  taken from other pairs in the balance. What cannot be kept is the last increment of a pair: its force acts over the whole increment, also when the pair opens within it. The
+  stiffness of a pair is therefore limited so that a contact takes about ten increments, or six between two free borders (``stfac_mdt``). In a model where light plates hit with
+  0.2 of their thickness per increment this lowers the error of the energy balance from 23 % to 0.3 %.
+
+Free borders take part by default. Folds take part from the angle ``angle`` between the normals of their two segments (``angle2``: secondary
+edges, which touch primary ones only). After an erosion the edges are taken again, so that new borders take part (``new_borders=False``: they do not, as in Abaqus/Explicit). Edges with a common node, edges
+of one mesh closer than twice their gap in the initial configuration and edges that a tie joins are left out. Two parallel borders are left to the nodes
+of the surface contact. The class runs in torch and compiled; the device-time mode refuses it (deletions and the search need numbers on the
+host), and in a decomposed run every process evaluates it whole.
+
+In small models against Abaqus/Explicit 2021 (``verif/crash/edge_contact``) two open channels that fall crosswise on their free edges pass
+through each other without edges (mean displacement of the upper one 14.4 of 15 mm); with them it is 4.95 mm, in Abaqus 5.26 mm.
+
+**A stiffness that follows the increment.** The stiffness `E t` of a shell face has no relation to the increment. A light plate with large elements that hits a stiff ground gets
+in its first increment more force than it can carry and flies off with energy that nobody gave. ``Type25(istf=8)`` and ``EdgeContact(increment_penalty=True)`` take the stiffness
+from the nodal masses, the increment and the frequency of the elements at the contact (:mod:`~crashproof.explicit.increment_penalty`): `0.38\,m/\Delta t^2` for soft elements, less for elements close to
+their own limit, and never less than a tenth of `E t`. The lighter side decides, and the damping is 3 % of critical with the mass of that side. The three numbers were measured in
+Abaqus/Explicit 2021, whose manuals give the idea and the damping but not the numbers. The reader of Abaqus decks sets it; everything else keeps `E t`. It needs the increment on the
+host, so the device-time mode refuses it. The increment that counts is the one that the model would take by itself. An increment that is cut, given in ``solver.step(dt)``, or shared with other designs of
+a batch does not change the stiffness (:func:`~crashproof.explicit.increment_penalty.nominal_increment`); ``istf=7`` follows the same rule.
+
+The formula fits plates without Poisson effect. With `\nu = 0.3`, with rectangles, and most of all with many nodes under one light face it is not that of Abaqus: single plates get
+0.54 to 1.33 times the stiffness of Abaqus, a mesh of nine nodes under one face less than half. A plate then stays longer on an elastic target and leaves it too fast (:doc:`explicit_verification`).
+
+**Border nodes inside the shell.** A node on a free border acts as a ball around the node, so the shell seems half a thickness wider than it is. ``Type25(istf=8, border='inside')`` puts the
+contact point of such a node `t/2` inwards from its borders (:mod:`~crashproof.explicit.border_points`). The point hangs on the four nodes of its facet with their shape functions: on a flat corner of a facet of 10 mm
+with `t = 1` mm the weights are 0.903, 0.047, 0.047 and 0.002. It moves by at most half of the facet, the node keeps its own mass for the stiffness, and it returns to the node when the facet is deleted. The Abaqus 2021
+Interactions Guide documents the shift and its limit ("Contact controls for general contact in Abaqus/Explicit"); the weights, the place at corners and the mass are observed
+(``verif/crash/contact_border/probe.py``, about 40 borders). Not followed: the thickness that Abaqus reduces where the shift is not enough, and nodes with three borders. The reader of Abaqus decks sets it, all others keep the ball around the node.
+
+**One capacity for nodes and borders.** Where two shells overlap, a border node on a face and the two borders beside it are the same touch. ``EdgeContact(partner=NAME)`` shares the capacity
+of the nodes with the :class:`~crashproof.explicit.contact.Type25` of that name, so that the touch does not count twice. The reader sets it.
 
 Which interface: TYPE25 for self-contact of folding thin walls (it handles
 edges and nodes that pass a mid-surface); TYPE7 for an impactor or a
@@ -183,6 +232,9 @@ References
   algorithm for the post-buckling analysis of shell structures. Computer
   Methods in Applied Mechanics and Engineering, 78(2), 141-163.
   https://doi.org/10.1016/0045-7825(90)90098-7
+- Lumelsky, V. J. (1985). On fast computation of distance between line segments.
+  Information Processing Letters, 21, 55-61.
+  https://doi.org/10.1016/0020-0190(85)90032-8
 - Belytschko, T. and Neal, M. O. (1991). Contact-impact by the pinball
   algorithm with penalty and Lagrangian methods. International Journal for
   Numerical Methods in Engineering, 31(3), 547-572.

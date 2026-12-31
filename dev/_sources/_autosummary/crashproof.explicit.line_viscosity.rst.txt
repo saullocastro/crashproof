@@ -1,0 +1,6 @@
+﻿crashproof.explicit.line\_viscosity
+===================================
+
+.. automodule:: crashproof.explicit.line_viscosity
+    :members:
+    :show-inheritance:

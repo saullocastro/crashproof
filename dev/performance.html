@@ -345,6 +345,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="verification.html">
     Verification
   </a>
@@ -680,6 +687,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="explicit_verification.html">
     Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
   </a>
 </li>
 
@@ -1483,6 +1497,424 @@ criteria</p></td>
 </table>
 </div>
 </section>
+<section id="cpu-against-abaqus-explicit">
+<span id="performance-cpu-abaqus"></span><h2>CPU against Abaqus/Explicit<a class="headerlink" href="#cpu-against-abaqus-explicit" title="Link to this heading">#</a></h2>
+<p>Both codes on the same eight cores of one node (two Xeon Gold 5218, one hardware thread per core of one socket), one run at a time, Abaqus/Explicit
+2021.HF9 with one domain per core, crashproof with its compiled blocks. The clock covers the same interval of model time in both, after the first yield or
+contact, without start and output (<code class="docutils literal notranslate"><span class="pre">verif/crash/cpu_abaqus/bench.py</span></code>). Other jobs ran on the other cores of the node during all of the runs (load
+7.0-15.8, median 8.8, eight of it ours), so the memory bandwidth was shared. “Before” is the state before the loops of <a class="reference internal" href="compiled_blocks.html#compiled-vector-loops"><span class="std std-ref">Vector loops and nodal loops of the CPU</span></a>. The F-28 section is the
+drop test of <a class="reference internal" href="explicit_verification.html"><span class="doc">Verification of the general solver</span></a> (152,161 S4, 176,411 nodes, general contact, ties; data CC-BY-4.0, DOI 10.5281/zenodo.7724227); its crush was timed from a restart, where
+Abaqus cannot start, and Abaqus needed 43.0 ms (single) and 66.7 ms (double) per increment on average over its whole run.</p>
+<p>The two codes choose different increments. So the last two columns matter as much as the time per increment: the increment of crashproof over that of
+Abaqus, and the time for the same model time over that of Abaqus in single precision, its default.</p>
+<div class="pst-scrollable-table-container"><table class="table" id="id3">
+<caption><span class="caption-text">Milliseconds per increment on 8 threads, median (smallest-largest) of the repetitions</span><a class="headerlink" href="#id3" title="Link to this table">#</a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Case</p></th>
+<th class="head"><p>Abaqus single</p></th>
+<th class="head"><p>Abaqus double</p></th>
+<th class="head"><p>Before</p></th>
+<th class="head"><p>Now</p></th>
+<th class="head"><p>Increment over that of Abaqus</p></th>
+<th class="head"><p>Now, same model time, over Abaqus single</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>1,000 S4R, plastic</p></td>
+<td><p>0.191 (0.19-0.194)</p></td>
+<td><p>0.197 (0.194-0.198)</p></td>
+<td><p>1.82 (1.81-1.85)</p></td>
+<td><p>0.316 (0.308-0.323)</p></td>
+<td><p>1.02</p></td>
+<td><p>1.62</p></td>
+</tr>
+<tr class="row-odd"><td><p>46,656 C3D8R, elastic</p></td>
+<td><p>2.5 (2.36-3.17)</p></td>
+<td><p>3.52 (3.52-3.62)</p></td>
+<td><p>36.3 (36.1-36.7)</p></td>
+<td><p>3.44 (3.32-25.9)</p></td>
+<td><p>0.58</p></td>
+<td><p>2.37</p></td>
+</tr>
+<tr class="row-even"><td><p>46,656 C3D8R, plastic</p></td>
+<td><p>3.13 (3.06-4.99)</p></td>
+<td><p>4.53 (4.47-4.58)</p></td>
+<td><p>26.8 (26.6-27.5)</p></td>
+<td><p>4.04 (4.01-4.18)</p></td>
+<td><p>0.58</p></td>
+<td><p>2.22</p></td>
+</tr>
+<tr class="row-odd"><td><p>40,000 S4R, elastic</p></td>
+<td><p>2.48 (2.01-2.78)</p></td>
+<td><p>4.26 (3.49-4.98)</p></td>
+<td><p>8.27 (8.17-10.9)</p></td>
+<td><p>2.91 (2.87-8.01)</p></td>
+<td><p>1.10</p></td>
+<td><p>1.07</p></td>
+</tr>
+<tr class="row-even"><td><p>40,000 S4R, plastic</p></td>
+<td><p>6.95 (6.04-8.19)</p></td>
+<td><p>7.16 (6.22-7.8)</p></td>
+<td><p>28.5 (28.4-933)</p></td>
+<td><p>7.62 (7.13-7.83)</p></td>
+<td><p>1.09</p></td>
+<td><p>1.00</p></td>
+</tr>
+<tr class="row-odd"><td><p>40,000 S4, elastic</p></td>
+<td><p>7.7 (7.67-7.79)</p></td>
+<td><p>13.3 (13.3-17.3)</p></td>
+<td><p>8.84 (8.72-8.99)</p></td>
+<td><p>4.04 (3.87-4.22)</p></td>
+<td><p>0.96</p></td>
+<td><p>0.55</p></td>
+</tr>
+<tr class="row-even"><td><p>40,000 S4, plastic</p></td>
+<td><p>23.1 (23.1-24.1)</p></td>
+<td><p>24.7 (24.4-25.4)</p></td>
+<td><p>19.3 (19-19.4)</p></td>
+<td><p>14 (13.5-14.3)</p></td>
+<td><p>0.95</p></td>
+<td><p>0.64</p></td>
+</tr>
+<tr class="row-odd"><td><p>10,000 S4R, 8 plies, Hashin damage</p></td>
+<td><p>1.26 (1.25-1.33)</p></td>
+<td><p>2 (1.9-2.06)</p></td>
+<td><p>5.83 (5.72-5.84)</p></td>
+<td><p>1.57 (1.41-1.65)</p></td>
+<td><p>0.67</p></td>
+<td><p>1.85</p></td>
+</tr>
+<tr class="row-even"><td><p>48,000 C3D4, plastic</p></td>
+<td><p>2.03 (1.99-2.25)</p></td>
+<td><p>2.38 (2.3-2.9)</p></td>
+<td><p>8.24 (8.1-8.47)</p></td>
+<td><p>3.31 (3.28-3.74)</p></td>
+<td><p>0.61</p></td>
+<td><p>2.69</p></td>
+</tr>
+<tr class="row-odd"><td><p>6,000 C3D10M, plastic</p></td>
+<td><p>1.11 (1.11-1.22)</p></td>
+<td><p>1.65 (1.52-2.08)</p></td>
+<td><p>7.57 (7.36-7.64)</p></td>
+<td><p>3.64 (3.36-3.69)</p></td>
+<td><p>0.47</p></td>
+<td><p>7.01</p></td>
+</tr>
+<tr class="row-even"><td><p>two sheets of S4R in contact</p></td>
+<td><p>10.4 (10.2-10.4)</p></td>
+<td><p>13.2 (13.2-13.2)</p></td>
+<td><p>34.3 (33.6-36.8)</p></td>
+<td><p>6 (5.85-6.25)</p></td>
+<td><p>1.07</p></td>
+<td><p>0.54</p></td>
+</tr>
+<tr class="row-odd"><td><p>F-28 section, early flight</p></td>
+<td><p>42.7 (42.5-43.5)</p></td>
+<td><p>66.4 (66.3-66.4)</p></td>
+<td><p>52 (51.8-53.8)</p></td>
+<td><p>30.5 (30.1-32.3)</p></td>
+<td><p>0.94</p></td>
+<td><p>0.76</p></td>
+</tr>
+<tr class="row-even"><td><p>two tied sheets of S4</p></td>
+<td><p>21.3 (21.2-21.4)</p></td>
+<td><p>25.8 (25.6-26.9)</p></td>
+<td><p>13.3 (12.7-13.5)</p></td>
+<td><p>8.03 (7.72-8.44)</p></td>
+<td><p>0.93</p></td>
+<td><p>0.41</p></td>
+</tr>
+<tr class="row-odd"><td><p>F-28 section, crush</p></td>
+<td><ul class="simple">
+<li></li>
+</ul>
+</td>
+<td><ul class="simple">
+<li></li>
+</ul>
+</td>
+<td><p>53.1 (52.8-54.5)</p></td>
+<td><p>32.2 (31.9-130)</p></td>
+<td><ul class="simple">
+<li></li>
+</ul>
+</td>
+<td><ul class="simple">
+<li></li>
+</ul>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="pst-scrollable-table-container"><table class="table" id="id4">
+<caption><span class="caption-text">Median milliseconds per increment on 1, 2, 4 and 8 threads</span><a class="headerlink" href="#id4" title="Link to this table">#</a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Case</p></th>
+<th class="head"><p>Abaqus single</p></th>
+<th class="head"><p>Abaqus double</p></th>
+<th class="head"><p>Before</p></th>
+<th class="head"><p>Now</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>1,000 S4R, plastic</p></td>
+<td><p>0.952 / 0.535 / 0.313 / 0.191</p></td>
+<td><p>0.919 / 0.529 / 0.312 / 0.197</p></td>
+<td><p>4.41 / 2.84 / 2.09 / 1.82</p></td>
+<td><p>1.19 / 0.685 / 0.481 / 0.316</p></td>
+</tr>
+<tr class="row-odd"><td><p>46,656 C3D8R, elastic</p></td>
+<td><p>14.1 / 7.61 / 4.25 / 2.5</p></td>
+<td><p>23.4 / 11.9 / 6.27 / 3.52</p></td>
+<td><p>185 / 94.3 / 59.8 / 36.3</p></td>
+<td><p>21.2 / 10.4 / 5.95 / 3.44</p></td>
+</tr>
+<tr class="row-even"><td><p>46,656 C3D8R, plastic</p></td>
+<td><p>20 / 10.1 / 5.69 / 3.13</p></td>
+<td><p>26.7 / 14.6 / 7.52 / 4.53</p></td>
+<td><p>149 / 77.7 / 49 / 26.8</p></td>
+<td><p>25.1 / 12.9 / 7.51 / 4.04</p></td>
+</tr>
+<tr class="row-odd"><td><p>40,000 S4R, elastic</p></td>
+<td><p>13.7 / 7.24 / 3.82 / 2.48</p></td>
+<td><p>23.2 / 12.1 / 6.3 / 4.26</p></td>
+<td><p>29.9 / 17.2 / 10.3 / 8.27</p></td>
+<td><p>19.5 / 9.61 / 5.62 / 2.91</p></td>
+</tr>
+<tr class="row-even"><td><p>40,000 S4R, plastic</p></td>
+<td><p>43.5 / 22.4 / 11.3 / 6.95</p></td>
+<td><p>45.4 / 23 / 11.8 / 7.16</p></td>
+<td><p>166 / 85.1 / 45.9 / 28.5</p></td>
+<td><p>49.5 / 25.2 / 13 / 7.62</p></td>
+</tr>
+<tr class="row-odd"><td><p>40,000 S4, elastic</p></td>
+<td><p>50.4 / 25.6 / 14.1 / 7.7</p></td>
+<td><p>90.6 / 46.7 / 24 / 13.3</p></td>
+<td><p>36.4 / 20.2 / 11.8 / 8.84</p></td>
+<td><p>25.1 / 13 / 6.83 / 4.04</p></td>
+</tr>
+<tr class="row-even"><td><p>40,000 S4, plastic</p></td>
+<td><p>167 / 85 / 43.3 / 23.1</p></td>
+<td><p>176 / 89.6 / 45.6 / 24.7</p></td>
+<td><p>102 / 55.8 / 29.7 / 19.3</p></td>
+<td><p>90.6 / 48.3 / 24.6 / 14</p></td>
+</tr>
+<tr class="row-odd"><td><p>10,000 S4R, 8 plies, Hashin damage</p></td>
+<td><p>7.17 / 4.12 / 2.21 / 1.26</p></td>
+<td><p>12.7 / 6.57 / 3.84 / 2</p></td>
+<td><p>16 / 10.1 / 7.25 / 5.83</p></td>
+<td><p>9.14 / 4.86 / 2.68 / 1.57</p></td>
+</tr>
+<tr class="row-even"><td><p>48,000 C3D4, plastic</p></td>
+<td><p>13.5 / 7.19 / 3.65 / 2.03</p></td>
+<td><p>16.3 / 8.57 / 4.42 / 2.38</p></td>
+<td><p>32.6 / 18.7 / 11.8 / 8.24</p></td>
+<td><p>21.7 / 11.2 / 6.06 / 3.31</p></td>
+</tr>
+<tr class="row-odd"><td><p>6,000 C3D10M, plastic</p></td>
+<td><p>7.09 / 3.69 / 1.95 / 1.11</p></td>
+<td><p>9.96 / 5.19 / 2.79 / 1.65</p></td>
+<td><p>30.8 / 17.5 / 10.9 / 7.57</p></td>
+<td><p>23.5 / 12.4 / 6.56 / 3.64</p></td>
+</tr>
+<tr class="row-even"><td><p>two sheets of S4R in contact</p></td>
+<td><p>50 / 29.3 / 15.6 / 9.46</p></td>
+<td><p>64.3 / 37.2 / 19.6 / 12.7</p></td>
+<td><p>163 / 86.6 / 47.7 / 34.3</p></td>
+<td><p>33.4 / 18 / 10.5 / 6</p></td>
+</tr>
+<tr class="row-odd"><td><p>F-28 section, early flight</p></td>
+<td><p>263 / 137 / 74.2 / 41</p></td>
+<td><p>409 / 217 / 114 / 61.8</p></td>
+<td><p>242 / 141 / 80.7 / 52</p></td>
+<td><p>165 / 97.4 / 48.9 / 30.5</p></td>
+</tr>
+<tr class="row-even"><td><p>two tied sheets of S4</p></td>
+<td><p>95.7 / 59.5 / 32.3 / 21.3</p></td>
+<td><p>144 / 84.3 / 43.6 / 25.8</p></td>
+<td><p>63.5 / 33.6 / 19.3 / 13.3</p></td>
+<td><p>49.6 / 26.2 / 14.4 / 8.03</p></td>
+</tr>
+<tr class="row-odd"><td><p>F-28 section, crush</p></td>
+<td><ul class="simple">
+<li><p>/ - / - / -</p></li>
+</ul>
+</td>
+<td><ul class="simple">
+<li><p>/ - / - / -</p></li>
+</ul>
+</td>
+<td><p>246 / 142 / 82.2 / 53.1</p></td>
+<td><p>173 / 93.8 / 51.9 / 32.2</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Three repetitions, all codes in turn within each; the tetrahedra of the last column were timed again on their own after a later change. The sheets in contact and the
+F-28 section were timed again on another day, with Abaqus on 8 threads beside them (first table; its times on 1 to 4 threads are the older ones), after the loops of
+<a class="reference internal" href="compiled_blocks.html#compiled-near-pairs"><span class="std std-ref">Contact pairs that can touch</span></a>. crashproof then also had the contact between the free edges and the bulk viscosity of the shells, which “Before” had not; the table below compares equal models. A few of the single runs were disturbed by the other jobs (the large upper ends), so the table gives medians.</p>
+<p><strong>Tetrahedra in vector loops and the closer time step</strong>, measured later on 1 and 4 threads (four cores of the same kind of node, three repetitions, the hexahedra five; other jobs kept the load of the node at 20 to 25,
+so compare within this table only). “Before” is the state of the tables above, “option” is <a class="reference internal" href="_autosummary/crashproof.explicit.step_bound.html#crashproof.explicit.step_bound.set_step_bound" title="crashproof.explicit.step_bound.set_step_bound"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_step_bound()</span></code></a> (<a class="reference internal" href="solids.html#closer-time-step"><span class="std std-ref">Closer bound of the time step</span></a>).</p>
+<div class="pst-scrollable-table-container"><table class="table" id="id5">
+<caption><span class="caption-text">Median milliseconds per increment on 1 / 4 threads</span><a class="headerlink" href="#id5" title="Link to this table">#</a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Case</p></th>
+<th class="head"><p>Abaqus single</p></th>
+<th class="head"><p>Abaqus double</p></th>
+<th class="head"><p>Before</p></th>
+<th class="head"><p>Now</p></th>
+<th class="head"><p>Now, option</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>46,656 C3D8R, elastic</p></td>
+<td><p>18.3 / 5.55</p></td>
+<td><p>27.1 / 7.81</p></td>
+<td><p>24.8 / 7.67</p></td>
+<td><p>25.1 / 7.57</p></td>
+<td><p>31.0 / 8.80</p></td>
+</tr>
+<tr class="row-odd"><td><p>48,000 C3D4, plastic</p></td>
+<td><p>16.8 / 4.99</p></td>
+<td><p>20.0 / 5.77</p></td>
+<td><p>29.8 / 8.43</p></td>
+<td><p>12.5 / 4.50</p></td>
+<td><p>14.3 / 4.97</p></td>
+</tr>
+<tr class="row-even"><td><p>6,000 C3D10M, plastic</p></td>
+<td><p>8.82 / 2.61</p></td>
+<td><p>12.6 / 5.00</p></td>
+<td><p>32.7 / 11.8</p></td>
+<td><p>8.09 / 2.77</p></td>
+<td><p>11.1 / 4.07</p></td>
+</tr>
+<tr class="row-odd"><td><p>10,000 S4R, 8 plies, Hashin damage</p></td>
+<td><p>10.2 / 3.08</p></td>
+<td><p>15.7 / 4.45</p></td>
+<td><p>13.0 / 4.32</p></td>
+<td><p>13.1 / 4.30</p></td>
+<td><p>13.2 / 4.11</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="pst-scrollable-table-container"><table class="table" id="id6">
+<caption><span class="caption-text">Increment over that of Abaqus, and time for the same model time over Abaqus single, 4 threads</span><a class="headerlink" href="#id6" title="Link to this table">#</a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Case</p></th>
+<th class="head"><p>Increment</p></th>
+<th class="head"><p>Increment, option</p></th>
+<th class="head"><p>Time, before</p></th>
+<th class="head"><p>Time, now</p></th>
+<th class="head"><p>Time, option</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>46,656 C3D8R, elastic</p></td>
+<td><p>0.58</p></td>
+<td><p>0.70</p></td>
+<td><p>2.38</p></td>
+<td><p>2.35</p></td>
+<td><p>2.25</p></td>
+</tr>
+<tr class="row-odd"><td><p>48,000 C3D4, plastic</p></td>
+<td><p>0.61</p></td>
+<td><p>0.70</p></td>
+<td><p>2.78</p></td>
+<td><p>1.49</p></td>
+<td><p>1.42</p></td>
+</tr>
+<tr class="row-even"><td><p>6,000 C3D10M, plastic</p></td>
+<td><p>0.47</p></td>
+<td><p>0.87</p></td>
+<td><p>9.70</p></td>
+<td><p>2.27</p></td>
+<td><p>1.79</p></td>
+</tr>
+<tr class="row-odd"><td><p>10,000 S4R, 8 plies, Hashin damage</p></td>
+<td><p>0.63</p></td>
+<td><p>0.85</p></td>
+<td><p>2.21</p></td>
+<td><p>2.20</p></td>
+<td><p>1.56</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The option pays for <code class="docutils literal notranslate"><span class="pre">C3D10M</span></code> and the laminate. For <code class="docutils literal notranslate"><span class="pre">C3D8R</span></code> the bound with the hourglass control costs as much as the longer increment saves (on one thread 2.36 without and 2.41 with it), and
+for <code class="docutils literal notranslate"><span class="pre">C3D4</span></code> little is left. The remaining difference of the increments is not in the single element: its exact frequency is used for <code class="docutils literal notranslate"><span class="pre">C3D8R</span></code> and <code class="docutils literal notranslate"><span class="pre">C3D4</span></code>.</p>
+<p><strong>Where Abaqus is faster, and why.</strong> This list describes the state of the first two tables. The causes in crashproof are measured, by timers around the parts of the increment and by switching them. What Abaqus does inside is known only
+from its documentation, and the reasons on its side are inferred.</p>
+<ul class="simple">
+<li><p><strong>Time step of solids.</strong> <code class="docutils literal notranslate"><span class="pre">C3D8R</span></code>: 0.58 of the increment of Abaqus. crashproof takes the length of Flanagan and Belytschko (1981), <span class="math notranslate nohighlight">\(V/\sqrt{2\sum|\boldsymbol b_I|^2}\)</span>,
+which is <span class="math notranslate nohighlight">\(h/\sqrt 3\)</span> for a cube; the Abaqus step is that of <span class="math notranslate nohighlight">\(h\)</span> within 1 %, with the same factor 0.9 and bulk viscosity. The bound of the element alone
+would allow 1.23 times ours for a cube at <span class="math notranslate nohighlight">\(\nu = 0.33\)</span> (<span class="math notranslate nohighlight">\(\omega^2 \le 8(\lambda \operatorname{tr}\boldsymbol G + 2\mu g_{max})/(\rho V^2)\)</span> with <span class="math notranslate nohighlight">\(\boldsymbol G = \sum \boldsymbol
+b_I\boldsymbol b_I^T\)</span> and its largest eigenvalue <span class="math notranslate nohighlight">\(g_{max}\)</span>); the rest needs a look at more than one element. We suppose that this is the global estimate of
+the Abaqus documentation. <code class="docutils literal notranslate"><span class="pre">C3D4</span></code> 0.61 and <code class="docutils literal notranslate"><span class="pre">C3D10M</span></code> 0.47 of the Abaqus increment: Cauchy-Schwarz bounds, see <a class="reference internal" href="solids.html"><span class="doc">Solids and solid-shells</span></a>. On regular blocks of 1,728 <code class="docutils literal notranslate"><span class="pre">C3D8R</span></code>, elastic and flowing, a factor of
+1.72 on the increment stayed stable (energy balance unchanged, displacements of the flowing block within 6e-5), 1.90 did not. This says nothing about distorted meshes or contact, so nothing was changed there; the bound of the element is now an option.</p></li>
+<li><p><strong>Time step of laminates.</strong> 0.67 of Abaqus. crashproof uses the thickness-weighted <span class="math notranslate nohighlight">\(A_{11}\)</span> of the plies without their angles, as OpenRadioss does (see <a class="reference internal" href="composites.html"><span class="doc">Composites: layered shells and ply damage</span></a>),
+for the quasi-isotropic layup of the test 1.5 times the wave speed of the section. A factor of 1.48 and of 1.60 stayed stable on the flat sheet (displacements within 9e-4).</p></li>
+<li><p><strong>Tetrahedra</strong> (since then in vector loops, see above). Per increment 1.6 (<code class="docutils literal notranslate"><span class="pre">C3D4</span></code>) and 3.3 times (<code class="docutils literal notranslate"><span class="pre">C3D10M</span></code>) Abaqus. <code class="docutils literal notranslate"><span class="pre">Tet4</span></code> and <code class="docutils literal notranslate"><span class="pre">Tet10M</span></code> update one element and one point at a time. In a profile of one thread (some 20 samples
+each, before the second power of the hardening law was removed) half of <code class="docutils literal notranslate"><span class="pre">Tet4</span></code> was powers and more than half of <code class="docutils literal notranslate"><span class="pre">Tet10M</span></code> the geometry of its points. The vector loop of <code class="docutils literal notranslate"><span class="pre">Hex8R</span></code> shows what is possible: 5 times less for the flowing hexahedron.</p></li>
+<li><p><strong>Small models.</strong> 0.12 ms per increment more than Abaqus with 1,000 elements: the calls from Python, 0.13 of 0.30 ms outside the element loop.</p></li>
+<li><p><strong>Precision.</strong> The blocks of the crash solver exist in double precision only, and the default of Abaqus is single, which gives Abaqus a factor of 1.4 to 1.7 per increment for
+elastic shells and solids and for the F-28 section, 1.0 to 1.1 for flowing shells. Against its double precision crashproof needs 0.3 to 1.06 of the time per increment for all shells and hexahedra without contact, from 10,000
+elements on; in single precision Abaqus is ahead by 1.2 (<code class="docutils literal notranslate"><span class="pre">S4R</span></code> elastic, laminate) to 1.4 (<code class="docutils literal notranslate"><span class="pre">C3D8R</span></code>).</p></li>
+</ul>
+<p>Abaqus is not faster for fully integrated shells (<code class="docutils literal notranslate"><span class="pre">S4</span></code> against <code class="docutils literal notranslate"><span class="pre">Shell4FI</span></code>), flat, tied or in the F-28 section, nor for the sheets in contact: with 8 threads its default precision needs
+1.4 times as much per increment as crashproof in double precision on the F-28 section, its double precision 2.2 times.</p>
+<p><strong>Contacts and ties</strong> no longer count among the causes. Milliseconds per increment before and after the loops of <a class="reference internal" href="compiled_blocks.html#compiled-near-pairs"><span class="std std-ref">Contact pairs that can touch</span></a>, the same model and the same bits of the
+motion:</p>
+<div class="pst-scrollable-table-container"><table class="table" id="id7">
+<caption><span class="caption-text">Contacts and ties on 1, 2, 4 and 8 threads</span><a class="headerlink" href="#id7" title="Link to this table">#</a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Case</p></th>
+<th class="head"><p>Before</p></th>
+<th class="head"><p>After</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>two sheets of S4R in contact, whole increment</p></td>
+<td><p>138 / 73.5 / 40.5 / 25.7</p></td>
+<td><p>33.4 / 18 / 10.5 / 6</p></td>
+</tr>
+<tr class="row-odd"><td><p>F-28 section, early flight, whole increment</p></td>
+<td><p>245 / 248 / 81.4 / 56.9</p></td>
+<td><p>165 / 97.4 / 48.9 / 30.5</p></td>
+</tr>
+<tr class="row-even"><td><p>F-28 section, crush, whole increment</p></td>
+<td><p>241 / 138 / 81.1 / 55.4</p></td>
+<td><p>173 / 93.8 / 51.9 / 32.2</p></td>
+</tr>
+<tr class="row-odd"><td><p>TYPE25 of the crush alone</p></td>
+<td><p>46 / - / 22.4 / 23.8</p></td>
+<td><p>3.1 / - / 1.4 / 1.2</p></td>
+</tr>
+<tr class="row-even"><td><p>contact between edges of the crush alone</p></td>
+<td><p>17.8 / - / 8.4 / 8.7</p></td>
+<td><p>1.5 / - / 0.7 / 0.7</p></td>
+</tr>
+<tr class="row-odd"><td><p>ties of the crush alone</p></td>
+<td><p>17.6 / - / 7.3 / 5.2</p></td>
+<td><p>13.8 / - / 5.2 / 3.4</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The times of the crush and of the parts leave out the search; it fell into the flight on 2 threads before the change (248 ms). With a margin of 4 mm a search comes about every 205 increments in the crush and every 550 in the flight. That of TYPE25 took 1.6 s and takes
+46 ms, 0.2 instead of 7.9 ms per increment of the crush; that of the edges takes 90 ms, 0.45 ms per increment, as before. Larger margins (tried up to 16 mm) save up to 0.3 ms per increment more, smaller ones cost: with 1 mm
+the edges alone need 1.6 ms.</p>
+<p>What is left on the F-28 section in flight, 30.5 ms on 8 threads and 161 ms on one: the shells 20.4 (124), the motion of the nodes and the sum of the element forces 4.3 (17), the ties
+3.0 (14), most of it access to the nodes of 56,000 segments in memory, the contacts with their edges 1.3 (4), penalty ties and gravity in torch 1.1 (1.9). The shells are now two thirds.</p>
+<p><strong>Reduced precision</strong> exists only in the coupon solver (<a class="reference internal" href="_autosummary/crashproof.fused.html#crashproof.fused.FusedSolver" title="crashproof.fused.FusedSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedSolver</span></code></a>, <code class="docutils literal notranslate"><span class="pre">precision</span></code>; <code class="docutils literal notranslate"><span class="pre">verif/crash/cpu_abaqus/precision.py</span></code>), and on the CPU it gains
+nothing. 21,952 fully integrated hexahedra, half ccf3d and half J2, 8 threads: <code class="docutils literal notranslate"><span class="pre">fp64</span></code> 21-24 ms per increment, <code class="docutils literal notranslate"><span class="pre">mixed</span></code> 29-32 ms, <code class="docutils literal notranslate"><span class="pre">fp32</span></code> 30-33 ms, displacements off by
+6.5e-7 and 1.0e-6 of the largest after 80 increments. Until December 2026 <code class="docutils literal notranslate"><span class="pre">fp64</span></code> took 38-43 ms, because the polar decomposition met the slow path of <code class="docutils literal notranslate"><span class="pre">pow</span></code>. These loops work on one element at a
+time; single precision can pay only where it doubles the lanes of a vector.</p>
+<p><strong>What the loops brought</strong>, 8 threads, switched on and off in one process: nodal loops 62.1 to 48.5 ms (F-28), 1.7 to 0.21 ms (1,000 elements); <code class="docutils literal notranslate"><span class="pre">Hex8R</span></code> 28.7-33.8 to
+3.2-3.4 ms (elastic) and 17.8-20.4 to 3.7-3.8 ms (flowing); points of <code class="docutils literal notranslate"><span class="pre">ShellQEPH</span></code> 21.4-23.4 to 7.3-7.4 ms. Between versions: <code class="docutils literal notranslate"><span class="pre">Tet4</span></code> with the corotational
+update 78-97 to 7.4-8.5 ms, by a series in place of a power whose argument is next to one, the largest single factor found.</p>
+</section>
 </section>
 
 
@@ -1540,6 +1972,7 @@ criteria</p></td>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-is-compiled">What is compiled</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#cpu-against-abaqus-explicit">CPU against Abaqus/Explicit</a></li>
 </ul>
   </nav></div>
 

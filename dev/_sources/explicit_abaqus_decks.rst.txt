@@ -102,7 +102,14 @@ Supported keywords
     * - ``S4``, ``S3R``, ``S3``
       - :class:`~crashproof.explicit.shell4fi.Shell4FI`,
         :class:`~crashproof.explicit.shell3.Shell3` (approximated); ``s4='qeph'`` or ``'shell4'`` of the reader takes a shell with one point
-        in the plane for ``S4``, :class:`~crashproof.explicit.shell4.ShellQEPH` or :class:`~crashproof.explicit.shell4.Shell4`: cheaper
+        in the plane for ``S4``, :class:`~crashproof.explicit.shell4.ShellQEPH` or :class:`~crashproof.explicit.shell4.Shell4`: cheaper.
+        No shell of an Abaqus deck has the membrane damping ``dn`` of Radioss (:ref:`the damping dn <abaqus-dn>`).
+        All have the drill penalty of Abaqus (:ref:`numbers <shell4fi-drill>`);
+        ``S4`` has the transverse shear and the rotary inertia of Abaqus (:ref:`numbers <shell4fi-abaqus-shear>`)
+    * - ``*SECTION CONTROLS``, eighth entry; ``DRILL STIFFNESS``
+      - factor of the drill penalty of ``S4``, ``S4R``, ``S3`` and ``S3R``; ``OFF`` only for ``S3RS`` and ``S4RS``, as in Abaqus
+    * - ``*CONTACT CONTROLS ASSIGNMENT, NODAL EROSION``
+      - ``NO`` (default): the nodes of deleted elements stay in the general contact; ``YES``: they leave it
     * - ``*SHELL SECTION`` on ``SC8R``
       - :class:`~crashproof.explicit.tshell.TShell8`, homogeneous only
     * - ``*SOLID SECTION`` on ``C3D8R``
@@ -188,7 +195,8 @@ Supported keywords
     * - ``*STEP``, ``*DYNAMIC, EXPLICIT``, ``*BULK VISCOSITY``, ``*FIXED MASS
         SCALING`` / ``*VARIABLE MASS SCALING`` (``DT``, ``BELOW MIN``)
       - ``T``, ``dt_factor`` (0.9 times ``SCALE FACTOR``), bulk viscosity of
-        the solids, ``dt_min_target``; ``DIRECT USER CONTROL`` caps the
+        the solids and, its linear part, of the shells, beams and trusses (0.06 and 1.2 without the keyword or its data line, times the factors of ``*SECTION
+        CONTROLS``, which beams do not use; :ref:`shell-bulk-viscosity`, :ref:`line-bulk-viscosity`), ``dt_min_target``; ``DIRECT USER CONTROL`` caps the
         increment
     * - ``*BOUNDARY`` (dofs, ``ENCASTRE``, ``PINNED``, ``X/Y/ZSYMM``,
         ``X/Y/ZASYMM``; ``TYPE=DISPLACEMENT``, ``VELOCITY``), ``*AMPLITUDE``
@@ -204,7 +212,7 @@ Supported keywords
         ``TIE``), ``*TIE``
       - :class:`~crashproof.explicit.rbe.RBE2`, :class:`~crashproof.explicit.rbe.RBE3`,
         :class:`~crashproof.explicit.tied.TiedType2`: node to surface also for ``TYPE=SURFACE TO SURFACE``; ``NO ROTATION`` ->
-        ``free_rotation``; nodes outside the ``POSITION TOLERANCE`` are not tied (their number is in the report), nodes up to half an element beside the main surface
+        ``free_rotation``, pinned at the face of the main shell (``face``; ``CONSTRAINT RATIO`` is an error); nodes outside the ``POSITION TOLERANCE`` are not tied (their number is in the report), nodes up to half an element beside the main surface
         are (:func:`~crashproof.explicit.tie_groups.surface_pairs`); chains of ties, nodes tied twice and
         the pairs that the general contact leaves out: :mod:`~crashproof.explicit.tie_groups`, :doc:`constraints`
     * - ``*BEAM SECTION`` on ``B31``, ``PIPE31`` (``RECT``, ``CIRC``, ``PIPE``,
@@ -286,8 +294,8 @@ initiation, tabular softening), BEAM-MPC fasteners, ``C3D10`` (unless
 ``ROTARY INERTIA=ISOTROPIC`` of beam sections is approximated by the inertia of the section; the default ``EXACT`` has one
 inertia for each axis in Abaqus and one for all axes here (:doc:`beams_springs`, with the effect on vibrations).
 
-Beams and trusses take no part in the general contact (Abaqus includes their
-edges): reported as an approximation.
+Beams and trusses take part in the general contact with their edges, as round bars with the circle around the section (reported as an
+approximation); their nodes do not touch faces, which Abaqus checks too.
 
 Contact on tetrahedra and wedges: general contact (``ALL EXTERIOR``) takes
 their exterior faces, and element-based surfaces their listed faces, with the
@@ -296,18 +304,35 @@ triangles of a ten-node face has `K S^2/(V/8)`, the volume of its
 sub-tetrahedron (:func:`~crashproof.explicit.tetpenta.face_stiffness`).
 
 General contact uses :class:`~crashproof.explicit.contact.Type25` with ``penetration_jump='shift'`` and
-``crossing='passage'``, which keep the energy when shells fold (:doc:`contact`), and nodes against surfaces only: the edge-to-edge
-contact of Abaqus has no counterpart in the reader.
+``crossing='passage'``, which keep the energy when shells fold (:doc:`contact`), with the stiffness and the damping of Abaqus/Explicit 2021 (``istf=8``, measured in small runs), and an :class:`~crashproof.explicit.edge_contact.EdgeContact` for the edges.
+Without further options the free borders of the shells take part, not the folds. This is what Abaqus/Explicit 2021 does: 16 pairs of folded and flat
+plates that can touch only with their edges move exactly as with ``PERIMETER EDGES`` (``verif/crash/edge_contact``). The documentation of release 2025
+gives another default, folds from 40 degrees and secondary edges from 30 degrees, followed during the run; for a deck of such a release write the option
+into the deck. ``*SURFACE PROPERTY ASSIGNMENT, PROPERTY=FEATURE EDGE CRITERIA`` is mapped for the whole domain: ``PERIMETER EDGES``, ``NO FEATURE EDGES``,
+``ALL EDGES``, an angle, a secondary angle or ``ALL REMAINING EDGES``, ``ORIGINAL`` and ``CURRENT``. A criterion of a single surface is
+reported and not used, ``PICKED EDGES`` is refused. ``CONTACT INCLUSIONS`` of two different surfaces has no contact edge to edge (reported).
+``model_from_abaqus(..., contact_edges=False)`` reads a deck without it.
+
+Deleted elements take their faces and edges out of the general contact, and no new border appears beside them: a crack has no edges that touch other
+edges. A fold that takes part stays as long as one of its flanks. The nodes stay as free masses that hit the faces which are left, unless ``NODAL EROSION=YES``. This is what the
+Abaqus 2021 Interactions Guide says ("Modeling surface erosion") and what small runs show (:doc:`explicit_verification`). ``EdgeContact(new_borders=True)``, the default of
+the class outside of the reader, does make the new borders. ``ALL EXTERIOR`` takes the outer faces of the undeformed solids only, as in Abaqus; faces that appear inside a solid do not take part.
+
+The contact points of the nodes on free borders lie half a thickness inside the shell, as in Abaqus/Explicit, and share the capacity of the nodes with the borders (:doc:`contact`). The fraction of ``*CONTACT DAMPING, DEFINITION=CRITICAL DAMPING FRACTION`` is read
+where the interaction is the global property of the general contact; 0.03 without it. Two plates that overlap by less than half a thickness pass each other in Abaqus; here their crossing borders still touch.
+
+A tie whose main shell is thicker than twice the offset (`t/2` of the main shell above the distance of the two surfaces) is pinned outside of the secondary node. Such a tie took 563 J of plastic work in a small run, 164 J in Abaqus, and this is not explained. The nine ties of the F-28 fuselage section
+(DOI 10.5281/zenodo.7724227, CC-BY-4.0) are not of this kind: the offset is larger than `t/2` by 0.05 mm at least.
 
 Approximations to keep in mind when comparing with Abaqus: the hourglass
 controls of S4R and C3D8R other than ``ENHANCED`` (crashproof's own
 coefficients), Gauss integration through the thickness of homogeneous
 sections and the Gauss rule of the plies of composite sections, penalty contact
-instead of the kinematic contact pairs and the Abaqus penalty stiffness of
-general contact, the increment (element-by-element estimate times 0.9, not
+instead of the kinematic contact pairs, the increment (element-by-element estimate times 0.9, not
 Abaqus' estimate), the per-element form of the mass scaling, the rate term
-of Johnson-Cook (previous increment's plastic strain rate), shell bulk
-viscosity (none in crashproof), the contact thickness of shells in general
+of Johnson-Cook (previous increment's plastic strain rate), the bulk
+viscosity of ``PIPE31`` and that of all line elements and shells in plastic flow (:ref:`line-bulk-viscosity`, :ref:`shell-bulk-viscosity`), the drill penalty of shells
+after a large stretch (it keeps the area and thickness of the start), the contact thickness of shells in general
 contact (Abaqus scales it back where it is large compared with the facet, to
 20-60 % of the facet edge or diagonal lengths depending on the element; the
 reader caps quadrilateral facets at 0.6 times the smallest height of their triangles, the factor
@@ -321,7 +346,7 @@ all these cases, so a comparison with an Abaqus run that has such ties cannot be
 
 Large decks. ``verif/crash/fuselage_drop/run_drop.py`` runs a drop-test deck with the compiled kernels, restart files, a status line and the curves
 for a comparison. It searches the contact by distance (``rebuild_every=0`` of :class:`~crashproof.explicit.contact.Type25`), since a search in a model of
-150,000 shells takes as long as 20 increments.
+150,000 shells takes as long as 20 increments. The comparison of such a run with Abaqus is on the page :doc:`fuselage_drop`.
 
 Verification: ``verif/crash/abaqus_reader`` (decks written there, run by both
 codes), :doc:`explicit_verification`. Single S4R and C3D8R elements agree with

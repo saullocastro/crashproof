@@ -158,6 +158,138 @@ In the energy of central differences a fluctuation of a few percent at 0.9 of th
 Small damping (``df=0.01``, the default of ``Beam``) removes high-frequency vibrations. It is no longer needed to hold the energy.
 
 
+.. _line-bulk-viscosity:
+
+Linear bulk viscosity
+~~~~~~~~~~~~~~~~~~~~~
+
+Abaqus/Explicit has its linear bulk viscosity in all elements, beams and trusses too, on by default. The four blocks here can have it as the shells have
+theirs (:ref:`shell-bulk-viscosity`; :mod:`crashproof.explicit.line_viscosity`). The axial strain rate gives a viscous stress,
+
+.. math::
+    \sigma_v = b_1\, \rho\, c\, L\, \dot\varepsilon, \qquad c = \sqrt{E / \rho}, \qquad b_1 = 0.06 ,
+
+with the current length `L` and density `\rho = \rho_0 L_0 / L`. A truss gets an axial force `A \sigma_v`. A beam gets an axial force from the strain rate of its centroid
+and a bending moment from each curvature rate. Shear, torsion and rigid motion give nothing. A wave of the frequency `\omega` and the wave number `k` loses its energy at the rate `b_1 L k \omega`: the
+waves as short as the elements go first.
+
+.. list-table:: What is in the manuals of Abaqus 2021, and what was measured on 138 single elements
+    :header-rows: 1
+    :widths: 36 20 44
+
+    * - Quantity
+      - Documented
+      - Measured
+    * - Form `b_1 \rho c L \dot\varepsilon`, default 0.06, in all elements, energy ``ALLVD``
+      - yes
+      - confirmed for T3D2, B31, B32
+    * - Stable increment times `\sqrt{1 + b_1^2} - b_1`
+      - yes
+      - confirmed
+    * - Wave speed
+      - that of the material
+      - `\sqrt{E/\rho}` of a bar, for every Poisson's ratio
+    * - Bending
+      - for shells only
+      - `M_v = b_1 \rho c L I \dot\kappa` about each axis; the offset of the centroid counts, the product of inertia about it does not
+    * - Shear and torsion; quadratic term
+      - no
+      - none
+    * - Length in B32
+      - no
+      - `L / \sqrt 6` at each of the two Gauss points
+    * - Factor of ``*SECTION CONTROLS``
+      - for section controls in general
+      - used by T3D2, without effect on B31
+
+The blocks that the reader makes give the measured power within 1.5e-4 for these, 1.3 % for rectangles, 1.6 % (beams) and 6 % (T3D2) in a stretch of 30 % (``verif/crash/line_viscosity/single.py``).
+Two things are not reproduced:
+
+* in plastic flow Abaqus takes a lower wave speed; its power was 0.33 to 0.45 of ours in two cases of a B31 with a circular section and 0.95 in two of a T3D2;
+* PIPE31 has 0.72 to 0.81 of our power in Abaqus at `\nu \ge 0.3` and the same at `\nu = 0`; we found no rule for it. A B31 with a pipe section has the full one.
+
+The term is off unless asked for: :func:`~crashproof.explicit.line_viscosity.set_line_viscosity` before the solver is made, or an Abaqus deck
+(:doc:`explicit_abaqus_decks`). Radioss decks do not get it; they have ``dm`` and ``df``. Where a beam or a truss governs the increment, it becomes 6 % shorter, 8 to 10 % with an L section, whose offset and product of inertia couple the modes. The energy is in ``block.evd`` and part of
+``block.eint`` and ``ALLIE``; subtract it to compare with ``ALLIE`` of Abaqus. The section forces do not contain the viscosity. ``Truss``, ``Beam`` and ``FibreBeam`` have it compiled too; the
+CUDA kernels were not run yet.
+
+A free square frame of 40 ``B31`` (rods of radius 5 mm, elements of 20 mm) with small random velocities shows what it does in a structure
+(``verif/crash/line_viscosity/frame.py``). Energy left, and viscous energy, over the kinetic energy of the start:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 40 12 12 12 12 12
+
+    * - time, ms
+      - 2.5
+      - 5
+      - 10
+      - 15
+      - 20
+    * - crashproof, `b_1 = 0.06`: left
+      - 0.239
+      - 0.189
+      - 0.155
+      - 0.137
+      - 0.126
+    * - Abaqus: left
+      - 0.261
+      - 0.198
+      - 0.157
+      - 0.137
+      - 0.126
+    * - crashproof: viscous
+      - 0.761
+      - 0.812
+      - 0.845
+      - 0.863
+      - 0.874
+    * - Abaqus: viscous
+      - 0.740
+      - 0.802
+      - 0.843
+      - 0.862
+      - 0.874
+    * - crashproof without it, as before: left
+      - 1.00
+      - 1.00
+      - 1.00
+      - 1.00
+      - 1.00
+    * - Abaqus, ``*BULK VISCOSITY`` 0, 0: left
+      - 1.03
+      - 1.04
+      - 1.06
+      - 1.05
+      - 1.04
+
+The fourth longitudinal mode of a free bar, over ten periods, against the rate above:
+
+.. code-block:: python
+
+    import numpy as np
+    from crashproof.explicit.line_viscosity import set_line_viscosity
+    from crashproof.explicit.model import CrashModel
+    from crashproof.explicit.solver import CrashSolver
+    from crashproof.explicit.truss import Truss
+
+    n, L, E, rho = 40, 10., 70000., 2.7e-9                      # 40 trusses of 10 mm; mm, t, s, MPa
+    X = np.outer(L * np.arange(n + 1), (1., 0., 0.))
+    k = 4 * np.pi / (n * L)
+    omega = k * (E / rho) ** 0.5
+    m = CrashModel(X0=X, blocks=[Truss(np.c_[:n, 1:n + 1], 5., E, 0.3, rho)], T=10 * 2 * np.pi / omega)
+    m.v0 = np.outer(np.cos(k * X[:, 0]), (1., 0., 0.))          # small: 1 mm/s
+    set_line_viscosity(m, 0.06)
+    s = CrashSolver(m)
+    E0 = s.E['ALLKE']
+    while s.t < m.T * (1 - 1e-9):
+        s.step()
+    evd = float(m.blocks[0].evd.sum())
+    print('energy left %.4f, theory %.4f, viscous energy %.4f' % ((s.E['ALLKE'] + s.E['ALLIE'] - evd) / E0, np.exp(-0.06 * L * k * omega * m.T), evd / E0))
+
+It prints ``energy left 0.3096, theory 0.3059, viscous energy 0.6904``.
+
+
 Rotary inertia
 ~~~~~~~~~~~~~~
 
@@ -599,6 +731,7 @@ References
   https://doi.org/10.1002/nme.1620110108
 - Dassault Systemes (2016). Abaqus Theory Guide, 3.5.2 "Beam element formulation";
   Abaqus Analysis User's Guide, 35.5.1 "Element end release".
+- Dassault Systemes (2021). Abaqus 2021: Analysis Guide, *Explicit dynamic analysis*; Keywords Guide, *BULK VISCOSITY*.
 - Johnson, G. R. and Cook, W. H. (1985). Fracture characteristics of three metals
   subjected to various strains, strain rates, temperatures and pressures.
   Engineering Fracture Mechanics, 21(1), 31-48.

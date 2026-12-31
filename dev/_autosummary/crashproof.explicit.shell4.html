@@ -345,6 +345,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../verification.html">
     Verification
   </a>
@@ -685,6 +692,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../verification.html">
     Verification
   </a>
@@ -851,7 +865,13 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_audit.html">crashproof.explicit.contact_audit</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.increment_penalty.html">crashproof.explicit.increment_penalty</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.border_points.html">crashproof.explicit.border_points</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.edge_contact.html">crashproof.explicit.edge_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_edge.html">crashproof.explicit.fused_edge</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.near_contact.html">crashproof.explicit.near_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
 </ul>
@@ -867,6 +887,9 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1516,6 +1539,12 @@ elements, Computer Methods in Applied Mechanics and Engineering, 96(1), 93-107, 
 <li><p>Altair Engineering, Radioss Theory Manual and Reference Guide (/PROP/TYPE1 (SHELL)),
 release 2026, <a class="reference external" href="https://help.altair.com/hwsolvers/rad/">https://help.altair.com/hwsolvers/rad/</a> (sections cited above).</p></li>
 </ul>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="crashproof.explicit.shell4.Shell4.b_lin">
+<span class="sig-name descname"><span class="pre">b_lin</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0.0</span></span><a class="headerlink" href="#crashproof.explicit.shell4.Shell4.b_lin" title="Link to this definition">#</a></dt>
+<dd><p>linear bulk viscosity (<a class="reference internal" href="crashproof.explicit.shell_viscosity.html#module-crashproof.explicit.shell_viscosity" title="crashproof.explicit.shell_viscosity"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.shell_viscosity</span></code></a>): coefficient, points of an element that have it</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.shell4.Shell4.char_length">
 <span class="sig-name descname"><span class="pre">char_length</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">xe</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.shell4.Shell4.char_length" title="Link to this definition">#</a></dt>
@@ -1564,6 +1593,12 @@ the initial area and thickness are used (<code class="docutils literal notransla
 </dl>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="crashproof.explicit.shell4.Shell4.dt_bound">
+<span class="sig-name descname"><span class="pre">dt_bound</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'standard'</span></span><a class="headerlink" href="#crashproof.explicit.shell4.Shell4.dt_bound" title="Link to this definition">#</a></dt>
+<dd><p>bound of the time step: ‘standard’ or ‘element’ (<a class="reference internal" href="crashproof.explicit.step_bound.html#module-crashproof.explicit.step_bound" title="crashproof.explicit.step_bound"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.step_bound</span></code></a>)</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -2362,9 +2397,11 @@ inner points more (<code class="docutils literal notranslate"><span class="pre">
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4.MAX_THICKNESS_POINTS"><code class="docutils literal notranslate"><span class="pre">MAX_THICKNESS_POINTS</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4.Shell4"><code class="docutils literal notranslate"><span class="pre">Shell4</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4.Shell4.b_lin"><code class="docutils literal notranslate"><span class="pre">Shell4.b_lin</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4.Shell4.char_length"><code class="docutils literal notranslate"><span class="pre">Shell4.char_length()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4.Shell4.drill_geometry"><code class="docutils literal notranslate"><span class="pre">Shell4.drill_geometry</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4.Shell4.drilling_stiffness"><code class="docutils literal notranslate"><span class="pre">Shell4.drilling_stiffness()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4.Shell4.dt_bound"><code class="docutils literal notranslate"><span class="pre">Shell4.dt_bound</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4.Shell4.dt_damaged"><code class="docutils literal notranslate"><span class="pre">Shell4.dt_damaged</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4.Shell4.dt_damaged_floor"><code class="docutils literal notranslate"><span class="pre">Shell4.dt_damaged_floor</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4.Shell4.dt_delete"><code class="docutils literal notranslate"><span class="pre">Shell4.dt_delete</span></code></a></li>

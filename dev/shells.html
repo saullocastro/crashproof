@@ -41,6 +41,8 @@
     <script src="_static/documentation_options.js?v=965fac30"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'shells';</script>
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
@@ -338,6 +340,13 @@
 <li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="explicit_verification.html">
     Verification of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
   </a>
 </li>
 
@@ -683,6 +692,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="verification.html">
     Verification
   </a>
@@ -943,12 +959,270 @@ four points per layer instead of one and needs no hourglass check, so it suits
 buckling-sensitive walls whose collapse load would otherwise depend on the
 hourglass control, and coarse meshes in bending. With elastic and J2 materials it runs compiled, at 0.3 to 1.5 times
 the cost of <code class="docutils literal notranslate"><span class="pre">ShellQEPH</span></code> (<a class="reference internal" href="compiled_blocks.html#compiled-shell4fi"><span class="std std-ref">times of the compiled version</span></a>).</p>
+<p id="shell4fi-abaqus-shear"><strong>Transverse shear and rotary inertia as in Abaqus/Explicit.</strong> <a class="reference internal" href="_autosummary/crashproof.explicit.shell4fi.html#crashproof.explicit.shell4fi.Shell4FI" title="crashproof.explicit.shell4fi.Shell4FI"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4FI</span></code></a> interpolates the transverse shear between the sides. The S4 of Abaqus/Explicit takes the value of the centre and
+adds a soft hourglass part, and its nodes have more rotary inertia. <code class="docutils literal notranslate"><span class="pre">shear_field='centre'</span></code> and <code class="docutils literal notranslate"><span class="pre">rotary='scaled'</span></code> give both; the reader of Abaqus decks sets them for S4, all others keep the old ones. One element of 12 x 12 x 1 mm,
+strain energy for given deformations in microjoule (<code class="docutils literal notranslate"><span class="pre">verif/crash/shell_s4/element.py</span></code>):</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 46.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Deformation</p></th>
+<th class="head"><p>Abaqus S4</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">'centre'</span></code></p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">'assumed'</span></code></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>bending; twist</p></td>
+<td><p>1384.6; 1940</p></td>
+<td><p>1384.6; 1939.9</p></td>
+<td><p>the same</p></td>
+</tr>
+<tr class="row-odd"><td><p>constant shear</p></td>
+<td><p>4828.7</p></td>
+<td><p>4846.2</p></td>
+<td><p>4846.2</p></td>
+</tr>
+<tr class="row-even"><td><p>hourglass of the deflection</p></td>
+<td><p>1609.6</p></td>
+<td><p>1615.4</p></td>
+<td><p>3230.8</p></td>
+</tr>
+<tr class="row-odd"><td><p>shear of two sides against each other</p></td>
+<td><p>417.5</p></td>
+<td><p>418.9</p></td>
+<td><p>1628.8</p></td>
+</tr>
+<tr class="row-even"><td><p>rotary inertia over the mass, mm<sup>2</sup></p></td>
+<td><p>21.00</p></td>
+<td><p>21.00</p></td>
+<td><p>12.08</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The rest of 0.4 % is a slenderness factor of Abaqus that is left out. The rotary inertia is <span class="math notranslate nohighlight">\(m (A/12 + R\,t^2/12)\)</span>. The Abaqus 2021 Theory Guide documents the shear field and <span class="math notranslate nohighlight">\(R\)</span> (“Finite-strain shell element formulation”);
+the part <span class="math notranslate nohighlight">\(A/12\)</span> is only observed, in 13 shapes. A free plate that twists has a half period of 89.5 us in both codes (79.3 before), and the middle node of a clamped plate 6.97 against 6.98 us (6.52). An elastic column that buckles
+follows the kinetic energy of its snaps within 5 % up to 2 ms (20 % before). The element time step does not change. Open: the plastic work of the same column made of aluminium is 1.1 % too high (0.3 % before); no other option of
+the element explains it. S4R has the same rotary inertia in Abaqus, S3R more than ours; <a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.Shell4" title="crashproof.explicit.shell4.Shell4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4</span></code></a> and <a class="reference internal" href="_autosummary/crashproof.explicit.shell3.html#crashproof.explicit.shell3.Shell3" title="crashproof.explicit.shell3.Shell3"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell3</span></code></a> are not changed.</p>
+<p id="shell4fi-drill"><strong>Drill rotations of folding walls.</strong> A shell has no stiffness against a rotation of a node about its normal unless the element adds one.
+Where a wall folds this choice is not small: at a corner the rotation of a node about the edge of one wall is a drill rotation of the wall
+beside it. <code class="docutils literal notranslate"><span class="pre">drilling=1.</span></code> with <code class="docutils literal notranslate"><span class="pre">drill_model='nodal'</span></code> adds the penalty that the Abaqus 2021 Theory Guide gives for its shells of finite
+strain (sections on S4 and S4R): an elastic moment at each node against the difference between its rotation and that of the element. The reader of Abaqus
+decks takes it for S4, with the factor of <code class="docutils literal notranslate"><span class="pre">*SECTION</span> <span class="pre">CONTROLS</span></code>. Folding of a square tube and an open channel (50 x 50 x 120 mm, 1.2 mm, elements of 4 mm, crushed by 60 mm at 10 m/s, with
+<code class="docutils literal notranslate"><span class="pre">verif/crash/shell4/drill_fold.py</span></code>; energies in J):</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 46.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Strain energy</p></th>
+<th class="head"><p>Abaqus S4</p></th>
+<th class="head"><p>with the penalty</p></th>
+<th class="head"><p>without</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>1.8 ms, before any contact</p></td>
+<td><p>896</p></td>
+<td><p>907 (+1.3 %)</p></td>
+<td><p>715 (-20 %)</p></td>
+</tr>
+<tr class="row-odd"><td><p>of it in the drill penalty</p></td>
+<td><p>116</p></td>
+<td><p>116</p></td>
+<td><p>0</p></td>
+</tr>
+<tr class="row-even"><td><p>6 ms, end</p></td>
+<td><p>2544</p></td>
+<td><p>2609 (+2.6 %)</p></td>
+<td><p>12 % less</p></td>
+</tr>
+<tr class="row-odd"><td><p>0.9 ms, elements of 2 mm</p></td>
+<td><p>420</p></td>
+<td><p>424 (+0.9 %)</p></td>
+<td><p>387 (-8 %)</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>With the factor 0.001 Abaqus itself has 678 J at 1.8 ms. The penalty is a property of the element, not of the metal: it has no yield limit, it holds 13 to
+16 % of the strain energy here and half as much on the finer mesh. <strong>The triangles S3 and S3R have it too.</strong> The manuals describe S3R as an S4R with two nodes made one (Theory Guide, degenerate elements), and
+say that the shells of finite strain always have the constraint (<em>Section controls</em>); its size for a triangle is not given. Measured on 34 single elements of Abaqus 2021: a drill rotation gives the first node of the
+connectivity twice the moment of the other two,</p>
+<div class="math notranslate nohighlight">
+\[m_I = w_I\, s\, \kappa G t\, \frac{t^2 A}{2 (A + 10\, t^2)}\, (\theta_I - \omega), \qquad w = (2, 1, 1), \quad \kappa = 5/6,\]</div>
+<p>with the factor <span class="math notranslate nohighlight">\(s\)</span> of <code class="docutils literal notranslate"><span class="pre">*SECTION</span> <span class="pre">CONTROLS</span></code> and the spin <span class="math notranslate nohighlight">\(\omega\)</span> of the triangle. <code class="docutils literal notranslate"><span class="pre">Shell3(drilling=1.)</span></code> gives these moments to 4e-7 in torch and compiled, and the reader sets it for S3, S3R and S3RS
+(there <code class="docutils literal notranslate"><span class="pre">DRILL</span> <span class="pre">STIFFNESS=OFF</span></code> is allowed and read). <span class="math notranslate nohighlight">\(A\)</span> and <span class="math notranslate nohighlight">\(t\)</span> are those of the start; Abaqus follows the current ones, so after a stretch of 30 % its stiffness is 17 % different (S4 and S4R do the same).
+The tube above with each square cut into two S3R, strain energy at 1.8 ms:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 56.1%" />
+<col style="width: 22.0%" />
+<col style="width: 22.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Strain energy, J</p></th>
+<th class="head"><p>Abaqus S3R</p></th>
+<th class="head"><p>Shell3</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>with the penalty</p></td>
+<td><p>1016</p></td>
+<td><p>1034 (+1.8 %)</p></td>
+</tr>
+<tr class="row-odd"><td><p>of it in the drill penalty</p></td>
+<td><p>141</p></td>
+<td><p>134</p></td>
+</tr>
+<tr class="row-even"><td><p>with the factor 0.001</p></td>
+<td><p>746</p></td>
+<td><p>813 (+9 %)</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Look at <code class="docutils literal notranslate"><span class="pre">block.edrill</span></code> (Abaqus: <code class="docutils literal notranslate"><span class="pre">ALLAE</span></code>) before you trust the crush force of a coarse folding mesh.</p>
+</section>
+<section id="linear-bulk-viscosity">
+<span id="shell-bulk-viscosity"></span><h2>Linear bulk viscosity<a class="headerlink" href="#linear-bulk-viscosity" title="Link to this heading">#</a></h2>
+<p>Radioss shells damp their membrane with <code class="docutils literal notranslate"><span class="pre">dn</span></code>. That is a numerical damping of Radioss, which Abaqus does not have: the Analysis Guide names the bulk viscosity as the
+damping that is on by default, everything else must be asked for. The reader of Abaqus decks therefore sets <code class="docutils literal notranslate"><span class="pre">dn</span> <span class="pre">=</span> <span class="pre">0</span></code> (and <code class="docutils literal notranslate"><span class="pre">dm</span> <span class="pre">=</span> <span class="pre">0</span></code> for <code class="docutils literal notranslate"><span class="pre">s4='qeph'</span></code>), so nothing is damped twice;
+<a class="reference internal" href="#abaqus-dn"><span class="std std-ref">what this changes</span></a>. Abaqus/Explicit has a linear bulk viscosity in its shells, in the membrane and in bending, on by
+default. The four shells here can have it too (<a class="reference internal" href="_autosummary/crashproof.explicit.shell_viscosity.html#module-crashproof.explicit.shell_viscosity" title="crashproof.explicit.shell_viscosity"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.shell_viscosity</span></code></a>):</p>
+<div class="math notranslate nohighlight">
+\[n = b_1\, \rho c_d L_e\, h\, (\dot\varepsilon_{11} + \dot\varepsilon_{22}), \qquad
+m = b_1\, \frac{h_0^2}{12}\, \rho c_b L\, h\, (\dot\kappa_{11} + \dot\kappa_{22})\]</div>
+<p><span class="math notranslate nohighlight">\(n\)</span> is added to both direct membrane forces, <span class="math notranslate nohighlight">\(m\)</span> to both direct moments, with <span class="math notranslate nohighlight">\(b_1 = 0.06\)</span> by default. Shear, spin and
+rigid motion give nothing. A membrane wave of the angular frequency <span class="math notranslate nohighlight">\(\omega\)</span> and the wave number <span class="math notranslate nohighlight">\(k = \omega / c_d\)</span> loses its energy at the rate
+<span class="math notranslate nohighlight">\(b_1 L_e k \omega\)</span>: the short waves that a mesh cannot carry well go first, a mode of the whole structure hardly notices.</p>
+<div class="pst-scrollable-table-container"><table class="table" id="id1">
+<caption><span class="caption-text">What is in the manuals of Abaqus 2021, and what was measured on single elements</span><a class="headerlink" href="#id1" title="Link to this table">#</a></caption>
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 35.0%" />
+<col style="width: 35.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Quantity</p></th>
+<th class="head"><p>Documented</p></th>
+<th class="head"><p>Measured</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Form, <span class="math notranslate nohighlight">\(b_1 = 0.06\)</span>, no quadratic term in shells, not in the section forces, energy <code class="docutils literal notranslate"><span class="pre">ALLVD</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>confirmed</p></td>
+</tr>
+<tr class="row-odd"><td><p>Length of the membrane part <span class="math notranslate nohighlight">\(L_e\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(A / \sqrt{\sum |\boldsymbol B_I|^2}\)</span> for the stable increment; a square of side <span class="math notranslate nohighlight">\(a\)</span> has <span class="math notranslate nohighlight">\(a / \sqrt 2\)</span></p></td>
+<td><p>the same length in the viscosity; times 0.98 in S4, times <span class="math notranslate nohighlight">\(2 / \sqrt 3\)</span> in triangles</p></td>
+</tr>
+<tr class="row-even"><td><p>Length of the bending part <span class="math notranslate nohighlight">\(L\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(2 |\boldsymbol g_1 \times \boldsymbol g_2| / \max(|\boldsymbol g_1|, |\boldsymbol g_2|)\)</span>, shortest side in triangles</p></td>
+<td><p>confirmed</p></td>
+</tr>
+<tr class="row-odd"><td><p>Modulus <span class="math notranslate nohighlight">\(\rho c^2\)</span></p></td>
+<td><p>that of the current material</p></td>
+<td><p>membrane, and bending of S4: plane stress; bending of S4R and S3R: three-dimensional</p></td>
+</tr>
+<tr class="row-even"><td><p>Points</p></td>
+<td><p>no</p></td>
+<td><p>S4: at each of its four points; the part of the area strain rate that varies in the element with the factor 0.71 in the rate and in the force</p></td>
+</tr>
+<tr class="row-odd"><td><p>Stable increment</p></td>
+<td><p>times <span class="math notranslate nohighlight">\(\sqrt{1 + b_1^2} - b_1\)</span></p></td>
+<td><p>confirmed</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>With these the power of 412 single elements, less 6 named below, agrees within 1e-5 in bending and 5e-5 in the membrane, 1e-3 after a large stretch and 0.8 % for a unidirectional ply
+(<code class="docutils literal notranslate"><span class="pre">verif/crash/shell_viscosity/single.py</span></code>). Two things are not reproduced. In plastic flow Abaqus takes a lower wave speed, down to 0.76 of the elastic
+one in the cases measured; here it stays elastic. In S4 that are no rectangles the varying part is weaker than with 0.71 (0.43 in a parallelogram with an angle of 53 degrees).</p>
+<p>The term is off unless asked for: <a class="reference internal" href="_autosummary/crashproof.explicit.shell_viscosity.html#crashproof.explicit.shell_viscosity.set_shell_viscosity" title="crashproof.explicit.shell_viscosity.set_shell_viscosity"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_shell_viscosity()</span></code></a> before the solver is made, or an Abaqus deck
+(<a class="reference internal" href="explicit_abaqus_decks.html"><span class="doc">Reading Abaqus/Explicit decks</span></a>). Radioss decks do not get it. The increment becomes 6 % shorter with <span class="math notranslate nohighlight">\(b_1 = 0.06\)</span>. The energy is in <code class="docutils literal notranslate"><span class="pre">block.evd</span></code> and, as in the solid blocks, is part of
+<code class="docutils literal notranslate"><span class="pre">block.eint</span></code> and <code class="docutils literal notranslate"><span class="pre">ALLIE</span></code>; subtract it to compare with <code class="docutils literal notranslate"><span class="pre">ALLIE</span></code> of Abaqus.</p>
+<p id="abaqus-dn"><strong>The membrane damping dn beside it.</strong> Before, the shells of Abaqus decks had the 0.001 of Radioss as well. A free clip that vibrates shows the difference, as energy left after 48 ms over that of the start
+(<code class="docutils literal notranslate"><span class="pre">verif/crash/fuselage_drop/small_crush.py</span> <span class="pre">ring</span></code>):</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 46.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Free clip</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">dn</span> <span class="pre">=</span> <span class="pre">0.001</span></code></p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">dn</span> <span class="pre">=</span> <span class="pre">0</span></code></p></th>
+<th class="head"><p>Abaqus S4</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>with the bulk viscosity: energy left</p></td>
+<td><p>0.143</p></td>
+<td><p>0.143</p></td>
+<td><p>0.146</p></td>
+</tr>
+<tr class="row-odd"><td><p>with the bulk viscosity: viscous energy</p></td>
+<td><p>0.829</p></td>
+<td><p>0.857</p></td>
+<td><p>0.839</p></td>
+</tr>
+<tr class="row-even"><td><p>without it: energy left</p></td>
+<td><p>0.411</p></td>
+<td><p>1.02</p></td>
+<td><p>1.09</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Without viscosity Abaqus loses nothing, and only <code class="docutils literal notranslate"><span class="pre">dn</span> <span class="pre">=</span> <span class="pre">0</span></code> agrees with that. (The energy left counts the kinetic energy at the half increments, so it can pass 1.) Where shells fold plastically <code class="docutils literal notranslate"><span class="pre">dn</span></code> did next to nothing: the small crush model
+changes by less than its own scatter over three starts (internal energy 4336 to 4349 J before, 4337 to 4343 J after, at 36 ms, with the ties and the contact law of that time), the folding tube above by 0.1 J of 2612 J. No run became unstable, also not at the
+full increment of the elements.</p>
+<p>Cost of the compiled shells: 2 to 8 ms per increment for 150,000 shells on one thread (2 to 7 % of the element loop), the same for elements that have not moved yet
+(<code class="docutils literal notranslate"><span class="pre">verif/crash/fused/time_shell4fi.py</span> <span class="pre">--viscosity</span> <span class="pre">0,0.06</span></code>; Xeon node that others used too). The shorter increment costs another 6 %. The CUDA kernels have the term too; they were not run yet.</p>
+<p>A strip that vibrates along its length in its fourth mode shows the formula at work. After ten periods the energy should be <span class="math notranslate nohighlight">\(\exp(-b_1 L_e k \omega T)\)</span> of that at the start:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.model</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrashModel</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.plane_stress</span><span class="w"> </span><span class="kn">import</span> <span class="n">ElasticPlaneStress</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.shell4</span><span class="w"> </span><span class="kn">import</span> <span class="n">Shell4</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.shell_viscosity</span><span class="w"> </span><span class="kn">import</span> <span class="n">set_shell_viscosity</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.solver</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrashSolver</span>
+
+<span class="n">n</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">E</span><span class="p">,</span> <span class="n">rho</span> <span class="o">=</span> <span class="mi">40</span><span class="p">,</span> <span class="mf">10.</span><span class="p">,</span> <span class="mf">70000.</span><span class="p">,</span> <span class="mf">2.7e-9</span>                      <span class="c1"># a free strip of 40 squares; mm, t, s, MPa</span>
+<span class="n">X</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([(</span><span class="n">a</span> <span class="o">*</span> <span class="n">i</span><span class="p">,</span> <span class="n">a</span> <span class="o">*</span> <span class="n">j</span><span class="p">,</span> <span class="mf">0.</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)])</span>
+<span class="n">c</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">i</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">)])</span>
+<span class="n">k</span> <span class="o">=</span> <span class="mi">4</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="p">(</span><span class="n">n</span> <span class="o">*</span> <span class="n">a</span><span class="p">)</span>                                     <span class="c1"># fourth longitudinal mode, of frequency omega = k sqrt(E / rho)</span>
+<span class="n">omega</span> <span class="o">=</span> <span class="n">k</span> <span class="o">*</span> <span class="p">(</span><span class="n">E</span> <span class="o">/</span> <span class="n">rho</span><span class="p">)</span> <span class="o">**</span> <span class="mf">0.5</span>
+<span class="n">m</span> <span class="o">=</span> <span class="n">CrashModel</span><span class="p">(</span><span class="n">X0</span><span class="o">=</span><span class="n">X</span><span class="p">,</span> <span class="n">rot</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">X</span><span class="p">),</span> <span class="nb">bool</span><span class="p">),</span> <span class="n">blocks</span><span class="o">=</span><span class="p">[</span><span class="n">Shell4</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="mf">1.</span><span class="p">,</span> <span class="n">ElasticPlaneStress</span><span class="p">(</span><span class="n">E</span><span class="p">,</span> <span class="mf">0.</span><span class="p">,</span> <span class="n">rho</span><span class="p">))],</span> <span class="n">T</span><span class="o">=</span><span class="mi">10</span> <span class="o">*</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="n">omega</span><span class="p">)</span>
+<span class="n">m</span><span class="o">.</span><span class="n">v0</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">outer</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">k</span> <span class="o">*</span> <span class="n">X</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]),</span> <span class="p">(</span><span class="mf">1.</span><span class="p">,</span> <span class="mf">0.</span><span class="p">,</span> <span class="mf">0.</span><span class="p">))</span>          <span class="c1"># small: 1 mm/s</span>
+<span class="n">set_shell_viscosity</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="mf">0.06</span><span class="p">)</span>
+<span class="n">s</span> <span class="o">=</span> <span class="n">CrashSolver</span><span class="p">(</span><span class="n">m</span><span class="p">)</span>
+<span class="n">E0</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">E</span><span class="p">[</span><span class="s1">'ALLKE'</span><span class="p">]</span>
+<span class="k">while</span> <span class="n">s</span><span class="o">.</span><span class="n">t</span> <span class="o">&lt;</span> <span class="n">m</span><span class="o">.</span><span class="n">T</span> <span class="o">*</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="mf">1e-9</span><span class="p">):</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">step</span><span class="p">()</span>
+<span class="n">b</span> <span class="o">=</span> <span class="n">m</span><span class="o">.</span><span class="n">blocks</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+<span class="n">left</span> <span class="o">=</span> <span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">E</span><span class="p">[</span><span class="s1">'ALLKE'</span><span class="p">]</span> <span class="o">+</span> <span class="n">s</span><span class="o">.</span><span class="n">E</span><span class="p">[</span><span class="s1">'ALLIE'</span><span class="p">]</span> <span class="o">-</span> <span class="nb">float</span><span class="p">(</span><span class="n">b</span><span class="o">.</span><span class="n">evd</span><span class="o">.</span><span class="n">sum</span><span class="p">()))</span> <span class="o">/</span> <span class="n">E0</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'energy left </span><span class="si">%.4f</span><span class="s1">, theory </span><span class="si">%.4f</span><span class="s1">, viscous energy </span><span class="si">%.4f</span><span class="s1">'</span> <span class="o">%</span> <span class="p">(</span><span class="n">left</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="o">-</span><span class="mf">0.06</span> <span class="o">*</span> <span class="n">a</span> <span class="o">/</span> <span class="mi">2</span> <span class="o">**</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">k</span> <span class="o">*</span> <span class="n">omega</span> <span class="o">*</span> <span class="n">m</span><span class="o">.</span><span class="n">T</span><span class="p">),</span> <span class="nb">float</span><span class="p">(</span><span class="n">b</span><span class="o">.</span><span class="n">evd</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span> <span class="o">/</span> <span class="n">E0</span><span class="p">))</span>
+</pre></div>
+</div>
+<p>It prints <code class="docutils literal notranslate"><span class="pre">energy</span> <span class="pre">left</span> <span class="pre">0.4368,</span> <span class="pre">theory</span> <span class="pre">0.4328,</span> <span class="pre">viscous</span> <span class="pre">energy</span> <span class="pre">0.5631</span></code>.</p>
 </section>
 <section id="related-options">
 <h2>Related options<a class="headerlink" href="#related-options" title="Link to this heading">#</a></h2>
 <ul class="simple">
 <li><p>Drilling rotations: none by default, the penalty of Abaqus/Explicit
-(<code class="docutils literal notranslate"><span class="pre">drilling</span></code>) or, for QEPH, the formulation of Zhu and Zacharia
+(<code class="docutils literal notranslate"><span class="pre">drilling</span></code>, also in <code class="docutils literal notranslate"><span class="pre">Shell3</span></code>; for <code class="docutils literal notranslate"><span class="pre">Shell4FI</span></code> with <code class="docutils literal notranslate"><span class="pre">drill_model='nodal'</span></code>, <a class="reference internal" href="#shell4fi-drill"><span class="std std-ref">numbers</span></a>) or, for QEPH, the formulation of Zhu and Zacharia
 (<code class="docutils literal notranslate"><span class="pre">drilling_model='zhu'</span></code>), see <a class="reference internal" href="explicit_qeph_drilling.html#explicit-qeph-drilling"><span class="std std-ref">QEPH drilling rotations</span></a>.</p></li>
 <li><p>Laminates: a <a class="reference internal" href="_autosummary/crashproof.explicit.composite.html#crashproof.explicit.composite.LayeredSection" title="crashproof.explicit.composite.LayeredSection"><code class="xref py py-class docutils literal notranslate"><span class="pre">LayeredSection</span></code></a> as the
 material, see <a class="reference internal" href="composites.html"><span class="doc">Composites: layered shells and ply damage</span></a>.</p></li>
@@ -963,6 +1237,8 @@ and <a class="reference internal" href="composites.html"><span class="doc">Compo
 <section id="references">
 <h2>References<a class="headerlink" href="#references" title="Link to this heading">#</a></h2>
 <ul class="simple">
+<li><p>Dassault Systemes (2021). Abaqus 2021: Theory Guide, <em>Explicit dynamic analysis</em> and <em>Finite-strain shell element formulation</em>;
+Analysis Guide, <em>Explicit dynamic analysis</em>; Keywords Guide, <em>BULK VISCOSITY</em>.</p></li>
 <li><p>Belytschko, T., Lin, J. I. and Tsay, C.-S. (1984). Explicit algorithms
 for the nonlinear dynamics of shells. Computer Methods in Applied
 Mechanics and Engineering, 42(2), 225-251.
@@ -1039,6 +1315,7 @@ Computations, 1(1), 77-88. <a class="reference external" href="https://doi.org/1
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#shells-with-one-in-plane-point">Shells with one in-plane point</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#fully-integrated-shell">Fully integrated shell</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#linear-bulk-viscosity">Linear bulk viscosity</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#related-options">Related options</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#references">References</a></li>
 </ul>

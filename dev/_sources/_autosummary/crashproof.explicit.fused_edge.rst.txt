@@ -1,0 +1,6 @@
+﻿crashproof.explicit.fused\_edge
+===============================
+
+.. automodule:: crashproof.explicit.fused_edge
+    :members:
+    :show-inheritance:

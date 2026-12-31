@@ -1,0 +1,6 @@
+﻿crashproof.explicit.near\_contact
+=================================
+
+.. automodule:: crashproof.explicit.near_contact
+    :members:
+    :show-inheritance:

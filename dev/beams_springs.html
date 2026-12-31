@@ -345,6 +345,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="verification.html">
     Verification
   </a>
@@ -685,6 +692,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="verification.html">
     Verification
   </a>
@@ -1004,6 +1018,160 @@ those of OpenRadioss by up to 2e-4 in the single-element cases, and agreed to 3e
 closer.</p>
 <p>In the energy of central differences a fluctuation of a few percent at 0.9 of the stable step is normal; it falls with the square of the step.
 Small damping (<code class="docutils literal notranslate"><span class="pre">df=0.01</span></code>, the default of <code class="docutils literal notranslate"><span class="pre">Beam</span></code>) removes high-frequency vibrations. It is no longer needed to hold the energy.</p>
+</section>
+<section id="linear-bulk-viscosity">
+<span id="line-bulk-viscosity"></span><h3>Linear bulk viscosity<a class="headerlink" href="#linear-bulk-viscosity" title="Link to this heading">#</a></h3>
+<p>Abaqus/Explicit has its linear bulk viscosity in all elements, beams and trusses too, on by default. The four blocks here can have it as the shells have
+theirs (<a class="reference internal" href="shells.html#shell-bulk-viscosity"><span class="std std-ref">Linear bulk viscosity</span></a>; <a class="reference internal" href="_autosummary/crashproof.explicit.line_viscosity.html#module-crashproof.explicit.line_viscosity" title="crashproof.explicit.line_viscosity"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.line_viscosity</span></code></a>). The axial strain rate gives a viscous stress,</p>
+<div class="math notranslate nohighlight">
+\[\sigma_v = b_1\, \rho\, c\, L\, \dot\varepsilon, \qquad c = \sqrt{E / \rho}, \qquad b_1 = 0.06 ,\]</div>
+<p>with the current length <span class="math notranslate nohighlight">\(L\)</span> and density <span class="math notranslate nohighlight">\(\rho = \rho_0 L_0 / L\)</span>. A truss gets an axial force <span class="math notranslate nohighlight">\(A \sigma_v\)</span>. A beam gets an axial force from the strain rate of its centroid
+and a bending moment from each curvature rate. Shear, torsion and rigid motion give nothing. A wave of the frequency <span class="math notranslate nohighlight">\(\omega\)</span> and the wave number <span class="math notranslate nohighlight">\(k\)</span> loses its energy at the rate <span class="math notranslate nohighlight">\(b_1 L k \omega\)</span>: the
+waves as short as the elements go first.</p>
+<div class="pst-scrollable-table-container"><table class="table" id="id1">
+<caption><span class="caption-text">What is in the manuals of Abaqus 2021, and what was measured on 138 single elements</span><a class="headerlink" href="#id1" title="Link to this table">#</a></caption>
+<colgroup>
+<col style="width: 36.0%" />
+<col style="width: 20.0%" />
+<col style="width: 44.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Quantity</p></th>
+<th class="head"><p>Documented</p></th>
+<th class="head"><p>Measured</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Form <span class="math notranslate nohighlight">\(b_1 \rho c L \dot\varepsilon\)</span>, default 0.06, in all elements, energy <code class="docutils literal notranslate"><span class="pre">ALLVD</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>confirmed for T3D2, B31, B32</p></td>
+</tr>
+<tr class="row-odd"><td><p>Stable increment times <span class="math notranslate nohighlight">\(\sqrt{1 + b_1^2} - b_1\)</span></p></td>
+<td><p>yes</p></td>
+<td><p>confirmed</p></td>
+</tr>
+<tr class="row-even"><td><p>Wave speed</p></td>
+<td><p>that of the material</p></td>
+<td><p><span class="math notranslate nohighlight">\(\sqrt{E/\rho}\)</span> of a bar, for every Poisson’s ratio</p></td>
+</tr>
+<tr class="row-odd"><td><p>Bending</p></td>
+<td><p>for shells only</p></td>
+<td><p><span class="math notranslate nohighlight">\(M_v = b_1 \rho c L I \dot\kappa\)</span> about each axis; the offset of the centroid counts, the product of inertia about it does not</p></td>
+</tr>
+<tr class="row-even"><td><p>Shear and torsion; quadratic term</p></td>
+<td><p>no</p></td>
+<td><p>none</p></td>
+</tr>
+<tr class="row-odd"><td><p>Length in B32</p></td>
+<td><p>no</p></td>
+<td><p><span class="math notranslate nohighlight">\(L / \sqrt 6\)</span> at each of the two Gauss points</p></td>
+</tr>
+<tr class="row-even"><td><p>Factor of <code class="docutils literal notranslate"><span class="pre">*SECTION</span> <span class="pre">CONTROLS</span></code></p></td>
+<td><p>for section controls in general</p></td>
+<td><p>used by T3D2, without effect on B31</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The blocks that the reader makes give the measured power within 1.5e-4 for these, 1.3 % for rectangles, 1.6 % (beams) and 6 % (T3D2) in a stretch of 30 % (<code class="docutils literal notranslate"><span class="pre">verif/crash/line_viscosity/single.py</span></code>).
+Two things are not reproduced:</p>
+<ul class="simple">
+<li><p>in plastic flow Abaqus takes a lower wave speed; its power was 0.33 to 0.45 of ours in two cases of a B31 with a circular section and 0.95 in two of a T3D2;</p></li>
+<li><p>PIPE31 has 0.72 to 0.81 of our power in Abaqus at <span class="math notranslate nohighlight">\(\nu \ge 0.3\)</span> and the same at <span class="math notranslate nohighlight">\(\nu = 0\)</span>; we found no rule for it. A B31 with a pipe section has the full one.</p></li>
+</ul>
+<p>The term is off unless asked for: <a class="reference internal" href="_autosummary/crashproof.explicit.line_viscosity.html#crashproof.explicit.line_viscosity.set_line_viscosity" title="crashproof.explicit.line_viscosity.set_line_viscosity"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_line_viscosity()</span></code></a> before the solver is made, or an Abaqus deck
+(<a class="reference internal" href="explicit_abaqus_decks.html"><span class="doc">Reading Abaqus/Explicit decks</span></a>). Radioss decks do not get it; they have <code class="docutils literal notranslate"><span class="pre">dm</span></code> and <code class="docutils literal notranslate"><span class="pre">df</span></code>. Where a beam or a truss governs the increment, it becomes 6 % shorter, 8 to 10 % with an L section, whose offset and product of inertia couple the modes. The energy is in <code class="docutils literal notranslate"><span class="pre">block.evd</span></code> and part of
+<code class="docutils literal notranslate"><span class="pre">block.eint</span></code> and <code class="docutils literal notranslate"><span class="pre">ALLIE</span></code>; subtract it to compare with <code class="docutils literal notranslate"><span class="pre">ALLIE</span></code> of Abaqus. The section forces do not contain the viscosity. <code class="docutils literal notranslate"><span class="pre">Truss</span></code>, <code class="docutils literal notranslate"><span class="pre">Beam</span></code> and <code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code> have it compiled too; the
+CUDA kernels were not run yet.</p>
+<p>A free square frame of 40 <code class="docutils literal notranslate"><span class="pre">B31</span></code> (rods of radius 5 mm, elements of 20 mm) with small random velocities shows what it does in a structure
+(<code class="docutils literal notranslate"><span class="pre">verif/crash/line_viscosity/frame.py</span></code>). Energy left, and viscous energy, over the kinetic energy of the start:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 12.0%" />
+<col style="width: 12.0%" />
+<col style="width: 12.0%" />
+<col style="width: 12.0%" />
+<col style="width: 12.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>time, ms</p></th>
+<th class="head"><p>2.5</p></th>
+<th class="head"><p>5</p></th>
+<th class="head"><p>10</p></th>
+<th class="head"><p>15</p></th>
+<th class="head"><p>20</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>crashproof, <span class="math notranslate nohighlight">\(b_1 = 0.06\)</span>: left</p></td>
+<td><p>0.239</p></td>
+<td><p>0.189</p></td>
+<td><p>0.155</p></td>
+<td><p>0.137</p></td>
+<td><p>0.126</p></td>
+</tr>
+<tr class="row-odd"><td><p>Abaqus: left</p></td>
+<td><p>0.261</p></td>
+<td><p>0.198</p></td>
+<td><p>0.157</p></td>
+<td><p>0.137</p></td>
+<td><p>0.126</p></td>
+</tr>
+<tr class="row-even"><td><p>crashproof: viscous</p></td>
+<td><p>0.761</p></td>
+<td><p>0.812</p></td>
+<td><p>0.845</p></td>
+<td><p>0.863</p></td>
+<td><p>0.874</p></td>
+</tr>
+<tr class="row-odd"><td><p>Abaqus: viscous</p></td>
+<td><p>0.740</p></td>
+<td><p>0.802</p></td>
+<td><p>0.843</p></td>
+<td><p>0.862</p></td>
+<td><p>0.874</p></td>
+</tr>
+<tr class="row-even"><td><p>crashproof without it, as before: left</p></td>
+<td><p>1.00</p></td>
+<td><p>1.00</p></td>
+<td><p>1.00</p></td>
+<td><p>1.00</p></td>
+<td><p>1.00</p></td>
+</tr>
+<tr class="row-odd"><td><p>Abaqus, <code class="docutils literal notranslate"><span class="pre">*BULK</span> <span class="pre">VISCOSITY</span></code> 0, 0: left</p></td>
+<td><p>1.03</p></td>
+<td><p>1.04</p></td>
+<td><p>1.06</p></td>
+<td><p>1.05</p></td>
+<td><p>1.04</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The fourth longitudinal mode of a free bar, over ten periods, against the rate above:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.line_viscosity</span><span class="w"> </span><span class="kn">import</span> <span class="n">set_line_viscosity</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.model</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrashModel</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.solver</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrashSolver</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.truss</span><span class="w"> </span><span class="kn">import</span> <span class="n">Truss</span>
+
+<span class="n">n</span><span class="p">,</span> <span class="n">L</span><span class="p">,</span> <span class="n">E</span><span class="p">,</span> <span class="n">rho</span> <span class="o">=</span> <span class="mi">40</span><span class="p">,</span> <span class="mf">10.</span><span class="p">,</span> <span class="mf">70000.</span><span class="p">,</span> <span class="mf">2.7e-9</span>                      <span class="c1"># 40 trusses of 10 mm; mm, t, s, MPa</span>
+<span class="n">X</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">outer</span><span class="p">(</span><span class="n">L</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">),</span> <span class="p">(</span><span class="mf">1.</span><span class="p">,</span> <span class="mf">0.</span><span class="p">,</span> <span class="mf">0.</span><span class="p">))</span>
+<span class="n">k</span> <span class="o">=</span> <span class="mi">4</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="p">(</span><span class="n">n</span> <span class="o">*</span> <span class="n">L</span><span class="p">)</span>
+<span class="n">omega</span> <span class="o">=</span> <span class="n">k</span> <span class="o">*</span> <span class="p">(</span><span class="n">E</span> <span class="o">/</span> <span class="n">rho</span><span class="p">)</span> <span class="o">**</span> <span class="mf">0.5</span>
+<span class="n">m</span> <span class="o">=</span> <span class="n">CrashModel</span><span class="p">(</span><span class="n">X0</span><span class="o">=</span><span class="n">X</span><span class="p">,</span> <span class="n">blocks</span><span class="o">=</span><span class="p">[</span><span class="n">Truss</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">c_</span><span class="p">[:</span><span class="n">n</span><span class="p">,</span> <span class="mi">1</span><span class="p">:</span><span class="n">n</span> <span class="o">+</span> <span class="mi">1</span><span class="p">],</span> <span class="mf">5.</span><span class="p">,</span> <span class="n">E</span><span class="p">,</span> <span class="mf">0.3</span><span class="p">,</span> <span class="n">rho</span><span class="p">)],</span> <span class="n">T</span><span class="o">=</span><span class="mi">10</span> <span class="o">*</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="n">omega</span><span class="p">)</span>
+<span class="n">m</span><span class="o">.</span><span class="n">v0</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">outer</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">k</span> <span class="o">*</span> <span class="n">X</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]),</span> <span class="p">(</span><span class="mf">1.</span><span class="p">,</span> <span class="mf">0.</span><span class="p">,</span> <span class="mf">0.</span><span class="p">))</span>          <span class="c1"># small: 1 mm/s</span>
+<span class="n">set_line_viscosity</span><span class="p">(</span><span class="n">m</span><span class="p">,</span> <span class="mf">0.06</span><span class="p">)</span>
+<span class="n">s</span> <span class="o">=</span> <span class="n">CrashSolver</span><span class="p">(</span><span class="n">m</span><span class="p">)</span>
+<span class="n">E0</span> <span class="o">=</span> <span class="n">s</span><span class="o">.</span><span class="n">E</span><span class="p">[</span><span class="s1">'ALLKE'</span><span class="p">]</span>
+<span class="k">while</span> <span class="n">s</span><span class="o">.</span><span class="n">t</span> <span class="o">&lt;</span> <span class="n">m</span><span class="o">.</span><span class="n">T</span> <span class="o">*</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="mf">1e-9</span><span class="p">):</span>
+    <span class="n">s</span><span class="o">.</span><span class="n">step</span><span class="p">()</span>
+<span class="n">evd</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">m</span><span class="o">.</span><span class="n">blocks</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">evd</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'energy left </span><span class="si">%.4f</span><span class="s1">, theory </span><span class="si">%.4f</span><span class="s1">, viscous energy </span><span class="si">%.4f</span><span class="s1">'</span> <span class="o">%</span> <span class="p">((</span><span class="n">s</span><span class="o">.</span><span class="n">E</span><span class="p">[</span><span class="s1">'ALLKE'</span><span class="p">]</span> <span class="o">+</span> <span class="n">s</span><span class="o">.</span><span class="n">E</span><span class="p">[</span><span class="s1">'ALLIE'</span><span class="p">]</span> <span class="o">-</span> <span class="n">evd</span><span class="p">)</span> <span class="o">/</span> <span class="n">E0</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="o">-</span><span class="mf">0.06</span> <span class="o">*</span> <span class="n">L</span> <span class="o">*</span> <span class="n">k</span> <span class="o">*</span> <span class="n">omega</span> <span class="o">*</span> <span class="n">m</span><span class="o">.</span><span class="n">T</span><span class="p">),</span> <span class="n">evd</span> <span class="o">/</span> <span class="n">E0</span><span class="p">))</span>
+</pre></div>
+</div>
+<p>It prints <code class="docutils literal notranslate"><span class="pre">energy</span> <span class="pre">left</span> <span class="pre">0.3096,</span> <span class="pre">theory</span> <span class="pre">0.3059,</span> <span class="pre">viscous</span> <span class="pre">energy</span> <span class="pre">0.6904</span></code>.</p>
 </section>
 <section id="rotary-inertia">
 <h3>Rotary inertia<a class="headerlink" href="#rotary-inertia" title="Link to this heading">#</a></h3>
@@ -1517,6 +1685,7 @@ Methods in Engineering, 11(1), 65-84.
 <a class="reference external" href="https://doi.org/10.1002/nme.1620110108">https://doi.org/10.1002/nme.1620110108</a></p></li>
 <li><p>Dassault Systemes (2016). Abaqus Theory Guide, 3.5.2 “Beam element formulation”;
 Abaqus Analysis User’s Guide, 35.5.1 “Element end release”.</p></li>
+<li><p>Dassault Systemes (2021). Abaqus 2021: Analysis Guide, <em>Explicit dynamic analysis</em>; Keywords Guide, <em>BULK VISCOSITY</em>.</p></li>
 <li><p>Johnson, G. R. and Cook, W. H. (1985). Fracture characteristics of three metals
 subjected to various strains, strain rates, temperatures and pressures.
 Engineering Fracture Mechanics, 21(1), 31-48.
@@ -1580,6 +1749,7 @@ Engineering Fracture Mechanics, 21(1), 31-48.
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#quadratic-beam">Quadratic beam</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#axes-of-the-shear-forces">Axes of the shear forces</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#energy-in-long-runs">Energy in long runs</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#linear-bulk-viscosity">Linear bulk viscosity</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#rotary-inertia">Rotary inertia</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#released-ends-hinges">Released ends (hinges)</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#sections">Sections</a></li>

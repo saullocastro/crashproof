@@ -343,6 +343,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="verification.html">
     Verification
   </a>
@@ -683,6 +690,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="verification.html">
     Verification
   </a>
@@ -849,7 +863,13 @@
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.contact_audit.html">crashproof.explicit.contact_audit</a></li>
+<li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.increment_penalty.html">crashproof.explicit.increment_penalty</a></li>
+<li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.border_points.html">crashproof.explicit.border_points</a></li>
+<li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.edge_contact.html">crashproof.explicit.edge_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.fused_edge.html">crashproof.explicit.fused_edge</a></li>
+<li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.near_contact.html">crashproof.explicit.near_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
 </ul>
@@ -865,6 +885,9 @@
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
+<li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1177,8 +1200,26 @@ through the <code class="docutils literal notranslate"><span class="pre">fused</
 <tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.contact_audit.html#module-crashproof.explicit.contact_audit" title="crashproof.explicit.contact_audit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.contact_audit</span></code></a></p></td>
 <td><p>Energy audit of the penalty contact (crashproof.explicit.contact_audit)</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.fused_rigid.html#module-crashproof.explicit.fused_rigid" title="crashproof.explicit.fused_rigid"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.fused_rigid</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.increment_penalty.html#module-crashproof.explicit.increment_penalty" title="crashproof.explicit.increment_penalty"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.increment_penalty</span></code></a></p></td>
+<td><p>Penalty stiffness of a contact that follows the increment, after observations of the general contact of Abaqus/Explicit</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.border_points.html#module-crashproof.explicit.border_points" title="crashproof.explicit.border_points"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.border_points</span></code></a></p></td>
+<td><p>Contact points of the nodes on the border of a shell (crashproof.explicit.border_points)</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.edge_contact.html#module-crashproof.explicit.edge_contact" title="crashproof.explicit.edge_contact"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.edge_contact</span></code></a></p></td>
+<td><p>Edge-to-edge contact with a memory per pair (crashproof.explicit.edge_contact)</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.fused_edge.html#module-crashproof.explicit.fused_edge" title="crashproof.explicit.fused_edge"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.fused_edge</span></code></a></p></td>
+<td><p>Compiled edge contact (crashproof.explicit.fused_edge)</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.near_contact.html#module-crashproof.explicit.near_contact" title="crashproof.explicit.near_contact"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.near_contact</span></code></a></p></td>
+<td><p>Motion of the nodes of a contact (crashproof.explicit.near_contact)</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.fused_rigid.html#module-crashproof.explicit.fused_rigid" title="crashproof.explicit.fused_rigid"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.fused_rigid</span></code></a></p></td>
 <td><p>Compiled rigid bodies (crashproof.explicit.fused_rigid)</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.fused_step.html#module-crashproof.explicit.fused_step" title="crashproof.explicit.fused_step"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.fused_step</span></code></a></p></td>
+<td><p>Compiled nodal loops of the increment on the CPU</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.fused_tied.html#module-crashproof.explicit.fused_tied" title="crashproof.explicit.fused_tied"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.fused_tied</span></code></a></p></td>
 <td><p>Compiled tied interface (crashproof.explicit.fused_tied)</p></td>
@@ -1227,10 +1268,19 @@ through the <code class="docutils literal notranslate"><span class="pre">fused</
 <tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.section_shear.html#module-crashproof.explicit.section_shear" title="crashproof.explicit.section_shear"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.section_shear</span></code></a></p></td>
 <td><p>Transverse shear stiffness of layered shells (crashproof.explicit.section_shear)</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.quasi_static.html#module-crashproof.explicit.quasi_static" title="crashproof.explicit.quasi_static"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.quasi_static</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.shell_viscosity.html#module-crashproof.explicit.shell_viscosity" title="crashproof.explicit.shell_viscosity"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.shell_viscosity</span></code></a></p></td>
+<td><p>Bulk viscosity of shells (crashproof.explicit.shell_viscosity)</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.line_viscosity.html#module-crashproof.explicit.line_viscosity" title="crashproof.explicit.line_viscosity"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.line_viscosity</span></code></a></p></td>
+<td><p>Bulk viscosity of beams and trusses (crashproof.explicit.line_viscosity)</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.step_bound.html#module-crashproof.explicit.step_bound" title="crashproof.explicit.step_bound"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.step_bound</span></code></a></p></td>
+<td><p>Closer bound of the element time step (crashproof.explicit.step_bound)</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.quasi_static.html#module-crashproof.explicit.quasi_static" title="crashproof.explicit.quasi_static"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.quasi_static</span></code></a></p></td>
 <td><p>Quasi-static assessment of an explicit run (crashproof.explicit.quasi_static)</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.modes.html#module-crashproof.explicit.modes" title="crashproof.explicit.modes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.modes</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.modes.html#module-crashproof.explicit.modes" title="crashproof.explicit.modes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.modes</span></code></a></p></td>
 <td><p>Lowest natural frequencies of a model (crashproof.explicit.modes)</p></td>
 </tr>
 </tbody>

@@ -345,6 +345,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../verification.html">
     Verification
   </a>
@@ -685,6 +692,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../verification.html">
     Verification
   </a>
@@ -851,7 +865,13 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_audit.html">crashproof.explicit.contact_audit</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.increment_penalty.html">crashproof.explicit.increment_penalty</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.border_points.html">crashproof.explicit.border_points</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.edge_contact.html">crashproof.explicit.edge_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_edge.html">crashproof.explicit.fused_edge</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.near_contact.html">crashproof.explicit.near_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
 </ul>
@@ -867,6 +887,9 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1207,7 +1230,7 @@ compiled (see <a class="reference internal" href="crashproof.explicit.cohesive.h
 <dl class="py class">
 <dt class="sig sig-object py" id="crashproof.explicit.fused_solid.FusedHex8R">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.fused_solid.</span></span><span class="sig-name descname"><span class="pre">FusedHex8R</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">conn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">material</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hourglass</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'viscous'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">h</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hq</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">100.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.05</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dn</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">icpre</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stress_update</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'corotational'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gradient</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'fb'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bulk_viscosity</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(0.05,</span> <span class="pre">1.1)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bv_form</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'radioss'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">length</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'fb'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hg_plastic</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'tangent'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hg_min</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.03</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">time_step</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'auto'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bv_energy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'end'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_solid.FusedHex8R" title="Link to this definition">#</a></dt>
-<dd><p>Bases: <a class="reference internal" href="crashproof.explicit.hex8r.html#crashproof.explicit.hex8r.Hex8R" title="crashproof.explicit.hex8r.Hex8R"><code class="xref py py-class docutils literal notranslate"><span class="pre">Hex8R</span></code></a></p>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">_FusedLoops</span></code>, <a class="reference internal" href="crashproof.explicit.hex8r.html#crashproof.explicit.hex8r.Hex8R" title="crashproof.explicit.hex8r.Hex8R"><code class="xref py py-class docutils literal notranslate"><span class="pre">Hex8R</span></code></a></p>
 <p><a class="reference internal" href="crashproof.explicit.hex8r.html#crashproof.explicit.hex8r.Hex8R" title="crashproof.explicit.hex8r.Hex8R"><code class="xref py py-class docutils literal notranslate"><span class="pre">Hex8R</span></code></a> with compiled <code class="docutils literal notranslate"><span class="pre">forces</span></code> (same parameters)</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.fused_solid.FusedHex8R.forces">
@@ -1378,7 +1401,7 @@ of <code class="docutils literal notranslate"><span class="pre">solver</span></c
 <dl class="py class">
 <dt class="sig sig-object py" id="crashproof.explicit.fused_solid.FusedTet4">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.fused_solid.</span></span><span class="sig-name descname"><span class="pre">FusedTet4</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">conn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">material</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pressure</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'element'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stress_update</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'jaumann'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bulk_viscosity</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(0.06,</span> <span class="pre">1.2)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bv_form</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'abaqus'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">erosion</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'any'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bv_energy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'end'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_solid.FusedTet4" title="Link to this definition">#</a></dt>
-<dd><p>Bases: <a class="reference internal" href="crashproof.explicit.tetpenta.html#crashproof.explicit.tetpenta.Tet4" title="crashproof.explicit.tetpenta.Tet4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet4</span></code></a></p>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">_FusedLoops</span></code>, <a class="reference internal" href="crashproof.explicit.tetpenta.html#crashproof.explicit.tetpenta.Tet4" title="crashproof.explicit.tetpenta.Tet4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet4</span></code></a></p>
 <p><a class="reference internal" href="crashproof.explicit.tetpenta.html#crashproof.explicit.tetpenta.Tet4" title="crashproof.explicit.tetpenta.Tet4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet4</span></code></a> with compiled <code class="docutils literal notranslate"><span class="pre">forces</span></code> and <code class="docutils literal notranslate"><span class="pre">stable_dt_current</span></code></p>
 <p>The parameters are those of the torch block. <code class="docutils literal notranslate"><span class="pre">pressure</span> <span class="pre">=</span> <span class="pre">'element'</span></code> runs the Tet4 kernel,
 <code class="docutils literal notranslate"><span class="pre">pressure</span> <span class="pre">=</span> <span class="pre">'nodal'</span></code> the point-solid kernel of <a class="reference internal" href="#crashproof.explicit.fused_solid.FusedTet10M" title="crashproof.explicit.fused_solid.FusedTet10M"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedTet10M</span></code></a> with the nodal average

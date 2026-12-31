@@ -343,6 +343,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="verification.html">
     Verification
   </a>
@@ -678,6 +685,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="explicit_verification.html">
     Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
   </a>
 </li>
 
@@ -1527,7 +1541,31 @@ beam, tabulated hardening.</p>
 <td><p>no (refused)</p></td>
 <td><p>Design checks; <code class="docutils literal notranslate"><span class="pre">test_failure_index</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>Transverse shear stiffness of a layered shell from its plies</p></td>
+<tr class="row-even"><td><p>Linear bulk viscosity of shells, membrane and bending</p></td>
+<td><p>–</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">*BULK</span> <span class="pre">VISCOSITY</span></code>, <code class="docutils literal notranslate"><span class="pre">*SECTION</span> <span class="pre">CONTROLS</span></code>; on by default</p></td>
+<td><p><a class="reference internal" href="_autosummary/crashproof.explicit.shell_viscosity.html#crashproof.explicit.shell_viscosity.set_shell_viscosity" title="crashproof.explicit.shell_viscosity.set_shell_viscosity"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_shell_viscosity()</span></code></a></p></td>
+<td><p>yes (CUDA not run yet)</p></td>
+<td><p>yes</p></td>
+<td><p>412 single elements, a folded column; <code class="docutils literal notranslate"><span class="pre">test_shell_viscosity</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Linear bulk viscosity of beams and trusses, axial and bending</p></td>
+<td><p>–</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">*BULK</span> <span class="pre">VISCOSITY</span></code>; on by default</p></td>
+<td><p><a class="reference internal" href="_autosummary/crashproof.explicit.line_viscosity.html#crashproof.explicit.line_viscosity.set_line_viscosity" title="crashproof.explicit.line_viscosity.set_line_viscosity"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_line_viscosity()</span></code></a></p></td>
+<td><p>yes, not <code class="docutils literal notranslate"><span class="pre">QuadraticBeam</span></code> (CUDA not run yet)</p></td>
+<td><p>yes</p></td>
+<td><p>138 single elements; <code class="docutils literal notranslate"><span class="pre">test_line_viscosity</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Closer bound of the element time step: solids and layered shells</p></td>
+<td><p>–</p></td>
+<td><p>–</p></td>
+<td><p><a class="reference internal" href="_autosummary/crashproof.explicit.step_bound.html#crashproof.explicit.step_bound.set_step_bound" title="crashproof.explicit.step_bound.set_step_bound"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_step_bound()</span></code></a></p></td>
+<td><p>yes (CUDA not run yet)</p></td>
+<td><p>yes, with contacts refused</p></td>
+<td><p>eigenvalues of single elements and small meshes; <code class="docutils literal notranslate"><span class="pre">test_step_bound</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Transverse shear stiffness of a layered shell from its plies</p></td>
 <td><p>–</p></td>
 <td><p>composite shell sections, <code class="docutils literal notranslate"><span class="pre">*TRANSVERSE</span> <span class="pre">SHEAR</span> <span class="pre">STIFFNESS</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">shear_factor='section'</span></code>; <a class="reference internal" href="_autosummary/crashproof.explicit.section_shear.html#module-crashproof.explicit.section_shear" title="crashproof.explicit.section_shear"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.section_shear</span></code></a></p></td>
@@ -1535,7 +1573,7 @@ beam, tabulated hardening.</p>
 <td><p>yes</p></td>
 <td><p>sandwich beam with shear; <code class="docutils literal notranslate"><span class="pre">test_section_shear</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>Delamination and core shear in the strength assessment</p></td>
+<tr class="row-even"><td><p>Delamination and core shear in the strength assessment</p></td>
 <td><p>–</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">TSHR13</span></code>, <code class="docutils literal notranslate"><span class="pre">TSHR23</span></code> (stresses)</p></td>
 <td><p>rules <code class="docutils literal notranslate"><span class="pre">'interlaminar'</span></code>, <code class="docutils literal notranslate"><span class="pre">'core_shear'</span></code>; <a class="reference internal" href="_autosummary/crashproof.explicit.interlaminar.html#crashproof.explicit.interlaminar.TransverseShear" title="crashproof.explicit.interlaminar.TransverseShear"><code class="xref py py-class docutils literal notranslate"><span class="pre">TransverseShear</span></code></a></p></td>
@@ -1543,7 +1581,7 @@ beam, tabulated hardening.</p>
 <td><p>no (refused)</p></td>
 <td><p>Pagano (1969); <code class="docutils literal notranslate"><span class="pre">test_interlaminar</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>Quasi-static assessment</p></td>
+<tr class="row-odd"><td><p>Quasi-static assessment</p></td>
 <td><p>–</p></td>
 <td><p>–</p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.quasi_static.html#crashproof.explicit.quasi_static.QuasiStatic" title="crashproof.explicit.quasi_static.QuasiStatic"><code class="xref py py-class docutils literal notranslate"><span class="pre">QuasiStatic</span></code></a></p></td>
@@ -1551,7 +1589,7 @@ beam, tabulated hardening.</p>
 <td><p>no (refused)</p></td>
 <td><p>Design checks; <code class="docutils literal notranslate"><span class="pre">test_quasi_static</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>Natural frequencies of the current state</p></td>
+<tr class="row-even"><td><p>Natural frequencies of the current state</p></td>
 <td><p>–</p></td>
 <td><p>–</p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.modes.html#crashproof.explicit.modes.lowest_modes" title="crashproof.explicit.modes.lowest_modes"><code class="xref py py-func docutils literal notranslate"><span class="pre">lowest_modes()</span></code></a></p></td>
@@ -1559,7 +1597,7 @@ beam, tabulated hardening.</p>
 <td><p>no (refused)</p></td>
 <td><p>Design checks; <code class="docutils literal notranslate"><span class="pre">test_modes</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>Design study: designs, execution, tables, effects, surfaces, Pareto front (<a class="reference internal" href="design_studies.html"><span class="doc">Design studies</span></a>)</p></td>
+<tr class="row-odd"><td><p>Design study: designs, execution, tables, effects, surfaces, Pareto front (<a class="reference internal" href="design_studies.html"><span class="doc">Design studies</span></a>)</p></td>
 <td><p>placeholders</p></td>
 <td><p>placeholders</p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.study.driver.html#crashproof.study.driver.Study" title="crashproof.study.driver.Study"><code class="xref py py-class docutils literal notranslate"><span class="pre">Study</span></code></a></p></td>
@@ -1567,7 +1605,7 @@ beam, tabulated hardening.</p>
 <td><p>no; one design per process</p></td>
 <td><p>Closed forms; <code class="docutils literal notranslate"><span class="pre">test_study</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>Batch of several models with one time increment, or each with its own (<a class="reference internal" href="batching.html"><span class="doc">Batching</span></a>)</p></td>
+<tr class="row-even"><td><p>Batch of several models with one time increment, or each with its own (<a class="reference internal" href="batching.html"><span class="doc">Batching</span></a>)</p></td>
 <td><p>–</p></td>
 <td><p>–</p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.batch_models.html#crashproof.explicit.batch_models.BatchSolver" title="crashproof.explicit.batch_models.BatchSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">BatchSolver</span></code></a></p></td>
@@ -1575,7 +1613,7 @@ beam, tabulated hardening.</p>
 <td><p>no</p></td>
 <td><p>Own runs; <code class="docutils literal notranslate"><span class="pre">test_batch_models</span></code>, <code class="docutils literal notranslate"><span class="pre">test_batch_device</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>VTK files</p></td>
+<tr class="row-odd"><td><p>VTK files</p></td>
 <td><p>–</p></td>
 <td><p>–</p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.vtk_out.html#crashproof.explicit.vtk_out.VTKWriter" title="crashproof.explicit.vtk_out.VTKWriter"><code class="xref py py-class docutils literal notranslate"><span class="pre">VTKWriter</span></code></a></p></td>

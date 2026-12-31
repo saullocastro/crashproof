@@ -345,6 +345,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="verification.html">
     Verification
   </a>
@@ -685,6 +692,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="verification.html">
     Verification
   </a>
@@ -943,7 +957,16 @@ values of <code class="docutils literal notranslate"><span class="pre">*TRANSVER
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">S4</span></code>, <code class="docutils literal notranslate"><span class="pre">S3R</span></code>, <code class="docutils literal notranslate"><span class="pre">S3</span></code></p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.shell4fi.html#crashproof.explicit.shell4fi.Shell4FI" title="crashproof.explicit.shell4fi.Shell4FI"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4FI</span></code></a>,
 <a class="reference internal" href="_autosummary/crashproof.explicit.shell3.html#crashproof.explicit.shell3.Shell3" title="crashproof.explicit.shell3.Shell3"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell3</span></code></a> (approximated); <code class="docutils literal notranslate"><span class="pre">s4='qeph'</span></code> or <code class="docutils literal notranslate"><span class="pre">'shell4'</span></code> of the reader takes a shell with one point
-in the plane for <code class="docutils literal notranslate"><span class="pre">S4</span></code>, <a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.ShellQEPH" title="crashproof.explicit.shell4.ShellQEPH"><code class="xref py py-class docutils literal notranslate"><span class="pre">ShellQEPH</span></code></a> or <a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.Shell4" title="crashproof.explicit.shell4.Shell4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4</span></code></a>: cheaper</p></td>
+in the plane for <code class="docutils literal notranslate"><span class="pre">S4</span></code>, <a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.ShellQEPH" title="crashproof.explicit.shell4.ShellQEPH"><code class="xref py py-class docutils literal notranslate"><span class="pre">ShellQEPH</span></code></a> or <a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.Shell4" title="crashproof.explicit.shell4.Shell4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4</span></code></a>: cheaper.
+No shell of an Abaqus deck has the membrane damping <code class="docutils literal notranslate"><span class="pre">dn</span></code> of Radioss (<a class="reference internal" href="shells.html#abaqus-dn"><span class="std std-ref">the damping dn</span></a>).
+All have the drill penalty of Abaqus (<a class="reference internal" href="shells.html#shell4fi-drill"><span class="std std-ref">numbers</span></a>);
+<code class="docutils literal notranslate"><span class="pre">S4</span></code> has the transverse shear and the rotary inertia of Abaqus (<a class="reference internal" href="shells.html#shell4fi-abaqus-shear"><span class="std std-ref">numbers</span></a>)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">*SECTION</span> <span class="pre">CONTROLS</span></code>, eighth entry; <code class="docutils literal notranslate"><span class="pre">DRILL</span> <span class="pre">STIFFNESS</span></code></p></td>
+<td><p>factor of the drill penalty of <code class="docutils literal notranslate"><span class="pre">S4</span></code>, <code class="docutils literal notranslate"><span class="pre">S4R</span></code>, <code class="docutils literal notranslate"><span class="pre">S3</span></code> and <code class="docutils literal notranslate"><span class="pre">S3R</span></code>; <code class="docutils literal notranslate"><span class="pre">OFF</span></code> only for <code class="docutils literal notranslate"><span class="pre">S3RS</span></code> and <code class="docutils literal notranslate"><span class="pre">S4RS</span></code>, as in Abaqus</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">*CONTACT</span> <span class="pre">CONTROLS</span> <span class="pre">ASSIGNMENT,</span> <span class="pre">NODAL</span> <span class="pre">EROSION</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">NO</span></code> (default): the nodes of deleted elements stay in the general contact; <code class="docutils literal notranslate"><span class="pre">YES</span></code>: they leave it</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">*SHELL</span> <span class="pre">SECTION</span></code> on <code class="docutils literal notranslate"><span class="pre">SC8R</span></code></p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.tshell.html#crashproof.explicit.tshell.TShell8" title="crashproof.explicit.tshell.TShell8"><code class="xref py py-class docutils literal notranslate"><span class="pre">TShell8</span></code></a>, homogeneous only</p></td>
@@ -1047,7 +1070,8 @@ the same history with and without it)</p></td>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">*STEP</span></code>, <code class="docutils literal notranslate"><span class="pre">*DYNAMIC,</span> <span class="pre">EXPLICIT</span></code>, <code class="docutils literal notranslate"><span class="pre">*BULK</span> <span class="pre">VISCOSITY</span></code>, <code class="docutils literal notranslate"><span class="pre">*FIXED</span> <span class="pre">MASS</span>
 <span class="pre">SCALING</span></code> / <code class="docutils literal notranslate"><span class="pre">*VARIABLE</span> <span class="pre">MASS</span> <span class="pre">SCALING</span></code> (<code class="docutils literal notranslate"><span class="pre">DT</span></code>, <code class="docutils literal notranslate"><span class="pre">BELOW</span> <span class="pre">MIN</span></code>)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">T</span></code>, <code class="docutils literal notranslate"><span class="pre">dt_factor</span></code> (0.9 times <code class="docutils literal notranslate"><span class="pre">SCALE</span> <span class="pre">FACTOR</span></code>), bulk viscosity of
-the solids, <code class="docutils literal notranslate"><span class="pre">dt_min_target</span></code>; <code class="docutils literal notranslate"><span class="pre">DIRECT</span> <span class="pre">USER</span> <span class="pre">CONTROL</span></code> caps the
+the solids and, its linear part, of the shells, beams and trusses (0.06 and 1.2 without the keyword or its data line, times the factors of <code class="docutils literal notranslate"><span class="pre">*SECTION</span>
+<span class="pre">CONTROLS</span></code>, which beams do not use; <a class="reference internal" href="shells.html#shell-bulk-viscosity"><span class="std std-ref">Linear bulk viscosity</span></a>, <a class="reference internal" href="beams_springs.html#line-bulk-viscosity"><span class="std std-ref">Linear bulk viscosity</span></a>), <code class="docutils literal notranslate"><span class="pre">dt_min_target</span></code>; <code class="docutils literal notranslate"><span class="pre">DIRECT</span> <span class="pre">USER</span> <span class="pre">CONTROL</span></code> caps the
 increment</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">*BOUNDARY</span></code> (dofs, <code class="docutils literal notranslate"><span class="pre">ENCASTRE</span></code>, <code class="docutils literal notranslate"><span class="pre">PINNED</span></code>, <code class="docutils literal notranslate"><span class="pre">X/Y/ZSYMM</span></code>,
@@ -1066,7 +1090,7 @@ warning; checked)</p></td>
 <code class="docutils literal notranslate"><span class="pre">TIE</span></code>), <code class="docutils literal notranslate"><span class="pre">*TIE</span></code></p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.rbe.html#crashproof.explicit.rbe.RBE2" title="crashproof.explicit.rbe.RBE2"><code class="xref py py-class docutils literal notranslate"><span class="pre">RBE2</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.rbe.html#crashproof.explicit.rbe.RBE3" title="crashproof.explicit.rbe.RBE3"><code class="xref py py-class docutils literal notranslate"><span class="pre">RBE3</span></code></a>,
 <a class="reference internal" href="_autosummary/crashproof.explicit.tied.html#crashproof.explicit.tied.TiedType2" title="crashproof.explicit.tied.TiedType2"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedType2</span></code></a>: node to surface also for <code class="docutils literal notranslate"><span class="pre">TYPE=SURFACE</span> <span class="pre">TO</span> <span class="pre">SURFACE</span></code>; <code class="docutils literal notranslate"><span class="pre">NO</span> <span class="pre">ROTATION</span></code> -&gt;
-<code class="docutils literal notranslate"><span class="pre">free_rotation</span></code>; nodes outside the <code class="docutils literal notranslate"><span class="pre">POSITION</span> <span class="pre">TOLERANCE</span></code> are not tied (their number is in the report), nodes up to half an element beside the main surface
+<code class="docutils literal notranslate"><span class="pre">free_rotation</span></code>, pinned at the face of the main shell (<code class="docutils literal notranslate"><span class="pre">face</span></code>; <code class="docutils literal notranslate"><span class="pre">CONSTRAINT</span> <span class="pre">RATIO</span></code> is an error); nodes outside the <code class="docutils literal notranslate"><span class="pre">POSITION</span> <span class="pre">TOLERANCE</span></code> are not tied (their number is in the report), nodes up to half an element beside the main surface
 are (<a class="reference internal" href="_autosummary/crashproof.explicit.tie_groups.html#crashproof.explicit.tie_groups.surface_pairs" title="crashproof.explicit.tie_groups.surface_pairs"><code class="xref py py-func docutils literal notranslate"><span class="pre">surface_pairs()</span></code></a>); chains of ties, nodes tied twice and
 the pairs that the general contact leaves out: <a class="reference internal" href="_autosummary/crashproof.explicit.tie_groups.html#module-crashproof.explicit.tie_groups" title="crashproof.explicit.tie_groups"><code class="xref py py-mod docutils literal notranslate"><span class="pre">tie_groups</span></code></a>, <a class="reference internal" href="constraints.html"><span class="doc">Rigid bodies, constraints, ties and rigid walls</span></a></p></td>
 </tr>
@@ -1156,25 +1180,39 @@ initiation, tabular softening), BEAM-MPC fasteners, <code class="docutils litera
 <code class="docutils literal notranslate"><span class="pre">B31</span></code>, <code class="docutils literal notranslate"><span class="pre">PIPE31</span></code> and <code class="docutils literal notranslate"><span class="pre">B32</span></code> elements (<a class="reference internal" href="beams_springs.html"><span class="doc">Beams, trusses, springs and joints</span></a>).</p>
 <p><code class="docutils literal notranslate"><span class="pre">ROTARY</span> <span class="pre">INERTIA=ISOTROPIC</span></code> of beam sections is approximated by the inertia of the section; the default <code class="docutils literal notranslate"><span class="pre">EXACT</span></code> has one
 inertia for each axis in Abaqus and one for all axes here (<a class="reference internal" href="beams_springs.html"><span class="doc">Beams, trusses, springs and joints</span></a>, with the effect on vibrations).</p>
-<p>Beams and trusses take no part in the general contact (Abaqus includes their
-edges): reported as an approximation.</p>
+<p>Beams and trusses take part in the general contact with their edges, as round bars with the circle around the section (reported as an
+approximation); their nodes do not touch faces, which Abaqus checks too.</p>
 <p>Contact on tetrahedra and wedges: general contact (<code class="docutils literal notranslate"><span class="pre">ALL</span> <span class="pre">EXTERIOR</span></code>) takes
 their exterior faces, and element-based surfaces their listed faces, with the
 penalty stiffness <span class="math notranslate nohighlight">\(K S^2/V\)</span> of the face and its element; each of the four
 triangles of a ten-node face has <span class="math notranslate nohighlight">\(K S^2/(V/8)\)</span>, the volume of its
 sub-tetrahedron (<a class="reference internal" href="_autosummary/crashproof.explicit.tetpenta.html#crashproof.explicit.tetpenta.face_stiffness" title="crashproof.explicit.tetpenta.face_stiffness"><code class="xref py py-func docutils literal notranslate"><span class="pre">face_stiffness()</span></code></a>).</p>
 <p>General contact uses <a class="reference internal" href="_autosummary/crashproof.explicit.contact.html#crashproof.explicit.contact.Type25" title="crashproof.explicit.contact.Type25"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type25</span></code></a> with <code class="docutils literal notranslate"><span class="pre">penetration_jump='shift'</span></code> and
-<code class="docutils literal notranslate"><span class="pre">crossing='passage'</span></code>, which keep the energy when shells fold (<a class="reference internal" href="contact.html"><span class="doc">Penalty contact</span></a>), and nodes against surfaces only: the edge-to-edge
-contact of Abaqus has no counterpart in the reader.</p>
+<code class="docutils literal notranslate"><span class="pre">crossing='passage'</span></code>, which keep the energy when shells fold (<a class="reference internal" href="contact.html"><span class="doc">Penalty contact</span></a>), with the stiffness and the damping of Abaqus/Explicit 2021 (<code class="docutils literal notranslate"><span class="pre">istf=8</span></code>, measured in small runs), and an <a class="reference internal" href="_autosummary/crashproof.explicit.edge_contact.html#crashproof.explicit.edge_contact.EdgeContact" title="crashproof.explicit.edge_contact.EdgeContact"><code class="xref py py-class docutils literal notranslate"><span class="pre">EdgeContact</span></code></a> for the edges.
+Without further options the free borders of the shells take part, not the folds. This is what Abaqus/Explicit 2021 does: 16 pairs of folded and flat
+plates that can touch only with their edges move exactly as with <code class="docutils literal notranslate"><span class="pre">PERIMETER</span> <span class="pre">EDGES</span></code> (<code class="docutils literal notranslate"><span class="pre">verif/crash/edge_contact</span></code>). The documentation of release 2025
+gives another default, folds from 40 degrees and secondary edges from 30 degrees, followed during the run; for a deck of such a release write the option
+into the deck. <code class="docutils literal notranslate"><span class="pre">*SURFACE</span> <span class="pre">PROPERTY</span> <span class="pre">ASSIGNMENT,</span> <span class="pre">PROPERTY=FEATURE</span> <span class="pre">EDGE</span> <span class="pre">CRITERIA</span></code> is mapped for the whole domain: <code class="docutils literal notranslate"><span class="pre">PERIMETER</span> <span class="pre">EDGES</span></code>, <code class="docutils literal notranslate"><span class="pre">NO</span> <span class="pre">FEATURE</span> <span class="pre">EDGES</span></code>,
+<code class="docutils literal notranslate"><span class="pre">ALL</span> <span class="pre">EDGES</span></code>, an angle, a secondary angle or <code class="docutils literal notranslate"><span class="pre">ALL</span> <span class="pre">REMAINING</span> <span class="pre">EDGES</span></code>, <code class="docutils literal notranslate"><span class="pre">ORIGINAL</span></code> and <code class="docutils literal notranslate"><span class="pre">CURRENT</span></code>. A criterion of a single surface is
+reported and not used, <code class="docutils literal notranslate"><span class="pre">PICKED</span> <span class="pre">EDGES</span></code> is refused. <code class="docutils literal notranslate"><span class="pre">CONTACT</span> <span class="pre">INCLUSIONS</span></code> of two different surfaces has no contact edge to edge (reported).
+<code class="docutils literal notranslate"><span class="pre">model_from_abaqus(...,</span> <span class="pre">contact_edges=False)</span></code> reads a deck without it.</p>
+<p>Deleted elements take their faces and edges out of the general contact, and no new border appears beside them: a crack has no edges that touch other
+edges. A fold that takes part stays as long as one of its flanks. The nodes stay as free masses that hit the faces which are left, unless <code class="docutils literal notranslate"><span class="pre">NODAL</span> <span class="pre">EROSION=YES</span></code>. This is what the
+Abaqus 2021 Interactions Guide says (“Modeling surface erosion”) and what small runs show (<a class="reference internal" href="explicit_verification.html"><span class="doc">Verification of the general solver</span></a>). <code class="docutils literal notranslate"><span class="pre">EdgeContact(new_borders=True)</span></code>, the default of
+the class outside of the reader, does make the new borders. <code class="docutils literal notranslate"><span class="pre">ALL</span> <span class="pre">EXTERIOR</span></code> takes the outer faces of the undeformed solids only, as in Abaqus; faces that appear inside a solid do not take part.</p>
+<p>The contact points of the nodes on free borders lie half a thickness inside the shell, as in Abaqus/Explicit, and share the capacity of the nodes with the borders (<a class="reference internal" href="contact.html"><span class="doc">Penalty contact</span></a>). The fraction of <code class="docutils literal notranslate"><span class="pre">*CONTACT</span> <span class="pre">DAMPING,</span> <span class="pre">DEFINITION=CRITICAL</span> <span class="pre">DAMPING</span> <span class="pre">FRACTION</span></code> is read
+where the interaction is the global property of the general contact; 0.03 without it. Two plates that overlap by less than half a thickness pass each other in Abaqus; here their crossing borders still touch.</p>
+<p>A tie whose main shell is thicker than twice the offset (<span class="math notranslate nohighlight">\(t/2\)</span> of the main shell above the distance of the two surfaces) is pinned outside of the secondary node. Such a tie took 563 J of plastic work in a small run, 164 J in Abaqus, and this is not explained. The nine ties of the F-28 fuselage section
+(DOI 10.5281/zenodo.7724227, CC-BY-4.0) are not of this kind: the offset is larger than <span class="math notranslate nohighlight">\(t/2\)</span> by 0.05 mm at least.</p>
 <p>Approximations to keep in mind when comparing with Abaqus: the hourglass
 controls of S4R and C3D8R other than <code class="docutils literal notranslate"><span class="pre">ENHANCED</span></code> (crashproof’s own
 coefficients), Gauss integration through the thickness of homogeneous
 sections and the Gauss rule of the plies of composite sections, penalty contact
-instead of the kinematic contact pairs and the Abaqus penalty stiffness of
-general contact, the increment (element-by-element estimate times 0.9, not
+instead of the kinematic contact pairs, the increment (element-by-element estimate times 0.9, not
 Abaqus’ estimate), the per-element form of the mass scaling, the rate term
-of Johnson-Cook (previous increment’s plastic strain rate), shell bulk
-viscosity (none in crashproof), the contact thickness of shells in general
+of Johnson-Cook (previous increment’s plastic strain rate), the bulk
+viscosity of <code class="docutils literal notranslate"><span class="pre">PIPE31</span></code> and that of all line elements and shells in plastic flow (<a class="reference internal" href="beams_springs.html#line-bulk-viscosity"><span class="std std-ref">Linear bulk viscosity</span></a>, <a class="reference internal" href="shells.html#shell-bulk-viscosity"><span class="std std-ref">Linear bulk viscosity</span></a>), the drill penalty of shells
+after a large stretch (it keeps the area and thickness of the start), the contact thickness of shells in general
 contact (Abaqus scales it back where it is large compared with the facet, to
 20-60 % of the facet edge or diagonal lengths depending on the element; the
 reader caps quadrilateral facets at 0.6 times the smallest height of their triangles, the factor
@@ -1186,7 +1224,7 @@ With <code class="docutils literal notranslate"><span class="pre">TYPE=SURFACE</
 all these cases, so a comparison with an Abaqus run that has such ties cannot be closer than that error.</p>
 <p>Large decks. <code class="docutils literal notranslate"><span class="pre">verif/crash/fuselage_drop/run_drop.py</span></code> runs a drop-test deck with the compiled kernels, restart files, a status line and the curves
 for a comparison. It searches the contact by distance (<code class="docutils literal notranslate"><span class="pre">rebuild_every=0</span></code> of <a class="reference internal" href="_autosummary/crashproof.explicit.contact.html#crashproof.explicit.contact.Type25" title="crashproof.explicit.contact.Type25"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type25</span></code></a>), since a search in a model of
-150,000 shells takes as long as 20 increments.</p>
+150,000 shells takes as long as 20 increments. The comparison of such a run with Abaqus is on the page <a class="reference internal" href="fuselage_drop.html"><span class="doc">Fuselage drop test against Abaqus/Explicit</span></a>.</p>
 <p>Verification: <code class="docutils literal notranslate"><span class="pre">verif/crash/abaqus_reader</span></code> (decks written there, run by both
 codes), <a class="reference internal" href="explicit_verification.html"><span class="doc">Verification of the general solver</span></a>. Single S4R and C3D8R elements agree with
 Abaqus within 4e-2 on forces and 7e-3 on energies; the cantilevers and the

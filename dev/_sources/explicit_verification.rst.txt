@@ -259,6 +259,25 @@ Shell elements
       - blocks of 1 to 21 elements with SSE2, AVX2 and AVX-512 and 1, 3 and 4 threads; every element alone; increment as a tensor;
         restart (``tests/test_fused_shell4fi.py``)
       - the same bits
+    * - compiled loops over the nodes (:mod:`~crashproof.explicit.fused_step`)
+      - plate of ``Shell4`` with supports, prescribed velocities and displacements, forces and moments: 120 increments of 64 elements, 8 of 4,900, with
+        1, 3 and 4 threads; restart (``tests/test_fused_step.py``)
+      - motion, reactions and time increments of torch bit for bit; ``ALLKE`` and ``ALLWK`` within 1e-13 of the energies, equal for any number of
+        threads; element energies equal
+    * - contact pairs that can touch (:mod:`~crashproof.explicit.near_contact`; TYPE25, TYPE24, edges)
+      - 147 free squares and 60 chains or strips that fly through each other, 500 and 600 increments, with friction, both jump laws, both crossing rules, solid
+        faces, hand-overs between edges, a history changed from outside; the models of ``tests/test_fused_contact.py``; 1 and 3 threads (``tests/test_contact_near.py``)
+      - motion, forces, stiffnesses and history of all pairs bit for bit; energies within 1e-11, equal for any number of threads. With the bound of the motion cut
+        to a fifth, 23 of the 28 comparisons fail
+    * - search of the contact pairs on the CPU (``csrc/fex_contact_search.h``)
+      - all models of ``tests/test_fused_contact.py`` and ``tests/test_fused_contact7.py`` (TYPE25, TYPE24, TYPE7) at two times and three margins; 300 faces from 0.03 to 30 in size,
+        solid and shell (``tests/test_contact_near.py``)
+      - the lists of the grid search of the GPU, pair for pair
+    * - vector loops of ``Hex8R`` and of the points of ``Shell4``, ``ShellQEPH``, ``Shell3``; damaged plies
+      - distorted blocks that flow, 60 increments, five settings of ``Hex8R``, three hardening laws with 3 and 9 points, 13 plies with Hashin and Puck damage through all modes; each instruction set and the
+        loop for one element (``tests/test_vector_loops.py``); against torch ``test_fused_solid.py``, ``test_fused_shell.py``, ``test_fused_shell3.py``
+      - the same bits for SSE2, AVX2 and AVX-512; plies: also those of the scalar loop; else 1e-10 or less from the loop for one element after 60 increments; 1e-12 or less from torch in the cases
+        of one element
     * - compiled foams and honeycombs on ``Hex8R``, ``Hex8RAxes`` and ``Tet4``
         (:mod:`~crashproof.explicit.fused_solid`)
       - 38 cases (``verif/crash/fused/check_foam.py``): a distorted element and
@@ -319,6 +338,36 @@ Shell elements
         mid-surface (``tests/test_contact_crossing.py``)
       - kinetic energy kept to 1e-3 (default rule: changes of 4 to 6 % and a penetration of twice the gap at 120 and 150 degrees);
         pushed back with its velocity to 5e-3; compiled = torch < 1e-11; sum of the audit = contact energy to 1e-9
+    * - drill penalty of :class:`~crashproof.explicit.shell4fi.Shell4FI` (``drill_model='nodal'``), torch and compiled
+      - one element with one drill rotation, six shapes; folding tube and channel, both against Abaqus S4 (``tests/test_shell4fi.py``,
+        ``verif/crash/shell4/drill_fold.py``)
+      - moment per radian to 6 digits; strain energy +1.3 % before contact and +2.6 % at the end (without the penalty -20 % and -12 %)
+    * - drill penalty of :class:`~crashproof.explicit.shell3.Shell3` (``drilling``), torch and compiled
+      - single S3, S3R and S3RS with drill rotations, five shapes and three thicknesses; folding tube of S3R (``tests/test_shell3.py``,
+        ``verif/crash/shell3/drill_abaqus.py``, ``verif/crash/shell4/drill_fold.py``)
+      - nodal moments 4e-7 (17 % after a stretch of 30 %); strain energy at 1.8 ms +1.8 %; time step of the element unchanged
+    * - deleted elements in the general contact of Abaqus decks (``node_erosion``, ``new_borders``)
+      - six scenes against Abaqus (``tests/test_edge_contact.py``)
+      - velocities after the impact within 4 %, plates that pass do so in both; one rebound from an intact plate 7 % faster (12 % with the contact point at the border node and the former S4)
+    * - contact points of border nodes inside the shell (``border='inside'``), torch and compiled
+      - about 40 borders against Abaqus/Explicit 2021 (``verif/crash/contact_border/probe.py``), seven pairs of overlapping plates (``overlap.py``; ``tests/test_border_points.py``)
+      - weights within 1e-3 (1e-2 at a slit of 350 degrees) where one node touches; compiled = torch < 1e-13; restart equal in every bit
+    * - transverse shear and rotary inertia of S4 (``shear_field='centre'``, ``rotary='scaled'``), torch and compiled
+      - nine deformations and 13 shapes of one element, an elastic and a plastic column (``tests/test_shell4fi_abaqus.py``, ``verif/crash/shell_s4``)
+      - energy within 0.4 %, inertia 2e-5, half periods 0.1 %; plastic work of the column 1.1 % too high (0.3 % before)
+    * - contact stiffness from the increment (``istf=8``, ``increment_penalty``), torch and compiled
+      - falling plates with twelve moduli against Abaqus/Explicit 2021 (``tests/test_increment_penalty.py``, ``verif/crash/contact_force``); light plate on a stiff ground
+        with the increment of the solver (``tests/test_contact_first_touch.py``)
+      - stiffness within 2e-3; no energy created (with `E t`: 66 times the energy of the impact)
+    * - the same stiffness, and ``istf=7``, of a design in a batch
+      - two designs with nodal time steps that differ and change, one case with damping, against runs of their own with the increments of the batch (``tests/test_increment_penalty.py``)
+      - displacements within 1e-8 (4e-4 to 2e-2 before the repair)
+    * - the same stiffness in a decomposed run
+      - rows of ``verif/crash/matrix`` in two and three processes against one process
+      - below 1e-8 (contact up to three times too stiff before the repair)
+    * - pin of ties without rotations at the face of the main shell (``face``), torch and compiled
+      - four clips that fold beside their tie against Abaqus/Explicit 2021 (``tests/test_increment_penalty.py``, ``verif/crash/contact_force``)
+      - plastic work within 3 % (pin at the secondary node: 35 % too low, or 34 % too high with little offset); energy balance 5e-4; compiled = torch < 1e-9
     * - contact masses of massless tied secondary nodes
         (:func:`~crashproof.explicit.rigid.contact_masses`)
       - Shell4 skin tied (TiedType2) to a Hex8R block with massless skin
@@ -1869,8 +1918,146 @@ arrays saved by ``bitwise_build.py`` (7,648: contact, rigid bodies, ties, mixed 
 ``bitwise_solid.py`` and ``bitwise_shell.py`` differ from the version before in any
 bit (CPU).
 
+Contact edge to edge against Abaqus
+-----------------------------------
+
+The bodies of ``verif/crash/edge_contact`` can meet only with their edges. Abaqus/Explicit 2021 in double precision against ``edge_compare.py``;
+mean vertical displacement in mm at the end, lower body / upper body. The last column is the run without edges.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 40 20 20 20
+
+    * - Case
+      - Abaqus
+      - crashproof
+      - no edges
+    * - two plates on edge, crossed
+      - -8.10 / -1.90
+      - -8.12 / -1.83
+      - 0 / -9.96
+    * - folds of 90 degrees, ridge on ridge, from 40 degrees
+      - -7.95 / -2.05
+      - -7.76 / -2.20
+      - 0 / -9.96
+    * - free edge on a fold of 45 degrees, from 40 degrees
+      - -5.26 / 0.51
+      - -5.16 / 0.37
+      - -1.14 / -7.66
+    * - two open channels on their free edges
+      - -9.74 / -5.26
+      - -10.06 / -4.95
+      - -0.64 / -14.37
+    * - two square tubes on their corners, from 45 degrees
+      - -12.48 / -2.52
+      - -12.86 / -2.14
+      - -7.69 / -7.31
+    * - crossed beams
+      - -8.45 / -1.55
+      - -8.53 / -1.42
+      - 0 / -9.95
+    * - beam on the free edge of a plate
+      - -3.60 / 1.47
+      - -3.64 / 1.62
+      - 0 / -9.95
+
+With a softer limit of the pair stiffness, 0.1 in place of 0.3 (``stfac_mdt``), the open channels rebound faster: -11.64 / -3.37 mm, because the
+impact then takes 0.1 ms and not 0.04 ms. In Abaqus the damping of the contact, the bulk viscosity and the drill penalty change this case by less than 0.3 mm. The energy balance of the
+decks is within 2 % of the energy of the fall, the same as without edges. Momentum is kept to 3e-16. Known answers without Abaqus are in ``tests/test_edge_contact.py``: a line pushed by a constant force slides over the ends of
+five edges with the penetration `F/k` within 0.1 % and the friction work `\mu F s`; equal bodies exchange their velocities.
+
+Folding profiles (``decks.folding``: a square tube and an open channel 50 x 50 x 120 mm, t = 1.2 mm, elements of 4 mm, crushed by 60 mm at 10 m/s):
+edges hardly matter there. With the default no pair of edges meets and the run equals the one without edges. With folds from 45 degrees the
+strain energy at the end changes by +0.03 % (Abaqus +0.1 %) and the energy balance stays within 3e-5 of the strain energy in all three runs. The
+strain energy itself is 2.6 % above that of Abaqus at the end. It was 12 % below, and 20 % below before any contact, as long as the S4 shells of the reader had no
+drill penalty (:ref:`numbers <shell4fi-drill>`). With elements of 6 and 10 mm no edges meet at all.
+
+A border that slides over a border at 45 degrees (``slide45``, scene S) ends at -0.89 / -0.31 mm, in Abaqus at -0.50 / -0.70. The nodes carry it, not
+the edges: ours touch while the borders are still 0.5 mm apart, half the thickness of the upper plate, those of Abaqus when the borders meet. Abaqus 2021
+moves the spheres of border nodes inwards (Interactions Guide, thickness reductions of the general contact). With the thickness of
+the border nodes set to zero our run ends at -0.52 / -0.68. This is a difference of the two contact laws and is not changed; zero thickness would be wrong for a plate that lies on another one.
+
+Rebound from an intact plate against Abaqus
+-------------------------------------------
+
+``verif/crash/contact_border/rebound.py`` takes the last scene of the next section apart: a plate of one element, 12 x 12 x 1 mm, falls with 5 m/s on a clamped plate of 20 x 20 mm. No contact damping and no bulk viscosity. Speeds after the contact in mm/s:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 46 18 18 18
+
+    * - Target
+      - Abaqus
+      - crashproof
+      - with the stiffness rule changed
+    * - all nodes held
+      - 4950
+      - 4954
+      - 4937
+    * - 2 x 2 elements
+      - 3461
+      - 4132
+      - 3394
+    * - 2 x 2 elements, stretched by 1 %
+      - 3481
+      - 4141
+      - 3404
+    * - 4 x 4 elements
+      - 1422
+      - 2935
+      - 2148; 1373 without load sharing
+
+The free vibrations of target and plate agree within 0.1 %, and nothing is lost on the held target, so the elements and the law of a single touch are not the cause. What remains is the stiffness of the pairs: how much a light face takes from a heavy node, and how several pairs share a node. In Abaqus the middle
+node of the target gets 45 % of the first impulse, here 37 %. The last column has all capacities times 1.4 and those of the faces times 3 more, the value without load sharing 1.4 and 1.8. These factors show the cause; they are no law, and the
+code does not have them. A second effect: when many nodes touch at once their stiffness is lowered one increment late, and a plate that falls flat on an equal one loses 7 % of its energy (mean over eight starting heights).
+
+Contact of deleted elements against Abaqus
+------------------------------------------
+
+``verif/crash/edge_contact/erosion.py``: the weak elements of a target fail within 0.1 ms, then a plate arrives at 5 m/s. Mean displacement (mm) and velocity (mm/s) of
+the plate after 1.6 ms; -8.00 and -5000 mean that it met nothing. The last column comes from the same scenes with the plates 3 mm higher, so it gives the velocity only.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 46 18 18 18
+
+    * - Plate falls
+      - Abaqus
+      - crashproof
+      - before (``idel=0``)
+    * - on a deleted face
+      - -8.00 / -5000
+      - -8.00 / -5000
+      - rebound, +4131
+    * - on the free node between four deleted faces
+      - -2.45 / -1034
+      - -2.51 / -1075
+      - rebound, +3336
+    * - the same with ``NODAL EROSION=YES``
+      - -8.00 / -5000
+      - -8.00 / -5000
+      - not read
+    * - with its edge across a border that the deletion made
+      - -8.00 / -5000
+      - -8.00 / -5000
+      - rebound, +4715
+    * - with its edge on a fold (from 20 degrees) that lost one flank
+      - 4.41 / 4577
+      - 4.58 / 4719
+      - not run
+    * - with its edge on an intact border
+      - 3.42 / 4546
+      - 3.41 / 4537
+      - not run
+    * - on an intact plate
+      - 3.20 / 3012
+      - 3.49 / 3218
+      - not run
+
 Fuselage drop tests: small decks
 --------------------------------
+
+The run of the whole section, 300 ms, has its own page: :doc:`fuselage_drop`.
 
 The decks of ``verif/crash/fuselage_drop`` have one feature each of the drop-test decks of the public F-28 data set (doi 10.5281/zenodo.7724227).
 Abaqus/Explicit 2021 in double precision against ``compare.py``, largest difference over the run in parts of the largest value:
@@ -1897,6 +2084,94 @@ Abaqus/Explicit 2021 in double precision against ``compare.py``, largest differe
     * - ``thick``
       - fall of a plate 104.5 thick with elements of 40 x 38: path of its corners, with the first contact and the rebound
       - 3e-3
+
+Closer bound of the time step (:ref:`closer-time-step`; ``tests/test_step_bound.py``), step over the critical step of the matrices taken from the forces of the block, with bulk
+viscosity and hourglass control, `\nu` = 0, 0.3 and 0.49:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 40 40 20
+
+    * - Check
+      - Allowed
+      - Found
+    * - up to 60 distorted elements each of ``Hex8R`` (5 hourglass controls), ``Tet4``, ``Tet10M``, ``Penta6``
+      - at most 1
+      - yes
+    * - the undistorted ones
+      - above 0.97 (``Tet10M``, ``Penta6`` 0.93)
+      - yes
+    * - meshes of 8 to 48 elements with nodes moved at random
+      - at most 1
+      - yes
+    * - 25 quasi-isotropic elements each of ``Shell3``, ``Shell4``, ``Shell4FI``
+      - at most 1
+      - yes
+
+Linear bulk viscosity of the shells (:ref:`shell-bulk-viscosity`; ``tests/test_shell_viscosity.py``, ``verif/crash/shell_viscosity``), Abaqus/Explicit 2021 in double precision:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 30 40 30
+
+    * - Check
+      - Case
+      - Result
+    * - viscous power
+      - 412 single S4, S4R, S3R and S3 at given rates: shapes, sizes, thickness, 19 Poisson's ratios, mass scaling, after a large stretch
+      - bending 1e-5, membrane 5e-5, stretched 1e-3, unidirectional ply 0.8 %; in-plane bending of S4 that are no rectangles (6 cases) not reproduced
+    * - stable increment of an element
+      - EDT of the same elements
+      - 3e-4
+    * - free clip that vibrates 48 ms
+      - ``small_crush.py ring`` and ``ringdeck``: energy left, viscous energy, over that of the start
+      - 0.143 against 0.146; 0.857 against 0.839
+    * - the same clip without viscosity in both codes
+      - the Abaqus reader sets the membrane damping ``dn`` of the shells to 0 (:ref:`the damping dn <abaqus-dn>`)
+      - 1.02 against 1.09 (0.41 with ``dn = 0.001``)
+    * - column folded by 27 mm, no contact
+      - ``column.py``: viscous energy, plastic work
+      - 1.70 against 1.63 J; 1333 against 1329 J
+    * - energy that central differences conserve
+      - free elastic sheet, 300 equal increments, four shells
+      - 1e-5
+    * - stability
+      - eigenvalues of the increment at 0.9 of the step, thickness 0.5 to 8, `b_1` up to 0.12
+      - none above 1
+    * - compiled against torch
+      - four shells, elastic, plastic, elements that fail, layered; all vector widths; restart
+      - 1e-9 or better; the same bits for each vector width and after a restart
+
+Linear bulk viscosity of beams and trusses (:ref:`line-bulk-viscosity`; ``tests/test_line_viscosity.py``, ``verif/crash/line_viscosity``), Abaqus/Explicit 2021 in double precision:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 30 40 30
+
+    * - Check
+      - Case
+      - Result
+    * - viscous power
+      - 138 single T3D2, B31, PIPE31 and B32, two or three coefficients each: ten sections, lengths, materials, mass scaling, a stretch of 30 %, read from their deck
+      - 1.5e-4; rectangles 1.3 %; in a stretch beams 1.6 %, T3D2 6 %; plastic flow and PIPE31 not reproduced
+    * - stable increment
+      - EDT with and without the viscosity
+      - `\sqrt{1 + b_1^2} - b_1` to 2e-3
+    * - free frame that vibrates 20 ms
+      - 40 B31, ``verif/crash/line_viscosity/frame.py``: energy left, viscous energy, over that of the start
+      - 0.126 against 0.126; 0.874 against 0.874; from 2.5 ms on within 0.022
+    * - decay of a wave
+      - fourth longitudinal mode of a free bar of 80 elements, ten periods, ``Truss``, ``Beam``, ``FibreBeam``
+      - `\exp(-b_1 L k \omega t)` within 2 %
+    * - energy that central differences conserve
+      - free elastic chains, 300 equal increments, seven kinds of block
+      - 2e-5
+    * - stability
+      - eigenvalues of the increment at 0.9 of the step, length 0.8 to 1.3 of the initial one, `b_1` up to 0.24
+      - none above 1; not checked: ``Beam`` with the inertia of Radioss at 1.3, whose step is too long there without viscosity too
+    * - compiled against torch
+      - 33 lattices: elastic, plastic, failing, released ends, offset sections; restart
+      - 1e-8 or better; the same bits after a restart
 
 A full-scale crash model
 ------------------------

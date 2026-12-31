@@ -345,6 +345,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="verification.html">
     Verification
   </a>
@@ -680,6 +687,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="explicit_verification.html">
     Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
   </a>
 </li>
 
@@ -1101,7 +1115,8 @@ the one after it captures them again.</p>
 residual: 4 to 11 per increment in the test model of 443 nodes, and up to 6 more or fewer from one increment to the next. The host reads the
 residual in every iteration. A fixed number of iterations would need no read, but an increment that has not converged would be
 found only later, when it can no longer be repeated.</p>
-<p><strong>Agreement.</strong> On the CPU the two modes give the same increments, motion,
+<p><strong>Agreement.</strong> On the CPU, with the torch loops over the nodes (<code class="docutils literal notranslate"><span class="pre">compiled_step</span> <span class="pre">=</span> <span class="pre">False</span></code>; the compiled ones add <code class="docutils literal notranslate"><span class="pre">ALLKE</span></code> and <code class="docutils literal notranslate"><span class="pre">ALLWK</span></code> in
+another order, a difference of 1e-16), the two modes give the same increments, motion,
 reactions, stresses and energies bit for bit, with damping, shaped walls, pretension and sensors too (117 runs of
 <code class="docutils literal notranslate"><span class="pre">verif/crash/fused/check_devhooks.py</span></code>). There are three exceptions of the
 size of round-off. A smooth amplitude takes <span class="math notranslate nohighlight">\(\xi^3\)</span> from a product, where the
@@ -1227,6 +1242,66 @@ Without graphs the gain is small, and a model of 3,600 shells is slower than in 
 whose operations on the device are launches of their own: use the graphs, or <code class="docutils literal notranslate"><span class="pre">device_time=False</span></code>. The displacements of the modes are equal bit for bit, except with Rayleigh damping, where
 the modes are up to 3e-5 of the displacements apart after 1,100 increments. The plate folds: on the CPU a change of the velocities by <span class="math notranslate nohighlight">\(2\cdot 10^{-15}\)</span> grows
 to between 6e-7 and 2e-5 in the default mode alone, with or without damping.</p>
+</section>
+<section id="vector-loops-and-nodal-loops-of-the-cpu">
+<span id="compiled-vector-loops"></span><h2>Vector loops and nodal loops of the CPU<a class="headerlink" href="#vector-loops-and-nodal-loops-of-the-cpu" title="Link to this heading">#</a></h2>
+<p>On the CPU five parts of the increment have loops of their own besides the kernels that are shared with CUDA. They need no switch.</p>
+<ul class="simple">
+<li><p><strong>Nodes</strong> (<a class="reference internal" href="_autosummary/crashproof.explicit.fused_step.html#module-crashproof.explicit.fused_step" title="crashproof.explicit.fused_step"><code class="xref py py-mod docutils literal notranslate"><span class="pre">fused_step</span></code></a>, <code class="docutils literal notranslate"><span class="pre">csrc/fex_step_cpu.cpp</span></code>). A model with compiled parts moves its nodes, applies the prescribed
+motions and adds the energies of the nodes in five compiled loops in place of some forty torch operations. The motion is the
+same bit for bit. <code class="docutils literal notranslate"><span class="pre">ALLKE</span></code> and <code class="docutils literal notranslate"><span class="pre">ALLWK</span></code> are added in fixed blocks of 1,024 nodes: they do not depend on the number of threads and
+differ from the torch sums by round-off. The energies of the elements and contacts are added when somebody reads them.
+<code class="docutils literal notranslate"><span class="pre">solver.compiled_step</span> <span class="pre">=</span> <span class="pre">False</span></code> keeps the torch operations.</p></li>
+<li><p><strong>Hexahedra</strong> (<code class="docutils literal notranslate"><span class="pre">csrc/fex_solid_v.h</span></code>). <a class="reference internal" href="_autosummary/crashproof.explicit.hex8r.html#crashproof.explicit.hex8r.Hex8R" title="crashproof.explicit.hex8r.Hex8R"><code class="xref py py-class docutils literal notranslate"><span class="pre">Hex8R</span></code></a> with <code class="docutils literal notranslate"><span class="pre">gradient='fb'</span></code> and elastic or Johnson-Cook J2 points,
+without failure model and heating, takes 2, 4 or 8 elements at a time. The mean gradients come from the closed form of their
+integrals (Flanagan and Belytschko 1981), the exact values that the torch reference gets from 2 x 2 x 2 points. Other settings run one element at a time.</p></li>
+<li><p><strong>Tetrahedra</strong> (<code class="docutils literal notranslate"><span class="pre">csrc/fex_solid_pt_v.h</span></code>). <a class="reference internal" href="_autosummary/crashproof.explicit.tetpenta.html#crashproof.explicit.tetpenta.Tet4" title="crashproof.explicit.tetpenta.Tet4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet4</span></code></a> with both pressures and <a class="reference internal" href="_autosummary/crashproof.explicit.tetpenta.html#crashproof.explicit.tetpenta.Tet10M" title="crashproof.explicit.tetpenta.Tet10M"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet10M</span></code></a>, for the same
+materials. The gradient vectors of <code class="docutils literal notranslate"><span class="pre">Tet10M</span></code> stay in the two factors of its projection, so that the sums over the nodes run once for each of the four functions
+of the projection. The time step is written with the forces, as for the hexahedra.</p></li>
+<li><p><strong>Points of shells</strong> (<code class="docutils literal notranslate"><span class="pre">csrc/fex_shell_pts.h</span></code>). <code class="docutils literal notranslate"><span class="pre">Shell4</span></code>, <code class="docutils literal notranslate"><span class="pre">ShellQEPH</span></code> and <code class="docutils literal notranslate"><span class="pre">Shell3</span></code> with Johnson-Cook J2 plasticity update the points of
+an element together, with the return of the compiled <code class="docutils literal notranslate"><span class="pre">Shell4FI</span></code>. Their geometry and hourglass control stay as they are.</p></li>
+<li><p><strong>Damaged plies</strong> (same file). The plies of a layered section with <a class="reference internal" href="_autosummary/crashproof.explicit.ply_damage.html#crashproof.explicit.ply_damage.PlyDamage" title="crashproof.explicit.ply_damage.PlyDamage"><code class="xref py py-class docutils literal notranslate"><span class="pre">PlyDamage</span></code></a> (Hashin or Puck) go through
+their law together, bit for bit as one after the other. The law has some forty divisions, which take as long in a vector as one by one, so modes that have
+not started are left out. The other ply materials run one ply at a time.</p></li>
+<li><p><strong>Contacts</strong> (<a class="reference internal" href="_autosummary/crashproof.explicit.near_contact.html#module-crashproof.explicit.near_contact" title="crashproof.explicit.near_contact"><code class="xref py py-mod docutils literal notranslate"><span class="pre">near_contact</span></code></a>). TYPE25, TYPE24 and the contact between edges look only at the pairs that can touch: <a class="reference internal" href="#compiled-near-pairs"><span class="std std-ref">Contact pairs that can touch</span></a>.</p></li>
+</ul>
+<p>The instruction set is chosen at run time, the best of AVX-512, AVX2 and the basic one of the processor; the attribute <code class="docutils literal notranslate"><span class="pre">isa</span></code> of a block shows and sets it. All give
+the same bits, and the loops for one element (<code class="docutils literal notranslate"><span class="pre">isa</span> <span class="pre">=</span> <span class="pre">'scalar'</span></code>, what CUDA compiles) the same to round-off (<code class="docutils literal notranslate"><span class="pre">tests/test_vector_loops.py</span></code>).</p>
+<p>Part of the gain comes from the powers: <code class="docutils literal notranslate"><span class="pre">pow</span></code> of glibc 2.17 takes a multi-precision path for some arguments, those next to one among them, which the
+scaling factor of a converged polar decomposition is. The vector functions of <code class="docutils literal notranslate"><span class="pre">csrc/fex_simd.h</span></code> have no such path, and the scalar loops of the solids and of
+the coupon solver take a series there on the CPU. Times: <a class="reference internal" href="performance.html#performance-cpu-abaqus"><span class="std std-ref">CPU against Abaqus/Explicit</span></a>.</p>
+</section>
+<section id="contact-pairs-that-can-touch">
+<span id="compiled-near-pairs"></span><h2>Contact pairs that can touch<a class="headerlink" href="#contact-pairs-that-can-touch" title="Link to this heading">#</a></h2>
+<p>The search of a contact keeps all pairs within the gap plus a margin, so that it need not run in every increment. Few of them touch: on the F-28 section of
+<a class="reference internal" href="performance.html#performance-cpu-abaqus"><span class="std std-ref">CPU against Abaqus/Explicit</span></a> 200 to 400 nodes of 176,000 carry a contact force, and 14,000 to 23,000 pairs are candidates. On the CPU
+the compiled <a class="reference internal" href="_autosummary/crashproof.explicit.contact.html#crashproof.explicit.contact.Type25" title="crashproof.explicit.contact.Type25"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type25</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.contact_extra.html#crashproof.explicit.contact_extra.Type24" title="crashproof.explicit.contact_extra.Type24"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type24</span></code></a> and
+<a class="reference internal" href="_autosummary/crashproof.explicit.edge_contact.html#crashproof.explicit.edge_contact.EdgeContact" title="crashproof.explicit.edge_contact.EdgeContact"><code class="xref py py-class docutils literal notranslate"><span class="pre">EdgeContact</span></code></a> leave out what cannot change the result.</p>
+<p><strong>Bound of the motion.</strong> Let <span class="math notranslate nohighlight">\(\Delta_n\)</span> be the diagonal of the box that holds the displacement increments of all nodes of the contact in increment <span class="math notranslate nohighlight">\(n\)</span>. No two
+nodes move further than <span class="math notranslate nohighlight">\(\Delta_n\)</span> relative to each other. A motion of all nodes together does not count. The <em>path</em> is <span class="math notranslate nohighlight">\(P = \sum_n \Delta_n\)</span> since the last search.</p>
+<p><strong>Sleeping pairs.</strong> The closest points of a pair are convex combinations of its nodes, so its distance <span class="math notranslate nohighlight">\(d\)</span> falls by <span class="math notranslate nohighlight">\(\Delta_n\)</span> per increment at most. A pair acts
+only within its reach <span class="math notranslate nohighlight">\(r\)</span> (the gap; for a solid face also its depth). When a pair is found at <span class="math notranslate nohighlight">\(d &gt; r\)</span> at the path <span class="math notranslate nohighlight">\(P_0\)</span>, it cannot act while
+<span class="math notranslate nohighlight">\(P &lt; P_0 + d - r\)</span>, and it is not looked at before. The evaluation of a pair that does not act changes nothing, so the forces and the history are the same bit for
+bit. A node all of whose pairs sleep has no contact history, and it sleeps with them. With the jump law <code class="docutils literal notranslate"><span class="pre">shift</span></code> the gap of a node in contact may grow by an extension; when
+the extension changes, the paths at which its pairs wake change by the same amount. A pair of edges can also begin with a passage in one increment,
+so it wakes one <span class="math notranslate nohighlight">\(\Delta_n\)</span> earlier. A pair of edges with a side never sleeps, and when one hands its energy over, all pairs are evaluated in that increment, because the
+receiver is the nearest pair whatever its distance.</p>
+<p><strong>When to search.</strong> The displacements since the search are measured only when the last measurement plus the path since then reaches half of the margin. The searches come
+in the same increments as before.</p>
+<p><strong>Search.</strong> On the CPU the nodes and edges that are compared with the faces lie in the cells of a uniform grid, whose size is that of a mean face with its reach, and each
+face looks at the cells that its own box, its own reach and the margin cover (<code class="docutils literal notranslate"><span class="pre">csrc/fex_contact_search.h</span></code>; TYPE7 too). On a GPU it is the other way round: the faces lie in cells as large as the
+largest of them plus the largest reach, and each node looks at 27 cells and at a list of the faces that are too large. That is slow for one thread per core when a few faces are large or a few
+solid faces deep. The F-28 section has 2,320 large faces of 152,161 and a deepest solid face of 25 mm, for a margin of 4 mm: 2,500 comparisons per node. The test of a pair and
+the order of the list are the same, so the candidates are too. The search of the edges stays in torch.</p>
+<p><strong>Sums.</strong> Forces and stiffnesses are added at the nodes of the pairs that act, in the order of the torch sum, and the energies over these pairs and nodes in fixed blocks. So
+nothing depends on the number of threads, and the energies differ from the torch sums by round-off.</p>
+<p>Whoever changes the history of a contact, its gaps or the displacements between two increments (a hand-over, a restart, a script) wakes all pairs: every operation of torch gives
+a tensor a new version, which the contact compares. A program that writes to this memory past torch has to call <code class="docutils literal notranslate"><span class="pre">contact._kz.near_reset()</span></code>. Nodes within the depth of a solid face do
+not sleep, so this contact gains less. With a stiffness that follows the increment (<a class="reference internal" href="_autosummary/crashproof.explicit.increment_penalty.html#module-crashproof.explicit.increment_penalty" title="crashproof.explicit.increment_penalty"><code class="xref py py-mod docutils literal notranslate"><span class="pre">increment_penalty</span></code></a>) the contact itself lowers the
+stiffnesses of overloaded nodes between two evaluations. It writes only to nodes in contact, whose pairs are awake, so the others go on sleeping. The same holds for the pairs of edges that share the
+capacity of their nodes with it (<code class="docutils literal notranslate"><span class="pre">EdgeContact(partner=)</span></code>): only those with a force are written. CUDA, the device-time mode, batches, decomposed runs, TYPE7 and <code class="docutils literal notranslate"><span class="pre">solver.compiled_step</span> <span class="pre">=</span> <span class="pre">False</span></code> look at all pairs.
+<code class="docutils literal notranslate"><span class="pre">tests/test_contact_near.py</span></code> compares both ways bit for bit on sheets, solids and chains of edges that fly through each other,
+also with this stiffness, a changing increment and a restart.</p>
 </section>
 <section id="compiled-shell-blocks">
 <h2>Compiled shell blocks<a class="headerlink" href="#compiled-shell-blocks" title="Link to this heading">#</a></h2>
@@ -1587,6 +1662,7 @@ rate, Johnson-Cook failure, <code class="docutils literal notranslate"><span cla
 </tbody>
 </table>
 </div>
+<p>The bulk viscosity (<a class="reference internal" href="beams_springs.html#line-bulk-viscosity"><span class="std std-ref">Linear bulk viscosity</span></a>) is compiled for the first three.</p>
 <p>The released ends left in torch are those that need an iteration over the element (Broyden’s method,
 <code class="xref py py-meth docutils literal notranslate"><span class="pre">Beam.set_release</span></code>). <code class="docutils literal notranslate"><span class="pre">why_not</span></code> and the <code class="docutils literal notranslate"><span class="pre">report</span></code> of
 <code class="docutils literal notranslate"><span class="pre">fuse_model</span></code> give the reason for each block.</p>
@@ -2084,6 +2160,8 @@ did not allow.</p>
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#compiled-contacts">Compiled contacts</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#device-time-mode-what-runs-in-it">Device-time mode: what runs in it</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#vector-loops-and-nodal-loops-of-the-cpu">Vector loops and nodal loops of the CPU</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#contact-pairs-that-can-touch">Contact pairs that can touch</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#compiled-shell-blocks">Compiled shell blocks</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#compiled-solid-blocks">Compiled solid blocks</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#compiled-line-blocks">Compiled line blocks</a></li>

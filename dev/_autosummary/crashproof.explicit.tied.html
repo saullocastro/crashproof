@@ -345,6 +345,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../verification.html">
     Verification
   </a>
@@ -685,6 +692,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../verification.html">
     Verification
   </a>
@@ -851,7 +865,13 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_audit.html">crashproof.explicit.contact_audit</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.increment_penalty.html">crashproof.explicit.increment_penalty</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.border_points.html">crashproof.explicit.border_points</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.edge_contact.html">crashproof.explicit.edge_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_edge.html">crashproof.explicit.fused_edge</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.near_contact.html">crashproof.explicit.near_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
 </ul>
@@ -867,6 +887,9 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1030,7 +1053,7 @@ welds, there with stress criteria and softening in penalty formulations).</p>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="crashproof.explicit.tied.TiedType2">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.tied.</span></span><span class="sig-name descname"><span class="pre">TiedType2</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">secondary</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">main</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">spotflag</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dsearch</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t_main</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t_sec</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ignore</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">iproj</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'TYPE2'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rupture</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">free_rotation</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">chain</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">paired</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tied.TiedType2" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.tied.</span></span><span class="sig-name descname"><span class="pre">TiedType2</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">secondary</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">main</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">spotflag</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dsearch</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t_main</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t_sec</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ignore</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">iproj</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'TYPE2'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rupture</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">free_rotation</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">chain</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">paired</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">face</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tied.TiedType2" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
 <p>Kinematic tied interface (OpenRadioss <code class="docutils literal notranslate"><span class="pre">/INTER/TYPE2</span></code>, <code class="docutils literal notranslate"><span class="pre">Spotflag</span></code> 0, 2, 4, 5)</p>
 <dl class="field-list simple">
@@ -1071,6 +1094,9 @@ inertia (Abaqus <code class="docutils literal notranslate"><span class="pre">*TI
 </dd>
 <dt><strong>paired</strong><span class="classifier">bool, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">True</span></code>: <code class="docutils literal notranslate"><span class="pre">main</span></code> has one segment for each secondary node, already chosen (see
 <a class="reference internal" href="crashproof.explicit.tie_groups.html#module-crashproof.explicit.tie_groups" title="crashproof.explicit.tie_groups"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.tie_groups</span></code></a>); no search. Default <code class="docutils literal notranslate"><span class="pre">False</span></code>.</p>
+</dd>
+<dt><strong>face</strong><span class="classifier">float, optional</span></dt><dd><p>With <code class="docutils literal notranslate"><span class="pre">free_rotation</span></code>: distance from the reference surface of the main segments to the point where the two parts are pinned together, half the
+thickness of a main shell. The rest of the offset turns with the secondary node and bends it. Default 0: the pin is at the secondary node.</p>
 </dd>
 </dl>
 </dd>
@@ -1140,6 +1166,11 @@ lost. With <code class="docutils literal notranslate"><span class="pre">free_rot
 transferred, <span class="math notranslate nohighlight">\(I_s\)</span> stays at the secondary node and <span class="math notranslate nohighlight">\(\omega_s\)</span> follows from its own moment. The power
 balance is <span class="math notranslate nohighlight">\(f_s \cdot v_s = \sum_j H_j f_s \cdot v_j + (d \times f_s) \cdot \bar\omega\)</span>. This is what
 Abaqus/Explicit does under <code class="docutils literal notranslate"><span class="pre">NO</span> <span class="pre">ROTATION</span></code> (<code class="docutils literal notranslate"><span class="pre">verif/crash/fuselage_drop</span></code>, case <code class="docutils literal notranslate"><span class="pre">tie_spin</span></code>).</p>
+<p><strong>Place of the pin</strong> (<code class="docutils literal notranslate"><span class="pre">face</span></code>). A pin between two shells at the face of the main one leaves an arm <span class="math notranslate nohighlight">\(r = d\,(1 - h/|d|)\)</span> (against <span class="math notranslate nohighlight">\(d\)</span> for <span class="math notranslate nohighlight">\(h &gt; |d|\)</span>, as in Abaqus) that turns with the
+secondary node: <span class="math notranslate nohighlight">\(v_s = \sum_j H_j v_j + \bar\omega \times (d - r) + \omega_s \times r\)</span>, the moment on the main nodes is <span class="math notranslate nohighlight">\((d - r) \times f_s\)</span>, and the secondary node gets
+<span class="math notranslate nohighlight">\(r \times f_s\)</span>. The power balance is that of the free rotations with these terms. The mass <span class="math notranslate nohighlight">\(m_s\)</span> acts at the pin, and <span class="math notranslate nohighlight">\(m_s r^2\)</span> joins the inertia of the secondary node: the product of both velocities in the kinetic energy is left out.
+Abaqus/Explicit has the pin at the top or bottom face of the main shell by default (Abaqus 2021, Constraints Guide, “Mesh tie constraints”, <code class="docutils literal notranslate"><span class="pre">CONSTRAINT</span> <span class="pre">RATIO</span></code>). The place
+matters where a thin shell folds beside the tie: there it changes the plastic work by half (<code class="docutils literal notranslate"><span class="pre">verif/crash/contact_force</span></code>).</p>
 <p><strong>Chains</strong> (<code class="docutils literal notranslate"><span class="pre">chain</span></code>). Let the nodes <span class="math notranslate nohighlight">\(s\)</span> of a tie U hang on nodes <span class="math notranslate nohighlight">\(j\)</span> that are secondary nodes
 of a tie T. With U before T in <code class="docutils literal notranslate"><span class="pre">model.rigid</span></code>, U moves its masses and forces to <span class="math notranslate nohighlight">\(j\)</span> first, and T
 takes them from there with those of <span class="math notranslate nohighlight">\(j\)</span> itself; for the velocities T is evaluated first and U

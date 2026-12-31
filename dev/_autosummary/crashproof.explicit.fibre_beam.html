@@ -345,6 +345,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../verification.html">
     Verification
   </a>
@@ -685,6 +692,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../verification.html">
     Verification
   </a>
@@ -851,7 +865,13 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_audit.html">crashproof.explicit.contact_audit</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.increment_penalty.html">crashproof.explicit.increment_penalty</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.border_points.html">crashproof.explicit.border_points</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.edge_contact.html">crashproof.explicit.edge_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_edge.html">crashproof.explicit.fused_edge</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.near_contact.html">crashproof.explicit.near_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
 </ul>
@@ -867,6 +887,9 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1059,6 +1082,8 @@ the line of the nodes, at mid-length.</p>
 </dd>
 <dt><strong>eint, edis, edamp</strong><span class="classifier">(ne,) tensors</span></dt><dd><p>Internal energy, plastic dissipation (part of it), work of the damping forces.</p>
 </dd>
+<dt><strong>evd</strong><span class="classifier">(ne,) tensor</span></dt><dd><p>Work of the bulk viscosity, part of <code class="docutils literal notranslate"><span class="pre">eint</span></code> (<a class="reference internal" href="crashproof.explicit.line_viscosity.html#module-crashproof.explicit.line_viscosity" title="crashproof.explicit.line_viscosity"><code class="xref py py-mod docutils literal notranslate"><span class="pre">line_viscosity</span></code></a>).</p>
+</dd>
 <dt><strong>active</strong><span class="classifier">(ne,) bool tensor</span></dt><dd></dd>
 <dt><strong>gam</strong><span class="classifier">(ne, 2) tensor or None</span></dt><dd><p>Shear strains of the section axes (<code class="docutils literal notranslate"><span class="pre">shear_axes='section'</span></code> only).</p>
 </dd>
@@ -1121,6 +1146,9 @@ mode, <span class="math notranslate nohighlight">\(\xi = \omega\,c/(2 K)\)</span
 largest for the shear, whose damping force scales with <span class="math notranslate nohighlight">\(E A\)</span> and not with <span class="math notranslate nohighlight">\(S\)</span>. With
 <code class="docutils literal notranslate"><span class="pre">rotary_inertia</span> <span class="pre">=</span> <span class="pre">'radioss'</span></code> not above <span class="math notranslate nohighlight">\((\sqrt{1 + 2 d^2} - \sqrt 2 d) L/c\)</span>, <span class="math notranslate nohighlight">\(d = \max(d_m, d_f)\)</span> (Reference
 Guide, <code class="docutils literal notranslate"><span class="pre">/PROP/TYPE18</span></code>).</p>
+<p><strong>Bulk viscosity</strong>: none by default. The attribute <code class="docutils literal notranslate"><span class="pre">b_lin</span></code> above 0 adds that of Abaqus/Explicit, a viscous axial force and bending moments of the
+initial section with its offset (<a class="reference internal" href="crashproof.explicit.line_viscosity.html#crashproof.explicit.line_viscosity.viscous_constants" title="crashproof.explicit.line_viscosity.viscous_constants"><code class="xref py py-func docutils literal notranslate"><span class="pre">viscous_constants()</span></code></a>). It is in the nodal forces only, stays until the
+element is removed, and enters <span class="math notranslate nohighlight">\(\xi\)</span> of the axial and the bending mode, in an offset section of all modes.</p>
 <p>Limits: no warping stiffness, damage or softening.</p>
 <p class="rubric">References</p>
 <ul class="simple">

@@ -1,0 +1,6 @@
+﻿crashproof.explicit.edge\_contact
+=================================
+
+.. automodule:: crashproof.explicit.edge_contact
+    :members:
+    :show-inheritance:

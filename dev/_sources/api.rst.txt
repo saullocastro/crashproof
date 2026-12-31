@@ -102,7 +102,13 @@ Compiled code
     crashproof.explicit.fused_joint
     crashproof.explicit.fused_contact
     crashproof.explicit.contact_audit
+    crashproof.explicit.increment_penalty
+    crashproof.explicit.border_points
+    crashproof.explicit.edge_contact
+    crashproof.explicit.fused_edge
+    crashproof.explicit.near_contact
     crashproof.explicit.fused_rigid
+    crashproof.explicit.fused_step
     crashproof.explicit.fused_tied
     crashproof.explicit.step_graph
 
@@ -123,6 +129,9 @@ Initial state, control and output
     crashproof.explicit.failure_index
     crashproof.explicit.interlaminar
     crashproof.explicit.section_shear
+    crashproof.explicit.shell_viscosity
+    crashproof.explicit.line_viscosity
+    crashproof.explicit.step_bound
     crashproof.explicit.quasi_static
     crashproof.explicit.modes
 

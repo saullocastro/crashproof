@@ -1,0 +1,2084 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Fuselage drop test against Abaqus/Explicit &#8212; CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="_static/documentation_options.js?v=965fac30"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'fuselage_drop';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/crashproof/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Verification" href="verification.html" />
+    <link rel="prev" title="Verification of the general solver" href="explicit_verification.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0.dev0" />
+  
+    
+    <script src="_static/searchtools.js"></script>
+    <script src="_static/language_data.js"></script>
+    <script src="searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="what_runs.html">
+    What runs with what
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="conventions.html">
+    Conventions
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="design_checks.html">
+    Design checks: strength, quasi-static runs, natural frequencies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="design_studies.html">
+    Design studies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="#" aria-current="page">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="api.html">
+    API reference
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="what_runs.html">
+    What runs with what
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="design_checks.html">
+    Design checks: strength, quasi-static runs, natural frequencies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="design_studies.html">
+    Design studies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="#" aria-current="page">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"></div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Fuselage drop test against Abaqus/Explicit</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="fuselage-drop-test-against-abaqus-explicit">
+<h1>Fuselage drop test against Abaqus/Explicit<a class="headerlink" href="#fuselage-drop-test-against-abaqus-explicit" title="Link to this heading">#</a></h1>
+<p>A section of the fuselage of the Fokker F-28 falls with 9.14 m/s on a rigid ground: skin, stiffeners, frames, clips, floor beams,
+struts, and heavy plates in place of the occupants. The model is 5FR_JOB1 of the public data set (doi 10.5281/zenodo.7724227, CC-BY-4.0). All runs of this page are of <em>our deck
+of the model 5FR_JOB1</em>: 152,161 S4 shells, nine ties, general contact without friction, gravity, 300 ms. Two runs of
+Abaqus are of the deck of the data set itself, and two of our deck with another mesh of the floor beams and other ties; they only widen the range.</p>
+<p>In short: crush, acceleration, ground force at its peak, rebound and total plastic work agree with Abaqus within what round-off alone changes. Not within it are the
+vibration that is left after the impact, more than Abaqus has, the plastic work of three of the seven parts, the ground force around 50 ms, and the energy that Abaqus creates.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p><strong>All runs of the whole fuselage on this page were made before the ties and the contact law of the reader were repaired</strong> (ties without rotation pinned at the face of the main shell,
+contact stiffness and damping of Abaqus/Explicit: <a class="reference internal" href="#small-crush"><span class="std std-ref">the small model</span></a> shows how much that changes), and before the shells had bulk viscosity and drill stiffness and
+the contact had edges. Their numbers will be replaced by those of new runs. The numbers of the small model are of the present code.</p>
+<p>The first run of 300 ms with the repaired ties and contact law, on 8 threads of a CPU (3.8 h, 379,498 increments, from 9 ms on the energy balance is kept to 0.0015 % of the internal energy), against Abaqus/Explicit
+2021 in double precision with the same deck:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Time, ms</p></th>
+<th class="head"><p>150</p></th>
+<th class="head"><p>200</p></th>
+<th class="head"><p>250</p></th>
+<th class="head"><p>300</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Kinetic energy, crashproof, J</p></td>
+<td><p>1962</p></td>
+<td><p>1045</p></td>
+<td><p>519</p></td>
+<td><p>397</p></td>
+</tr>
+<tr class="row-odd"><td><p>Kinetic energy, Abaqus, J</p></td>
+<td><p>2113</p></td>
+<td><p>1039</p></td>
+<td><p>513</p></td>
+<td><p>380</p></td>
+</tr>
+<tr class="row-even"><td><p>Plastic work, crashproof, J</p></td>
+<td><p>49,431</p></td>
+<td><p>49,668</p></td>
+<td><p>49,746</p></td>
+<td><p>49,765</p></td>
+</tr>
+<tr class="row-odd"><td><p>Plastic work, Abaqus, J</p></td>
+<td><p>50,355</p></td>
+<td><p>50,643</p></td>
+<td><p>50,747</p></td>
+<td><p>50,791</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The plastic work is 2.0 % less than that of Abaqus. The two runs of Abaqus, in double and in single precision, differ by 0.1 % in it, so this difference is not round-off.</p>
+</div>
+<section id="how-to-repeat-it">
+<h2>How to repeat it<a class="headerlink" href="#how-to-repeat-it" title="Link to this heading">#</a></h2>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>verif/crash/fuselage_drop
+python<span class="w"> </span>run_drop.py<span class="w"> </span>DECK.inp<span class="w"> </span>OUT<span class="w"> </span>--shell<span class="w"> </span>shell4fi<span class="w"> </span>--device<span class="w"> </span>cuda<span class="w">     </span><span class="c1"># curves.json and status.txt in OUT</span>
+python<span class="w"> </span>drop_5fr.py<span class="w"> </span>derive<span class="w"> </span>--abaqus<span class="w"> </span><span class="nv">double</span><span class="o">=</span>A.json<span class="w"> </span><span class="nv">single</span><span class="o">=</span>B.json<span class="w"> </span>--run<span class="w"> </span><span class="nv">gpu</span><span class="o">=</span>OUT/curves.json,OUT/status.txt<span class="w"> </span><span class="nv">cpu</span><span class="o">=</span>OUT2/curves.json<span class="w"> </span>--twin<span class="w"> </span>cpu
+python<span class="w"> </span>drop_5fr.py<span class="w"> </span>page<span class="w">                                           </span><span class="c1"># the tables of this page</span>
+python<span class="w"> </span>drop_5fr.py<span class="w"> </span>figures<span class="w"> </span>../../../doc/source/figures
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">derive</span></code> keeps the numbers of all runs in <code class="docutils literal notranslate"><span class="pre">drop_5fr.json</span></code>; tables and figures come from this file only, and <code class="docutils literal notranslate"><span class="pre">tests/test_fuselage_drop_page.py</span></code> compares it with the
+page. A later run gets columns of its own: <code class="docutils literal notranslate"><span class="pre">--run</span> <span class="pre">gpu=...</span> <span class="pre">edges=...</span></code>. The decks and the outputs of Abaqus are not in the repository.</p>
+</section>
+<section id="the-table">
+<h2>The table<a class="headerlink" href="#the-table" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 25.0%" />
+<col style="width: 9.8%" />
+<col style="width: 9.8%" />
+<col style="width: 9.8%" />
+<col style="width: 11.6%" />
+<col style="width: 9.8%" />
+<col style="width: 9.8%" />
+<col style="width: 14.3%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"></th>
+<th class="head"><p>crashproof (gpu)</p></th>
+<th class="head"><p>Abaqus, double</p></th>
+<th class="head"><p>difference</p></th>
+<th class="head"><p>verdict</p></th>
+<th class="head"><p>round-off: Abaqus, single less double</p></th>
+<th class="head"><p>round-off: crashproof, cpu less gpu</p></th>
+<th class="head"><p>range of Abaqus</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>largest crush, mm</p></td>
+<td><p>546.4</p></td>
+<td><p>547.3</p></td>
+<td><p>-1.0</p></td>
+<td><p>within the scatter</p></td>
+<td><p>+0.3</p></td>
+<td><p>+3.1</p></td>
+<td><p>536.2 to 552.7</p></td>
+</tr>
+<tr class="row-odd"><td><p>time of it, ms</p></td>
+<td><p>96</p></td>
+<td><p>95</p></td>
+<td><p>+1</p></td>
+<td><p>within the scatter</p></td>
+<td><p>+1</p></td>
+<td><ul class="simple">
+<li></li>
+</ul>
+</td>
+<td><p>95 to 98</p></td>
+</tr>
+<tr class="row-even"><td><p>largest crush, left half, mm</p></td>
+<td><p>548.0</p></td>
+<td><p>539.9</p></td>
+<td><p>+8.2</p></td>
+<td><p>within the scatter</p></td>
+<td><p>+5.6</p></td>
+<td><p>+8.3</p></td>
+<td><p>534.1 to 551.1</p></td>
+</tr>
+<tr class="row-odd"><td><p>largest crush, right half, mm</p></td>
+<td><p>544.7</p></td>
+<td><p>556.8</p></td>
+<td><p>-12.0</p></td>
+<td><p>open</p></td>
+<td><p>-7.0</p></td>
+<td><p>-2.2</p></td>
+<td><p>537.6 to 560.7</p></td>
+</tr>
+<tr class="row-even"><td><p>largest fall of the centre of mass, mm</p></td>
+<td><p>561.1</p></td>
+<td><p>562.8</p></td>
+<td><p>-1.7</p></td>
+<td><p>within the scatter</p></td>
+<td><p>-0.0</p></td>
+<td><p>+2.7</p></td>
+<td><p>552.3 to 568.4</p></td>
+</tr>
+<tr class="row-odd"><td><p>peak acceleration of the heavy plates, g</p></td>
+<td><p>21.52</p></td>
+<td><p>22.47</p></td>
+<td><p>-0.96</p></td>
+<td><p>within the scatter</p></td>
+<td><p>+0.30</p></td>
+<td><p>-1.04</p></td>
+<td><p>21.80 to 23.25</p></td>
+</tr>
+<tr class="row-even"><td><p>the same, left half, g</p></td>
+<td><p>22.12</p></td>
+<td><p>23.88</p></td>
+<td><p>-1.76</p></td>
+<td><p><strong>above</strong></p></td>
+<td><p>-0.99</p></td>
+<td><p>-1.34</p></td>
+<td><p>22.37 to 23.88</p></td>
+</tr>
+<tr class="row-odd"><td><p>the same, right half, g</p></td>
+<td><p>20.93</p></td>
+<td><p>21.10</p></td>
+<td><p>-0.17</p></td>
+<td><p>within the scatter</p></td>
+<td><p>+1.78</p></td>
+<td><p>-0.45</p></td>
+<td><p>21.10 to 23.38</p></td>
+</tr>
+<tr class="row-even"><td><p>peak ground force, contact, kN</p></td>
+<td><p>273.6</p></td>
+<td><p>261.5</p></td>
+<td><p>+12.1</p></td>
+<td><p>within the scatter</p></td>
+<td><p>+0.3</p></td>
+<td><p>-20.2</p></td>
+<td><p>254.6 to 270.1</p></td>
+</tr>
+<tr class="row-odd"><td><p>peak ground force, balance of momentum, kN</p></td>
+<td><p>269.9</p></td>
+<td><p>256.2</p></td>
+<td><p>+13.6</p></td>
+<td><p>within the scatter</p></td>
+<td><p>+0.1</p></td>
+<td><p>-19.0</p></td>
+<td><p>253.7 to 272.0</p></td>
+</tr>
+<tr class="row-even"><td><p>ground force at 48 ms, contact, kN</p></td>
+<td><p>162.3</p></td>
+<td><p>131.6</p></td>
+<td><p>+30.7</p></td>
+<td><p><strong>above</strong></p></td>
+<td><p>-3.4</p></td>
+<td><p>-11.4</p></td>
+<td><p>128.2 to 138.3</p></td>
+</tr>
+<tr class="row-odd"><td><p>ground force at 58 ms, contact, kN</p></td>
+<td><p>107.9</p></td>
+<td><p>143.1</p></td>
+<td><p>-35.2</p></td>
+<td><p><strong>above</strong></p></td>
+<td><p>+0.6</p></td>
+<td><p>+5.4</p></td>
+<td><p>124.9 to 143.7</p></td>
+</tr>
+<tr class="row-even"><td><p>largest upward velocity of the centre of mass, m/s</p></td>
+<td><p>1.556</p></td>
+<td><p>1.607</p></td>
+<td><p>-0.052</p></td>
+<td><p>within the scatter</p></td>
+<td><p>+0.112</p></td>
+<td><ul class="simple">
+<li></li>
+</ul>
+</td>
+<td><p>1.451 to 1.798</p></td>
+</tr>
+<tr class="row-odd"><td><p>rise of the centre of mass from its lowest point to the end, mm</p></td>
+<td><p>161.4</p></td>
+<td><p>180.7</p></td>
+<td><p>-19.3</p></td>
+<td><p>open</p></td>
+<td><p>+11.2</p></td>
+<td><ul class="simple">
+<li></li>
+</ul>
+</td>
+<td><p>154.1 to 215.7</p></td>
+</tr>
+<tr class="row-even"><td><p>largest internal energy, J</p></td>
+<td><p>55454</p></td>
+<td><p>55924</p></td>
+<td><p>-470</p></td>
+<td><p><strong>above</strong></p></td>
+<td><p>+388</p></td>
+<td><p>-106</p></td>
+<td><p>55797 to 56312</p></td>
+</tr>
+<tr class="row-odd"><td><p>plastic work at the end, J</p></td>
+<td><p>50780</p></td>
+<td><p>50791</p></td>
+<td><p>-11</p></td>
+<td><p>within the scatter</p></td>
+<td><p>-62</p></td>
+<td><p>+148</p></td>
+<td><p>49918 to 50791</p></td>
+</tr>
+<tr class="row-even"><td><p>internal energy less plastic work at the end, J</p></td>
+<td><p>3431</p></td>
+<td><p>3432</p></td>
+<td><p>-1</p></td>
+<td><p>within the scatter</p></td>
+<td><p>+146</p></td>
+<td><ul class="simple">
+<li></li>
+</ul>
+</td>
+<td><p>3424 to 3656</p></td>
+</tr>
+<tr class="row-odd"><td><p>kinetic energy at the end, J</p></td>
+<td><p>721</p></td>
+<td><p>380</p></td>
+<td><p>+341</p></td>
+<td><p><strong>above</strong></p></td>
+<td><p>-88</p></td>
+<td><ul class="simple">
+<li></li>
+</ul>
+</td>
+<td><p>292 to 388</p></td>
+</tr>
+<tr class="row-even"><td><p>kinetic energy, mean of the last 50 ms, J</p></td>
+<td><p>643</p></td>
+<td><p>408</p></td>
+<td><p>+235</p></td>
+<td><p><strong>above</strong></p></td>
+<td><p>-15</p></td>
+<td><ul class="simple">
+<li></li>
+</ul>
+</td>
+<td><p>389 to 452</p></td>
+</tr>
+<tr class="row-odd"><td><p>kinetic energy of the centre of mass at the end, J</p></td>
+<td><p>10.9</p></td>
+<td><p>0.6</p></td>
+<td><p>+10.3</p></td>
+<td><p>open</p></td>
+<td><p>-0.0</p></td>
+<td><ul class="simple">
+<li></li>
+</ul>
+</td>
+<td><p>0.5 to 12.7</p></td>
+</tr>
+<tr class="row-even"><td><p>energy created, J</p></td>
+<td><p>6</p></td>
+<td><p>313</p></td>
+<td><p>-307</p></td>
+<td><p><strong>above</strong></p></td>
+<td><p>+48</p></td>
+<td><ul class="simple">
+<li></li>
+</ul>
+</td>
+<td><p>44 to 426</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The rules are in the notes of <code class="docutils literal notranslate"><span class="pre">drop_5fr.py</span></code>. How to read the verdict: <em>within the scatter</em>: the difference is not larger than one that round-off makes, in Abaqus (single
+against double precision) or in crashproof (the same run on a GPU and on a CPU, up to 115 ms). <em>Open</em>: larger, but inside the range of the six runs of Abaqus. <em>Above</em>: larger, and
+outside this range.</p>
+<p><strong>One run each is not a statistic.</strong> The scatter is taken from two pairs of runs. If the six runs of Abaqus and the one of crashproof were seven draws of the same
+distribution, crashproof would still be outside the range of the others in 2 of 7 cases. With 35 lines in both tables, some <em>above</em> are therefore expected by chance; those of the kinetic energy,
+all seven parts on the same side, are not.</p>
+<p><strong>What round-off does.</strong> The runs on GPU and CPU have the same internal energy, up to 1e-7, until the skin meets the ground at 4 ms. Then the difference
+grows, to 2e-3 at 10 ms, and stays below 1e-2. The peak of the ground force differs by 20 kN between the two: a difference of 12 kN to Abaqus has no meaning.</p>
+<figure class="align-default" id="id3">
+<a class="reference internal image-reference" href="_images/fuselage_drop_curves.png"><img alt="_images/fuselage_drop_curves.png" src="_images/fuselage_drop_curves.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Our deck in crashproof and Abaqus.</span><a class="headerlink" href="#id3" title="Link to this image">#</a></p>
+</figcaption>
+</figure>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 25.0%" />
+<col style="width: 9.8%" />
+<col style="width: 9.8%" />
+<col style="width: 9.8%" />
+<col style="width: 11.6%" />
+<col style="width: 9.8%" />
+<col style="width: 9.8%" />
+<col style="width: 14.3%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"></th>
+<th class="head"><p>crashproof (gpu)</p></th>
+<th class="head"><p>Abaqus, double</p></th>
+<th class="head"><p>difference</p></th>
+<th class="head"><p>verdict</p></th>
+<th class="head"><p>round-off: Abaqus, single less double</p></th>
+<th class="head"><p>round-off: crashproof, cpu less gpu</p></th>
+<th class="head"><p>range of Abaqus</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>plastic work, skin, J</p></td>
+<td><p>1643</p></td>
+<td><p>1742</p></td>
+<td><p>-98</p></td>
+<td><p>open</p></td>
+<td><p>-54</p></td>
+<td><p>+33</p></td>
+<td><p>1388 to 1775</p></td>
+</tr>
+<tr class="row-odd"><td><p>plastic work, stiffeners, J</p></td>
+<td><p>1061</p></td>
+<td><p>759</p></td>
+<td><p>+302</p></td>
+<td><p><strong>above</strong></p></td>
+<td><p>-16</p></td>
+<td><p>+66</p></td>
+<td><p>439 to 781</p></td>
+</tr>
+<tr class="row-even"><td><p>plastic work, clips, J</p></td>
+<td><p>14222</p></td>
+<td><p>15093</p></td>
+<td><p>-871</p></td>
+<td><p><strong>above</strong></p></td>
+<td><p>-99</p></td>
+<td><p>-85</p></td>
+<td><p>14469 to 15093</p></td>
+</tr>
+<tr class="row-odd"><td><p>plastic work, frames, J</p></td>
+<td><p>22104</p></td>
+<td><p>22487</p></td>
+<td><p>-383</p></td>
+<td><p>open</p></td>
+<td><p>+50</p></td>
+<td><p>+110</p></td>
+<td><p>21523 to 22537</p></td>
+</tr>
+<tr class="row-even"><td><p>plastic work, floor beams, J</p></td>
+<td><p>3402</p></td>
+<td><p>2996</p></td>
+<td><p>+406</p></td>
+<td><p>within the scatter</p></td>
+<td><p>+65</p></td>
+<td><p>-454</p></td>
+<td><p>2996 to 3780</p></td>
+</tr>
+<tr class="row-odd"><td><p>plastic work, struts, J</p></td>
+<td><p>6033</p></td>
+<td><p>6197</p></td>
+<td><p>-164</p></td>
+<td><p>within the scatter</p></td>
+<td><p>-151</p></td>
+<td><p>+195</p></td>
+<td><p>6046 to 6700</p></td>
+</tr>
+<tr class="row-even"><td><p>plastic work, long beams, J</p></td>
+<td><p>2314</p></td>
+<td><p>1516</p></td>
+<td><p>+798</p></td>
+<td><p><strong>above</strong></p></td>
+<td><p>+145</p></td>
+<td><p>+282</p></td>
+<td><p>1516 to 1966</p></td>
+</tr>
+<tr class="row-odd"><td><p>kinetic energy, skin, J</p></td>
+<td><p>177.1</p></td>
+<td><p>128.8</p></td>
+<td><p>+48.3</p></td>
+<td><p><strong>above</strong></p></td>
+<td><p>-17.0</p></td>
+<td><ul class="simple">
+<li></li>
+</ul>
+</td>
+<td><p>102.4 to 130.4</p></td>
+</tr>
+<tr class="row-even"><td><p>kinetic energy, stiffeners, J</p></td>
+<td><p>83.6</p></td>
+<td><p>57.5</p></td>
+<td><p>+26.1</p></td>
+<td><p><strong>above</strong></p></td>
+<td><p>-9.3</p></td>
+<td><ul class="simple">
+<li></li>
+</ul>
+</td>
+<td><p>42.5 to 57.8</p></td>
+</tr>
+<tr class="row-odd"><td><p>kinetic energy, clips, J</p></td>
+<td><p>66.3</p></td>
+<td><p>20.6</p></td>
+<td><p>+45.7</p></td>
+<td><p><strong>above</strong></p></td>
+<td><p>-1.5</p></td>
+<td><ul class="simple">
+<li></li>
+</ul>
+</td>
+<td><p>16.5 to 24.8</p></td>
+</tr>
+<tr class="row-even"><td><p>kinetic energy, frames, J</p></td>
+<td><p>82.3</p></td>
+<td><p>50.4</p></td>
+<td><p>+32.0</p></td>
+<td><p><strong>above</strong></p></td>
+<td><p>-2.7</p></td>
+<td><ul class="simple">
+<li></li>
+</ul>
+</td>
+<td><p>43.0 to 54.1</p></td>
+</tr>
+<tr class="row-odd"><td><p>kinetic energy, floor beams, J</p></td>
+<td><p>32.9</p></td>
+<td><p>11.2</p></td>
+<td><p>+21.7</p></td>
+<td><p><strong>above</strong></p></td>
+<td><p>+1.1</p></td>
+<td><ul class="simple">
+<li></li>
+</ul>
+</td>
+<td><p>10.5 to 12.4</p></td>
+</tr>
+<tr class="row-even"><td><p>kinetic energy, struts, J</p></td>
+<td><p>8.5</p></td>
+<td><p>2.9</p></td>
+<td><p>+5.6</p></td>
+<td><p><strong>above</strong></p></td>
+<td><p>+0.8</p></td>
+<td><ul class="simple">
+<li></li>
+</ul>
+</td>
+<td><p>2.9 to 6.8</p></td>
+</tr>
+<tr class="row-odd"><td><p>kinetic energy, long beams, J</p></td>
+<td><p>41.0</p></td>
+<td><p>15.0</p></td>
+<td><p>+26.1</p></td>
+<td><p><strong>above</strong></p></td>
+<td><p>+2.0</p></td>
+<td><ul class="simple">
+<li></li>
+</ul>
+</td>
+<td><p>13.1 to 16.9</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<figure class="align-default" id="id4">
+<a class="reference internal image-reference" href="_images/fuselage_drop_parts.png"><img alt="_images/fuselage_drop_parts.png" src="_images/fuselage_drop_parts.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">The same numbers: where crashproof lies in the range of all runs of Abaqus.</span><a class="headerlink" href="#id4" title="Link to this image">#</a></p>
+</figcaption>
+</figure>
+<p>The two runs of crashproof up to the end of the shorter one, 115 ms:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 15.0%" />
+<col style="width: 15.0%" />
+<col style="width: 15.0%" />
+<col style="width: 15.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"></th>
+<th class="head"><p>crashproof (gpu)</p></th>
+<th class="head"><p>crashproof (cpu)</p></th>
+<th class="head"><p>Abaqus, double</p></th>
+<th class="head"><p>Abaqus, single</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>largest crush, mm</p></td>
+<td><p>546.4</p></td>
+<td><p>549.4</p></td>
+<td><p>547.3</p></td>
+<td><p>547.6</p></td>
+</tr>
+<tr class="row-odd"><td><p>largest fall of the centre of mass, mm</p></td>
+<td><p>561.1</p></td>
+<td><p>563.9</p></td>
+<td><p>562.8</p></td>
+<td><p>562.8</p></td>
+</tr>
+<tr class="row-even"><td><p>peak acceleration of the heavy plates, g</p></td>
+<td><p>21.52</p></td>
+<td><p>20.48</p></td>
+<td><p>22.47</p></td>
+<td><p>22.77</p></td>
+</tr>
+<tr class="row-odd"><td><p>peak ground force, contact, kN</p></td>
+<td><p>273.6</p></td>
+<td><p>253.4</p></td>
+<td><p>261.5</p></td>
+<td><p>261.8</p></td>
+</tr>
+<tr class="row-even"><td><p>largest internal energy, J</p></td>
+<td><p>55454</p></td>
+<td><p>55348</p></td>
+<td><p>55924</p></td>
+<td><p>56312</p></td>
+</tr>
+<tr class="row-odd"><td><p>plastic work at the end, J</p></td>
+<td><p>49754</p></td>
+<td><p>49902</p></td>
+<td><p>49760</p></td>
+<td><p>49830</p></td>
+</tr>
+<tr class="row-even"><td><p>kinetic energy, mean of the last 50 ms, J</p></td>
+<td><p>4887</p></td>
+<td><p>5069</p></td>
+<td><p>5017</p></td>
+<td><p>4762</p></td>
+</tr>
+<tr class="row-odd"><td><p>energy created, J</p></td>
+<td><p>5</p></td>
+<td><p>4</p></td>
+<td><p>297</p></td>
+<td><p>316</p></td>
+</tr>
+<tr class="row-even"><td><p>plastic work, skin, J</p></td>
+<td><p>1643</p></td>
+<td><p>1676</p></td>
+<td><p>1742</p></td>
+<td><p>1687</p></td>
+</tr>
+<tr class="row-odd"><td><p>plastic work, stiffeners, J</p></td>
+<td><p>1059</p></td>
+<td><p>1125</p></td>
+<td><p>758</p></td>
+<td><p>742</p></td>
+</tr>
+<tr class="row-even"><td><p>plastic work, clips, J</p></td>
+<td><p>13879</p></td>
+<td><p>13794</p></td>
+<td><p>14809</p></td>
+<td><p>14703</p></td>
+</tr>
+<tr class="row-odd"><td><p>plastic work, frames, J</p></td>
+<td><p>22056</p></td>
+<td><p>22166</p></td>
+<td><p>22405</p></td>
+<td><p>22480</p></td>
+</tr>
+<tr class="row-even"><td><p>plastic work, floor beams, J</p></td>
+<td><p>3171</p></td>
+<td><p>2718</p></td>
+<td><p>2814</p></td>
+<td><p>2899</p></td>
+</tr>
+<tr class="row-odd"><td><p>plastic work, struts, J</p></td>
+<td><p>5980</p></td>
+<td><p>6175</p></td>
+<td><p>6087</p></td>
+<td><p>5942</p></td>
+</tr>
+<tr class="row-even"><td><p>plastic work, long beams, J</p></td>
+<td><p>1965</p></td>
+<td><p>2247</p></td>
+<td><p>1146</p></td>
+<td><p>1376</p></td>
+</tr>
+<tr class="row-odd"><td><p>kinetic energy, skin, J</p></td>
+<td><p>602.2</p></td>
+<td><p>610.9</p></td>
+<td><p>639.9</p></td>
+<td><p>573.3</p></td>
+</tr>
+<tr class="row-even"><td><p>kinetic energy, stiffeners, J</p></td>
+<td><p>338.1</p></td>
+<td><p>341.3</p></td>
+<td><p>345.0</p></td>
+<td><p>310.8</p></td>
+</tr>
+<tr class="row-odd"><td><p>kinetic energy, clips, J</p></td>
+<td><p>75.2</p></td>
+<td><p>79.4</p></td>
+<td><p>66.6</p></td>
+<td><p>61.2</p></td>
+</tr>
+<tr class="row-even"><td><p>kinetic energy, frames, J</p></td>
+<td><p>243.8</p></td>
+<td><p>257.5</p></td>
+<td><p>236.5</p></td>
+<td><p>219.3</p></td>
+</tr>
+<tr class="row-odd"><td><p>kinetic energy, floor beams, J</p></td>
+<td><p>85.2</p></td>
+<td><p>101.6</p></td>
+<td><p>76.6</p></td>
+<td><p>71.8</p></td>
+</tr>
+<tr class="row-even"><td><p>kinetic energy, struts, J</p></td>
+<td><p>17.7</p></td>
+<td><p>20.3</p></td>
+<td><p>16.3</p></td>
+<td><p>16.0</p></td>
+</tr>
+<tr class="row-odd"><td><p>kinetic energy, long beams, J</p></td>
+<td><p>116.5</p></td>
+<td><p>142.2</p></td>
+<td><p>100.6</p></td>
+<td><p>93.2</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="what-is-not-the-same-in-both-codes">
+<h2>What is not the same in both codes<a class="headerlink" href="#what-is-not-the-same-in-both-codes" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p><em>Internal energy.</em> <code class="docutils literal notranslate"><span class="pre">ALLIE</span></code> of Abaqus has the artificial energy <code class="docutils literal notranslate"><span class="pre">ALLAE</span></code> in it (775 J at the end), and not the viscous one (1750 J). <code class="docutils literal notranslate"><span class="pre">ALLIE</span></code> of crashproof
+has the work of the small membrane damping <code class="docutils literal notranslate"><span class="pre">dn</span></code> in it that its shells had in these runs, and no artificial energy, as <a class="reference internal" href="_autosummary/crashproof.explicit.shell4fi.html#crashproof.explicit.shell4fi.Shell4FI" title="crashproof.explicit.shell4fi.Shell4FI"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4FI</span></code></a> needs none. The table compares
+the total and the total less the plastic work, not the parts of it.</p></li>
+<li><p><em>Viscous energy.</em> <code class="docutils literal notranslate"><span class="pre">ALLVD</span></code> has no counterpart in the output of crashproof. Only the sum of all energies can be compared.</p></li>
+<li><p><em>Contact energy.</em> <code class="docutils literal notranslate"><span class="pre">ALLPW</span></code> is the work of the penalties, in crashproof with the contact damping, which Abaqus counts elsewhere. Compared only in the budget below.</p></li>
+<li><p><em>Contact force.</em> In both codes the sum of the contact forces on the ground, every 0.5 ms, with the same filter; the balance of momentum of all parts gives the same peak
+within 3 %.</p></li>
+<li><p><em>Largest plastic strain.</em> A value of one point, with other points in the two shells: not compared.</p></li>
+</ul>
+</section>
+<section id="findings">
+<h2>Findings<a class="headerlink" href="#findings" title="Link to this heading">#</a></h2>
+<p><strong>The kinetic energy that is left is vibration, not motion of the section.</strong> At 300 ms the centre of mass has 11 J in crashproof and 1 J in Abaqus; the rest, 710 J against 380 J, is
+vibration, in all parts. It is not put in by the impact: until 80 ms the clips have the same kinetic energy in both. Then it falls to 21 J in Abaqus, and stays
+between 58 and 73 J in crashproof for 190 ms.</p>
+<p><strong>Abaqus dissipates it, crashproof does not.</strong> Budget from 150 to 300 ms, when the section has left the ground:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 10.0%" />
+<col style="width: 10.0%" />
+<col style="width: 10.0%" />
+<col style="width: 10.0%" />
+<col style="width: 10.0%" />
+<col style="width: 10.0%" />
+<col style="width: 10.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"></th>
+<th class="head"><p>crashproof (gpu)</p></th>
+<th class="head"><p>Abaqus, double</p></th>
+<th class="head"><p>Abaqus, single</p></th>
+<th class="head"><p>Abaqus, nearest</p></th>
+<th class="head"><p>Abaqus, nodes</p></th>
+<th class="head"><p>Abaqus, dataset</p></th>
+<th class="head"><p>Abaqus, dataset, double</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>work of gravity, J</p></td>
+<td><p>-1067</p></td>
+<td><p>-1238</p></td>
+<td><p>-1343</p></td>
+<td><p>-1379</p></td>
+<td><p>-1563</p></td>
+<td><p>-1063</p></td>
+<td><p>-1041</p></td>
+</tr>
+<tr class="row-odd"><td><p>kinetic energy, J</p></td>
+<td><p>-1276</p></td>
+<td><p>-1733</p></td>
+<td><p>-1765</p></td>
+<td><p>-1620</p></td>
+<td><p>-1902</p></td>
+<td><p>-1344</p></td>
+<td><p>-1305</p></td>
+</tr>
+<tr class="row-even"><td><p>internal energy, J</p></td>
+<td><p>+199</p></td>
+<td><p>+255</p></td>
+<td><p>+236</p></td>
+<td><p>+1</p></td>
+<td><p>+189</p></td>
+<td><p>+94</p></td>
+<td><p>+62</p></td>
+</tr>
+<tr class="row-odd"><td><p>viscous dissipation, less the work of the penalties of contact and ties, J</p></td>
+<td><p>+12</p></td>
+<td><p>+243</p></td>
+<td><p>+215</p></td>
+<td><p>+255</p></td>
+<td><p>+173</p></td>
+<td><p>+224</p></td>
+<td><p>+216</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>All six runs of Abaqus lose 173 to 255 J to viscous forces, crashproof 12 J in its contact. The rest of the difference in kinetic energy is work of gravity, since the section of Abaqus rose higher.</p>
+<p><strong>Two things that kept vibration alive in crashproof were found in small models.</strong> The runs of this page were made before both were repaired. The first is the missing bulk viscosity of
+shells. Abaqus gives every shell a linear bulk viscosity in the membrane and in bending, on by default (coefficient 0.06) and asked for in our deck; crashproof had none, only the damping
+<code class="docutils literal notranslate"><span class="pre">dn</span></code> of the Radioss shells, 0.001 and in the membrane only. The reader now gives the viscosity to the shells and leaves <code class="docutils literal notranslate"><span class="pre">dn</span></code> out (<a class="reference internal" href="shells.html#shell-bulk-viscosity"><span class="std std-ref">Linear bulk viscosity</span></a>). The bending part is a moment
+<span class="math notranslate nohighlight">\(m h\)</span> with <span class="math notranslate nohighlight">\(m = b_1 (h_0^2/12)\, \rho c_d L\, \dot\kappa\)</span> <a class="footnote-reference brackets" href="#id2" id="id1" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a>: a bending mode of the angular frequency <span class="math notranslate nohighlight">\(\omega\)</span> loses its energy at a rate of about <span class="math notranslate nohighlight">\(\omega^2 b_1 L / c_d\)</span>, for the elements
+of the clips (12 mm) in 8 ms at 5 kHz and in 0.2 s at 1 kHz. <code class="docutils literal notranslate"><span class="pre">small_crush.py</span> <span class="pre">ring</span></code> lets one free clip vibrate and gives the energy that is left, over the kinetic energy of the start:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 25.0%" />
+<col style="width: 8.3%" />
+<col style="width: 8.3%" />
+<col style="width: 8.3%" />
+<col style="width: 8.3%" />
+<col style="width: 8.3%" />
+<col style="width: 8.3%" />
+<col style="width: 8.3%" />
+<col style="width: 8.3%" />
+<col style="width: 8.3%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>time, ms</p></th>
+<th class="head"><p>0</p></th>
+<th class="head"><p>6.00155</p></th>
+<th class="head"><p>12.0014</p></th>
+<th class="head"><p>18.0008</p></th>
+<th class="head"><p>24.0015</p></th>
+<th class="head"><p>30.0013</p></th>
+<th class="head"><p>36.002</p></th>
+<th class="head"><p>42.0013</p></th>
+<th class="head"><p>48</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>as the reader</p></td>
+<td><p>1.00</p></td>
+<td><p>0.33</p></td>
+<td><p>0.27</p></td>
+<td><p>0.23</p></td>
+<td><p>0.21</p></td>
+<td><p>0.19</p></td>
+<td><p>0.17</p></td>
+<td><p>0.15</p></td>
+<td><p>0.14</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">bending=0.06</span></code></p></td>
+<td><p>1.00</p></td>
+<td><p>0.93</p></td>
+<td><p>0.86</p></td>
+<td><p>0.80</p></td>
+<td><p>0.75</p></td>
+<td><p>0.70</p></td>
+<td><p>0.66</p></td>
+<td><p>0.63</p></td>
+<td><p>0.60</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">viscosity=0</span></code></p></td>
+<td><p>1.00</p></td>
+<td><p>1.02</p></td>
+<td><p>1.03</p></td>
+<td><p>1.02</p></td>
+<td><p>1.02</p></td>
+<td><p>1.02</p></td>
+<td><p>1.02</p></td>
+<td><p>1.03</p></td>
+<td><p>1.02</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">viscosity=0</span> <span class="pre">dn=0.001</span></code></p></td>
+<td><p>1.00</p></td>
+<td><p>0.65</p></td>
+<td><p>0.53</p></td>
+<td><p>0.47</p></td>
+<td><p>0.45</p></td>
+<td><p>0.43</p></td>
+<td><p>0.42</p></td>
+<td><p>0.42</p></td>
+<td><p>0.41</p></td>
+</tr>
+<tr class="row-even"><td><p>Abaqus, <code class="docutils literal notranslate"><span class="pre">viscosity=0</span></code></p></td>
+<td><p>1.00</p></td>
+<td><p>1.08</p></td>
+<td><p>1.08</p></td>
+<td><p>1.08</p></td>
+<td><p>1.09</p></td>
+<td><p>1.09</p></td>
+<td><p>1.08</p></td>
+<td><p>1.09</p></td>
+<td><p>1.09</p></td>
+</tr>
+<tr class="row-odd"><td><p>Abaqus, <code class="docutils literal notranslate"><span class="pre">viscosity=0.06</span></code></p></td>
+<td><p>1.00</p></td>
+<td><p>0.28</p></td>
+<td><p>0.24</p></td>
+<td><p>0.22</p></td>
+<td><p>0.20</p></td>
+<td><p>0.18</p></td>
+<td><p>0.17</p></td>
+<td><p>0.16</p></td>
+<td><p>0.15</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>With the viscosity the clip in crashproof keeps 0.14 of the energy after 48 ms, that in Abaqus 0.15; the viscosity has taken 0.86 and 0.84. Without it Abaqus loses nothing, and
+neither does crashproof as the reader builds the model now. With <code class="docutils literal notranslate"><span class="pre">dn</span></code>, as in the runs of this page, it loses its fast membrane waves and then keeps 0.41 of the energy, the plateau of
+the fuselage (<a class="reference internal" href="shells.html#abaqus-dn"><span class="std std-ref">the damping dn</span></a>).</p>
+<p>The second is the rotation about the normal of the shell (drilling). It has inertia but no stiffness in the shell of this run, so once a node spins, nothing
+stops it. The free clip does not show this, as nothing makes its nodes spin; folding does. The small crush model of <code class="docutils literal notranslate"><span class="pre">small_crush.py</span> <span class="pre">run</span></code> (two columns on clips between sheets, a plate of 106 kg, contact and ties as
+in the fuselage) shows both. Kinetic energy of its clips and columns in J, without the motion as a whole, one run each. At 35 ms the columns still fold (the plate stops at 40 to 47 ms), after that the model flies:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 37.5%" />
+<col style="width: 12.5%" />
+<col style="width: 12.5%" />
+<col style="width: 12.5%" />
+<col style="width: 12.5%" />
+<col style="width: 12.5%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>time, ms</p></th>
+<th class="head"><p>35</p></th>
+<th class="head"><p>55</p></th>
+<th class="head"><p>75</p></th>
+<th class="head"><p>95</p></th>
+<th class="head"><p>115</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>as the reader, all other vibration</p></td>
+<td><p>0.904</p></td>
+<td><p>0.418</p></td>
+<td><p>0.156</p></td>
+<td><p>0.140</p></td>
+<td><p>0.079</p></td>
+</tr>
+<tr class="row-odd"><td><p>as the reader, spin about the normal</p></td>
+<td><p>0.175</p></td>
+<td><p>0.405</p></td>
+<td><p>0.311</p></td>
+<td><p>0.235</p></td>
+<td><p>0.183</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">viscosity=0</span> <span class="pre">drilling=0</span></code>, all other vibration</p></td>
+<td><p>1.025</p></td>
+<td><p>0.755</p></td>
+<td><p>0.829</p></td>
+<td><p>0.947</p></td>
+<td><p>1.004</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">viscosity=0</span> <span class="pre">drilling=0</span></code>, spin about the normal</p></td>
+<td><p>1.954</p></td>
+<td><p>1.500</p></td>
+<td><p>1.539</p></td>
+<td><p>1.458</p></td>
+<td><p>1.410</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">viscosity=0</span></code>, all other vibration</p></td>
+<td><p>0.721</p></td>
+<td><p>0.606</p></td>
+<td><p>0.494</p></td>
+<td><p>0.541</p></td>
+<td><p>0.514</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">viscosity=0</span></code>, spin about the normal</p></td>
+<td><p>0.099</p></td>
+<td><p>0.554</p></td>
+<td><p>0.657</p></td>
+<td><p>0.639</p></td>
+<td><p>0.626</p></td>
+</tr>
+<tr class="row-even"><td><p>Abaqus, <code class="docutils literal notranslate"><span class="pre">viscosity=0</span></code>, all vibration</p></td>
+<td><p>2.945</p></td>
+<td><p>2.917</p></td>
+<td><p>2.974</p></td>
+<td><p>3.037</p></td>
+<td><p>3.073</p></td>
+</tr>
+<tr class="row-odd"><td><p>Abaqus, <code class="docutils literal notranslate"><span class="pre">viscosity=0.06</span></code>, all vibration</p></td>
+<td><p>3.173</p></td>
+<td><p>2.581</p></td>
+<td><p>1.968</p></td>
+<td><p>1.612</p></td>
+<td><p>1.300</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Without viscosity the vibration of the flight does not fall, in crashproof as in Abaqus; much like the energy of the clips in the fuselage. The drill constraint more than halves the spin, but
+it does not take it away: from 55 to 115 ms the spin stays at 0.55 to 0.66 J with it and at 1.4 to 1.5 J without it. The viscosity takes both: as the reader builds the model now, vibration and spin fall from 0.82 J at 55 ms to
+0.26 J at 115 ms, where 2.4 J are left without viscosity and drill stiffness. In Abaqus the vibration halves in the same time with the viscosity, from 2.6 to 1.3 J. Its level is two to five times
+higher there; why is not known.</p>
+<p>Two more results of the small crush. The viscosity takes 17 to 18 J in crashproof and about 13 J in Abaqus (difference of <code class="docutils literal notranslate"><span class="pre">ALLVD</span></code> of the two runs; with the coefficient zero 24 J are
+left, of the damping of the contact). One column alone, folded without contact, loses the same in both programs (1.70 and 1.63 J, <code class="docutils literal notranslate"><span class="pre">verif/crash/shell_viscosity/column.py</span></code>). The contact takes 28 to 31 J in crashproof, damping included.
+In Abaqus the penalties take 4 J without viscosity, and with those 24 J of damping it is 28 J.</p>
+<p><strong>What the repair of ties and contact changed in this model.</strong> Before it, the columns folded another way: the plate stopped at 23 ms, half the time of Abaqus, the contact took 68 to 72 J and the viscosity
+53 to 55 J, and two seeds differed by 50 J in the plastic work of columns and clips. Now the plate stops at 47 ms (Abaqus 44.5 ms), the total plastic work is 4245 J (Abaqus 4215 J), the rebound 1.49 m/s
+(1.54 m/s), and the seeds differ by 3 J. The clips take 7 % more plastic work than in Abaqus, the columns 1 % less.</p>
+<p>What this does not show: how much of the 235 J of the fuselage belongs to each. The files of the run do not split the kinetic energy. That needs a run of the fuselage with
+the viscosity and one with the drilling stiffness, or one of Abaqus with <code class="docutils literal notranslate"><span class="pre">*BULK</span> <span class="pre">VISCOSITY</span></code> 0, 0.</p>
+<p><strong>Abaqus creates energy at its ties.</strong> The sum of all energies rises by 313 J in Abaqus and by 6 J in crashproof. In small decks, ties surface to surface lose this balance in Abaqus and ties node
+to surface keep it (<a class="reference internal" href="explicit_abaqus_decks.html"><span class="doc">Reading Abaqus/Explicit decks</span></a>). The runs agree with this: with the same mesh, the energy created is 380 J with the one kind of tie and 44 J with the other.</p>
+<p id="small-crush"><strong>The drilling rotation matters for the plastic work too.</strong> Abaqus controls this rotation in S4; the reader gives a stiffness (<code class="docutils literal notranslate"><span class="pre">drilling</span> <span class="pre">=</span> <span class="pre">1</span></code>) to
+<a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.Shell4" title="crashproof.explicit.shell4.Shell4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4</span></code></a> and <a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.ShellQEPH" title="crashproof.explicit.shell4.ShellQEPH"><code class="xref py py-class docutils literal notranslate"><span class="pre">ShellQEPH</span></code></a>, but gave none to <a class="reference internal" href="_autosummary/crashproof.explicit.shell4fi.html#crashproof.explicit.shell4fi.Shell4FI" title="crashproof.explicit.shell4fi.Shell4FI"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4FI</span></code></a>, the shell of this run; now it does. In the
+small crush model it changes the plastic work of the columns by more than the seeds do (nodes moved by 1e-6 mm); so does the other shell element:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 20.7%" />
+<col style="width: 6.9%" />
+<col style="width: 15.5%" />
+<col style="width: 15.5%" />
+<col style="width: 13.8%" />
+<col style="width: 13.8%" />
+<col style="width: 13.8%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"></th>
+<th class="head"><p>seeds</p></th>
+<th class="head"><p>plastic work, columns, J</p></th>
+<th class="head"><p>plastic work, clips, J</p></th>
+<th class="head"><p>time of the stop, ms</p></th>
+<th class="head"><p>rebound, m/s</p></th>
+<th class="head"><p>energy to the contact, J</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>as the reader</p></td>
+<td><p>2</p></td>
+<td><p>3383 to 3386</p></td>
+<td><p>853 to 856</p></td>
+<td><p>47.0</p></td>
+<td><p>1.49 to 1.50</p></td>
+<td><p>28 to 29</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">bending=0.06</span></code></p></td>
+<td><p>1</p></td>
+<td><p>3391</p></td>
+<td><p>856</p></td>
+<td><p>47.0</p></td>
+<td><p>1.50</p></td>
+<td><p>29</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">s4=qeph</span></code></p></td>
+<td><p>2</p></td>
+<td><p>2768 to 2799</p></td>
+<td><p>728 to 740</p></td>
+<td><p>40.5 to 41.0</p></td>
+<td><p>1.75 to 1.80</p></td>
+<td><p>27</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">step=5e-7</span></code></p></td>
+<td><p>1</p></td>
+<td><p>3385</p></td>
+<td><p>855</p></td>
+<td><p>47.0</p></td>
+<td><p>1.49</p></td>
+<td><p>28</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">viscosity=0</span></code></p></td>
+<td><p>2</p></td>
+<td><p>3393 to 3397</p></td>
+<td><p>866 to 869</p></td>
+<td><p>47.0</p></td>
+<td><p>1.41 to 1.46</p></td>
+<td><p>30 to 31</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">viscosity=0</span> <span class="pre">drilling=0</span></code></p></td>
+<td><p>2</p></td>
+<td><p>3485 to 3491</p></td>
+<td><p>919 to 926</p></td>
+<td><p>40.0</p></td>
+<td><p>1.66 to 1.67</p></td>
+<td><p>39 to 40</p></td>
+</tr>
+<tr class="row-even"><td><p>Abaqus, <code class="docutils literal notranslate"><span class="pre">viscosity=0</span></code></p></td>
+<td><p>1</p></td>
+<td><p>3436</p></td>
+<td><p>797</p></td>
+<td><p>43.5</p></td>
+<td><p>1.53</p></td>
+<td><p>4</p></td>
+</tr>
+<tr class="row-odd"><td><p>Abaqus, <code class="docutils literal notranslate"><span class="pre">viscosity=0.06</span></code></p></td>
+<td><p>1</p></td>
+<td><p>3416</p></td>
+<td><p>796</p></td>
+<td><p>44.5</p></td>
+<td><p>1.54</p></td>
+<td><p>6</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>“As the reader” is the model with viscosity and drill constraint; the run of the fuselage on this page had neither. Without the drill constraint columns and clips take 3 and 6 % more plastic work, and the plate
+stops 7 ms earlier. With <a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.ShellQEPH" title="crashproof.explicit.shell4.ShellQEPH"><code class="xref py py-class docutils literal notranslate"><span class="pre">ShellQEPH</span></code></a> the plastic work is 14 % less in all, 18 % less in the columns, and further from Abaqus than with
+<a class="reference internal" href="_autosummary/crashproof.explicit.shell4fi.html#crashproof.explicit.shell4fi.Shell4FI" title="crashproof.explicit.shell4fi.Shell4FI"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4FI</span></code></a>. Whether these effects have the direction seen in the fuselage was not tested.</p>
+</section>
+<section id="guesses-not-tested">
+<h2>Guesses, not tested<a class="headerlink" href="#guesses-not-tested" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p><em>Plastic work of stiffeners (+302 J), clips (-871 J) and long beams (+798 J).</em> The stiffeners differ from 40 ms on, when the frames fold, the long beams and most of the clips from
+60 to 90 ms. Candidates: the drilling stiffness and the shell element (above), contact between edges, which these runs did not have, and the ties: crashproof ties
+nodes to surfaces, Abaqus surfaces to surfaces.</p></li>
+<li><p><em>Ground force from 45 to 60 ms.</em> Both runs of crashproof have a peak at 48 ms (162 and 151 kN; Abaqus 128 to 138) and less at 58 ms (108 and 113 kN; Abaqus 125 to 144). It is
+the time at which the stiffeners begin to differ. The times were chosen after a look at the curves.</p></li>
+<li><p><em>Contact thickness.</em> The reader cuts the thickness of the thick shells as Abaqus does, and the ground is met in the same output interval, at 4.0 ms. For contact between thin parts nothing was tested.</p></li>
+<li><p><em>Time increment.</em> 0.84 microseconds in both programs, so it gives no reason for a difference between them. In the small
+crush model, as the reader builds it now, half the increment (one run) changes the plastic work of the parts and the time of the stop no more than the seeds do.</p></li>
+<li><p><em>Contact damping.</em> 0.05 of the critical one in these runs, 0.03 in Abaqus and in the reader now: it goes the wrong way to explain more vibration.</p></li>
+<li><p><em>33 J of the kinetic energy</em> of crashproof are in the model, but in none of its parts, constant from 100 ms on. The small model does not show this; the cause is not known.</p></li>
+</ul>
+</section>
+<section id="limits">
+<h2>Limits<a class="headerlink" href="#limits" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p>One run of crashproof to 300 ms; the one on the CPU ends at 115 ms. After that time the scatter of crashproof is not known.</p></li>
+<li><p>The reference is another program, not a test. Nothing here says which of the two is closer to a real fuselage.</p></li>
+<li><p>The runs of crashproof on this page had no contact between edges; the reader adds it now.</p></li>
+<li><p>Cross-sections of the deformed shape would need the positions of the nodes, which the files do not have.</p></li>
+<li><p>The nodal means give every node the same weight; parts with uneven elements are off by a little, in all runs alike.</p></li>
+</ul>
+</section>
+<section id="times">
+<h2>Times<a class="headerlink" href="#times" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 46.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Run</p></th>
+<th class="head"><p>Time, s</p></th>
+<th class="head"><p>Increments</p></th>
+<th class="head"><p>ms per increment</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>crashproof, double precision, one of seven slices of a data-centre GPU</p></td>
+<td><p>6829</p></td>
+<td><p>357,715</p></td>
+<td><p>19.1</p></td>
+</tr>
+<tr class="row-odd"><td><p>Abaqus/Explicit 2021, double precision, 8 threads of a CPU</p></td>
+<td><p>23,682</p></td>
+<td><p>355,000</p></td>
+<td><p>66.7</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>These are times of two runs as they were made, not a comparison of the programs: the machines are different, and Abaqus was not run on the GPU nor with more threads. The time of crashproof has the set-up in it.
+For the run of crashproof on the CPU no status file was kept, so no time is given. The energy balance of crashproof was kept to 0.010 % of the internal energy.</p>
+</section>
+<section id="reference">
+<h2>Reference<a class="headerlink" href="#reference" title="Link to this heading">#</a></h2>
+<aside class="footnote-list brackets">
+<aside class="footnote brackets" id="id2" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id1">1</a><span class="fn-bracket">]</span></span>
+<p>Dassault Systemes (2017). <em>Abaqus Analysis User’s Guide</em>, Explicit Dynamic Analysis, sections on bulk viscosity and on rotational bulk viscosity for shell elements.</p>
+</aside>
+</aside>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="explicit_verification.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Verification of the general solver</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="verification.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Verification</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#how-to-repeat-it">How to repeat it</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-table">The table</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-is-not-the-same-in-both-codes">What is not the same in both codes</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#findings">Findings</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#guesses-not-tested">Guesses, not tested</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#limits">Limits</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#times">Times</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#reference">Reference</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="_sources/fuselage_drop.rst.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

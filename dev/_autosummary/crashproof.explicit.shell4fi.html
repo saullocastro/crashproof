@@ -345,6 +345,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../verification.html">
     Verification
   </a>
@@ -685,6 +692,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../verification.html">
     Verification
   </a>
@@ -851,7 +865,13 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_audit.html">crashproof.explicit.contact_audit</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.increment_penalty.html">crashproof.explicit.increment_penalty</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.border_points.html">crashproof.explicit.border_points</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.edge_contact.html">crashproof.explicit.edge_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_edge.html">crashproof.explicit.fused_edge</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.near_contact.html">crashproof.explicit.near_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
 </ul>
@@ -867,6 +887,9 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -988,7 +1011,7 @@ CUDA).</p>
 </section>
 <dl class="py class">
 <dt class="sig sig-object py" id="crashproof.explicit.shell4fi.Shell4FI">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.shell4fi.</span></span><span class="sig-name descname"><span class="pre">Shell4FI</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">conn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">material</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">N</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">5</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shear_factor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.8333333333333334</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ithick</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inplane_shear</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'membrane'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rotation_correction</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'full'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">drilling</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dn</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.001</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inertia_factor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">12.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wave_speed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shear_sampling</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'centre'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gauss_axes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'element'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">thickness_rule</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'trapezoid'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.shell4fi.Shell4FI" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.shell4fi.</span></span><span class="sig-name descname"><span class="pre">Shell4FI</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">conn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">material</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">N</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">5</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shear_factor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.8333333333333334</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ithick</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inplane_shear</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'membrane'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rotation_correction</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'full'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">drilling</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dn</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.001</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">inertia_factor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">12.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wave_speed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shear_sampling</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'centre'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gauss_axes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'element'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">thickness_rule</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'trapezoid'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">drill_model</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'point'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shear_field</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'assumed'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rotary</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'area'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.shell4fi.Shell4FI" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
 <p>Block of fully integrated four-node shells (QBAT, OpenRadioss <code class="docutils literal notranslate"><span class="pre">Ishell</span> <span class="pre">=</span> <span class="pre">12</span></code>)</p>
 <dl class="field-list simple">
@@ -1027,7 +1050,8 @@ the end configuration (exact for a rigid rotation within the increment); <code c
 <span class="math notranslate nohighlight">\(\Delta t\,\mathrm{sym}(\boldsymbol L)\)</span>. See Notes.</p>
 </dd>
 <dt><strong>drilling</strong><span class="classifier">float</span></dt><dd><p>Factor <span class="math notranslate nohighlight">\(\alpha_d\)</span> of the drilling stiffness <span class="math notranslate nohighlight">\(\alpha_d G\)</span> (Hughes and Brezzi, 1989),
-default 0 (none, as OpenRadioss with <code class="docutils literal notranslate"><span class="pre">Idrill</span> <span class="pre">=</span> <span class="pre">0</span></code>). See Notes.</p>
+default 0 (none, as OpenRadioss with <code class="docutils literal notranslate"><span class="pre">Idrill</span> <span class="pre">=</span> <span class="pre">0</span></code>). With <code class="docutils literal notranslate"><span class="pre">drill_model='nodal'</span></code> the scale factor of the drill
+constraint of Abaqus/Explicit, 1 its default. See Notes.</p>
 </dd>
 <dt><strong>dn</strong><span class="classifier">float</span></dt><dd><p>Numerical damping coefficient <code class="docutils literal notranslate"><span class="pre">dn</span></code> of <code class="docutils literal notranslate"><span class="pre">/PROP/SHELL</span></code> (default 0.001, the QBAT
 default of the Radioss Reference Guide): viscous membrane stresses and the time step
@@ -1047,6 +1071,15 @@ on the tangent plane) or <code class="docutils literal notranslate"><span class=
 <dt><strong>thickness_rule</strong><span class="classifier">{‘trapezoid’, ‘simpson’}</span></dt><dd><p>Weights of the points (<a class="reference internal" href="crashproof.explicit.shell4.html#crashproof.explicit.shell4.thickness_rule" title="crashproof.explicit.shell4.thickness_rule"><code class="xref py py-func docutils literal notranslate"><span class="pre">thickness_rule()</span></code></a>); default
 <code class="docutils literal notranslate"><span class="pre">'trapezoid'</span></code>, <code class="docutils literal notranslate"><span class="pre">'simpson'</span></code> as Abaqus S4. Ignored for a layered section.</p>
 </dd>
+<dt><strong>drill_model</strong><span class="classifier">str</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">'point'</span></code> (default): the stiffness of Hughes and Brezzi at the Gauss points. <code class="docutils literal notranslate"><span class="pre">'nodal'</span></code>: the penalty between the rotation of
+each node about the normal and the mean in-plane rotation of the element, as <a class="reference internal" href="crashproof.explicit.shell4.html#crashproof.explicit.shell4.Shell4" title="crashproof.explicit.shell4.Shell4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4</span></code></a>
+and as the S4 and S4R of Abaqus/Explicit. The reader of Abaqus decks takes <code class="docutils literal notranslate"><span class="pre">'nodal'</span></code> with factor 1.</p>
+</dd>
+<dt><strong>shear_field</strong><span class="classifier">str</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">'assumed'</span></code> (default): transverse shear strains interpolated between the sides and integrated with four points.
+<code class="docutils literal notranslate"><span class="pre">'centre'</span></code>: the value of the centre and a softer hourglass part, as S4 of Abaqus/Explicit. See Notes.</p>
+</dd>
+<dt><strong>rotary</strong><span class="classifier">str</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">'area'</span></code> (default): <span class="math notranslate nohighlight">\(m (A_0/f + t^2/12)\)</span>, <span class="math notranslate nohighlight">\(f\)</span> the <code class="docutils literal notranslate"><span class="pre">inertia_factor</span></code>. <code class="docutils literal notranslate"><span class="pre">'scaled'</span></code>: that of Abaqus/Explicit, about <span class="math notranslate nohighlight">\(m (A_0/12 + L^2/16)\)</span> for thin shells. See Notes.</p>
+</dd>
 </dl>
 </dd>
 <dt class="field-even">Attributes<span class="colon">:</span></dt>
@@ -1057,6 +1090,10 @@ drilling stress.</p>
 <dt><strong>ehg</strong><span class="classifier">(ne,) tensor</span></dt><dd><p>Hourglass energy: zero (no hourglass control), kept for the block interface.</p>
 </dd>
 <dt><strong>edamp</strong><span class="classifier">(ne,) tensor</span></dt><dd><p>Work of the numerical damping (included in <code class="docutils literal notranslate"><span class="pre">eint</span></code>).</p>
+</dd>
+<dt><strong>taud</strong><span class="classifier">(ne, 4) tensor</span></dt><dd><p>Drilling stresses of the Gauss points; with <code class="docutils literal notranslate"><span class="pre">drill_model='nodal'</span></code> the drilling moments of the nodes.</p>
+</dd>
+<dt><strong>edrill</strong><span class="classifier">(ne,) tensor</span></dt><dd><p>Energy of the nodal drill penalty (included in <code class="docutils literal notranslate"><span class="pre">eint</span></code>; Abaqus counts it in ALLAE).</p>
 </dd>
 <dt><strong>sig</strong><span class="classifier">(ne, 4, N, 3) tensor</span></dt><dd><p>Stresses <code class="docutils literal notranslate"><span class="pre">[11,</span> <span class="pre">22,</span> <span class="pre">12]</span></code> at the points, Gauss point axes.</p>
 </dd>
@@ -1136,6 +1173,14 @@ strain rates <span class="math notranslate nohighlight">\(\dot\gamma_\xi = \bold
 \boldsymbol t_\alpha\cdot\boldsymbol G^2\dot\gamma_\eta)/|\boldsymbol d|\)</span>, <span class="math notranslate nohighlight">\(\boldsymbol
 G^i\)</span> the rows of <span class="math notranslate nohighlight">\(\boldsymbol F_0^{-1}\)</span>. Elastic, <span class="math notranslate nohighlight">\(\tau \mathrel{+}= k G \Delta\gamma\)</span>
 (or <span class="math notranslate nohighlight">\(k\,\boldsymbol G_{ts}\)</span> of a layered section), constant through the thickness.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">shear_field</span> <span class="pre">=</span> <span class="pre">'centre'</span></code> the variation over the element, <span class="math notranslate nohighlight">\(a = \tfrac12(\dot\gamma_\xi^C - \dot\gamma_\xi^A)\)</span> and <span class="math notranslate nohighlight">\(b = \tfrac12
+(\dot\gamma_\eta^B - \dot\gamma_\eta^D)\)</span>, is replaced by</p>
+<div class="math notranslate nohighlight">
+\[a' = \sqrt{\tfrac18}\,(a + b) + \sqrt{\tfrac{1}{2000}}\,(a - b), \qquad b' = \sqrt{\tfrac18}\,(a + b) - \sqrt{\tfrac{1}{2000}}\,(a - b),\]</div>
+<p>in the strains and, by the transpose, in the forces. On a parallelogram the energy is then that of the centre plus <span class="math notranslate nohighlight">\(\tfrac12 A \bar C/12\,[(a + b)^2 +
+0.001\,(2a - 2b)^2]\)</span>, <span class="math notranslate nohighlight">\(\bar C\)</span> the mean direct stiffness: the “butterfly” and “crop circle” stabilisation that the Abaqus manual gives for S4R
+and S4 (2021, Theory Guide, “Finite-strain shell element formulation”, “Transverse shear treatment”). A node that moves alone out of a flat square mesh meets 0.875
+of the stiffness of the interpolated field. The corrections of the manual for sides that are not parallel are left out.</p>
 <p><strong>Through the thickness</strong> as in <code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4</span></code> at each Gauss point: the points of
 <a class="reference internal" href="crashproof.explicit.shell4.html#crashproof.explicit.shell4.thickness_rule" title="crashproof.explicit.shell4.thickness_rule"><code class="xref py py-func docutils literal notranslate"><span class="pre">thickness_rule()</span></code></a> (or of a layered section) with the
 increments <span class="math notranslate nohighlight">\(\Delta\varepsilon + \zeta_k t\,\Delta\kappa\)</span>, resultants <span class="math notranslate nohighlight">\(N = t\sum w^N_k
@@ -1157,9 +1202,19 @@ With <code class="docutils literal notranslate"><span class="pre">drilling</span
 points: <span class="math notranslate nohighlight">\(\dot\theta_d = \boldsymbol t_3\cdot N_I\boldsymbol\omega_I - \tfrac12(L_{0,21} -
 L_{0,12})\)</span> (Gauss axes), <span class="math notranslate nohighlight">\(\tau_d \mathrel{+}= \alpha_d G \Delta t\,\dot\theta_d\)</span>, power
 <span class="math notranslate nohighlight">\(t\, j_g \tau_d \dot\theta_d\)</span>; it makes all 18 deformation modes stiff.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">drill_model</span> <span class="pre">=</span> <span class="pre">'nodal'</span></code> the element has the drill constraint of Abaqus/Explicit instead: moments <span class="math notranslate nohighlight">\(m_I = k (\theta_I -
+\omega)\)</span> about the normal of the element, <span class="math notranslate nohighlight">\(\theta_I\)</span> the rotation of the node and <span class="math notranslate nohighlight">\(\omega\)</span> the mean in-plane rotation of the
+element, with the stiffness <span class="math notranslate nohighlight">\(k = \alpha_d \kappa G t_0^3 A_0/(2 (A_0 + 10 t_0^2))\)</span> on the initial geometry, and the in-plane
+forces that belong to <span class="math notranslate nohighlight">\(\omega\)</span> (equations in the Notes of <a class="reference internal" href="crashproof.explicit.shell4.html#crashproof.explicit.shell4.Shell4" title="crashproof.explicit.shell4.Shell4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4</span></code></a>, drilling). The Abaqus
+manuals (2021: Theory Guide, “Finite-strain shell element formulation”; Elements Guide, “Section controls”) state that S4 has
+the drill constraint of S4R and that it cannot be switched off. Its energy is not small where a shell folds: at a corner the
+rotation of a node about the edge of one wall is a drill rotation of the other wall. The moments are elastic without a limit,
+so the share grows with the rotation; it belongs to that element, not to the metal. Numbers in <a class="reference internal" href="../shells.html"><span class="doc">Shells</span></a>.</p>
 <p><strong>Masses</strong> (<a class="reference internal" href="#crashproof.explicit.shell4fi.Shell4FI.masses" title="crashproof.explicit.shell4fi.Shell4FI.masses"><code class="xref py py-meth docutils literal notranslate"><span class="pre">masses()</span></code></a>): <span class="math notranslate nohighlight">\(m_I = \rho t A_0/4\)</span> and the isotropic rotary inertia <span class="math notranslate nohighlight">\(I_I =
 m_I (A_0/f + t^2/12)\)</span> with <span class="math notranslate nohighlight">\(f = 12\)</span> for QBAT (Radioss Theory Manual, Mechanical
-Properties, Inertia Stability).</p>
+Properties, Inertia Stability). With <code class="docutils literal notranslate"><span class="pre">rotary</span> <span class="pre">=</span> <span class="pre">'scaled'</span></code> <span class="math notranslate nohighlight">\(I_I = m_I (A_0/12 + R\,t^2/12)\)</span>, <span class="math notranslate nohighlight">\(R = [16 + (\tfrac34 L^2/t^2)^4]^{1/4}\)</span>, <span class="math notranslate nohighlight">\(L = 2\,|\boldsymbol x_{,\xi} \times
+\boldsymbol x_{,\eta}| / \max(|\boldsymbol x_{,\xi}|, |\boldsymbol x_{,\eta}|)\)</span> at the centre. The term with <span class="math notranslate nohighlight">\(R\)</span> is documented (same manual, “Rotary inertia scaling for explicit dynamics”); <span class="math notranslate nohighlight">\(A_0/12\)</span> is only observed, from the
+kinetic energy of single S4 and S4R elements that turn (Abaqus 2021, seven shapes, <span class="math notranslate nohighlight">\(t/L\)</span> from 0.008 to 2, all three axes).</p>
 <p><strong>Time step</strong> (<a class="reference internal" href="#crashproof.explicit.shell4fi.Shell4FI.stable_dt" title="crashproof.explicit.shell4fi.Shell4FI.stable_dt"><code class="xref py py-meth docutils literal notranslate"><span class="pre">stable_dt()</span></code></a>): the length of the QEPH time step of
 <a class="reference internal" href="crashproof.explicit.shell4.html#crashproof.explicit.shell4.ShellQEPH" title="crashproof.explicit.shell4.ShellQEPH"><code class="xref py py-class docutils literal notranslate"><span class="pre">ShellQEPH</span></code></a> with <span class="math notranslate nohighlight">\(4/3\)</span> in place of <span class="math notranslate nohighlight">\(5/4\)</span>, <span class="math notranslate nohighlight">\(L =
 A/\sqrt{2 f_1 f_2 (4/3 + h_s) \max(l_{13}, l_{24})^2/4}\)</span>, times <span class="math notranslate nohighlight">\(\sqrt{1 + d_n^2} - d_n\)</span>,
@@ -1233,6 +1288,20 @@ default); see the Notes</p>
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.shell4fi.Shell4FI.drilling_stiffness">
+<span class="sig-name descname"><span class="pre">drilling_stiffness</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.shell4fi.Shell4FI.drilling_stiffness" title="Link to this definition">#</a></dt>
+<dd><p>Stiffness <span class="math notranslate nohighlight">\(k\)</span> of the nodal drill penalty (moment per radian at each node) on the initial geometry; see the Notes</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>(ne,) tensor</dt><dd><p>Moment per radian, in the units of the model.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.shell4fi.Shell4FI.dt_delete_threshold">
 <span class="sig-name descname"><span class="pre">dt_delete_threshold</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.shell4fi.Shell4FI.dt_delete_threshold" title="Link to this definition">#</a></dt>
 <dd><p>Time-step deletion threshold <span class="math notranslate nohighlight">\(\Delta t_{del}\)</span> of the block (0: off); see the Notes.
@@ -1258,6 +1327,12 @@ element)</p>
 <p class="rubric">Notes</p>
 <p>Updates the stresses, the resultants, the thickness and the energies of the block; see
 the Notes of <a class="reference internal" href="#crashproof.explicit.shell4fi.Shell4FI" title="crashproof.explicit.shell4fi.Shell4FI"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4FI</span></code></a> for the formulation.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.shell4fi.Shell4FI.gyration2">
+<span class="sig-name descname"><span class="pre">gyration2</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.shell4fi.Shell4FI.gyration2" title="Link to this definition">#</a></dt>
+<dd><p>Rotary inertia of a node over its mass, (ne,) tensor, length^2 (<code class="docutils literal notranslate"><span class="pre">rotary</span></code>, <code class="docutils literal notranslate"><span class="pre">inertia_factor</span></code>; see the Notes, Masses)</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1432,8 +1507,10 @@ moduli (as <a class="reference internal" href="crashproof.explicit.shell4.html#c
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#fully-integrated-four-node-shell-crashproof-explicit-shell4fi">Fully integrated four-node shell (<code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.shell4fi</span></code>)</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4fi.Shell4FI"><code class="docutils literal notranslate"><span class="pre">Shell4FI</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4fi.Shell4FI.char_length"><code class="docutils literal notranslate"><span class="pre">Shell4FI.char_length()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4fi.Shell4FI.drilling_stiffness"><code class="docutils literal notranslate"><span class="pre">Shell4FI.drilling_stiffness()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4fi.Shell4FI.dt_delete_threshold"><code class="docutils literal notranslate"><span class="pre">Shell4FI.dt_delete_threshold()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4fi.Shell4FI.forces"><code class="docutils literal notranslate"><span class="pre">Shell4FI.forces()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4fi.Shell4FI.gyration2"><code class="docutils literal notranslate"><span class="pre">Shell4FI.gyration2()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4fi.Shell4FI.local_frame"><code class="docutils literal notranslate"><span class="pre">Shell4FI.local_frame()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4fi.Shell4FI.masses"><code class="docutils literal notranslate"><span class="pre">Shell4FI.masses()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4fi.Shell4FI.setup"><code class="docutils literal notranslate"><span class="pre">Shell4FI.setup()</span></code></a></li>

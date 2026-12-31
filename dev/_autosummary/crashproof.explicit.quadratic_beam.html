@@ -345,6 +345,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../verification.html">
     Verification
   </a>
@@ -685,6 +692,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../verification.html">
     Verification
   </a>
@@ -851,7 +865,13 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_audit.html">crashproof.explicit.contact_audit</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.increment_penalty.html">crashproof.explicit.increment_penalty</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.border_points.html">crashproof.explicit.border_points</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.edge_contact.html">crashproof.explicit.edge_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_edge.html">crashproof.explicit.fused_edge</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.near_contact.html">crashproof.explicit.near_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
 </ul>
@@ -867,6 +887,9 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1019,6 +1042,8 @@ Default <code class="docutils literal notranslate"><span class="pre">None</span>
 </dd>
 <dt><strong>eint, ehg, edis, edamp</strong><span class="classifier">(ne,) tensors</span></dt><dd><p>Internal energy, zero, plastic dissipation, work of the damping forces.</p>
 </dd>
+<dt><strong>evd</strong><span class="classifier">(ne,) tensor</span></dt><dd><p>Work of the bulk viscosity, part of <code class="docutils literal notranslate"><span class="pre">eint</span></code> (<a class="reference internal" href="crashproof.explicit.line_viscosity.html#module-crashproof.explicit.line_viscosity" title="crashproof.explicit.line_viscosity"><code class="xref py py-mod docutils literal notranslate"><span class="pre">line_viscosity</span></code></a>).</p>
+</dd>
 <dt><strong>active</strong><span class="classifier">(ne,) bool tensor</span></dt><dd><p>Elements not removed. An element is removed as soon as the section of one of its points has failed.</p>
 </dd>
 </dl>
@@ -1057,7 +1082,8 @@ time step is <span class="math notranslate nohighlight">\(0.38 L \sqrt{\rho/E}\)
 <p><strong>Time step</strong>: <span class="math notranslate nohighlight">\(2/\omega_{max}\)</span> of the free initial element with its lumped masses, from the eigenvalues of its
 elastic stiffness; on the current length <span class="math notranslate nohighlight">\(L\)</span> it is multiplied by <span class="math notranslate nohighlight">\(\min(\sqrt{L/L_0}, \sqrt{L_0/L})\)</span>, because the
 squared frequencies are sums of terms in <span class="math notranslate nohighlight">\(1/L\)</span> and <span class="math notranslate nohighlight">\(L\)</span>. With damping, multiplied by <span class="math notranslate nohighlight">\(\sqrt{1 + 2 d^2} - \sqrt 2 d\)</span>, <span class="math notranslate nohighlight">\(d
-= \max(d_m, d_f)\)</span>.</p>
+= \max(d_m, d_f)\)</span>. The bulk viscosity of Abaqus/Explicit (attribute <code class="docutils literal notranslate"><span class="pre">b_lin</span></code>, 0 by default; at each point the length <span class="math notranslate nohighlight">\(L/\sqrt 6\)</span>,
+<a class="reference internal" href="crashproof.explicit.line_viscosity.html#crashproof.explicit.line_viscosity.viscous_constants" title="crashproof.explicit.line_viscosity.viscous_constants"><code class="xref py py-func docutils literal notranslate"><span class="pre">viscous_constants()</span></code></a>) adds <span class="math notranslate nohighlight">\(\tfrac12 b_1 \sqrt{\rho/E}\, \tfrac{L}{\sqrt 6}\, \omega_{max}\)</span> to <span class="math notranslate nohighlight">\(\sqrt 2 d\)</span>.</p>
 <p class="rubric">References</p>
 <ul class="simple">
 <li><p>Belytschko, T., Schwer, L. and Klein, M. J., Large displacement, transient analysis of space
@@ -1105,6 +1131,18 @@ frames, International Journal for Numerical Methods in Engineering, 11(1), 65-84
 </dl>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="crashproof.explicit.quadratic_beam.QuadraticBeam.b_lin">
+<span class="sig-name descname"><span class="pre">b_lin</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0.0</span></span><a class="headerlink" href="#crashproof.explicit.quadratic_beam.QuadraticBeam.b_lin" title="Link to this definition">#</a></dt>
+<dd><p>coefficient of the linear bulk viscosity (<a class="reference internal" href="crashproof.explicit.line_viscosity.html#crashproof.explicit.line_viscosity.set_line_viscosity" title="crashproof.explicit.line_viscosity.set_line_viscosity"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_line_viscosity()</span></code></a>)</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="crashproof.explicit.quadratic_beam.QuadraticBeam.bv_line">
+<span class="sig-name descname"><span class="pre">bv_line</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'beam'</span></span><a class="headerlink" href="#crashproof.explicit.quadratic_beam.QuadraticBeam.bv_line" title="Link to this definition">#</a></dt>
+<dd><p>mark of a block that can have it</p>
 </dd></dl>
 
 <dl class="py attribute">
@@ -1315,6 +1353,8 @@ time step still holds; the nodes keep the full rotary inertia of the element.</p
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.quadratic_beam.QuadraticBeam"><code class="docutils literal notranslate"><span class="pre">QuadraticBeam</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.quadratic_beam.QuadraticBeam.agent_probes"><code class="docutils literal notranslate"><span class="pre">QuadraticBeam.agent_probes()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.quadratic_beam.QuadraticBeam.axial_strain"><code class="docutils literal notranslate"><span class="pre">QuadraticBeam.axial_strain()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.quadratic_beam.QuadraticBeam.b_lin"><code class="docutils literal notranslate"><span class="pre">QuadraticBeam.b_lin</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.quadratic_beam.QuadraticBeam.bv_line"><code class="docutils literal notranslate"><span class="pre">QuadraticBeam.bv_line</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.quadratic_beam.QuadraticBeam.elem_type"><code class="docutils literal notranslate"><span class="pre">QuadraticBeam.elem_type</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.quadratic_beam.QuadraticBeam.failed_fraction"><code class="docutils literal notranslate"><span class="pre">QuadraticBeam.failed_fraction()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.quadratic_beam.QuadraticBeam.forces"><code class="docutils literal notranslate"><span class="pre">QuadraticBeam.forces()</span></code></a></li>

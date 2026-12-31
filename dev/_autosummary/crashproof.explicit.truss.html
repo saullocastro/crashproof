@@ -345,6 +345,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../verification.html">
     Verification
   </a>
@@ -685,6 +692,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../verification.html">
     Verification
   </a>
@@ -851,7 +865,13 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_joint.html">crashproof.explicit.fused_joint</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_contact.html">crashproof.explicit.fused_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.contact_audit.html">crashproof.explicit.contact_audit</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.increment_penalty.html">crashproof.explicit.increment_penalty</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.border_points.html">crashproof.explicit.border_points</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.edge_contact.html">crashproof.explicit.edge_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_edge.html">crashproof.explicit.fused_edge</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.near_contact.html">crashproof.explicit.near_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
 </ul>
@@ -867,6 +887,9 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1018,6 +1041,8 @@ temperature term of a <a class="reference internal" href="crashproof.explicit.pl
 </dd>
 <dt><strong>eint, edis</strong><span class="classifier">(ne,) tensors</span></dt><dd><p>Internal energy and plastic dissipation (part of it).</p>
 </dd>
+<dt><strong>evd</strong><span class="classifier">(ne,) tensor</span></dt><dd><p>Work of the bulk viscosity, part of <code class="docutils literal notranslate"><span class="pre">eint</span></code> (<a class="reference internal" href="crashproof.explicit.line_viscosity.html#module-crashproof.explicit.line_viscosity" title="crashproof.explicit.line_viscosity"><code class="xref py py-mod docutils literal notranslate"><span class="pre">line_viscosity</span></code></a>).</p>
+</dd>
 <dt><strong>active</strong><span class="classifier">(ne,) bool tensor</span></dt><dd></dd>
 </dl>
 </dd>
@@ -1036,6 +1061,9 @@ flow stress is multiplied by the temperature factor of the hardening at the star
 <p>Mass <span class="math notranslate nohighlight">\(\rho A_0 L_0/2\)</span> per node. Time step: the smaller of <span class="math notranslate nohighlight">\(L/c\)</span>, <span class="math notranslate nohighlight">\(c = \sqrt{E/\rho}\)</span> (Theory
 Manual), and the exact limit of the unsupported element with its constant mass,
 <span class="math notranslate nohighlight">\(\sqrt{A_0 L_0 L/A}/c\)</span>.</p>
+<p>Bulk viscosity: none by default; the attribute <code class="docutils literal notranslate"><span class="pre">b_lin</span></code> above 0 adds the axial force <span class="math notranslate nohighlight">\(b_1 A \sqrt{E \rho_0 L_0 L}\, \dot\varepsilon\)</span> of Abaqus/Explicit
+(<a class="reference internal" href="crashproof.explicit.line_viscosity.html#crashproof.explicit.line_viscosity.viscous_constants" title="crashproof.explicit.line_viscosity.viscous_constants"><code class="xref py py-func docutils literal notranslate"><span class="pre">viscous_constants()</span></code></a>), not contained in <code class="docutils literal notranslate"><span class="pre">F</span></code>. The time step is then multiplied by <span class="math notranslate nohighlight">\(\sqrt{1 + \xi^2} - \xi\)</span>,
+<span class="math notranslate nohighlight">\(\xi = b_1 \max(1, \sqrt{A/A_0})\)</span>. A truss with an open gap has none.</p>
 <p class="rubric">References</p>
 <ul class="simple">
 <li><p>Altair Engineering, Radioss Theory Manual, Truss Elements (TYPE2), and Reference Guide,
@@ -1081,6 +1109,18 @@ Manual), and the exact limit of the unsupported element with its constant mass,
 </dl>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="crashproof.explicit.truss.Truss.b_lin">
+<span class="sig-name descname"><span class="pre">b_lin</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0.0</span></span><a class="headerlink" href="#crashproof.explicit.truss.Truss.b_lin" title="Link to this definition">#</a></dt>
+<dd><p>coefficient of the linear bulk viscosity (<a class="reference internal" href="crashproof.explicit.line_viscosity.html#crashproof.explicit.line_viscosity.set_line_viscosity" title="crashproof.explicit.line_viscosity.set_line_viscosity"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_line_viscosity()</span></code></a>)</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="crashproof.explicit.truss.Truss.bv_line">
+<span class="sig-name descname"><span class="pre">bv_line</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'truss'</span></span><a class="headerlink" href="#crashproof.explicit.truss.Truss.bv_line" title="Link to this definition">#</a></dt>
+<dd><p>mark of a block that can have it</p>
 </dd></dl>
 
 <dl class="py method">
@@ -1238,6 +1278,8 @@ Manual), and the exact limit of the unsupported element with its constant mass,
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.truss.Truss"><code class="docutils literal notranslate"><span class="pre">Truss</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.truss.Truss.agent_probes"><code class="docutils literal notranslate"><span class="pre">Truss.agent_probes()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.truss.Truss.axial_strain"><code class="docutils literal notranslate"><span class="pre">Truss.axial_strain()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.truss.Truss.b_lin"><code class="docutils literal notranslate"><span class="pre">Truss.b_lin</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.truss.Truss.bv_line"><code class="docutils literal notranslate"><span class="pre">Truss.bv_line</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.truss.Truss.failed_fraction"><code class="docutils literal notranslate"><span class="pre">Truss.failed_fraction()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.truss.Truss.forces"><code class="docutils literal notranslate"><span class="pre">Truss.forces()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.truss.Truss.line_fields"><code class="docutils literal notranslate"><span class="pre">Truss.line_fields()</span></code></a></li>

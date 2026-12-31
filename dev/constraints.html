@@ -345,6 +345,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="verification.html">
     Verification
   </a>
@@ -685,6 +692,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="verification.html">
     Verification
   </a>
@@ -934,6 +948,10 @@ that turn together are strained. In built-up structures the ties also meet: a fr
 <a class="reference internal" href="_autosummary/crashproof.explicit.tie_groups.html#crashproof.explicit.tie_groups.group_ties" title="crashproof.explicit.tie_groups.group_ties"><code class="xref py py-func docutils literal notranslate"><span class="pre">group_ties()</span></code></a> orders such ties in levels (<code class="docutils literal notranslate"><span class="pre">chain=True</span></code>: the refusal above is for ties that stand in the model
 without it), holds a node that is tied twice by <a class="reference internal" href="_autosummary/crashproof.explicit.tie_groups.html#crashproof.explicit.tie_groups.TiePenalty" title="crashproof.explicit.tie_groups.TiePenalty"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiePenalty</span></code></a> at its second main surface, and
 <a class="reference internal" href="_autosummary/crashproof.explicit.tie_groups.html#crashproof.explicit.tie_groups.TiedPairs" title="crashproof.explicit.tie_groups.TiedPairs"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedPairs</span></code></a> leaves the joined nodes and segments out of a general contact. The Abaqus reader uses all three.</p>
+<p><strong>Where a tie without rotations is pinned.</strong> Two shells whose rotations are free are joined by a pin. Its place on the offset between them divides the moment of the force: at the
+secondary node all of it goes to the main shell, at the face of the main shell the secondary shell gets the rest. Abaqus takes the face by default, and so does the reader
+(<code class="docutils literal notranslate"><span class="pre">face</span></code> of <a class="reference internal" href="_autosummary/crashproof.explicit.tied.html#crashproof.explicit.tied.TiedType2" title="crashproof.explicit.tied.TiedType2"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedType2</span></code></a>, half the thickness of the main shell). It decides how a thin clip folds beside its rivet line: with the pin at the node a clip
+0.5 thick took 91 J in 1 ms, at the face 137 J, in Abaqus 139 J.</p>
 <p><strong>TYPE2 with rupture</strong> (<code class="docutils literal notranslate"><span class="pre">Spotflag</span></code> 20-22, glue and spot welds with
 failure): <a class="reference internal" href="_autosummary/crashproof.explicit.tied_rupture.html#crashproof.explicit.tied_rupture.TiedType2Rupture" title="crashproof.explicit.tied_rupture.TiedType2Rupture"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedType2Rupture</span></code></a>, a block
 of penalty ties between each secondary node and its projection, with the law
