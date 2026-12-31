@@ -421,6 +421,10 @@ Shell elements
         ``bv_energy='trapezoid'`` booked = done and the balance is 1.1 %, 0.36 % at half
         the time step (until 2026-12 +27 % and 0.7 %: TYPE25 also pushed skin nodes
         beside the solid face of the impactor)
+    * - thirteen models of the CPU comparison against OpenRadioss (:doc:`performance_openradioss`)
+      - 6,000 to 48,000 elements: shells, hexahedra, tetrahedra, laminate, ``TYPE7``, ``TYPE25``, ``TYPE2``; same deck
+        (``verif/crash/cpu_openradioss/bench.py``)
+      - energies and the displacement of one node: table of that page
     * - contact masses of rigid and tied nodes on CUDA, CUDA graphs
       - masses on CUDA against CPU; rigid-impactor and tied impacts on CUDA
         (torch TYPE25 and TYPE7, compiled TYPE25); rigid impact in device

@@ -327,6 +327,8 @@ take the section "Unreleased".
 - **A warning for a contact that gives out energy** (`crashproof.explicit.contact_audit.ContactWork`): the energy balance hides this fault. Every history row of `AgentOutput` compares the energy of each contact with that of the model; below -5 %
   there is one warning for each contact, with name, time and size, and the event `contact_energy`. No additional reading from the device. `contact_work_limit` changes the limit, 0 switches it off. `solver.contact_energies` has the energies.
 - `energies.rst` explains why the balance can be wrong by 20 % after a hard impact although no energy is created: vibration near the highest frequency of the mesh.
+- **Times beside OpenRadioss on the CPU** (page "CPU against OpenRadioss", `verif/crash/cpu_openradioss`): solids, tetrahedra, laminate, shells, contact and ties with the same decks, on 8 processors and on one, with a check
+  that both codes compute the same.
 - **The fully integrated shell `Shell4FI` (`S4` of Abaqus decks) runs compiled** with elastic and J2 materials, alone or with failure criteria, and 1 to 15
   points through the thickness: 30 to 50 times faster than in torch on a CPU, and with Johnson-Cook plasticity faster than `ShellQEPH`. `fuse_model` switches it by
   default. Layered sections and anisotropic sheets on this shell stay in torch. The CUDA kernel equals torch in its 69 tests on an A100.
@@ -400,6 +402,7 @@ Documentation
 - `PlyDamage`: matrix tension that starts by the Poisson effect alone (no transverse strain, no shear) does not soften with its fracture energy ([composites](doc/source/composites.rst)).
 - Shells tied on solids: the offset of the shell nodes turns with the solid only in ties surface to surface without rotations.
 - Contact friction acts at both surfaces, a gap apart, without the couple: the angular momentum is not kept exactly.
+- `TYPE25` with its default law and four or more sheets in contact at once, with their nodes in line, can still gain energy at the time step of the elements ([contact](doc/source/contact.rst)); the nodal step or `penetration_jump='shift', crossing='passage'` prevent it.
 - A batch has no restart files, and its device-time mode refuses models with TYPE11 contact, which is not compiled.
 - Decomposition saves memory, not time: one GPU is faster for every model that fits on it.
 - `ROTARY INERTIA` of Abaqus beams: a node has one inertia for all axes, which lowers bending frequencies of short thick beams by up to 5 %.

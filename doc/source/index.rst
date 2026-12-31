@@ -92,6 +92,7 @@ Verification
     fuselage_drop.rst
     verification.rst
     performance.rst
+    performance_openradioss.rst
 
 
 Worked examples
