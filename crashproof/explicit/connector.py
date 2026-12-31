@@ -126,7 +126,7 @@ class PointInertia:
         s : CrashSolver
             Not used.
         dt : float
-            Not used.
+            Increment, in the time unit of the model; not used.
         """
 
     forces_dev = forces
