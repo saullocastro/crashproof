@@ -252,6 +252,8 @@ take the section "Unreleased".
   end in NaN keep every bit, and the step costs the same.
 - **A removed truss or beam whose two nodes met made their forces NaN**, and with them the whole model (`Truss`, `Beam`, `FibreBeam`; torch, CPU and CUDA versions): both nodes pressed on one wall, for example. Such an element now keeps
   its last length and direction. All other results keep every bit.
+- **Layered shells of more than some two million elements**: the position of a point in the arrays of stresses and states was computed with 32 bits (`Shell4`, `ShellQEPH`, `Shell3`; CUDA, and on the CPU all plies but those of
+  `PlyDamage`). With 32 points of 27 states it was wrong from element 2 485 513 on, with 16 points from twice as many; nothing checked it. Smaller blocks are not concerned.
 - **Johnson-Cook hardening with the exponent zero** (`JohnsonCookHardening(n=0)`, flow stress a + b) began to flow at a in the vector loops of the shells on the CPU, and in the compiled `Shell4FI`. A sheet of `ShellQEPH` differed by 4 %
   of its largest nodal force from the torch block. Other exponents are not concerned; decks of Radioss read n = 0 as 1.
 - The page of the fuselage drop test has new numbers of the small crush model, run with the repaired ties and contact law: plate stopped at 47 ms (was 23; Abaqus 44.5), plastic work 4245 J (4039; Abaqus 4215). Its runs now go to 80 ms, as 36 ms

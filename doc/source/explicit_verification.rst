@@ -282,6 +282,10 @@ Shell elements
         loop for one element (``tests/test_vector_loops.py``); against torch ``test_fused_solid.py``, ``test_fused_shell.py``, ``test_fused_shell3.py``
       - the same bits for SSE2, AVX2 and AVX-512; plies: also those of the scalar loop; else 1e-10 or less from the loop for one element after 60 increments; 1e-12 or less from torch in the cases
         of one element
+    * - elements without extent, and indices of large blocks
+      - deleted solids pressed to a plane, a line or a point, and a run in which a layer erodes and is pressed flat (``tests/test_flat_deleted_elements.py``); removed trusses, beams and springs whose
+        nodes meet (``tests/test_removed_line_elements.py``); points of layered shells with element numbers up to 2e7 (``tests/test_large_shell_blocks.py``)
+      - no force from the deleted element, all states finite, the neighbours as without it; the same bits as for element 0
     * - compiled foams and honeycombs on ``Hex8R``, ``Hex8RAxes`` and ``Tet4``
         (:mod:`~crashproof.explicit.fused_solid`)
       - 38 cases (``verif/crash/fused/check_foam.py``): a distorted element and
