@@ -465,8 +465,9 @@ class CrashSolver:
             if not hasattr(b, 'forces_dev'):
                 return False, 'block %s is not compiled%s' % (type(b).__name__, _why_torch(b))
         for c in m.contacts:                                   # (GatedContact forwards the attributes of its contact)
-            if not (hasattr(c, 'forces_dev') and hasattr(c, 'stable_dt_t')):
-                return False, getattr(c, 'device_time', None) or 'contact %s is not compiled' % type(c).__name__
+            why = getattr(c, 'device_time', None)              # the reason of a contact that needs numbers on the host, compiled or not
+            if why or not (hasattr(c, 'forces_dev') and hasattr(c, 'stable_dt_t')):
+                return False, why or 'contact %s is not compiled' % type(c).__name__
             if not (c.tstart <= 0. and c.tstop >= m.T):
                 return False, 'contact %s not active over the whole run' % type(c).__name__
         from crashproof.explicit.fused_rigid import FusedRigidBody
