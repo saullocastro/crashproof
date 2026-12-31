@@ -207,7 +207,7 @@ Supported keywords
         without amplitude is held (Abaqus/Explicit ignores the jump, with a
         warning; checked)
     * - ``*INITIAL CONDITIONS`` (``VELOCITY``, ``ROTATING VELOCITY``),
-        ``*CLOAD``, ``*DSLOAD``/``*DLOAD`` ``P``, ``*DLOAD`` ``GRAV`` on element sets or the whole model
+        ``*CLOAD``, ``*DSLOAD``/``*DLOAD`` ``P``, ``*DLOAD`` ``GRAV`` on element sets (with their point masses) or the whole model
       - ``v0``, ``w0``, :class:`~crashproof.explicit.model.Load`,
         :class:`~crashproof.explicit.pressure.Pressure`, :class:`~crashproof.explicit.from_abaqus.ElementGravity`
     * - ``*COUPLING`` + ``*KINEMATIC`` / ``*DISTRIBUTING``, ``*MPC`` (``BEAM``,
@@ -246,6 +246,19 @@ Supported keywords
         :class:`~crashproof.explicit.fastener.FastenerLaw`
         (:doc:`fasteners`); the connector nodes stay as
         free massless nodes
+    * - ``CONN3D2`` in no ``*FASTENER``: ``*CONNECTOR SECTION`` with ``CARTESIAN``,
+        ``CARDAN``, ``ROTATION``, or ``CARTESIAN`` with one of the other two;
+        orientation at the first node; ``*CONNECTOR BEHAVIOR`` with linear
+        ``*CONNECTOR ELASTICITY`` and ``*CONNECTOR DAMPING`` (``COMPONENT=``, one
+        constant value; components not given are free)
+      - :class:`~crashproof.explicit.connector.Connectors` (*A mass on a connector* below).
+        Errors with the name: every other connection type (``AXIAL``, ``JOIN``, ``BUSHING``,
+        ``PROJECTION CARTESIAN``, ``EULER``, ``FLEXION-TORSION``, ...), another orientation at
+        the second node, coupled, nonlinear, rigid or temperature-dependent data, structural
+        damping, plasticity, friction, stops, locks, damage, failure, reference lengths.
+        Ignored with a reason: a section without ``BEHAVIOR``
+    * - ``*ROTARY INERTIA`` at a node of a ``CONN3D2`` (three equal values)
+      - :class:`~crashproof.explicit.connector.PointInertia`
     * - ``*PRE-TENSION SECTION`` (Abaqus/Standard only)
       - error with the routes: :class:`~crashproof.explicit.pretension.PretensionSection`
         or a Standard preload handed over by :mod:`crashproof.explicit.handover`
@@ -284,8 +297,8 @@ approximated), thermal expansion, ``*TRANSFORM``,
 ``*PARAMETER``, ``SPRING1``, ``SPRING2``, ``DASHPOT1`` and ``DASHPOT2``,
 nonlinear dashpots, beams other than
 ``B31``, ``PIPE31`` and ``B32`` (``B31OS``, ``B32OS``, ``PIPE32``), ``SECTION=ELBOW``,
-``THICK PIPE``, nonlinear and tapered general sections, damage evolution of beams over larger displacements, added beam inertia, connector elements outside
-``*FASTENER`` and the connector options other than those above (plasticity,
+``THICK PIPE``, nonlinear and tapered general sections, damage evolution of beams over larger displacements, added beam inertia, connector types
+and options other than those above (plasticity,
 friction, damping, stops, derived components, ``MOTION`` or ``PLASTIC MOTION``
 initiation, tabular softening), BEAM-MPC fasteners, ``C3D10`` (unless
 ``c3d10='tet10m'``), and every keyword not listed above.
@@ -369,3 +382,27 @@ struck by rigid plates with their mass on the reference node within 4.2e-2
 on the displacements and 1.6e-2 on the energies
 (``verif/crash/abaqus_followup``). The coupon decks
 give the same model through both readers, bit for bit over 20 increments.
+
+A mass on a connector
+---------------------
+
+A seat with its occupant is often a point mass on a ``CONN3D2`` spring. The spring stands on the reference node of a distributing coupling,
+and both of its nodes have the same position. ``SPRINGA`` cannot do this, because its force acts along the line between the nodes. The rule of the connector, from the
+Abaqus 2021 Elements Guide and confirmed with two-node runs of Abaqus/Explicit 2021:
+
+- the components of ``CARTESIAN`` are measured along three axes that start as the orientation of the section (global without one) and turn
+  with the **first** node of the element. The rotation of the second node has no influence;
+- a component without elasticity or damping carries no force;
+- with three equal stiffnesses and nodes at one place the axes drop out: an equal spring in all directions;
+- the rotations of the first node are active. A first node without rotary inertia, coupling or rigid body is refused, by Abaqus and here. So the
+  point mass is the second node, and the reference node of the coupling the first one.
+
+The coupling has no mass at its reference node: force and moment of the connector go to the coupled nodes, and the time step counts their masses.
+Abaqus integrates connectors implicitly, crashproof explicitly, so a stiff connector on light nodes can set the increment here and not there;
+with the stiffness of a seat cushion it is far from it. Damped connectors therefore agree to first order in the increment only.
+
+Gravity acts on the point mass. ``*NODE OUTPUT`` of its node writes ``A``, ``V`` and ``U``. The run folder has one interval for all histories, the
+smallest of the ``*OUTPUT, HISTORY`` requests. The work of the connectors is part of ``ALLIE`` (Abaqus puts the viscous part into ``ALLVD``);
+``Connectors.history()`` and the run folder give force and stretch of each connector. Restart files work. The device-time mode covers the connector but not
+distributing couplings, so a model with both is refused there with the name of the coupling, and the automatic choice falls back to the
+increment on the host. A decomposed run refuses connectors.

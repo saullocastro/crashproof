@@ -373,6 +373,13 @@ Constraints, walls and contact
       - yes
       - yes, repeated
       - Constraints; ``test_tied_rupture``, ``test_radioss_type2``, ``test_fused_joint``
+    * - Connectors between two nodes
+      - --
+      - ``CONN3D2`` with ``CARTESIAN``, ``CARDAN``, ``ROTATION``
+      - :class:`~crashproof.explicit.connector.Connectors`
+      - yes
+      - yes, not run on CUDA
+      - Constraints; ``test_connector``
     * - Mesh-independent fasteners
       - --
       - ``*FASTENER``, ``*CONNECTOR BEHAVIOR``

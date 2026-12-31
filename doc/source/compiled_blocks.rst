@@ -954,7 +954,7 @@ Compiled joints
 
 One spot weld or fastener in torch keeps the whole model out of the device-time mode and of CUDA graphs.
 A cohesive interface between two layers does the same.
-:mod:`~crashproof.explicit.fused_joint` (``csrc/fex_joint.h``, ``csrc/fex_cohcon.h``) compiles the joints between surfaces;
+:mod:`~crashproof.explicit.fused_joint` (``csrc/fex_joint.h``, ``csrc/fex_cohcon.h``, ``csrc/fex_connector.h``) compiles the joints between surfaces;
 :func:`~crashproof.explicit.fused_shell.fuse_model` switches them with the line blocks.
 
 .. list-table::
@@ -970,6 +970,9 @@ A cohesive interface between two layers does the same.
     * - ``Fasteners`` (``*FASTENER``)
       - all options of ``FastenerLaw``, several layers, pretension of a :class:`~crashproof.explicit.pretension.FastenerCut`
       - a subclass of ``FastenerLaw``
+    * - ``Connectors`` (``CONN3D2`` outside ``*FASTENER``)
+      - all rotational parts, damping; the time step stays in torch
+      - --
     * - ``Spring4``, ``Spring13`` without mass (``SPRINGA``, ``DASHPOTA``)
       - all laws
       - --
