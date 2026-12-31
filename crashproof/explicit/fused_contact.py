@@ -634,6 +634,8 @@ class CompiledContact:
             [getattr(p, k) for p in self.passes for k in ('p0', 'pold', 'kold', 'ft', 'side', 'hseg', 'pshift', 'kimp', 'gs', 'gm')]
 
     def _follow_increment(self, solver, dt):
+        if getattr(self, 'istf', None) == 8:
+            self._penalty.compiled = self.dev.type == 'cpu'
         super()._follow_increment(solver, dt)
         q = self.__dict__.get('_motion')
         if getattr(self, 'istf', None) == 8 and q is not None:

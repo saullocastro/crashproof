@@ -61,12 +61,15 @@ Not measured: elements other than shells.
 **Given increments.** ``solver.step(dt)`` evaluates the nominal increment as well, so a design in a batch and the same design alone with the increments of the
 batch have equal stiffnesses.
 
+**Compiled.** The compiled contacts run :meth:`IncrementPenalty.share` on the CPU in the loops of ``csrc/fex_contact_share.h``. CUDA runs the torch operations, with one transfer to the host per
+increment for the numbers of pairs, and none for the masses as long as nobody writes to them.
+
 With a fixed increment of the user Abaqus has other numbers (0.55 in place of 0.38); they are not used.
 """
 import torch
 
+from .determinism import index_add
 from .near_contact import kept_masses
-from .rigid import contact_masses
 
 #: share of the stiffness that brings a node to the allowed eigenvalue; that eigenvalue is 1/(A dt^2) or TOP times that of the elements
 A, TOP = 1.323488, 1.1
@@ -232,21 +235,29 @@ class IncrementPenalty:
     ----------
     factor : float
         2 for a contact whose pairs take half of the combined stiffness.
+
+    Attributes
+    ----------
+    compiled : bool
+        :meth:`share` in compiled loops, on the CPU only. The compiled contacts set it. Default False: torch.
     """
 
     def __init__(self, factor=1.):
         self.factor, self.dt = factor, 0.
         self.w2 = self.cap = self.mass = torch.zeros(0, dtype=torch.float64)          # tensors from the beginning: a restart fills them
         self.seen, self.slip = torch.zeros(0, dtype=torch.float64), torch.zeros(0, 3, dtype=torch.float64)       # pairs in contact at the last sharing, displacement of the increment before
+        self.compiled, self._loops, self._source = False, None, None
 
     def update(self, solver, passes):
         r"""Take the capacities again if the increment or the masses have changed; returns whether they have"""
         dt = nominal_increment(solver)
-        m = (kept_masses if solver.dev.type == 'cpu' else contact_masses)(solver)
+        m = kept_masses(solver)
         if not len(self.w2):
             self.w2 = node_frequency(solver)
-        if self.dt and abs(dt - self.dt) <= TOL * self.dt and torch.equal(m, self.mass):
+        if self.dt and abs(dt - self.dt) <= TOL * self.dt and (self._source is not None and self._source.holds(m) or torch.equal(m, self.mass)):
+            self._source = _Source(m)
             return False
+        self._source = _Source(m)
         self.dt, self.mass, self.cap = dt, m.clone(), capacity(m, self.w2, dt)
         for p in passes:
             for k, nodes in ((p.ks, p.sec), (p.km, p.main)):
@@ -255,12 +266,6 @@ class IncrementPenalty:
                     q = nodes.shape[1] / (1. / q.clamp_min(1e-300)).sum(1)
                 k.copy_(self.factor * q)
         return True
-
-    def _alone(self, nodes, w, na):
-        r"""Compliances ``w/c`` of pairs at their nodes, (n, q), and the stiffness of each pair alone; the first ``na`` columns are one side, the others the other side"""
-        w2 = self.w2[nodes]
-        a = w / capacity(self.mass[nodes], w2, self.dt, eigenvalue(w2.amax(1, keepdim=True), self.dt)).clamp_min(1e-300)
-        return a, 1. / _larger_side(a, na).clamp_min(1e-300)
 
     def share(self, passes, solver, dt, total=None, edges=()):
         r"""Stiffness of the pairs in contact for this increment, after the loads of their nodes; the energy balance of each pair stays
@@ -277,58 +282,102 @@ class IncrementPenalty:
             Adds the nodal loads of all processes, for a contact whose pairs are divided among them; every process calls it.
         edges : sequence
             The edge contacts that share the capacity of the nodes; every process has all their pairs."""
-        act, at, seen = [], 0, torch.zeros(sum(len(p.sec) for p in passes), dtype=solver.dtype, device=solver.dev)
-        slip = self.slip if len(self.slip) == solver.nn else torch.zeros_like(solver.v)
-        for p in passes:
-            i = torch.nonzero((p.pold > 0) & (p.hseg >= 0)).reshape(-1)
-            if len(i):
-                main = p.main[p.hseg[i]]
-                nodes, w = torch.cat([p.sec[i].reshape(-1, 1), main], 1), triangle_weights(p.last[i, 5:9], main)
-                w = torch.cat([torch.ones_like(w[:, :1]), w], 1)
-                new = self.seen[at + i] == 0 if len(self.seen) == len(seen) else torch.ones_like(i, dtype=torch.bool)
-                seen[at + i] = 1.
-                act.append((p, i, nodes, new) + self._alone(nodes, w, 1))
-            at += len(p.sec)
-        self.seen, self.slip = seen, dt * solver.v
-        beside = []
         for c in edges:
             c._shared = True
-            q = _edge_pairs(c)
-            if q is not None:
-                a, k = self._alone(q[1], q[2], 2)
-                beside.append((c,) + q + (a, k / q[3]))
-        if not act and not beside and total is None:
+        if self.compiled:
+            return self._share_compiled(passes, solver, dt, total, edges)
+        # one table for both kinds of pairs and one transfer to the host for their numbers: on CUDA every operation is a launch
+        ps = [c.passes[0] for c in edges]
+        on = [(p.pold > 0) & (p.hseg >= 0) for p in passes]
+        found = _selected(on + [q.state[:, S_E] > 0 for q in ps])
+        seen, slip = self.seen, self.slip
+        if passes:
+            self.seen, self.slip = torch.cat(on).to(solver.dtype), dt * solver.v
+        act = [(p, i) for p, i in zip(passes + ps, found) if len(i)]
+        if not act and total is None:
             return
-        load = torch.zeros_like(self.cap)
-        for _, _, nodes, _, a, k in act:
-            load.index_add_(0, nodes.reshape(-1), (a * k[:, None]).reshape(-1))
-        if total is not None:
+        nf, load, at = sum(len(i) for i in found[:len(passes)]), torch.zeros_like(self.cap), 0
+        rows = []
+        for p, i in zip(passes, found):
+            if len(i):
+                rows.append(_faces(p, i) + (seen[at + i] == 0 if len(seen) == len(self.seen) else torch.ones_like(i, dtype=torch.bool),))
+            at += len(p.sec)
+        rows += [_borders(c, q, i) + (torch.zeros_like(i, dtype=torch.bool),) for c, q, i in zip(edges, ps, found[len(passes):]) if len(i)]
+        if rows:
+            nodes, w, places, G, k0, e, beside, new = (torch.cat(q) if len(q) > 1 else q[0] for q in zip(*rows))
+            w2 = self.w2[nodes]
+            a = w / capacity(self.mass[nodes], w2, self.dt, eigenvalue(w2.amax(1, keepdim=True), self.dt)).clamp_min(1e-300)
+            k1 = 1. / _larger_side(a) / beside              # alone, all pairs at the same place together: one pair for the loads
+            L = a * k1[:, None]
+        if total is None:
+            index_add(load, nodes.reshape(-1), L.reshape(-1))
+        else:                                               # every process has all pairs of edges, but only its own ones of the faces
+            if nf:
+                index_add(load, nodes[:nf].reshape(-1), L[:nf].reshape(-1))
             load = total(load)
-        for _, _, nodes, _, _, a, k in beside:
-            load.index_add_(0, nodes.reshape(-1), (a * k[:, None]).reshape(-1))
-        over = load.clamp_min(1.)
-        for p, i, nodes, new, a, _ in act:
-            k = 1. / _larger_side(a * over[nodes], 1).clamp_min(1e-300)
-            c0 = _closing(p, i, solver.v, dt)
-            k0, e = p.kold[i], p.pold[i]
-            back = torch.where(new, (k0 - k) * e * (_closing(p, i, slip, 1.) - e), torch.zeros_like(k)).clamp_min(0.)
-            p.kold[i], p.pold[i] = _restiffen(k0, e, k, c0, back)
-        for c, i, nodes, _, n, a, _ in beside:
-            q, S = c.passes[0], c.passes[0].state
-            k = torch.minimum(1. / _larger_side(a * over[nodes], 2).clamp_min(1e-300), 1. / _larger_side(a, 2).clamp_min(1e-300) / n)
-            c0 = -(S[i, S_N:S_N + 3] * c._slip(solver.v, q.sec[q.cand[0][i]], q.main[q.cand[1][i]], S[i, S_S], S[i, S_T], dt)).sum(1)
-            S[i, S_K], S[i, S_E] = _restiffen(S[i, S_K], S[i, S_E], k, c0)
+            if not act:
+                return
+            index_add(load, nodes[nf:].reshape(-1), L[nf:].reshape(-1))
+        k = torch.minimum(1. / _larger_side(a * load.clamp_min(1.)[nodes]), k1)
+        c0 = (G * solver.v[places]).sum((1, 2)) * dt
+        back = 0.
+        if nf and len(slip) == solver.nn:
+            back = torch.where(new, (k0 - k) * e * ((G * slip[places]).sum((1, 2)) - e), torch.zeros_like(k)).clamp_min(0.)
+        k, e = _restiffen(k0, e, k, c0, back)
+        at = 0
+        for p, i in act:
+            r = slice(at, at + len(i))
+            at = r.stop
+            if r.start >= nf:
+                p.state[:, S_K][i], p.state[:, S_E][i] = k[r], e[r]
+            else:
+                p.kold[i], p.pold[i] = k[r], e[r]
+
+    def _share_compiled(self, passes, solver, dt, total, edges):
+        r""":meth:`share` in compiled loops over the pairs in contact (CPU, ``float64``), equal to round-off"""
+        if self._loops is None:
+            self._loops = _Loops(solver.nn)
+        q, n = self._loops, sum(len(p.sec) for p in passes)
+        fresh = len(self.seen) != n
+        if fresh:
+            self.seen = torch.zeros(n, dtype=torch.float64)
+        if passes and len(self.slip) != solver.nn:
+            self.slip = torch.zeros(solver.nn, 3, dtype=torch.float64)
+        none = self.seen[:0]
+        P = [[p.sec, p.main, p.hseg, none if p.host is None else p.host, none if p.host is None else p.hw, p.pold, p.kold, p.last] for p in passes]
+        E = [[p.sec, p.main, *p.cand, p.count, p.state] for p in (c.passes[0] for c in edges) if len(p.cand[0])]
+        N = [solver.v.contiguous(), self.mass, self.w2, self.slip if passes else solver.v.contiguous()]
+        q.x.start(P, E, N, self.seen, fresh, self.dt, q.load)
+        load = q.load if total is None else total(q.load)
+        q.x.finish(P, E, N, float(dt), load)
+        if total is not None:
+            q.load.zero_()
 
 
-def _larger_side(a, na):
-    r"""Compliance of a pair: the larger of the sums of its two sides"""
-    return torch.maximum(a[:, :na].sum(1), a[:, na:].sum(1))
+class _Source:
+    r"""The tensor of the masses that were taken, and its version: nobody has written to it since if both are the same"""
+    restart_state = False
+
+    def __init__(self, m):
+        self.m, self.version = m, m._version
+
+    def holds(self, m):
+        return m is self.m and m._version == self.version
 
 
-def _closing(p, i, v, dt):
-    r"""Closing displacement in this increment along the normals and at the points of the pairs ``i`` of the increment before"""
-    from .contact import Type25
-    return Type25._closing_before(p, i, torch.zeros_like(p.pold[i]), v, dt)
+class _Loops:
+    r"""The compiled loops (``csrc/fex_contact_share.h``) and the loads of the nodes, zero between two increments"""
+    restart_state = False
+
+    def __init__(self, nn):
+        from ..ext_build import load_ext
+        from .edge_contact import LATERAL
+        self.x, self.load = load_ext('contact_cpu').Sharing([A, TOP, SHARE, LATERAL]), torch.zeros(nn, dtype=torch.float64)
+
+
+def _larger_side(a):
+    r"""Compliance of the pairs: the larger of the sums of the two sides, of two and four columns"""
+    return torch.maximum(a[:, :2].sum(1), a[:, 2:].sum(1)).clamp_min(1e-300)
 
 
 def _restiffen(k0, e0, k, c0, back=0.):
@@ -343,11 +392,34 @@ def _restiffen(k0, e0, k, c0, back=0.):
 S_E, S_K, S_N, S_S, S_T = 1, 2, 4, 7, 8
 
 
-def _edge_pairs(contact):
-    r"""Pairs of an edge contact that carry a force: their numbers, four nodes, weights and how many pairs touch at the same place; ``None`` without any"""
-    p = contact.passes[0]
-    i = torch.nonzero(p.state[:, S_E] > 0).reshape(-1) if len(p.cand[0]) else p.cand[0]
-    if not len(i):
-        return None
-    a, b, s, t = p.cand[0][i], p.cand[1][i], p.state[i, S_S], p.state[i, S_T]
-    return i, torch.cat([p.sec[a], p.main[b]], 1), torch.stack([1. - s, s, 1. - t, t], 1), contact.pairs_at(p, a, b, s, t)
+def _selected(masks):
+    r"""Numbers of the ``True`` entries of each mask, with one transfer to the host for all of them"""
+    if not masks:
+        return []
+    c = [torch.cumsum(m, 0) for m in masks]
+    n = torch.cat([q[-1:] if len(q) else q.new_zeros(1) for q in c]).tolist()
+    return [torch.searchsorted(q, torch.arange(1, k + 1, device=q.device)) if k else q[:0] for q, k in zip(c, n)]
+
+
+def _faces(p, i):
+    r"""Pairs ``i`` of a pass of nodes and faces, a row each
+
+    Nodes (n, 6) and weights in the sharing, the secondary node (twice, the second one without weight) and the face; nodes (n, 8) of the contact points of the last increment and `-\boldsymbol n w`
+    (n, 8, 3), whose product with displacements is the closing displacement (:meth:`Type25._closing_before <crashproof.explicit.contact.Type25._closing_before>`); stiffness; penetration; the number
+    of pairs at the same place, 1."""
+    a, main, s = p.last[i], p.main[p.hseg[i]], p.sec[i][:, None]
+    one = torch.ones_like(a[:, :1])
+    h, hw = (s.expand(-1, 4), torch.nn.functional.pad(a[:, 3:4], (0, 3))) if p.host is None else (p.host[i], p.hw[i])
+    n = a[:, :3] * ((a[:, :3] ** 2).sum(1, keepdim=True) > 0.5)
+    return (torch.cat([s, s, main], 1), torch.cat([one, 0. * one, triangle_weights(a[:, 5:9], main)], 1), torch.cat([h, main], 1),
+            torch.cat([-hw, a[:, 5:9]], 1)[:, :, None] * n[:, None], p.kold[i], p.pold[i], one[:, 0])
+
+
+def _borders(contact, p, i):
+    r"""Pairs ``i`` of an edge contact, as :func:`_faces`, with how many pairs touch at the same place"""
+    S, x, y = p.state[i], p.cand[0][i], p.cand[1][i]
+    s, t, a, b = S[:, S_S], S[:, S_T], p.sec[x], p.main[y]
+    o = torch.zeros_like(s)
+    w = torch.stack([1. - s, s, 1. - t, t, o, o], 1)
+    return (torch.cat([a, b, b], 1), w, torch.cat([a, a, b, b], 1),
+            torch.stack([s - 1., -s, o, o, 1. - t, t, o, o], 1)[:, :, None] * S[:, None, S_N:S_N + 3], S[:, S_K], S[:, S_E], contact.pairs_at(p, x, y, s, t).to(s.dtype))

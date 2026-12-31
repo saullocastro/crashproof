@@ -31,6 +31,7 @@
 //   set_links(lbs, lbm, pc, cbond)             nodes bonded by coupled cohesive interfaces, offsets of released nodes
 //   set_gaps(rules)                            gap rule of each design (batch)
 //   split                                      forces without the gather (decomposed runs)
+// and Sharing(law) with start(...), finish(...)        the pairs of nodes and of edges share the capacity of their nodes (fex_contact_share.h)
 // Each secondary entity writes only its own history and output rows and each node sums in a
 // fixed order, so the result does not depend on the thread count.
 // =======================================================================================
@@ -39,6 +40,7 @@
 #include "fex_contact_loops.h"
 #include "fex_contact_near.h"
 #include "fex_contact_search.h"
+#include "fex_contact_share.h"
 #include <algorithm>
 #include <cstring>
 
@@ -221,7 +223,65 @@ struct Type7Kernels : fexc::T7Base {
     }
 };
 
-// Python module: the classes Type25Kernels and Type7Kernels.
+// Sharing: fexs::Sharing with tensors. Passes: sec, main, hseg, host (int64), hw, pold, kold, last (host, hw empty: contact at the nodes); edge
+// contacts: sec, main, i, j, count (int64), state; nodes: v, mass, w2, slip
+struct SharingKernels {
+    fexs::Law L;
+    fexs::Sharing X;
+    using Lists = std::vector<std::vector<torch::Tensor>>;
+
+    explicit SharingKernels(std::vector<double> p) {
+        TORCH_CHECK(p.size() == 4, "fex_contact: constants of the sharing");
+        L = {p[0], p[1], p[2], p[3]};
+    }
+    static int64_t* i64(const torch::Tensor& t, int64_t n) {
+        TORCH_CHECK(t.scalar_type() == torch::kInt64 && t.is_contiguous() && t.numel() == n, "fex_contact: int64 array of the sharing");
+        return t.data_ptr<int64_t>();
+    }
+    static double* f64(const torch::Tensor& t, int64_t n) {
+        TORCH_CHECK(t.scalar_type() == torch::kFloat64 && t.is_contiguous() && t.numel() == n, "fex_contact: float64 array of the sharing");
+        return t.data_ptr<double>();
+    }
+    static std::vector<fexs::Pass> passes(const Lists& T) {
+        std::vector<fexs::Pass> P;
+        for (const auto& t : T) {
+            TORCH_CHECK(t.size() == 8, "fex_contact: tensors of a pass of the sharing");
+            const int64_t n = t[0].numel();
+            const bool b = t[3].numel() > 0;
+            P.push_back({n, i64(t[0], n), i64(t[1], 4 * t[1].size(0)), i64(t[2], n), b ? i64(t[3], 4 * n) : nullptr, b ? f64(t[4], 4 * n) : nullptr,
+                         f64(t[5], n), f64(t[6], n), f64(t[7], 9 * n)});
+        }
+        return P;
+    }
+    static std::vector<fexs::Edges> edges(const Lists& T) {
+        std::vector<fexs::Edges> E;
+        for (const auto& t : T) {
+            TORCH_CHECK(t.size() == 6 && t[5].dim() == 2, "fex_contact: tensors of an edge contact of the sharing");
+            const int64_t n = t[0].size(0), m = t[2].numel();
+            E.push_back({m, (int)t[5].size(1), i64(t[0], 2 * n), i64(t[1], 2 * n), i64(t[2], m), i64(t[3], m), i64(t[4], 2 * n), f64(t[5], m * t[5].size(1))});
+        }
+        return E;
+    }
+    static fexs::Nodes nodes(const std::vector<torch::Tensor>& t) {
+        TORCH_CHECK(t.size() == 4, "fex_contact: nodal arrays of the sharing");
+        const int64_t n = t[1].numel();
+        return {n, f64(t[0], 3 * n), f64(t[1], n), f64(t[2], n), f64(t[3], 3 * n)};
+    }
+    void start(const Lists& P, const Lists& E, const std::vector<torch::Tensor>& N, torch::Tensor seen, bool fresh, double dtk, torch::Tensor load) {
+        int64_t n = 0;
+        for (const auto& t : P) n += t[0].numel();
+        const auto Q = nodes(N);
+        X.start(L, passes(P), edges(E), Q, f64(seen, n), fresh, dtk, f64(load, Q.nn));
+    }
+    void finish(const Lists& P, const Lists& E, const std::vector<torch::Tensor>& N, double dt, torch::Tensor load) {
+        const auto Q = nodes(N);
+        X.finish(passes(P), edges(E), Q, dt, f64(load, Q.nn));
+    }
+    // pairs of nodes and of edges of the last sharing
+    std::pair<int64_t, int64_t> counts() const { return {(int64_t)X.faces.size(), (int64_t)X.edges.size()}; }
+};
+
+// Python module: the classes Type25Kernels, Type7Kernels and Sharing.
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("motion", &motion);
     m.def("moved", &moved);
@@ -247,6 +307,11 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("increment", &Type25Kernels::increment)
         .def("forces_dev", &Type25Kernels::forces_dev)
         .def_readwrite("keep", &Type25Kernels::keep);
+    pybind11::class_<SharingKernels>(m, "Sharing", pybind11::module_local())
+        .def(pybind11::init<std::vector<double>>())
+        .def("start", &SharingKernels::start)
+        .def("finish", &SharingKernels::finish)
+        .def("counts", &SharingKernels::counts);
     pybind11::class_<Type7Kernels>(m, "Type7Kernels", pybind11::module_local())
         .def(pybind11::init<std::vector<double>>())
         .def("add_pass", &Type7Kernels::add_pass)

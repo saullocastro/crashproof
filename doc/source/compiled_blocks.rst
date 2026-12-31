@@ -330,7 +330,7 @@ to between 6e-7 and 2e-5 in the default mode alone, with or without damping.
 Vector loops and nodal loops of the CPU
 ---------------------------------------
 
-On the CPU five parts of the increment have loops of their own besides the kernels that are shared with CUDA. They need no switch.
+On the CPU six parts of the increment have loops of their own besides the kernels that are shared with CUDA. They need no switch.
 
 - **Nodes** (:mod:`~crashproof.explicit.fused_step`, ``csrc/fex_step_cpu.cpp``). A model with compiled parts moves its nodes, applies the prescribed
   motions and adds the energies of the nodes in five compiled loops in place of some forty torch operations. The motion is the
@@ -350,6 +350,9 @@ On the CPU five parts of the increment have loops of their own besides the kerne
   not started are left out. The other ply materials run one ply at a time.
 
 - **Contacts** (:mod:`~crashproof.explicit.near_contact`). TYPE25, TYPE24 and the contact between edges look only at the pairs that can touch: :ref:`compiled-near-pairs`.
+- **Shared capacity of the nodes** (``csrc/fex_contact_share.h``). The contact whose stiffness follows the increment
+  (:mod:`~crashproof.explicit.increment_penalty`) evaluates its pairs in contact and their energy balance in two loops over these pairs. The loads are added at the nodes by one
+  thread in the order of the pairs, so the number of threads changes no bit. The torch path is the reference and what CUDA runs.
 
 The instruction set is chosen at run time, the best of AVX-512, AVX2 and the basic one of the processor; the attribute ``isa`` of a block shows and sets it. All give
 the same bits, and the loops for one element (``isa = 'scalar'``, what CUDA compiles) the same to round-off (``tests/test_vector_loops.py``).

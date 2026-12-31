@@ -138,18 +138,18 @@ def kept_masses(solver):
     Parameters
     ----------
     solver : CrashSolver
-        The solver, on the CPU.
+        The solver.
 
     Returns
     -------
     (nn,) tensor
-        The masses; not to be written to.
+        The masses; not to be written to. The same tensor with the same version as at the last call: the same masses.
     """
     ties = getattr(solver, '_contact_mass_tied', None)
     if ties:
         now = [solver.mass] + [x for t in ties for x in (t.sec, t.seg, t.H)]
         kept = solver.__dict__.get('_contact_mass_kept')
-        if kept is not None and kept.motion.unchanged(now):
+        if kept is not None and kept.unchanged(now):
             return kept.m
     m = contact_masses(solver).contiguous()
     ties = getattr(solver, '_contact_mass_tied', None)
@@ -162,5 +162,7 @@ class _Kept:
     restart_state = False
 
     def __init__(self, m, tensors):
-        self.m, self.motion = m, Motion(torch.zeros(0, dtype=torch.long), 1)
-        self.motion.unchanged(tensors)
+        self.m, self.source = m, [(t, t._version) for t in tensors]
+
+    def unchanged(self, tensors):
+        return len(tensors) == len(self.source) and all(t is q and v == q._version for (t, v), q in zip(self.source, tensors))

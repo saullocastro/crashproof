@@ -114,8 +114,8 @@ def test_same_as_all_pairs_in_models(name):
             same(s, c, t, d, k)
 
 
-def soup(kind, seed=3, **kw):
-    r"""``lines``: chains of three round lines with random velocities; ``borders``: strips of shells, whose free borders take part"""
+def soup(kind, seed=3, copies=1, **kw):
+    r"""``lines``: chains of three round lines with random velocities; ``borders``: strips of shells, whose free borders take part; ``copies`` of them side by side"""
     r = np.random.default_rng(seed)
     X, V, e, n = [], [], [], 0
     for _ in range(60):
@@ -131,6 +131,7 @@ def soup(kind, seed=3, **kw):
             e += [(n + i, n + i + 1, n + i + 4, n + i + 3) for i in range(2)]
         V.append(np.tile(r.normal(size=3) * 4, (len(X[-1]), 1)))
         n += len(X[-1])
+    X, V, e = [x + [20. * k, 0, 0] for k in range(copies) for x in X], V * copies, [tuple(n * k + q for q in x) for k in range(copies) for x in e]
     kw = dict(dict(margin=0.5, rebuild_every=0, vis_s=0.05, fric=0.3), **kw)
     c = FusedEdgeContact(lines=Lines(e, size=0.15, kline=2000.), **kw) if kind == 'lines' else \
         FusedEdgeContact(Surface(np.array(e), thick=0.15, kseg=2e3), **kw)
@@ -210,8 +211,8 @@ def test_stiffness_that_follows_the_increment(kind):
 class Both(edge.Points):
     r"""Points under the faces and the borders of one surface, as the deck reader makes the general contact: contact points inside the borders, capacity of the nodes shared"""
 
-    def __init__(self, loops, seed=3, **kw):
-        X, V, ce = soup('borders', seed, increment_penalty=True, vis_s=VIS_S, partner='faces', margin=0.3)
+    def __init__(self, loops, seed=3, copies=1, **kw):
+        X, V, ce = soup('borders', seed, copies=copies, increment_penalty=True, vis_s=VIS_S, partner='faces', margin=0.3)
         ct = FusedType25(ce.surface, None, fric=0.2, margin=0.3, rebuild_every=0, border='inside', name='faces', **LAW)
         super().__init__(X * [.6, .6, 1.], ct, v=V, **kw)
         self.model.contacts.append(ce)
@@ -424,6 +425,49 @@ def test_law_of_the_increment_in_the_solver_with_a_restart(dt, tmp_path):
     assert after > 50 and min(low) > 0, (after, low)
 
 
+def _both_ways(penalty, count):
+    r"""``share`` in torch, then once more from the same arrays compiled: the same stiffnesses and penetrations to round-off, the same pairs seen"""
+    share = penalty.share
+
+    def twice(passes, solver, dt, total=None, edges=()):
+        arrays = [q for p in passes for q in (p.pold, p.kold)] + [c.passes[0].state for c in edges]
+        old, kept = [q.clone() for q in arrays], (penalty.seen.clone(), penalty.slip.clone())
+        new = torch.cat([kept[0].new_ones(0)] + [(p.pold > 0) & (p.hseg >= 0) for p in passes]) if passes else kept[0]
+        count[2] += int(((new > 0) & (kept[0] == 0)).sum()) if passes and len(kept[0]) == len(new) else 0
+        penalty.compiled = False
+        share(passes, solver, dt, total, edges)
+        ref, seen, slip = [q.clone() for q in arrays], penalty.seen, penalty.slip
+        for q, x in zip(arrays, old):
+            q.copy_(x)
+        penalty.seen, penalty.slip, penalty.compiled = kept + (True,)
+        share(passes, solver, dt, total, edges)
+        for q, x, y in zip(arrays, ref, old):
+            assert float((q - x).abs().max() if len(q) else 0.) <= 1e-13 * float(x.abs().max() if len(q) else 0.)
+            assert torch.equal(q != y, x != y)
+        assert torch.equal(penalty.seen, seen) and torch.equal(penalty.slip, slip) and not penalty._loops.load.any()
+        n = penalty._loops.x.counts()
+        count[0], count[1] = count[0] + n[0], count[1] + n[1]
+    penalty.share = twice
+
+
+def test_compiled_sharing_is_that_of_torch():
+    r"""Nodes, borders and both together: every sharing of 400 increments in torch and compiled"""
+    count = [0, 0, 0]
+    s = Both('near', mass=0.02, dt=2.5e-4)
+    _both_ways(s.model.contacts[0]._penalty, count)
+    for k in range(400):
+        s.dt = 2.5e-4 * (1. + 0.2 * np.sin(0.02 * k)) * (0.7 if 200 <= k < 260 else 1.)
+        s.step()
+    assert min(count) > 100, count
+    for kind in ('faces', 'lines', 'borders'):
+        (s, c), _ = _follows(kind)
+        count = [0, 0, 0]
+        _both_ways(c._penalty, count)
+        for k in range(400):
+            s.step()
+        assert count[kind != 'faces'] > 100, (kind, count)
+
+
 def _new_pairs(c):
     r"""Number of nodes in contact that the next sharing meets for the first time"""
     on = torch.cat([(p.pold > 0) & (p.hseg >= 0) for p in c.passes])
@@ -473,19 +517,28 @@ def test_restart_between_the_first_two_increments_of_a_pair(ways, tmp_path):
     assert len(runs) == 6 and apart > 1e-9, (len(runs), apart)
 
 
-@pytest.mark.parametrize('contact', ['type25', 'edges'])
+@pytest.mark.parametrize('contact', ['type25', 'edges', 'shared'])
 def test_threads(contact):
-    r"""Nothing depends on the number of threads, the energies included"""
+    r"""Nothing depends on the number of threads, the energies included. ``shared``: nodes and borders that share the capacity of the nodes, enough of them for several threads"""
     out, n = [], torch.get_num_threads()
     try:
         for k in (1, 3):
             torch.set_num_threads(k)
-            X, V, c = sheets(FusedType25, n=20, layers=3, fric=0.2) if contact == 'type25' else soup('lines')
-            s = edge.Points(X, c, mass=0.02, v=V, dt=5e-4)
+            if contact == 'shared':
+                s = Both('near', mass=0.02, dt=2.5e-4, copies=12)
+                c = s.model.contacts[0]
+            else:
+                X, V, c = sheets(FusedType25, n=20, layers=3, fric=0.2) if contact == 'type25' else soup('lines')
+                s = edge.Points(X, c, mass=0.02, v=V, dt=5e-4)
+            most = 0
             for _ in range(120):
                 s.step()
-            assert c.energy != 0.
-            out.append([s.u, c.stifn, c.fn_sum] + [torch.tensor(getattr(c, q)) for q in ENERGIES])
+                most = max(most, c._penalty._loops.x.counts()[0] if contact == 'shared' else 0)
+            assert c.energy != 0. and (most > 256 or contact != 'shared'), most        # PAIRS_PAR of fex_contact_share.cpp
+            cs = s.model.contacts if contact == 'shared' else [c]
+            out.append([s.u] + [q for c in cs for q in [c.stifn, c.fn_sum] + [torch.tensor(getattr(c, q)) for q in ENERGIES]])
+            if contact == 'shared':
+                out[-1] += [cs[1].passes[0].state, cs[0]._penalty.seen, cs[0]._penalty.slip]
     finally:
         torch.set_num_threads(n)
     assert all(torch.equal(a, b) for a, b in zip(*out))
