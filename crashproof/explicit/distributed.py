@@ -173,6 +173,7 @@ from .shell_viscosity import scale_mass
 from .short_increment import ShortIncrement
 from .solver import _EKEYS, CrashSolver, _dissipated
 from .spring import Spring4, Spring13
+from .step_bound import settle_bounds
 from .tied import TiedType2
 from .tied_rupture import TiedType2Rupture
 from .truss import Truss
@@ -1763,7 +1764,10 @@ class DistributedSolver(CrashSolver):
             # partition without neighbours sends nothing in the exchanges
             dist.all_reduce(torch.zeros(1, device=dev))
         gm = copy.copy(model)
+        settle_bounds(model)                                   # from the whole model: a partition does not see all of it
         gm.blocks = [copy.copy(b) for b in model.blocks]
+        for b in gm.blocks:
+            b._dt_auto = None
         if fuse:
             from .fused_shell import fuse_model
             fuse_model(gm)
@@ -2028,7 +2032,7 @@ class DistributedSolver(CrashSolver):
         sh, m = self.shared, copy.copy(self.global_model)
         m.rigid, m.contacts = sh.model.rigid, sh.model.contacts
         if m.contacts and any(getattr(b, 'dt_bound', 'standard') == 'element' for b in m.blocks):
-            return False, "dt_bound = 'element' with contacts: their step is added to that of the elements of one process only"
+            return False, "dt_bound = 'element' with contacts: their step is added to that of the elements of one process only (Tet10M takes it by default: set_step_bound(model, 'standard'))"
         if any(sh.gates):
             return False, 'a contact is switched by a sensor (GatedContact), which a decomposed run evaluates on the host'
         ok, why = CrashSolver.device_time_support(SimpleNamespace(model=m))

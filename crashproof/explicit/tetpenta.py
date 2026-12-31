@@ -110,7 +110,7 @@ class _PointSolid:
     """
     nen = ng = 0
     elem_type = 'other'
-    #: bound of the time step: 'standard' or 'element' (:mod:`crashproof.explicit.step_bound`)
+    #: bound of the time step: 'standard', 'element' or 'auto' (:mod:`crashproof.explicit.step_bound`)
     dt_bound = 'standard'
 
     def __init__(self, conn, material, stress_update='jaumann', bulk_viscosity=(0.06, 1.2),
@@ -655,6 +655,7 @@ class Tet10M(_PointSolid):
     """
     nen, ng = 10, 4
     elem_type = 'tet10'
+    dt_bound = 'auto'                           # the closer bound where it holds (step_bound.settle_bounds)
 
     def __init__(self, conn, material, stress_update='jaumann', volumetric='point',
                  bulk_viscosity=(0.06, 1.2), bv_form='abaqus', erosion='any', bv_energy='end'):

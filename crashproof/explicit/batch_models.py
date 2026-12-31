@@ -24,6 +24,7 @@ so probes, sensors, stop criteria and :class:`~crashproof.explicit.agent_output.
 it unchanged. The coupon solver has its own batches, :mod:`crashproof.batch`.
 """
 import copy
+import functools
 import math
 from types import SimpleNamespace
 
@@ -43,7 +44,8 @@ from .rbe import link_ties
 from .sections import Section
 from .sensors import Controls
 from .short_increment import ShortIncrement
-from .solver import _EKEYS, DT_GROWTH, CrashSolver, _dissipated, dt_copies, write_deleted
+from .solver import _EKEYS, DT_GROWTH, CrashSolver, _dissipated, dt_copies, join_steps, write_deleted
+from .step_bound import settle_bounds
 
 __all__ = ['BatchModel', 'BatchSolver', 'DesignView', 'batch_models', 'why_not']
 
@@ -128,6 +130,8 @@ def why_not(models, device_time=False):
     out = []
     if not models:
         return ['no models']
+    for m in models:
+        settle_bounds(m)
     m0 = models[0]
     same = ('T', 'dt_factor', 'dt_min_target') if not device_time else \
         ('dt_factor', 'dt_min_target') if any(m.dt_min_target for m in models) else ()
@@ -144,8 +148,6 @@ def why_not(models, device_time=False):
             out.append(w + 'selective mass scaling (model.ams), whose equations join all nodes')
         if getattr(m, 'dt_global', None):
             out.append(w + 'the increment from the assembled mesh (dt_global)')
-        if m.contacts and any(getattr(b, 'dt_bound', 'standard') == 'element' for b in m.blocks):
-            out.append(w + "dt_bound = 'element' with contacts, whose stiffness is not added to that of the elements")
         if m.dt_nodal and m.dt_min_target:
             out.append(w + 'nodal time step together with conventional mass scaling')
         if getattr(getattr(m, 'radioss', None), 'initial_state', None) is not None:
@@ -1039,7 +1041,8 @@ class BatchSolver(CrashSolver):
         if not initial:
             for c in self.model.contacts:
                 if not c.view.ended and hasattr(c.x, 'stable_dt'):
-                    d[c.view.index] = min(d[c.view.index], float(c.x.stable_dt()))
+                    k = c.view.index
+                    d[k] = join_steps(d[k], float(c.x.stable_dt()), self._sums[k])
         f = self.model.dt_factor
         if self.model.dt_min_target:
             d = [max(x, self.model.dt_min_target / f) for x in d]
@@ -1352,9 +1355,9 @@ class BatchSolver(CrashSolver):
             if not v.ended and v.nodal_dt is not None:
                 last = v._dt_last
                 least(v.index, v.nodal_dt.min_t(v, [last[j] for j in v.nodal_dt.blocks]))
-        d = self._contact_dt(d, least)
         if any(x is not None for x in one):
             d = torch.minimum(d, torch.stack([self._inf if x is None else x for x in one]))
+        d = self._contact_dt(d)
         dt = D['_dt'] = torch.where(self._live, self._factor * d, 1.)     # any finite value for a design that has ended
         return dt
 
@@ -1368,13 +1371,22 @@ class BatchSolver(CrashSolver):
             dt = self.__dict__['_dt'] = torch.stack([out.get(k, dt[k]) for k in range(len(self.views))])
         return dt
 
-    def _contact_dt(self, d, least):
-        r"""Time steps of the contacts: into ``d`` (K,), or ``least(design, step)`` for a contact of one design"""
+    @functools.cached_property
+    def _sums(self):
+        r"""Designs whose contacts add their stiffness to that of the elements, as :attr:`CrashSolver._sum_dt`"""
+        return [any(getattr(b, 'dt_bound', 'standard') == 'element' for b in v.model.blocks) for v in self.views]
+
+    def _contact_dt(self, d):
+        r"""The steps ``d`` (K,) of the elements with those of the contacts"""
         for c in self.model.contacts:
             if isinstance(c, JoinedContact):
-                d = torch.minimum(d, c._dv_dt_contact)
+                x = c._dv_dt_contact
+                y = torch.minimum(d, x)
+                d = torch.where(torch.as_tensor(self._sums, device=self.dev), join_steps(d, x, True), y) if any(self._sums) else y
             elif not c.view.ended:
-                least(c.view.index, c.stable_dt_t())
+                k = c.view.index
+                d = d.clone()
+                d[k] = join_steps(d[k], c.stable_dt_t(), self._sums[k])
         return d
 
     def _dev_advances(self):

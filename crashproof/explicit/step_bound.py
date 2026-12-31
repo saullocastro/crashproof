@@ -5,14 +5,14 @@ Closer bound of the element time step (:mod:`crashproof.explicit.step_bound`)
 The time steps of the solid blocks come from simple bounds of the largest element frequency, and that of a layered shell from the moduli of its plies
 without their angles. With ``dt_bound = 'element'`` a block takes the frequency of its own element, exactly or from a bound a few percent
 above it, with the bulk viscosity and the hourglass control on top. The increments get longer: by 1.2 for tetrahedra ``Tet4`` and by 1.6 to 2 for ``Tet10M``.
-:func:`set_step_bound` switches it on for a model. The default is ``'standard'``.
+:func:`set_step_bound` switches it on for a model. The default is ``'standard'``, and for ``Tet10M`` ``'auto'``: the closer bound wherever it is one (:func:`settle_bounds`).
 """
 import math
 import warnings
 
 import torch
 
-__all__ = ['set_step_bound', 'why_no_bound', 'one_point', 'trace_norm', 'step', 'point_solid', 'hexahedron', 'laminate_factor']
+__all__ = ['set_step_bound', 'settle_bounds', 'why_no_bound', 'one_point', 'trace_norm', 'step', 'point_solid', 'hexahedron', 'laminate_factor']
 
 
 def why_no_bound(block):
@@ -99,9 +99,49 @@ def set_step_bound(model, bound='element', blocks=None):
             if why.startswith(('material', 'section')):
                 warnings.warn('set_step_bound: block %d (%s) keeps the standard time step: %s' % (i, type(b).__name__, why), stacklevel=2)
             continue
-        b.dt_bound = bound
+        b.dt_bound, b._dt_auto = bound, None
         n += 1
     return n
+
+
+def settle_bounds(model):
+    r"""Decide which blocks with ``dt_bound = 'auto'``, the default of ``Tet10M``, take the closer bound
+
+    Called by the solvers before they set their blocks up. A choice of the user (:func:`set_step_bound`) is left alone.
+
+    Parameters
+    ----------
+    model : CrashModel
+        Model; its blocks with ``'auto'`` get ``dt_bound = 'element'`` or ``'standard'``.
+
+    Notes
+    -----
+    ``'element'`` is a bound of the mesh if every stiffness of the model is in it or added to it. The standard step of ``Tet10M`` is up to half the critical one, which covers what
+    is missing; so it stays with
+
+    - a material without a closer bound (:func:`why_no_bound`);
+    - the nodal time step or selective mass scaling, which take the stiffness of the elements from their standard steps;
+    - blocks other than solids, shells, beams and trusses: cohesive elements, springs and fasteners put their stiffness on nodes whose mass the tetrahedra
+      need themselves, and the solver takes the smaller one of the two steps;
+    - ties by penalty, whose springs are in no step.
+
+    The contacts add their stiffness to that of the elements (:func:`step`).
+    """
+    from .beam import Beam
+    from .hex8r import Hex8R
+    from .increment_penalty import IncrementPenalty
+    from .tetpenta import _PointSolid
+    from .tied_rupture import TiedType2Rupture
+    from .truss import Truss
+    from .tshell import TShell8
+    auto = [b for b in model.blocks if getattr(b, 'dt_bound', None) == 'auto' or getattr(b, '_dt_auto', None) == getattr(b, 'dt_bound', 0)]
+    if not auto:
+        return
+    ok = not getattr(model, 'dt_nodal', None) and model.ams is None
+    ok = ok and all(hasattr(b, 'bv_section') or isinstance(b, (Hex8R, _PointSolid, TShell8, Beam, Truss)) or not hasattr(b, 'stable_dt') for b in model.blocks)
+    ok = ok and not any(isinstance(h, (IncrementPenalty, TiedType2Rupture)) for h in list(model.rigid) + list(model.contacts))
+    for b in auto:
+        b.dt_bound = b._dt_auto = 'element' if ok and why_no_bound(b) is None else 'standard'
 
 
 def one_point(G, lam, mu, iterations=4):

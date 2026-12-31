@@ -116,7 +116,9 @@ class GlobalStep:
 
     **Contacts** add their stiffness to that of the elements, `(\Delta t_e^{-2} + \Delta t_c^{-2})^{-1/2}`, as with ``dt_bound = 'element'``. Their first
     force acts for a whole increment before it is known, and the assembled increment is so long that it gave a cube falling on a block 15 % more energy at the first touch
-    (3 % with element steps). The pairs in reach therefore count before they touch, as with selective mass scaling (:meth:`crashproof.explicit.ams.AMS.touch_dt`). Not in the estimate, and left to the
+    (3 % with element steps). The pairs in reach therefore count before they touch, as with selective mass scaling (:meth:`crashproof.explicit.ams.AMS.touch_dt`).
+    In reach means within the margin of the contact search; with a margin as large as an element the neighbours in the same surface count too, and most of the gain is lost. The
+    increment is never shorter than without the option, unless blocks without mass are in the model. Not in the estimate, and left to the
     safety factor of the solver, are the stress terms of the tangent stiffness and springs of penalty ties.
 
     References
