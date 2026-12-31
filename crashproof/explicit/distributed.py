@@ -153,6 +153,7 @@ from .distributed_hooks import (DAMPING, MONITORS, NODAL_DAMPING, Monitors, Noda
 from .fastener import Fasteners
 from .fibre_beam import FibreBeam
 from .finite import check_energies, check_input
+from .fused_rbe3 import FusedRBE3
 from .fused_rigid import FusedRigidBody
 from .fused_tied import FusedTiedType2
 from .handover import StateHook
@@ -185,7 +186,7 @@ BLOCKS = ('Shell4', 'ShellQEPH', 'Shell3', 'Shell4FI', 'Hex8R', 'Hex8RAxes', 'TS
 #: hooks of ``model.walls`` that are covered
 WALLS = (RigidWallPlane, RigidWallCylinder, RigidWallSphere, RigidWallParallelogram, RigidPredictor, PretensionSection) + DAMPING
 #: hooks of ``model.rigid`` that are covered
-RIGID = (RigidBody, FusedRigidBody, TiedType2, FusedTiedType2, RBE2, RBE3)
+RIGID = (RigidBody, FusedRigidBody, TiedType2, FusedTiedType2, RBE2, RBE3, FusedRBE3)
 #: element blocks between few nodes: evaluated in every process (:class:`SharedNodes`)
 REPLICATED = (Spring4, Spring13, Truss, Beam, FibreBeam, QuadraticBeam, KJoint2, Fasteners, Cohesive8, CohesiveContact, TiedType2Rupture)
 #: attributes of a block before its ``setup`` with one row per element
