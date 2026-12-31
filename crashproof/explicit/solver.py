@@ -328,6 +328,9 @@ class CrashSolver:
         # blocks, masses
         m = torch.zeros(nn, dtype=dtype, device=self.dev)
         Ir = torch.zeros(nn, dtype=dtype, device=self.dev)
+        self.global_step = None                 # increment from the assembled solid blocks (model.dt_global)
+        if getattr(model, 'dt_global', None) and (getattr(model, 'dt_nodal', None) or model.ams is not None or model.dt_min_target):
+            raise ValueError('dt_global cannot be combined with dt_nodal or mass scaling to an increment')
         if self._sum_dt and (getattr(model, 'dt_nodal', None) or model.ams is not None):
             raise ValueError("dt_bound = 'element' cannot be combined with dt_nodal or selective mass scaling, which take the stiffness of the "
                              "elements from their standard steps")
@@ -337,6 +340,9 @@ class CrashSolver:
         dte = [b.stable_dt() for b in model.blocks]
         self._dt_block0 = [float(d.min()) for d in dte]
         self._dt_last = dict(enumerate(dte))    # element time steps of each block (last evaluation)
+        if getattr(model, 'dt_global', None):
+            from crashproof.explicit.global_step import GlobalStep
+            self.global_step = GlobalStep(self, **model.dt_global)
         self.dt_elem = self._min_dt(min(self._dt_block0) if dte else np.inf)
         target = model.dt_min_target / model.dt_factor if model.dt_min_target else 0.
         fixed = set_deterministic(True)          # sums in a fixed order: equal runs start from equal masses on CUDA
@@ -461,6 +467,8 @@ class CrashSolver:
         m = self.model
         if m.ams is not None:
             return False, 'selective mass scaling'
+        if getattr(m, 'dt_global', None):
+            return False, 'the increment from the assembled mesh (dt_global)'
         from crashproof.explicit.sensors import monitor_why_not
         bad = hook_why_not(m) or load_why_not(m) or monitor_why_not(m)
         if bad:
@@ -900,9 +908,10 @@ class CrashSolver:
 
     @property
     def _sum_dt(self):
-        r"""Whether a block of the model, in a decomposed run of the whole one, has ``dt_bound = 'element'``"""
+        r"""Whether contacts add their stiffness to that of the elements: a block of the model, in a decomposed run of the whole one, has
+        ``dt_bound = 'element'``, or the increment comes from the assembled mesh"""
         m = getattr(self, 'global_model', None) or self.model
-        return any(getattr(b, 'dt_bound', 'standard') == 'element' for b in m.blocks)
+        return bool(getattr(m, 'dt_global', None)) or any(getattr(b, 'dt_bound', 'standard') == 'element' for b in m.blocks)
 
     def _next_dt_raw(self):
         if self.model.ams is not None:
@@ -911,27 +920,40 @@ class CrashSolver:
             return self.dt_const
         start_joints(self)
         d = np.inf
-        nod = self.nodal_dt
+        nod, glob, rest, worst, soft = self.nodal_dt, self.global_step, math.inf, math.inf, math.inf
         dte = {}
         for i, b in self._dt_order():                              # joints last, as current_dt: they read the steps of the elements
             if hasattr(b, 'stable_dt_current'):
                 x = b.stable_dt_current(self)
                 self._dt_last[i] = x
-                d = min(d, float(x.min()))
+                y = float(x.min())
             else:
                 x = None
-                d = min(d, self._dt_block0[i])
+                y = self._dt_block0[i]
+            d = min(d, y)
+            if glob is not None:
+                if i in glob.ids:
+                    worst = min(worst, y)
+                elif i in glob.massless:
+                    soft = self._join_dt(soft, y)
+                else:
+                    rest = min(rest, y)
             if nod is not None and i in nod.blocks:
                 dte[i] = b.stable_dt() if x is None else x
         dte = [dte[i] for i in sorted(dte)]
         d = self._min_dt(d)
         self.dt_elem = d
+        if glob is not None:
+            d = self._join_dt(min(rest, glob(self, [self._dt_last[i] for i in glob.ids], worst)), soft)
         if nod is not None:
             d = min(d, nod(self, dte))
+        free = d
         for c in self.model.contacts:
             if hasattr(c, 'stable_dt'):                         # the contacts of a decomposed run come as one object: one step each where their stiffnesses add up
                 for x in c.stable_dts() if self._sum_dt and hasattr(c, 'stable_dts') else (c.stable_dt(),):
                     d = self._join_dt(d, float(x))
+        if glob is not None:
+            d = min(d, glob.touch(self, free))
         self.dt = self.model.dt_factor * d
         return self.dt
 

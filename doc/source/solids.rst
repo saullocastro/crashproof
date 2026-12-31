@@ -227,8 +227,171 @@ the damaged time step of plies.
 **The standard step of layered shells is not a bound of the element either.** For one elongated unidirectional ``Shell4`` it is up to 1.18 times the critical step of the element alone (whole stiffness and damping,
 25 random shapes). The factor 0.9 of the solver and the neighbours of the element cover part of it.
 
-**A bound of the whole mesh** would gain more. Abaqus/Explicit starts with element estimates and changes to a global estimate of the largest frequency
-of the model, from the current dilatational wave speed, once that is accurate enough and worth its cost; it is not used, among others, with material damping, dashpots, thick
-shells or adaptive meshing (Abaqus 2021, Analysis Guide, *Explicit dynamic analysis*). The same section has an improved element length, on by default, for solids and plane-stress elements. What a global estimate could
-still bring here is the ratio of the increments in :ref:`performance-cpu-abaqus`. It is not built: a power iteration approaches the largest frequency from below, so it needs a margin, and a new contact raises the
-frequency within one increment.
+The step of the whole mesh gains more: :ref:`global-time-step`.
+
+
+.. _global-time-step:
+
+Increment from the assembled mesh
+---------------------------------
+
+The neighbours of an element hinder the shape in which it would vibrate fastest, so the largest frequency of a mesh is lower than that of its worst element. For a block of
+equal cubes the assembled mesh allows 1.36 times the increment of one element alone, and 1.76 times with one thin layer in it. The option :mod:`crashproof.explicit.global_step`,
+off by default, takes this increment for ``Hex8R``, ``Tet4``, ``Tet10M`` and ``Penta6`` with elastic or Johnson-Cook J2 points, also with a failure model:
+
+.. code-block:: python
+
+    from crashproof.explicit.global_step import set_global_step
+
+    model = model_from_abaqus('drop.inp')
+    set_global_step(model)               # before the blocks are compiled and the solver is made
+    solver = CrashSolver(model)
+    solver.run()
+    print(solver.global_step.estimates, 'estimates with', solver.global_step.products, 'products')
+
+**How it works.** Every 200 increments, and earlier when the mesh has deformed enough, a Lanczos iteration finds the largest eigenvalue of
+`\boldsymbol M^{-1}\boldsymbol A(\Delta t)`, in which `\boldsymbol A` holds the elastic stiffness, the bulk viscosity and the hourglass control at the increment itself. It takes 15 to 30 products
+with the matrix, which the compiled blocks apply without assembling it. Between two estimates a bound of the growth, evaluated every 10 increments, shortens the increment.
+:class:`~crashproof.explicit.global_step.GlobalStep` has the equations and what is proved and what is not.
+
+**What it must not miss.**
+
+- *Plastic flow and damage* soften the material: the elastic constants are the upper bound. The stiffer compressed state of the logarithmic pressure law is followed.
+- *Deleted elements* leave their mass at the nodes, and the frequency falls.
+- *Contacts* add their stiffness before they touch. Without that a cube falling on a block gained 15 % of its energy at the first touch, now 3 to 4 %, as with element steps.
+- *Cohesive elements, fasteners and springs without mass* add their stiffness. With the smaller one of the two steps instead, two blocks joined by a stiff layer gained a thousand times their energy.
+- *Shells and other blocks with mass* keep their element steps, and the smallest step counts. In a model of thin shells and coarse solids the option gains nothing.
+
+**What is left to the safety factor** (``dt_factor``, 0.9 by default; keep it): the estimate itself, which approaches the eigenvalue from below. A margin of 2 % covers the largest error of 940 random starts, 1.8 %. Also the stress
+part of the tangent stiffness and the springs of penalty ties, as for the element steps.
+
+The option is refused with the nodal time step, with mass scaling to an increment, in batches and in decomposed runs. The device-time mode of CUDA is off with it. Its sums depend in the last digit on the number of
+threads, so two runs agree to the bit only with the same number.
+
+Abaqus/Explicit does the same by default: it starts with element estimates and changes to a global estimate of the largest frequency, from the current dilatational wave speed, once that is accurate
+enough; it is not used, among others, with material damping, dashpots, thick shells or adaptive meshing (Abaqus 2021, Analysis Guide, *Explicit dynamic analysis*).
+
+
+.. _solid-speed:
+
+What a solid element costs
+--------------------------
+
+Nanoseconds per element for one whole increment, before and after every solid went into the vector loops. Blocks of 46,656 bricks, or about as many other cells (7,986 ten-node
+tetrahedra), stretched by their ends. Two Xeon Gold 5218, double precision, medians of three repetitions on free cores of one socket; most of them within 3 % before
+and within 10 % after, when the node had more load. ``verif/crash/solid_speed/features.py`` repeats the table for these and 20 more combinations.
+
+.. list-table:: 1 thread, before / after
+    :header-rows: 1
+    :widths: 28 18 18 18 18
+
+    * - Element
+      - elastic
+      - Johnson-Cook
+      - tabulated hardening
+      - Johnson-Cook with failure
+    * - ``Hex8R``, Abaqus settings (C3D8R)
+      - 448 / 329
+      - 557 / 409
+      - 2158 / 388
+      - 2470 / 525
+    * - ``Hex8R``, Radioss Isolid 24
+      - 1418 / 341
+      - 1808 / 406
+      - 1633 / 404
+      - 1928 / 552
+    * - ``Tet4``
+      - 103 / 87
+      - 199 / 148
+      - 380 / 129
+      - 667 / 371
+    * - ``Tet10M``
+      - 759 / 757
+      - 1189 / 1040
+      - 3906 / 912
+      - 5309 / 1686
+    * - ``Penta6``
+      - 1813 / 493
+      - 3236 / 769
+      - 2162 / 631
+      - --
+    * - ``TShell8``, 3 points
+      - 2986 / 426
+      - 3753 / 541
+      - 3205 / 495
+      - --
+
+.. list-table:: 8 threads, before / after
+    :header-rows: 1
+    :widths: 28 18 18 18 18
+
+    * - Element
+      - elastic
+      - Johnson-Cook
+      - tabulated hardening
+      - Johnson-Cook with failure
+    * - ``Hex8R``, Abaqus settings (C3D8R)
+      - 68 / 49
+      - 82 / 59
+      - 312 / 56
+      - 356 / 88
+    * - ``Hex8R``, Radioss Isolid 24
+      - 208 / 51
+      - 260 / 60
+      - 237 / 58
+      - 276 / 91
+    * - ``Tet4``
+      - 20 / 15
+      - 32 / 23
+      - 52 / 21
+      - 92 / 52
+    * - ``Tet10M``
+      - 130 / 134
+      - 174 / 164
+      - 518 / 154
+      - 659 / 245
+    * - ``Penta6``
+      - 252 / 68
+      - 436 / 114
+      - 301 / 98
+      - --
+    * - ``TShell8``, 3 points
+      - 423 / 66
+      - 520 / 90
+      - 456 / 81
+      - --
+
+Whole runs of four decks of ``verif/crash/cpu_abaqus`` (elastic bricks; plastic bricks, tetrahedra and ten-node tetrahedra), 8 threads, seconds, medians of three with a spread of up to 14 %. The internal energies agree to 1e-5 or better in the plastic decks, and to 3e-3 in the elastic one, which vibrates:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 24 19 19 19 19
+
+    * - Deck
+      - before
+      - after
+      - with ``set_step_bound``
+      - with ``set_global_step``
+    * - ``hex_el``
+      - 4.15
+      - 2.32
+      - 2.68
+      - 1.91
+    * - ``hex_pl``
+      - 8.32
+      - 5.01
+      - 5.17
+      - 3.75
+    * - ``tet_pl``
+      - 2.86
+      - 1.79
+      - 1.78
+      - 1.31
+    * - ``tet10_pl``
+      - 4.21
+      - 3.36
+      - 2.39
+      - 1.66
+
+Three things made the solids slow. Settings and materials outside the vector loops cost up to seven times as much. The time step built the geometry of the element a second time. And after some of the vector loops
+the upper halves of the registers stayed in use, which slowed the code that follows them, up to five times.

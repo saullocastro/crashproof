@@ -819,10 +819,10 @@ class _FusedLoops:
 
     @property
     def isa(self):
-        r"""Loops of the block on the CPU: ``'avx512'``, ``'avx2'`` or ``'base'``, vector loops (``csrc/fex_solid_v.h``, ``fex_solid_pt_v.h``: Hex8R
-        with mean gradients, Tet4 and Tet10M, elastic and Johnson-Cook J2 points without failure model and heating) with the best instruction set of the processor, the
-        same bits for each; ``'scalar'``, one element at a time, the instance that CUDA compiles, which also takes the other settings. To be
-        set after ``setup``. ``'cuda'`` on the GPU."""
+        r"""Loops of the block on the CPU: ``'avx512'``, ``'avx2'`` or ``'base'``, vector loops (``csrc/fex_solid_v.h``, ``fex_solid_pt_v.h``,
+        ``fex_solid_tsh_v.h``) with the best instruction set of the processor, the same bits for each; ``'scalar'``, one element at a time, the
+        instance that CUDA compiles. The vector loops take every setting; elastic points and J2 points with Johnson-Cook or tabulated hardening without failure
+        model and heating are vectors there, the others are updated lane by lane. To be set after ``setup``. ``'cuda'`` on the GPU."""
         return getattr(self._blk, 'isa', 'cuda')
 
     @isa.setter
@@ -1034,7 +1034,7 @@ class FusedCohesive8(Cohesive8):
         return self.dte
 
 
-class FusedTShell8(TShell8):
+class FusedTShell8(_FusedLoops, TShell8):
     r""":class:`~crashproof.explicit.tshell.TShell8` with compiled ``forces`` and
     ``stable_dt_current`` (same parameters)"""
 
@@ -1075,6 +1075,7 @@ class FusedTShell8(TShell8):
                                           evd, self.edis, self.V, self.active, self.failed_pts, self.V0,
                                           self.J0ci, self.E0, self.a0, tab, self.fe, self.dte]
         self._blk = _ext(dev).TshBlock(self._T, self._params(extra))
+        self._dt_of = None
 
     def _params(self, extra):
         r"""Settings vector of the compiled block (layout in ``csrc/fex_solid_bind.h``)"""
@@ -1103,6 +1104,7 @@ class FusedTShell8(TShell8):
         h = getattr(self.material, 'h', None)
         al = 1. if h is None else h.alpha(dt)
         self._blk.forces(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, float(dt), float(al))
+        self._keep_dt(s)
 
     def forces_dev(self, s, dt):
         r""":meth:`forces` with the increment ``dt`` a device scalar (device-time mode)
@@ -1117,6 +1119,7 @@ class FusedTShell8(TShell8):
         h = getattr(self.material, 'h', None)
         al = torch.ones_like(dt) if h is None else _hardening_alpha(h, dt)
         self._blk.forces_dev(s.X0.contiguous(), s.u.contiguous(), s.v.contiguous(), s.fint, torch.stack([dt, al], -1))
+        self._keep_dt(s)
 
     def stable_dt_current(self, solver):
         r"""Element time steps on the current geometry, compiled (see
@@ -1132,7 +1135,9 @@ class FusedTShell8(TShell8):
         (ne,) tensor
             Time steps before the safety factor, in the time unit of the model.
         """
-        self._blk.dt(solver.X0.contiguous(), solver.u.contiguous())
+        if self._dt_of is None or self._dt_of != self._dt_state(solver):
+            self._dt_of = None
+            self._blk.dt(solver.X0.contiguous(), solver.u.contiguous())
         return self.dte
 
 

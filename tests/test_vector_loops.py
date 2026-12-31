@@ -1,4 +1,4 @@
-r"""Vector loops of the CPU: Hex8R (csrc/fex_solid_v.h), Tet4 and Tet10M (csrc/fex_solid_pt_v.h) and the points of shells with J2 plasticity or PlyDamage plies (csrc/fex_shell_pts.h)
+r"""Vector loops of the CPU: Hex8R (csrc/fex_solid_v.h), Tet4, Tet10M and Penta6 (csrc/fex_solid_pt_v.h), TShell8 (csrc/fex_solid_tsh_v.h) and the points of shells with J2 plasticity or PlyDamage plies (csrc/fex_shell_pts.h)
 
 Every instruction set gives the same bits; the loops for one element at a time, which CUDA compiles, give the same to round-off. The
 comparison with the torch blocks is in test_fused_solid.py, test_fused_shell.py and test_fused_shell3.py, which run these loops."""
@@ -9,14 +9,20 @@ import pytest
 import torch
 
 from crashproof.explicit.composite import LayeredSection, OrthotropicPlaneStress, Ply
+from crashproof.explicit.ductile import DamageEvolution, DuctileDamage, DuctileInitiation
+from crashproof.explicit.failure import FailureMaterial, JohnsonCookFailure
+from crashproof.explicit.foam import CurveTable, Hex8RAxes, Honeycomb, TabulatedFoam
 from crashproof.explicit.fused_shell import fuse_model
 from crashproof.explicit.hex8r import ElasticSolid, Hex8R
-from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening
+from crashproof.explicit.hyperelastic import Viscoelastic, neo_hooke
+from crashproof.explicit.plane_stress import AdiabaticHeating, J2JohnsonCookPlaneStress, JohnsonCookHardening
 from crashproof.explicit.ply_damage import HashinCriterion, PlyDamage, PuckCriterion
 from crashproof.explicit.shell3 import Shell3
 from crashproof.explicit.shell4 import Shell4, ShellQEPH
 from crashproof.explicit.solid_materials import J2JohnsonCookSolid
+from crashproof.explicit.tabulated import TabulatedHardening, TabulatedJ2Solid
 from crashproof.explicit.tetpenta import Penta6, Tet4, Tet10M, box_mesh
+from crashproof.explicit.tshell import TShell8
 
 E, NU, RHO = 73., .33, 2.78e-6
 
@@ -83,7 +89,7 @@ def available(block):
     return out
 
 
-def compare(make, X, tol=1e-10, **k):
+def compare(make, X, tol=1e-10, floor=0., **k):
     _, b, first = run(make(), X, None, **k)
     sets = available(b)
     assert 'base' in sets
@@ -96,7 +102,7 @@ def compare(make, X, tol=1e-10, **k):
         elif x.numel():
             ok = torch.isfinite(y)                    # infinite: time step of a deleted element
             assert torch.equal(torch.isfinite(x), ok) and not torch.isnan(x).any()
-            assert float((x[ok] - y[ok]).abs().max()) <= tol * float(y[ok].abs().max())
+            assert float((x[ok] - y[ok]).abs().max()) <= tol * max(floor, float(y[ok].abs().max()))
     return first
 
 
@@ -106,6 +112,54 @@ HEX = {'elastic': (lambda: ElasticSolid(E, NU, RHO), dict(stress_update='jaumann
        'hypo': (lambda: J2JohnsonCookSolid(E, NU, RHO, hardening(n=1., sig_max=.5), pressure='hypo', return_mapping='linearised'),
                 dict(hourglass='none', length='radioss')),
        'viscous': (lambda: J2JohnsonCookSolid(E, NU, RHO, hardening(c=0.)), dict(hg_plastic='elastic', time_step='current'))}
+
+
+CURVE = ([0., .02, .05, .1, .3], [.42, .46, .50, .55, .70])
+FAST = (CURVE[0], [1.3 * y for y in CURVE[1]])
+FOAM = CurveTable([0., .1, .5, .9], [0., .1, .3, 2.]), CurveTable([0., .1, .5, .9], [0., .05, .2, 2.])
+
+
+def failing(m, *c):
+    return lambda: FailureMaterial(m(), [k() for k in c])
+
+
+def radioss(isolid, **k):
+    r"""Settings of a block of a Radioss deck (gradient = 'centre')"""
+    return lambda conn, mat: (Hex8RAxes if isinstance(mat, Honeycomb) else Hex8R).radioss(conn, mat, isolid=isolid, **k)
+
+
+JCM = lambda: J2JohnsonCookSolid(E, NU, RHO, hardening())
+TABM = lambda: TabulatedJ2Solid(E, NU, RHO, TabulatedHardening([CURVE]))
+#: material, block, whether a plastic strain is the first state variable
+ALL = {'radioss 24 elastic': (lambda: ElasticSolid(E, NU, RHO), radioss(24), 0), 'radioss 24 JC': (JCM, radioss(24, icpre=1), 1),
+       'radioss 1 JC': (JCM, radioss(1), 1), 'radioss 1 corotational': (JCM, radioss(1, iframe=2), 1),
+       'centre stiffness': (JCM, lambda c, m: Hex8R(c, m, gradient='centre', hourglass='stiffness', bv_energy='trapezoid', length='fb'), 1),
+       'centre none': (JCM, lambda c, m: Hex8R(c, m, gradient='centre', hourglass='none', stress_update='jaumann'), 1),
+       'tabulated': (TABM, Hex8R, 1),
+       'tabulated rates': (lambda: TabulatedJ2Solid(E, NU, RHO, TabulatedHardening([CURVE, FAST], rates=[1e-3, 10.])), Hex8R, 1),
+       'tabulated log rates': (lambda: TabulatedJ2Solid(E, NU, RHO, TabulatedHardening([CURVE, FAST], rates=[1e-3, 10.], log_interp=True)), radioss(24), 1),
+       'heating': (lambda: J2JohnsonCookSolid(E, NU, RHO, hardening(m=1., t_melt=900., t_ref=300.), thermal=AdiabaticHeating(300., .9, 9e2)), radioss(24), 1),
+       'failure': (failing(JCM, lambda: JohnsonCookFailure(.006)), radioss(24), 1), 'tabulated failure': (failing(TABM, lambda: JohnsonCookFailure(.004, .004, -1.)), Hex8R, 1),
+       'damage': (failing(JCM, lambda: DuctileDamage([(DuctileInitiation([(.004, 0.)]), DamageEvolution('displacement', .004))])), Hex8R, 1),
+       'neo-Hooke': (lambda: neo_hooke(.5, .2, 1.1e-6), lambda c, m: Hex8R(c, m, stress_update='jaumann'), 0),
+       'neo-Hooke centre': (lambda: neo_hooke(.5, .2, 1.1e-6), radioss(24), 0),
+       'viscoelastic': (lambda: Viscoelastic(neo_hooke(.5, .2, 1.1e-6), [.3], [0.], [.1]), Hex8R, 0),
+       'linear viscoelastic': (lambda: Viscoelastic(ElasticSolid(E, NU, RHO), [.3], [.1], [.1]), lambda c, m: Hex8R(c, m, stress_update='jaumann'), 0),
+       'foam': (lambda: TabulatedFoam(1e-7, 1., 0., FOAM[0], iflag=0, unload=FOAM[1]), radioss(24), 0),
+       'honeycomb': (lambda: Honeycomb(1e-7, (1.,) * 3, (.5,) * 3, [CurveTable([-1., 0., .5, 1.], [.1, .1, .2, 1.])] * 6), radioss(1, iframe=2), 0)}
+
+
+@pytest.mark.parametrize('case', ALL)
+def test_hex8r_settings_of_radioss_and_all_materials(case):
+    r"""Every Hex8R runs in the vector loops: gradients of the centre, tabulated hardening, and the other materials lane by lane inside them"""
+    mat, blk, plastic = ALL[case]
+    X, conn = hexes()
+    out = compare(lambda: blk(conn, mat()), X, floor=1e-6)      # a dissipation may be round-off
+    assert float(out[0].abs().max()) > 0.
+    if plastic:
+        assert float(out[3][..., 0].max()) > 4e-3
+    if 'failure' in case or case == 'damage':
+        assert 0 < int(out[-1].sum()) < len(conn)
 
 
 @pytest.mark.parametrize('case', HEX)
@@ -149,8 +203,8 @@ TET = {'elastic': (Tet4, lambda: ElasticSolid(E, NU, RHO), {}),
 
 def tets(cls, n=2):
     r"""5 or 6 tetrahedra per cell of a disturbed grid, mid-edge nodes off the edges: no multiple of 8 elements"""
-    X, conn = box_mesh(n, n, n, (5. * n,) * 3, kind='tet4' if cls is Tet4 else 'tet10')
-    X = X + (.6 if cls is Tet4 else .15) * np.random.default_rng(0).standard_normal(X.shape)
+    X, conn = box_mesh(n, n, n, (5. * n,) * 3, kind={Tet4: 'tet4', Tet10M: 'tet10', Penta6: 'penta6'}[cls])
+    X = X + (.15 if cls is Tet10M else .6) * np.random.default_rng(0).standard_normal(X.shape)
     conn = conn[:len(conn) - (len(conn) % 8 == 0) * 3]
     return X, conn
 
@@ -178,14 +232,67 @@ def test_tetrahedra_time_step_with_the_forces(cls):
     assert not torch.equal(b.stable_dt_current(s), out[1])
 
 
-def test_settings_that_stay_scalar():
-    X, conn = box_mesh(2, 1, 1, kind='penta6')
-    assert run(Penta6(conn, ElasticSolid(E, NU, RHO)), X, None, steps=1)[1].isa == 'scalar'
+PTS = {'tabulated': (TABM, 1), 'failure': (failing(JCM, lambda: JohnsonCookFailure(.012)), 1), 'neo-Hooke': (lambda: neo_hooke(.5, .2, 1.1e-6), 0),
+       'JC': (JCM, 1), 'elastic': (lambda: ElasticSolid(E, NU, RHO), 0),
+       'damage': (failing(JCM, lambda: DuctileDamage([(DuctileInitiation([(.004, 0.)]), DamageEvolution('displacement', .02))])), 1),
+       'linear viscoelastic': (lambda: Viscoelastic(ElasticSolid(E, NU, RHO), [.3], [.1], [.1]), 0), 'foam': (ALL['foam'][0], 0)}
+
+
+@pytest.mark.parametrize('su', ('jaumann', 'corotational'))
+@pytest.mark.parametrize('case', PTS)
+@pytest.mark.parametrize('cls', (Tet4, Tet10M, Penta6))
+def test_tetrahedra_and_wedges_with_all_materials(cls, case, su):
+    mat, plastic = PTS[case]
+    if case == 'foam' and cls is not Tet4:
+        pytest.skip('foams run on Hex8R and Tet4 only')
+    X, conn = tets(cls)
+
+    def make():
+        m = mat()
+        if isinstance(m, FailureMaterial):
+            m = FailureMaterial(m.material, m.criteria, npts=cls.ng)
+        return cls(conn, m, stress_update=su, **(dict(bv_energy='trapezoid') if su == 'jaumann' else {}))
+    out = compare(make, X, floor=1e-6)
+    if plastic:
+        assert float(out[3][..., 0].max()) > 4e-3
+    if case == 'failure':
+        assert 0 < int(out[-1].sum()) < len(conn)
+
+
+SHELLS = {'elastic': (lambda: ElasticSolid(E, NU, RHO), dict(N=2), 0), 'JC': (JCM, dict(N=5), 1), 'elastic modulus': (JCM, dict(N=3, hg_plastic='elastic', gradient='centre'), 1),
+          'tabulated': (TABM, dict(N=3, bv_energy='trapezoid', length='fb', gradient='centre'), 1), 'all points': (lambda: J2JohnsonCookSolid(E, NU, RHO, hardening(eps_max=.0035)), dict(N=3, erosion='all'), 1),
+          'failure volume': (failing(JCM, lambda: JohnsonCookFailure(.006)), dict(N=3), 1), 'failure area': (failing(TABM, lambda: JohnsonCookFailure(.006)), dict(N=3, charlen_source='area'), 1),
+          'failure timestep': (failing(JCM, lambda: JohnsonCookFailure(.006)), dict(N=3, charlen_source='timestep', erosion='all'), 1),
+          'damage': (failing(JCM, lambda: DuctileDamage([(DuctileInitiation([(.004, 0.)]), DamageEvolution('displacement', .02))])), dict(N=2), 1),
+          'linear viscoelastic': (lambda: Viscoelastic(ElasticSolid(E, NU, RHO), [.3], [.1], [.1]), dict(N=2), 0)}
+
+
+@pytest.mark.parametrize('case', SHELLS)
+def test_thick_shells(case):
+    mat, opt, plastic = SHELLS[case]
     X, conn = hexes()
-    s, b, _ = run(Hex8R(conn, ElasticSolid(E, NU, RHO), gradient='centre'), X, None, steps=1)
-    assert b.isa == 'scalar'
-    with pytest.raises(RuntimeError, match='not available'):
-        b.isa = 'base'
+
+    def make():
+        m, k = mat(), dict(opt)
+        if isinstance(m, FailureMaterial):
+            m = FailureMaterial(m.material, m.criteria, npts=k['N'])
+            m.charlen_source = k.pop('charlen_source', m.charlen_source)
+        return TShell8(conn, m, **k)
+    out = compare(make, X, floor=1e-6)
+    if plastic:
+        assert float(out[3][..., 0].max()) > 4e-3
+    if 'failure' in case or case == 'all points':
+        assert 0 < int(out[-1].sum()) < len(conn)
+
+
+def test_every_solid_has_the_time_step_with_the_forces():
+    X, conn = hexes()
+    for b in (TShell8(conn, JCM(), N=3), Hex8R.radioss(conn, JCM(), isolid=24), Penta6(conn[:, [0, 1, 2, 4, 5, 6]], TABM())):
+        s, b, out = run(b, X, None)
+        kept = b._dt_of
+        assert kept is not None and torch.equal(b.stable_dt_current(s), out[1]) and b._dt_of == kept
+        b._dt_of = None
+        assert torch.equal(b.stable_dt_current(s), out[1])
 
 
 @pytest.mark.parametrize('kind', ['bt', 'qeph', 'tri'])

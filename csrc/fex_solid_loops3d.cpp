@@ -2,11 +2,12 @@
 #include "fex_solid_loops.h"
 
 namespace fexv {
-// loop_hex: CPU loop of hex_element over the elements of a Hex8R block.
+// loop_hex: CPU loop of hex_element over the elements of a Hex8R block (loop_hex_foam for a foam or honeycomb).
 // Notes: Static OpenMP schedule; each element writes only its own state and rows fe.
 // References:
 //   hex8r.py, Hex8R.forces (torch reference).
 void loop_hex(const HexParams& P, const HexArrays& S, double dt, double alpha) {
+    if (P.m.type >= 4) return loop_hex_foam(P, S, dt, alpha);
 #pragma omp parallel for schedule(static)
     for (int e = 0; e < P.ne; e++)
         hex_element(P, S, e, fexb::inc_of<2>(S, S.dtv, e, 0, dt), fexb::inc_of<2>(S, S.dtv, e, 1, alpha));

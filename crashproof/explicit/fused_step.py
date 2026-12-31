@@ -132,6 +132,7 @@ class CompiledStep:
         from crashproof.ext_build import load_ext
         self.x = load_ext('step_cpu')
         self.pool, self._key = self.x.Pool(), None
+        self.zero, self.none = None, torch.empty((0, 3), dtype=torch.float64)
 
     def _groups(self, s):
         key = (id(s.presc), s.presc._version, tuple(map(id, s._presc)))
@@ -147,6 +148,7 @@ class CompiledStep:
                 kind.append(('fixed', 'velocity', 'displacement').index(k))
                 self.amp.append(amp)
         cat = lambda q, t: np.concatenate(q).astype(t).tolist() if q else []
+        self.turn = bool((pidx % 6 >= 3).any())
         self.kind, self.P = kind, self.x.Presc(pidx.tolist(), cat(pos, np.int64), cat(val, np.float64), ptr, kind)
         self._key = key
 
@@ -160,9 +162,27 @@ class CompiledStep:
             out.append(seen[q])
         return out
 
+    def _flat(self, s):
+        r"""Whether nothing rotates: no node with rotations, no prescribed one, no rigid body, wall or load (which may write into the arrays of the
+        moments), angular velocities zero. ``w``, ``wdot``, ``rm`` and ``mext`` then are one array of zeros and ``th`` stays"""
+        if s.w is self.zero and s.w._version == self._zv:   # as after the last increment: only the lists of the model can have changed
+            return not (s.model.rigid or s.model.walls or s.model.loads or self.turn)
+        if self.turn or s.model.rigid or s.model.walls or s.model.loads or bool(s.rot.any()) or bool(s.w.any()):
+            return False
+        self.zero = torch.zeros_like(s.w)
+        self._zv = self.zero._version
+        return True
+
     def start(self, s, dtavg, dt):
         r"""Half-step velocities with the prescribed ones; returns the work of the overwriting"""
         self._groups(s)
+        self.flat = self._flat(s)
+        if self.flat:
+            v, s.w = self.pool.get(s.v), self.zero
+            amp = [q[0] if q else 0. for q in self._amplitudes(((), (s.t + 0.5 * dt,), (s.t + dt,)))]
+            wk = self.x.predict(s.v, s.a, self.none, self.none, s.rot, s.mass, s.Ir, s.u, s.th, v, self.none, dtavg, dt, self.P, amp)
+            s.v = v
+            return wk
         v, w = self.pool.get(s.v), self.pool.get(s.w)
         amp = [q[0] if q else 0. for q in self._amplitudes(((), (s.t + 0.5 * dt,), (s.t + dt,)))]
         wk = self.x.predict(s.v, s.a, s.w, s.wdot, s.rot, s.mass, s.Ir, s.u, s.th, v, w, dtavg, dt, self.P, amp)
@@ -171,6 +191,11 @@ class CompiledStep:
 
     def move(self, s, dt):
         r"""Displacements and rotations at the end of the increment, force arrays at zero"""
+        if self.flat:
+            u, fext = self.pool.get(s.u), self.pool.get(s.u)
+            self.x.advance(s.u, s.v, self.none, self.none, u, self.none, dt, [s.fint, s.mint, s.fcont, s.mcont, fext])
+            s.u, s.fext, s.mext = u, fext, self.zero
+            return
         u, th, fext, mext = (self.pool.get(s.u) for _ in range(4))
         self.x.advance(s.u, s.v, s.th, s.w, u, th, dt, [s.fint, s.mint, s.fcont, s.mcont, fext, mext])
         s.u, s.th, s.fext, s.mext = u, th, fext, mext
@@ -180,17 +205,23 @@ class CompiledStep:
 
     def accelerations(self, s):
         r"""Accelerations of the free nodes"""
-        a, wd = self.pool.get(s.a), self.pool.get(s.a)
+        a, wd = self.pool.get(s.a), self.none if self.flat else self.pool.get(s.a)
         self.x.accelerations(*self._forces(s), s.rot, a, wd)
+        if self.flat:
+            return a, self.zero
         return a, wd
 
     def overwrite(self, s, a, wd, dt):
         r"""Prescribed accelerations and reactions, into ``a``, ``wd``, ``s.rf`` and ``s.rm``"""
         t, h = s.t + dt, 0.5 * dt
         amp = self._amplitudes(((), (t - h, t + h), (t - dt, t, t + dt)))
-        s.rf, s.rm = self.pool.get(s.a), self.pool.get(s.a)
-        self.x.overwrite(*self._forces(s), a, wd, s.rf, s.rm, dt, self.P, amp)
+        s.rf, s.rm = self.pool.get(s.a), self.zero if self.flat else self.pool.get(s.a)
+        if self.flat:                                       # the array of zeros is not written, not even marked as such: _flat looks for that
+            wd = self.none
+        self.x.overwrite(*self._forces(s), a, wd, s.rf, self.none if self.flat else s.rm, dt, self.P, amp)
 
     def sums(self, s, a, wd, dt, F, M):
         r"""Kinetic energy of the nodes and work of the external forces; ``F``, ``M`` the forces at the start of the increment"""
+        if self.flat:
+            return self.x.sums(s.v, a, self.none, self.none, s.mass, s.Ir, s.ke_mask, dt, [*F, s.rf, s.fext], [*M, s.rm, s.mext])
         return self.x.sums(s.v, a, s.w, wd, s.mass, s.Ir, s.ke_mask, dt, [*F, s.rf, s.fext], [*M, s.rm, s.mext])

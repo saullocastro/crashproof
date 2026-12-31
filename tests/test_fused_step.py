@@ -77,6 +77,41 @@ def test_large_model_and_threads():
     same(s, t)
 
 
+@pytest.mark.parametrize('change', ('none', 'load', 'rotation', 'angular'))
+def test_model_of_solids_leaves_the_rotations_out(change):
+    r"""Without nodes that rotate the loops of the rotations are left out; a load, a prescribed rotation or an angular velocity brings them back"""
+    from crashproof.explicit.hex8r import ElasticSolid, Hex8R
+    from crashproof.explicit.model import CrashModel, Load, Prescribed
+    g = np.stack(np.meshgrid(*[np.arange(4.)] * 3, indexing='ij'), 3).reshape(-1, 3)
+    k = lambda i, j, l: (i * 4 + j) * 4 + l
+    conn = np.array([[k(i, j, l), k(i + 1, j, l), k(i + 1, j + 1, l), k(i, j + 1, l), k(i, j, l + 1), k(i + 1, j, l + 1), k(i + 1, j + 1, l + 1), k(i, j + 1, l + 1)]
+                     for i in range(3) for j in range(3) for l in range(3)])
+    out = []
+    for compiled in (True, False):
+        m = CrashModel(X0=g, blocks=[Hex8R(conn, ElasticSolid(73., .33, 2.78e-6))], v0=.3 * np.random.default_rng(0).standard_normal(g.shape), T=1.)
+        m.prescribed.append(Prescribed(np.arange(16), (0, 1, 2) + ((3,) if change == 'rotation' else ()), 'velocity', .1))
+        if change == 'load':
+            m.loads.append(Load(np.arange(48, 64), 2, .01))
+        fuse_model(m)
+        s = CrashSolver(m)
+        s.compiled_step = compiled
+        for i in range(30):
+            s.step()
+            if i == 10 and change == 'angular':
+                s.w = s.w + 1.
+        if compiled:
+            assert s._ck.flat == (change in ('none', 'angular'))
+            if change == 'none':                                               # the zeros stay the same array, so that nothing is looked at again
+                z = s._ck.zero
+                s.step()
+                assert s._ck.zero is z and s.w is z
+        else:
+            s.step() if change == 'none' else None
+        out.append((s.u, s.v, s.a, s.th, s.w, s.wdot, s.rf, s.rm, s.mext, s.t, s.E['ALLKE'], s.E['ALLWK'], s.E['ALLIE']))
+    for x, y in zip(*out):
+        assert torch.equal(x, y) if torch.is_tensor(x) else abs(x - y) <= 1e-12 * abs(y)
+
+
 def test_arrays_that_the_caller_keeps_do_not_change():
     s, _ = pair()
     s.step()

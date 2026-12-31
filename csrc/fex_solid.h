@@ -1162,37 +1162,25 @@ FEX_HD inline void failed_stress(int mode, const double* s, double* out) {
     for (int i = 0; i < 6; i++) out[i] = (mode == 1 || i >= 3) ? 0. : p;
 }
 
-// fail_update: J2 material with failure criteria, one point (FailureMaterial.update, solids).
-// Parameters:
-//   d        (6,) strain increment, engineering shear
-//   so_in    (6,) stress of the start passed by the block (used without a softening criterion)
-//   sv, sv1  state at the start and out: material (k0), total strain, length, stress before
-//            softening, then per criterion its flag and its variables
-//   charlen  element length; < 0: no length passed
-//   sig      out, (6,) stress after failure and softening
-//   dener    out, dissipated energy density
-//   dmd      out, damage dissipation density (last_dmd, 0 without DuctileDamage)
-// Notes:
-//   The wrapped material is updated with the stress before softening (solid_update), then the
-//   criteria are evaluated in their order on the new stress (ductile_eval, jc_fail, tab_fail,
-//   biquad_fail, cl_fail) for the points not failed before. A failed point gets failed_stress.
-//   The product of the softening scales multiplies the returned stress only.
-//   The length is that of the first increment, or the current one with ccur.
-//   DuctileDamage splits the dissipation: plastic (1 - Dm) dener, Dm the mean damage, and damage
-//   Ym (D^{n+1} - D^n), Ym the mean elastic_energy of the start and end stresses; with hsplit
-//   only the plastic part heats the point. Points failed before dissipate nothing.
-// References:
-//   failure.py, FailureMaterial.update; ductile.py, DuctileDamage.energy_split (torch reference).
-FEX_HD inline void fail_update(const SolidMat& M, const double* tab, const double* d, const double* so_in,
-                               const double* sv, double dt, double alpha, double charlen, double* sig,
-                               double* sv1, double& dener, double& dmd) {
-    const MatExt& X = M.x;
+// fail_start: stress so of the undamaged material at the start of the increment; returns whether the point has failed before.
+// Parameters: so_in (6,) stress of the point; sv its state.
+// Notes: with softening the material keeps its own stress in the state (i_sig); a failed point keeps the stress of failed_stress.
+// References: failure.py, FailureMaterial.update (torch reference).
+FEX_HD inline bool fail_start(const MatExt& X, const double* so_in, const double* sv, double* so) {
     bool fo = false;
     for (int c = 0; c < X.ncrit; c++) fo = fo || sv[X.cic[c]] > 0.5;
-    double so[6], sg[6], svm[MAXSVS], den;
     for (int i = 0; i < 6; i++) so[i] = X.fsoft ? sv[X.i_sig + i] : so_in[i];
     if (fo) failed_stress(X.fmode, so, so);
-    solid_update(M, tab, d, so, sv, dt, alpha, sg, svm, den);
+    return fo;
+}
+
+// fail_finish: criteria, damage and energies of a point after the update of its material (second part of fail_update).
+// Parameters: so, fo of fail_start; sg, svm, den stress, state and dissipated energy density from solid_update; the others as fail_update.
+// Notes: those of fail_update.
+// References: failure.py, FailureMaterial.update (torch reference).
+FEX_HD inline void fail_finish(const SolidMat& M, const double* tab, const double* d, const double* so, bool fo, const double* sg, const double* svm,
+                               double den, const double* sv, double dt, double charlen, double* sig, double* sv1, double& dener, double& dmd) {
+    const MatExt& X = M.x;
     double dpla = svm[0] - sv[0];
     dpla = dpla < 0. ? 0. : dpla;
     for (int k = 0; k < X.nsv; k++) sv1[k] = sv[k];
@@ -1263,6 +1251,36 @@ FEX_HD inline void fail_update(const SolidMat& M, const double* tab, const doubl
         dmd = 0.;
         dener = fo ? 0. : den;
     }
+}
+
+// fail_update: J2 material with failure criteria, one point (FailureMaterial.update, solids).
+// Parameters:
+//   d        (6,) strain increment, engineering shear
+//   so_in    (6,) stress of the start passed by the block (used without a softening criterion)
+//   sv, sv1  state at the start and out: material (k0), total strain, length, stress before
+//            softening, then per criterion its flag and its variables
+//   charlen  element length; < 0: no length passed
+//   sig      out, (6,) stress after failure and softening
+//   dener    out, dissipated energy density
+//   dmd      out, damage dissipation density (last_dmd, 0 without DuctileDamage)
+// Notes:
+//   The wrapped material is updated with the stress before softening (solid_update), then the
+//   criteria are evaluated in their order on the new stress (ductile_eval, jc_fail, tab_fail,
+//   biquad_fail, cl_fail) for the points not failed before. A failed point gets failed_stress.
+//   The product of the softening scales multiplies the returned stress only.
+//   The length is that of the first increment, or the current one with ccur.
+//   DuctileDamage splits the dissipation: plastic (1 - Dm) dener, Dm the mean damage, and damage
+//   Ym (D^{n+1} - D^n), Ym the mean elastic_energy of the start and end stresses; with hsplit
+//   only the plastic part heats the point. Points failed before dissipate nothing.
+// References:
+//   failure.py, FailureMaterial.update; ductile.py, DuctileDamage.energy_split (torch reference).
+FEX_HD inline void fail_update(const SolidMat& M, const double* tab, const double* d, const double* so_in,
+                               const double* sv, double dt, double alpha, double charlen, double* sig,
+                               double* sv1, double& dener, double& dmd) {
+    double so[6], sg[6], svm[MAXSVS], den;
+    const bool fo = fail_start(M.x, so_in, sv, so);
+    solid_update(M, tab, d, so, sv, dt, alpha, sg, svm, den);
+    fail_finish(M, tab, d, so, fo, sg, svm, den, sv, dt, charlen, sig, sv1, dener, dmd);
 }
 
 // ---------------------------------------------------------------------------------------

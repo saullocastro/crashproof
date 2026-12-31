@@ -337,13 +337,17 @@ On the CPU six parts of the increment have loops of their own besides the kernel
   same bit for bit. ``ALLKE`` and ``ALLWK`` are added in fixed blocks of 1,024 nodes: they do not depend on the number of threads and
   differ from the torch sums by round-off. The energies of the elements and contacts are added when somebody reads them.
   ``solver.compiled_step = False`` keeps the torch operations.
-- **Hexahedra** (``csrc/fex_solid_v.h``). :class:`~crashproof.explicit.hex8r.Hex8R` with ``gradient='fb'`` and elastic or Johnson-Cook J2 points,
-  without failure model and heating, takes 2, 4 or 8 elements at a time. The mean gradients come from the closed form of their
+- **Hexahedra** (``csrc/fex_solid_v.h``). :class:`~crashproof.explicit.hex8r.Hex8R` with every setting takes 2, 4 or 8 elements at a time. Its sums over the eight nodes become sums over seven modes (the node signs of the
+  hexahedron), for which the gradients, the hourglass vectors and the forces have few terms. The mean gradients are the closed form of their
   integrals (Flanagan and Belytschko 1981), the exact values that the torch reference gets from 2 x 2 x 2 points. The rotation of the corotational update
-  is iterated until a step moves it by less than 1e-9; the error is squared in each step, so it is then below round-off. Other settings run one element at a time.
-- **Tetrahedra** (``csrc/fex_solid_pt_v.h``). :class:`~crashproof.explicit.tetpenta.Tet4` with both pressures and :class:`~crashproof.explicit.tetpenta.Tet10M`, for the same
-  materials. The gradient vectors of ``Tet10M`` stay in the two factors of its projection, so that the sums over the nodes run once for each of the four functions
-  of the projection. The time step is written with the forces, as for the hexahedra.
+  is iterated until a step moves it by less than 1e-9; the error is squared in each step, so it is then below round-off.
+- **Tetrahedra and wedges** (``csrc/fex_solid_pt_v.h``). :class:`~crashproof.explicit.tetpenta.Tet4` with both pressures, :class:`~crashproof.explicit.tetpenta.Tet10M` and
+  :class:`~crashproof.explicit.tetpenta.Penta6`. The gradient vectors of ``Tet10M`` stay in the two factors of its projection, so that the sums over the nodes run once for each of the four functions
+  of the projection.
+- **Solid-shells** (``csrc/fex_solid_tsh_v.h``). :class:`~crashproof.explicit.tshell.TShell8` with its points over the thickness.
+- **Materials of the solids.** Elastic and J2 points with Johnson-Cook or tabulated hardening are vectors, also under failure criteria, whose own formulas run point by point. Foams, honeycombs, hyperelastic and
+  viscoelastic points run one by one between the vector parts of the element. All solids write their time step with the forces. Times: :ref:`solid-speed`.
+- **Increment from the assembled mesh** (``csrc/fex_global_step_v.h``). The products and the growth bound of :ref:`global-time-step`.
 - **Points of shells** (``csrc/fex_shell_pts.h``). ``Shell4``, ``ShellQEPH`` and ``Shell3`` with Johnson-Cook J2 plasticity update the points of
   an element together, with the return of the compiled ``Shell4FI``. Their geometry and hourglass control stay as they are. ``Shell4`` hands over the points of eight
   consecutive elements at once: five points of one element would leave three of eight lanes empty. An element has the same bits whatever elements are beside it.

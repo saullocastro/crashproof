@@ -135,6 +135,7 @@ Initial state, control and output
     crashproof.explicit.shell_viscosity
     crashproof.explicit.line_viscosity
     crashproof.explicit.step_bound
+    crashproof.explicit.global_step
     crashproof.explicit.quasi_static
     crashproof.explicit.modes
 
