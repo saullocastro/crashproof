@@ -147,3 +147,23 @@ def test_reader_tells_the_types_apart(tmp_path):
     assert a.rigid[0].average is not None and b.rigid[0].average is None
     text = lambda m: ' '.join(r['message'] for r in m.abaqus.report if r['keyword'] == '*TIE')
     assert 'averaged' in text(a) and 'node to surface' in text(b) and 'averaged' not in text(b)
+
+
+def test_reader_default_type_and_tolerance(tmp_path):
+    r"""Without ``TYPE`` a tie is node to surface, the default of Abaqus/Explicit; the ``POSITION TOLERANCE`` counts from face to face for both types
+
+    Plates of 1.5 mm and 0.5 mm, tolerance 1.4 mm: tied up to 2.4 mm between the reference surfaces, with ``NO THICKNESS`` up to 1.4 mm."""
+    a = _model(_deck(tmp_path / 'a.inp', chain=False, extra=', NO ROTATION'))
+    assert a.rigid[0].average is None
+    for extra in (', TYPE=SURFACE TO SURFACE, NO ROTATION', ', NO ROTATION'):
+        for gap, more, n in ((2.39, '', 36), (2.41, '', 0), (1.39, ', NO THICKNESS', 36), (1.41, ', NO THICKNESS', 0)):
+            m = _model(_deck(tmp_path / 'b.inp', chain=False, gap=gap, extra=extra + more), strict=False)
+            CrashSolver(m)
+            assert sum(len(t.sec) for t in m.rigid if isinstance(t, TiedType2)) == n, (extra, gap, more)
+
+
+def test_reader_refuses_another_place_of_the_pin(tmp_path):
+    r"""``CONSTRAINT RATIO`` moves the pin of a tie without rotations in Abaqus: refused, not dropped"""
+    p = _deck(tmp_path / 'a.inp', chain=False, extra=', TYPE=SURFACE TO SURFACE, NO ROTATION, CONSTRAINT RATIO=0.5')
+    with pytest.raises(NotImplementedError, match='CONSTRAINT RATIO'):
+        _model(p)

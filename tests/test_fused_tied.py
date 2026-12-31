@@ -295,7 +295,7 @@ UP, SNEG
 7.85e-9,
 *Elastic
 210000., 0.3
-*Tie, name=T1, position tolerance=0.5
+*Tie, name=T1, position tolerance=0.5, no thickness
 SUP, SLO
 *Boundary
 LEFT, ENCASTRE

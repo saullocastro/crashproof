@@ -3289,10 +3289,9 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
 
 def _tie(inp, kw, scope, rep, rigid, elem_seg_k, X, add_mass=False):
     from crashproof.explicit.tied import TiedType2
-    rep.params(kw, ('NAME', 'POSITION TOLERANCE', 'NO ROTATION', 'ADJUST', 'TYPE'),
-               harmless=('NO THICKNESS', 'CONSTRAINT RATIO'))
-    if (kw.pname('TYPE') or 'SURFACE TO SURFACE') == 'SURFACE TO SURFACE':
-        pass
+    rep.params(kw, ('NAME', 'POSITION TOLERANCE', 'NO ROTATION', 'ADJUST', 'TYPE', 'NO THICKNESS'),      # CONSTRAINT RATIO moves the pin: an error with NO ROTATION
+               harmless=() if kw.has('NO ROTATION') else ('CONSTRAINT RATIO',))
+    kind = kw.pname('TYPE') or 'NODE TO SURFACE'                                                          # the default of Abaqus/Explicit (Standard has the other one)
     for row in kw.data:
         r = _trim(row)
         if len(r) < 2:
@@ -3313,14 +3312,15 @@ def _tie(inp, kw, scope, rep, rigid, elem_seg_k, X, add_mass=False):
         tm = np.array([elem_seg_k.get(int(e), (0., 0.))[0] for e in mels])
         ds = float(kw.p('POSITION TOLERANCE', 0.) or 0.)
         whole = len(sec)
-        paired = ds > 0. and sd['type'] != 'NODE' and (kw.pname('TYPE') or 'SURFACE TO SURFACE') == 'SURFACE TO SURFACE'
+        paired = ds > 0. and sd['type'] != 'NODE' and kind == 'SURFACE TO SURFACE'
         face = 0.5 * float(np.median(tm)) if len(tm) else 0.                      # the pin of a tie without rotations: the face of the main shell
+        reach = 0. if kw.has('NO THICKNESS') or not ds > 0. else face + 0.5 * ts                           # the tolerance counts from face to face
         average = None
         if paired:
             from crashproof.explicit.tie_groups import surface_average
-            sec, msegs, average = surface_average(X, ssegs, msegs, ds, 0. if kw.has('NO THICKNESS') else face + 0.5 * ts)
+            sec, msegs, average = surface_average(X, ssegs, msegs, ds, reach)
             tm = 0.
-        rigid.append(TiedType2(sec, msegs, paired=paired, average=average, add_mass=add_mass, free_rotation=kw.has('NO ROTATION'), dsearch=ds, t_main=tm, t_sec=ts, ignore=1, face=face,
+        rigid.append(TiedType2(sec, msegs, paired=paired, average=average, add_mass=add_mass, free_rotation=kw.has('NO ROTATION'), dsearch=ds + reach, t_main=tm, t_sec=ts, ignore=1, face=face,
                                name='tie %s' % kw.p('NAME', '')))
         rigid[-1]._whole = whole
         rigid[-1]._kw, rigid[-1]._k = kw, min(k for k in (elem_seg_k.get(int(e), (0., 0.))[1] for e in mels) if not isinstance(k, tuple)) \

@@ -538,7 +538,7 @@ UP, SNEG
     m = build(tmp_path, base + "*Tie, name=T1, position tolerance=0.6\nSUP, SLO\n" + STEP)
     t = m.rigid[0]
     assert isinstance(t, TiedType2) and sorted(t.secondary.tolist()) == [4, 5, 6, 7]
-    assert t.dsearch == 0.6
+    assert abs(t.dsearch - (0.6 + 0.25 + 0.25)) < 1e-12           # from face to face: half of both thicknesses more
     m = build(tmp_path, base + STEP.replace('*End Step', '*Contact Pair, interaction=FR\nSUP, SLO\n'
                                             '*End Step'))
     c = m.contacts[0]
