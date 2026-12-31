@@ -1,4 +1,6 @@
 r"""Time step of connectors and springs on couplings: compiled against torch, and stability"""
+import os
+
 import numpy as np
 import pytest
 import torch
@@ -69,6 +71,29 @@ def test_seats_in_device_time(device):
         b.step()
     assert b.t == pytest.approx(a.t, rel=1e-12)
     assert float((a.u - b.u).abs().max()) < 1e-11 * float(a.u.abs().max())
+
+
+@pytest.mark.parametrize('damping', [False, True])
+def test_seats_can_be_replayed(damping):
+    r"""The increment recorded once and repeated, as a CUDA graph does it, equals the default run; a read by the host is an error"""
+    import sys
+    from unittest import mock
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from test_device_loads import _CpuGraph
+    from crashproof.explicit.damping import RayleighDamping
+    from verif.crash.connectors.seats.bench import seats_model
+    m, n = seats_model(20, 2), seats_model(20, 2)
+    if damping:                                                 # the reference nodes follow again after the damping
+        m.walls, n.walls = [RayleighDamping(alpha=.01)], [RayleighDamping(alpha=.01)]
+    a, s = CrashSolver(m, device_time=False), CrashSolver(n, device_time=True)
+    s._to_device_time()
+    s._graph = g = _CpuGraph(s)
+    with mock.patch.object(torch.cuda, 'synchronize'), mock.patch.object(torch.cuda, 'graph_pool_handle'):
+        for _ in range(60):
+            a.step()
+            s.step()
+    assert g.replays > 40
+    assert float((a.u - s.u).abs().max()) <= 1e-12 * float(a.u.abs().max()) and s.t == pytest.approx(a.t, rel=1e-13)
 
 
 @pytest.mark.skipif(len(DEVICES) == 1, reason='needs CUDA')
