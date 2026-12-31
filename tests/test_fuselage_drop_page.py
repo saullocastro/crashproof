@@ -49,7 +49,7 @@ def test_numbers_in_the_sentences_of_the_page(stored, text):
     body = sentences(text)
     found = set(re.findall(r'(?<![\w.])\d[\d,]*(?:\.\d+)?(?:e-?\d+)?', body))
     found = {x.rstrip(',') for x in found}
-    data = dict(stored, small=drop_5fr.small()[1])
+    data = dict(stored, small=drop_5fr.small()[1], strut=drop_5fr.struts()[1])
     for shown, table, run, key in marks:
         n = len(shown.split('.')[1]) if '.' in shown else 0
         x = data[table][run][key]
@@ -77,6 +77,10 @@ def test_summary_is_that_of_the_values(stored):
         assert s['difference'][k] == pytest.approx((g + c - d - o) / 2, abs=tol)
         assert s['scatter'][k] == pytest.approx(max(abs(g - c), abs(d - o)), abs=tol)
         assert s['ratio'][k] == pytest.approx(abs(s['difference'][k]) / s['scatter'][k], rel=1e-3)
+    c, a = stored['curves'], s['force_apart']                                                        # largest difference of the force, from the curves of the figure
+    f = {n: np.array(c[n]['force']) for n in ('gpu', 'cpu', 'double', 'single')}
+    x = (f['gpu'] + f['cpu'] - f['double'] - f['single']) / 2
+    assert abs(x).max() == pytest.approx(abs(a['difference']), abs=0.01) and c['gpu']['time'][abs(x).argmax()] == pytest.approx(a['ms'])
     for n in ('gpu', 'cpu', 'double', 'single', 'no_viscosity'):                                    # the budget of the page is closed
         x = v[n]
         assert x['start'] + x['gravity'] + x['created'] == pytest.approx(x['plastic'] + x['rest'] + x['viscous'] + x['kinetic'], abs=3)
@@ -106,6 +110,18 @@ def test_rules_on_a_constant_deceleration():
     assert q['force'] == pytest.approx(total * (a + 9810.) / 1e6) and q['force_balance'] == pytest.approx(q['force'], rel=1e-6)
     assert q['kinetic'] == pytest.approx(q['kinetic_mass']) and q['created'] == pytest.approx(3.)
     assert q['rest'] == pytest.approx(q['plastic'])
+
+
+def test_first_plateau_and_minimum_of_the_force():
+    r"""The fall between the two humps is found, not the larger one before half of the peak nor the one after the peak; the largest difference of two pairs by hand"""
+    t = np.arange(121.)
+    f = np.interp(t, [0, 10, 20, 40, 50, 60, 80, 100, 120], [0, 90, 10, 140, 130, 150, 100, 200, 0])
+    assert drop_5fr.first_drop(f) == (60, 80)
+    low = f - 30. * np.exp(-((t - 70.) / 3.) ** 2)
+    c = {n: dict(time=t, force=x) for n, x in dict(a=low + 1., b=low - 1., c=f, d=f + 4. * (t == 5.)).items()}
+    q = drop_5fr.force_apart(c, 'ab', 'cd')
+    assert q['difference'] == pytest.approx(-30.) and q['ms'] == 70. and q['percent'] == pytest.approx(-100 * 30. / 125.)
+    assert (q['crashproof_then'], q['abaqus_then'], q['abaqus'], q['abaqus_ms']) == pytest.approx((2., 0., 4., 5.))
 
 
 def test_comparison_of_two_pairs():
@@ -151,6 +167,42 @@ def test_bulk_viscosity_of_the_small_model():
     assert work(z, torch.stack((-2. * x[:, 1], 5. * x[:, 0], z[:, 0]), 1)) == pytest.approx(0.05 * rc * A ** 1.5 * 0.5 ** 3 / 12. * 49., rel=1e-12)
     o = torch.tensor([1., 2., 3.], **f64).expand(4, 3)
     assert work(torch.linalg.cross(o, x), o) < 1e-20
+
+
+def test_cut_of_a_strut_and_a_bay(tmp_path):
+    r"""``strut.py`` on a deck of our own: parts, prescribed nodes, ties; the reader takes the deck of the bay, and its ties add the mass of the rule only with the option"""
+    import run_drop
+    import strut
+    P, E, sets = {}, {}, {}
+    y, z = strut.FOOT
+
+    def plate(name, x, h, size=10.):                                                # 4 x 4 squares in a plane x
+        k = 1000 * (len(sets) + 1)
+        for j in range(5):
+            for i in range(5):
+                P[k + 5 * j + i] = [x, y + size * i, z + size * j]
+        sets[name] = [k + 4 * j + i for j in range(4) for i in range(4)]
+        E.update({k + 4 * j + i: [k + 5 * j + i, k + 5 * j + i + 1, k + 5 * j + i + 6, k + 5 * j + i + 5] for j in range(4) for i in range(4)})
+        thick[name] = h
+    thick = {}
+    for name, x, h in (('clips', 1000., 0.5), ('frames', 1001.5, 1.8), ('skin', 1030., 1.5)):
+        plate(name, x, h, 9. if name == 'frames' else 10.)               # equal meshes would have no negative weights, so no added mass
+    P.update({9000 + k: [900. + 200. * (k in (1, 2)), 1000. + 300. * (k > 1), -1690.] for k in range(4)})
+    E[9000], sets['ground'], thick['ground'] = [9000, 9001, 9002, 9003], [9000], 50.
+    tie = [('TIE3', '*TIE, NAME=TIE3, POSITION TOLERANCE=1., ADJUST=NO, TYPE=SURFACE TO SURFACE, NO ROTATION', 'S', 'M')]
+    q = dict(nodes=P, elements=E, sets={**{p: [] for p in strut.PARTS}, **sets}, thick=thick, ties=tie, surfaces=dict(S=[('frames', 'SNEG')], M=[('clips', 'SPOS')]))
+    o = dict(strut.DEFAULT, model='bay', until='1e-5')
+    keep, held = strut.bay(q, o)
+    assert {p: len(e) for p, e in keep.items() if e} == dict(clips=16, frames=16, skin=16, ground=1) and not any(held.values())
+    path = str(tmp_path / 'bay.inp')
+    with open(path, 'w') as f:
+        f.write('\n'.join(strut.deck(q, o)) + '\n')
+    back = strut.read(path)
+    assert back['ties'][0][0] == 'TIE3' and set(back['elements']) == set(E)
+    mass = [float(run_drop.build(run_drop.arguments([path, str(tmp_path), '--shell', 'shell4fi', '--torch', '--tie-mass', k])).mass.sum()) for k in '01']
+    frame = 2.78e-6 * 1.8 * 36. ** 2
+    assert 0.01 * frame < mass[1] - mass[0] < frame
+    assert 'NODE TO SURFACE' in ''.join(strut.deck(q, dict(o, ties='TIE3'))) and '*TIE' not in ''.join(strut.deck(q, dict(o, only='TIE1')))
 
 
 def test_small_model_runs_and_keeps_its_energy():

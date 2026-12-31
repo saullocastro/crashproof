@@ -1,0 +1,537 @@
+{
+ "constraint": 18.852,
+ "mass": {
+  "TIE1": [
+   2.144,
+   2.144
+  ],
+  "TIE2_TIE3": [
+   8.514,
+   8.511
+  ],
+  "TIE3": [
+   8.35,
+   8.347
+  ],
+  "TIE3_TIE4": [
+   9.89,
+   9.879
+  ],
+  "TIE3_TIE5": [
+   9.03,
+   9.02
+  ],
+  "TIE3_TIE8": [
+   8.413,
+   8.411
+  ],
+  "TIE4_TIE5": [
+   3.367,
+   0.887
+  ],
+  "all": [
+   19.511,
+   13.996
+  ]
+ },
+ "peak": {
+  "fast": [
+   35.87,
+   35.8
+  ],
+  "slow": [
+   21.41,
+   21.29
+  ]
+ },
+ "runs": {
+  "bay": {
+   "abaqus": {
+    "clips_10": 137.71,
+    "plastic": 1279.9,
+    "plastic_26": 1104.9,
+    "strut": 1.1851
+   },
+   "added_mass": {
+    "clips_10": 135.77,
+    "plastic": 1219.3,
+    "plastic_26": 1050.8,
+    "strut": 1.0866
+   },
+   "crashproof": {
+    "clips_10": 133.2,
+    "plastic": 1217.5,
+    "plastic_26": 1044.1,
+    "strut": 0.90788
+   }
+  },
+  "bay_elastic": {
+   "abaqus": {
+    "clips_10": 0.0,
+    "plastic": 0.0,
+    "plastic_26": 0.0,
+    "strut": 0.0
+   },
+   "crashproof": {
+    "clips_10": 0.0,
+    "plastic": 0.0,
+    "plastic_26": 0.0,
+    "strut": 0.0
+   }
+  },
+  "bay_ground": {
+   "abaqus": {
+    "clips_10": 171.74,
+    "plastic": 745.51,
+    "plastic_26": 745.51,
+    "strut": 0.78623
+   },
+   "crashproof": {
+    "clips_10": 165.92,
+    "plastic": 750.64,
+    "plastic_26": 750.64,
+    "strut": 0.79748
+   }
+  },
+  "bay_node": {
+   "abaqus": {
+    "clips_10": 135.53,
+    "plastic": 1109.9,
+    "plastic_26": 1109.9,
+    "strut": 0.63397
+   },
+   "crashproof": {
+    "clips_10": 135.96,
+    "plastic": 1107.7,
+    "plastic_26": 1107.7,
+    "strut": 0.76638
+   }
+  },
+  "bay_perfect": {
+   "abaqus": {
+    "clips_10": 147.11,
+    "plastic": 986.3,
+    "plastic_26": 986.3,
+    "strut": 0.76047
+   },
+   "crashproof": {
+    "clips_10": 142.7,
+    "plastic": 977.84,
+    "plastic_26": 977.84,
+    "strut": 0.61869
+   }
+  },
+  "bay_poisson": {
+   "abaqus": {
+    "clips_10": 137.44,
+    "plastic": 1096.9,
+    "plastic_26": 1096.9,
+    "strut": 0.90069
+   },
+   "crashproof": {
+    "clips_10": 133.15,
+    "plastic": 1098.6,
+    "plastic_26": 1098.6,
+    "strut": 0.73252
+   }
+  },
+  "bay_tie_1": {
+   "abaqus": {
+    "clips_10": 137.64,
+    "plastic": 1100.1,
+    "plastic_26": 1100.1,
+    "strut": 0.93228
+   },
+   "crashproof": {
+    "clips_10": 132.45,
+    "plastic": 1056.0,
+    "plastic_26": 1056.0,
+    "strut": 0.84242
+   }
+  },
+  "bay_tie_2": {
+   "abaqus": {
+    "clips_10": 143.15,
+    "plastic": 1121.5,
+    "plastic_26": 1121.5,
+    "strut": 0.90098
+   },
+   "crashproof": {
+    "clips_10": 138.53,
+    "plastic": 1056.4,
+    "plastic_26": 1056.4,
+    "strut": 0.97684
+   }
+  },
+  "bay_tie_3": {
+   "abaqus": {
+    "clips_10": 131.71,
+    "plastic": 1085.4,
+    "plastic_26": 1085.4,
+    "strut": 0.84599
+   },
+   "crashproof": {
+    "clips_10": 131.91,
+    "plastic": 1085.4,
+    "plastic_26": 1085.4,
+    "strut": 0.88298
+   }
+  },
+  "deck": {
+   "abaqus": {
+    "clips_10": 137.71,
+    "plastic": 2824.8,
+    "plastic_26": 1104.9,
+    "start": 54.158,
+    "strut": 234.01
+   },
+   "added_mass": {
+    "clips_10": 135.77,
+    "plastic": 2812.0,
+    "plastic_26": 1050.8,
+    "start": 54.034,
+    "strut": 234.88
+   },
+   "crashproof": {
+    "clips_10": 133.2,
+    "plastic": 2714.7,
+    "plastic_26": 1044.1,
+    "start": 56.392,
+    "strut": 86.65
+   }
+  },
+  "deck_moved": {
+   "abaqus": {
+    "clips_10": 137.86,
+    "plastic": 2823.9,
+    "plastic_26": 1074.4,
+    "start": 54.407,
+    "strut": 229.77
+   },
+   "added_mass": {
+    "clips_10": 135.84,
+    "plastic": 2810.1,
+    "plastic_26": 1053.1,
+    "start": 54.019,
+    "strut": 235.24
+   },
+   "crashproof": {
+    "clips_10": 133.1,
+    "plastic": 2720.1,
+    "plastic_26": 1042.8,
+    "start": 56.373,
+    "strut": 89.659
+   }
+  },
+  "imperfect_1": {
+   "abaqus": {
+    "clips_10": 134.71,
+    "plastic": 2719.2,
+    "plastic_26": 940.6,
+    "start": 54.361,
+    "strut": 248.56
+   },
+   "added_mass": {
+    "clips_10": 132.62,
+    "plastic": 2724.8,
+    "plastic_26": 977.54,
+    "start": 56.257,
+    "strut": 97.127
+   },
+   "crashproof": {
+    "clips_10": 132.27,
+    "plastic": 2731.2,
+    "plastic_26": 970.77,
+    "start": 55.934,
+    "strut": 121.8
+   }
+  },
+  "imperfect_2": {
+   "abaqus": {
+    "clips_10": 138.82,
+    "plastic": 2682.4,
+    "plastic_26": 924.23,
+    "start": 54.25,
+    "strut": 253.41
+   },
+   "added_mass": {
+    "clips_10": 134.59,
+    "plastic": 2729.4,
+    "plastic_26": 966.25,
+    "start": 55.135,
+    "strut": 170.22
+   },
+   "crashproof": {
+    "clips_10": 133.39,
+    "plastic": 2682.5,
+    "plastic_26": 957.05,
+    "start": 53.67,
+    "strut": 272.96
+   }
+  },
+  "imperfect_3": {
+   "abaqus": {
+    "clips_10": 133.36,
+    "plastic": 2752.2,
+    "plastic_26": 974.46,
+    "start": 54.324,
+    "strut": 224.65
+   },
+   "added_mass": {
+    "clips_10": 132.12,
+    "plastic": 2739.7,
+    "plastic_26": 971.14,
+    "start": 55.975,
+    "strut": 106.06
+   },
+   "crashproof": {
+    "clips_10": 132.49,
+    "plastic": 2729.8,
+    "plastic_26": 962.71,
+    "start": 55.446,
+    "strut": 155.47
+   }
+  },
+  "node": {
+   "abaqus": {
+    "clips_10": 135.53,
+    "plastic": 2767.2,
+    "plastic_26": 1109.9,
+    "start": 55.018,
+    "strut": 231.83
+   },
+   "crashproof": {
+    "clips_10": 135.96,
+    "plastic": 2748.7,
+    "plastic_26": 1107.7,
+    "start": 55.497,
+    "strut": 190.8
+   }
+  },
+  "single": {
+   "abaqus": {
+    "clips_10": 136.38,
+    "plastic": 2812.7,
+    "plastic_26": 1063.3,
+    "start": 54.12,
+    "strut": 212.99
+   },
+   "added_mass": {
+    "clips_10": 136.09,
+    "plastic": 2804.9,
+    "plastic_26": 1058.1,
+    "strut": 43.627
+   },
+   "crashproof": {
+    "clips_10": 134.06,
+    "plastic": 2700.7,
+    "plastic_26": 1043.1,
+    "start": 56.482,
+    "strut": 75.621
+   }
+  },
+  "single_imperfect": {
+   "abaqus": {
+    "clips_10": 134.12,
+    "plastic": 2761.2,
+    "plastic_26": 975.45,
+    "start": 55.642,
+    "strut": 138.18
+   },
+   "added_mass": {
+    "clips_10": 133.79,
+    "plastic": 2708.9,
+    "plastic_26": 972.01,
+    "start": 56.527,
+    "strut": 73.801
+   },
+   "crashproof": {
+    "clips_10": 133.34,
+    "plastic": 2717.3,
+    "plastic_26": 969.15,
+    "start": 56.027,
+    "strut": 105.84
+   }
+  },
+  "strut": {
+   "abaqus": {
+    "plastic": 496.7,
+    "start": 3.0043,
+    "strut": 418.43
+   },
+   "crashproof": {
+    "plastic": 534.81,
+    "start": 2.9745,
+    "strut": 449.53
+   }
+  },
+  "strut_elastic": {
+   "abaqus": {
+    "plastic": 0.0,
+    "strut": 0.0
+   },
+   "crashproof": {
+    "plastic": 0.0,
+    "strut": 0.0
+   }
+  },
+  "strut_imperfect_1": {
+   "abaqus": {
+    "plastic": 507.28,
+    "start": 3.0006,
+    "strut": 428.48
+   },
+   "crashproof": {
+    "plastic": 532.18,
+    "start": 2.9743,
+    "strut": 447.37
+   }
+  },
+  "strut_imperfect_2": {
+   "abaqus": {
+    "plastic": 535.18,
+    "start": 2.999,
+    "strut": 453.59
+   },
+   "crashproof": {
+    "plastic": 533.47,
+    "start": 2.9762,
+    "strut": 448.65
+   }
+  },
+  "strut_imperfect_3": {
+   "abaqus": {
+    "plastic": 528.59,
+    "start": 2.9967,
+    "strut": 447.25
+   },
+   "crashproof": {
+    "plastic": 542.01,
+    "start": 2.9722,
+    "strut": 456.08
+   }
+  },
+  "strut_moved_1": {
+   "abaqus": {
+    "plastic": 496.7,
+    "start": 3.0043,
+    "strut": 418.43
+   },
+   "crashproof": {
+    "plastic": 534.81,
+    "start": 2.9745,
+    "strut": 449.53
+   }
+  },
+  "strut_moved_2": {
+   "abaqus": {
+    "plastic": 496.7,
+    "start": 3.0043,
+    "strut": 418.43
+   },
+   "crashproof": {
+    "plastic": 534.81,
+    "start": 2.9745,
+    "strut": 449.53
+   }
+  },
+  "strut_no_contact": {
+   "abaqus": {
+    "plastic": 527.45,
+    "start": 2.9571,
+    "strut": 444.07
+   },
+   "crashproof": {
+    "plastic": 538.16,
+    "start": 2.9607,
+    "strut": 452.74
+   }
+  },
+  "strut_node": {
+   "abaqus": {
+    "plastic": 501.59,
+    "start": 2.9875,
+    "strut": 421.87
+   },
+   "crashproof": {
+    "plastic": 536.42,
+    "start": 2.9602,
+    "strut": 452.78
+   }
+  },
+  "strut_perfect": {
+   "abaqus": {
+    "plastic": 474.48,
+    "start": 2.9889,
+    "strut": 389.88
+   },
+   "crashproof": {
+    "plastic": 490.64,
+    "start": 2.9598,
+    "strut": 402.87
+   }
+  },
+  "strut_poisson": {
+   "abaqus": {
+    "plastic": 500.53,
+    "start": 3.0009,
+    "strut": 422.63
+   },
+   "crashproof": {
+    "plastic": 543.62,
+    "start": 2.9721,
+    "strut": 457.94
+   }
+  },
+  "strut_s4r": {
+   "abaqus": {
+    "plastic": 473.08,
+    "start": 3.0636,
+    "strut": 400.94
+   },
+   "crashproof": {
+    "plastic": 517.83,
+    "start": 3.0629,
+    "strut": 435.41
+   }
+  },
+  "strut_slow": {
+   "abaqus": {
+    "plastic": 185.27,
+    "start": 12.163,
+    "strut": 174.13
+   },
+   "crashproof": {
+    "plastic": 184.93,
+    "start": 12.103,
+    "strut": 173.91
+   }
+  },
+  "strut_slow_imperfect": {
+   "abaqus": {
+    "plastic": 183.34,
+    "start": 12.133,
+    "strut": 172.89
+   },
+   "crashproof": {
+    "plastic": 183.6,
+    "start": 12.145,
+    "strut": 172.99
+   }
+  }
+ },
+ "whole": {
+  "added": 6.555,
+  "added_clips": 5.053,
+  "clips": 5.239,
+  "constraint": [
+   185.47,
+   186.45
+  ],
+  "early": [
+   0.29,
+   1.87
+  ],
+  "energy": 273.8
+ }
+}

@@ -7,8 +7,9 @@ without friction, gravity, 300 ms. The reference is Abaqus/Explicit 2021 with th
 
 **What agrees:** crush within 1.0 %, peak acceleration, peak ground force, rebound, and the vibration that is left after the impact.
 
-**What does not:** crashproof takes 1.8 % less plastic work, and shares it differently between the parts, most of all the floor beams (21 % less) and the long beams (21 % more). The ground force
-differs by 13 % around 50 ms. Abaqus creates 313 J of energy and crashproof 1 J. The causes are not known, except for part of the last.
+**What does not:** crashproof takes 1.8 % less plastic work, and shares it differently between the parts, most of all the floor beams (21 % less) and the long beams (21 % more). Between its first
+plateau and its peak the ground force falls to 98 kN, in Abaqus to 139 kN; the largest difference of the curves is 42 kN (30 %), at 61 ms. Abaqus creates 313 J of energy and crashproof 1 J. That energy belongs to mass that Abaqus adds at the ties;
+the causes of the rest are not known.
 
 
 The measure: equal runs
@@ -75,17 +76,17 @@ Motion, force and energy
       - -0.3 (-0.1 %)
       - 0.0
       - 265.6 to 266.7
-    * - ground force at 48 ms, kN
-      - 145.8 / 148.2
-      - 131.6 / 128.2
-      - +17.1 (+13.2 %)
-      - **5.0**
+    * - ground force, top of the first plateau, kN
+      - 156.5 / 160.3
+      - 146.2 / 150.7
+      - +10.0 (+6.7 %)
+      - **2.2**
       - not in the file
-    * - ground force at 58 ms, kN
-      - 126.4 / 122.2
-      - 143.1 / 143.7
-      - -19.1 (-13.3 %)
-      - **4.5**
+    * - ground force, minimum between plateau and peak, kN
+      - 99.7 / 96.6
+      - 137.6 / 140.2
+      - -40.8 (-29.4 %)
+      - **13.3**
       - not in the file
     * - largest velocity upwards, centre of mass, m/s
       - 1.58 / 1.66
@@ -125,13 +126,19 @@ Force and acceleration are filtered with CFC 60; the rules are in the notes of `
 .. figure:: figures/fuselage_drop_motion.png
     :width: 100%
 
-    Crush, acceleration and ground force follow Abaqus; the ground force differs around 50 to 60 ms.
+    Crush, acceleration and ground force follow Abaqus; the ground force falls much further before the peak. Points: first plateau and minimum of each run.
 
 **Crush and acceleration agree.** The largest crush is 5 mm larger than in Abaqus, 1.2 times the scatter. The deck of the data set gives 11 mm less than ours.
 
-**The ground force differs around 50 ms.** Its peak agrees, but at 48 ms it is 13 % higher and at 58 ms 13 % lower, 4.5 to 5 times the scatter. The two times were chosen after a look at the curves.
-Two earlier versions of crashproof (below) show the same. The struts also fold earlier: at 60 ms they have taken 2504 and 2727 J of plastic work in crashproof, 1543 and 1418 J in Abaqus. At the end they agree.
-Why they start earlier is not explained.
+**The ground force falls too far before its peak.** Two values are compared by a rule that names no time: from the time when the filtered force first exceeds half of its peak to the peak, the two
+between which it falls most, each run at its own times. The first, the top of the plateau, is 7 % higher than in Abaqus, 2.2 times the scatter. The second, the minimum, is 98 kN against 139 kN, 29 % lower and 13 times the scatter. All runs have it
+within 60 to 60.5 ms. The rule was written when the curves were known.
+
+The largest difference of the mean curves at any time is 42 kN, 30 % of the force in Abaqus, at 61 ms. The two runs of a program differ by 4 kN or less at that time, and by up to 26 kN in crashproof (at 67 ms) and 28 kN in Abaqus (at 81 ms).
+
+Two earlier versions of crashproof (below) show the same: their minima are 92 and 108 kN. The struts also fold earlier: at 60 ms they have taken 2504 and 2727 J of plastic work in crashproof, 1543 and 1418 J in Abaqus, and 2085 and 2047 J in Abaqus
+with the deck of the data set. At the end they agree. They reach 500 J 0.3 ms and 1500 J 1.9 ms before Abaqus.
+Why is not explained; :ref:`strut-bay` tells what is excluded.
 
 
 Plastic work
@@ -291,8 +298,110 @@ the normal run has 436 J.
 Energy that Abaqus creates
 --------------------------
 
-The sum of all energies rises by 313 and 361 J in Abaqus, by less than 1 J in crashproof. In small decks Abaqus loses this balance at ties surface to surface and keeps it at ties node to surface
-(:doc:`explicit_abaqus_decks`). The fuselage agrees with this: on the other mesh of the floor beams it creates 380 J with the first kind and 44 J with the second. So most of it comes from the ties; the rest is not explained.
+The sum of all energies rises by 313 and 361 J in Abaqus, by less than 1 J in crashproof. **It is kinetic energy of mass that Abaqus adds at the ties.** The Constraints Guide 2021 ("Mesh tie constraints") says that ties surface to surface
+may get a small artificial mass. ``ALLKE`` does not count it, so its kinetic energy appears from nowhere when the section stops.
+
+In one frame bay (:ref:`strut-bay`) that mass was measured: all nodes that are not tied go from rest to 9.14 m/s together, and the sum of the energies falls by the missing kinetic energy. For the tie of frames and clips it is 8.350 J, by the rule
+of crashproof (:doc:`constraints`) 8.347 J. Nodes that are tied twice, floor beam to frame and to clip, get more: 3.367 J where the rule gives 0.887 J.
+
+For the whole fuselage the rule gives 6.6 kg, of which 5.1 kg on the clips, which weigh 5.2 kg themselves, and 274 J. With 55 J for the ten joints of the floor beams the sum is 329 J, as large as what Abaqus creates. On another mesh
+of the floor beams it creates 380 J, and 44 J with ties node to surface, which get no such mass. Between 20 and 60 ms the sum of the energies falls again; this was not looked into.
+
+The nodes tied twice also have an inertia of 0.45 kg at each joint, booked as constraint work (``ALLCW``): 189 J for ten joints at 9.14 m/s. In the drop ``ALLCW`` is 185 and 186 J at the end.
+
+crashproof adds no mass. ``run_drop.py --tie-mass 1`` repeats that of Abaqus, but not the part of the nodes tied twice. The whole drop has not been run with it.
+
+.. _strut-bay:
+
+One strut and one frame bay
+---------------------------
+
+Two small models are cut out of the deck to find why the struts fold earlier (``verif/crash/fuselage_drop/strut.py``). **Neither shows it.**
+
+*One strut* with the ends of its floor beam, frame and clips; its foot moves along the strut with 5 m/s. In 13 variants (ties, contact, material, thickness, S4R, slow, nodes moved) it has taken 50 J within 0.06 ms of the time in Abaqus. At 1 m/s the largest
+force is 21.3 kN, in Abaqus 21.4 kN. So the strut, its ends and their ties are not the cause.
+
+*Half a frame bay*, 500 mm wide, falls with its share of the heavy plates. The strut starts to fold when it has taken 50 J:
+
+.. table struts
+
+.. list-table::
+    :header-rows: 1
+    :widths: 28 12 12 12 12 12 12
+
+    * - 
+      - strut starts to fold, ms: Abaqus
+      - crashproof
+      - with added mass
+      - plastic work at 26 ms, J: Abaqus
+      - crashproof
+      - with added mass
+    * - as the deck
+      - 54.2
+      - 56.4
+      - 54.0
+      - 1105
+      - 1044
+      - 1051
+    * - nodes moved by 1e-6 mm
+      - 54.4
+      - 56.4
+      - 54.0
+      - 1074
+      - 1043
+      - 1053
+    * - nodes moved by 0.01 mm, 1
+      - 54.4
+      - 55.9
+      - 56.3
+      - 941
+      - 971
+      - 978
+    * - the same, 2
+      - 54.2
+      - 53.7
+      - 55.1
+      - 924
+      - 957
+      - 966
+    * - the same, 3
+      - 54.3
+      - 55.4
+      - 56.0
+      - 974
+      - 963
+      - 971
+    * - ties node to surface
+      - 55.0
+      - 55.5
+      - -
+      - 1110
+      - 1108
+      - -
+    * - no node tied twice
+      - 54.1
+      - 56.5
+      - after 57
+      - 1063
+      - 1043
+      - 1058
+    * - the same, nodes moved by 0.01 mm
+      - 55.6
+      - 56.0
+      - 56.5
+      - 975
+      - 969
+      - 972
+
+.. end struts
+
+* **The clips.** As in the drop they take less plastic work from the start, 3.3 % after 10 ms. With the mass of Abaqus at the ties, and no node tied twice, 0.2 % are left. So this difference is one of formulation: Abaqus doubles the mass of the clips, crashproof does not.
+* **All plastic work.** On the exact mesh 5.5 % are missing at 26 ms, 0.2 % with ties node to surface, and less than 0.1 % if only the tie of frames and clips is node to surface. With all nodes moved by random numbers of 0.01 mm both programs take less, and differ in both directions.
+* **The strut.** In crashproof it folds 2.2 ms later than in Abaqus, not earlier, and 0.5 ms later with ties node to surface. The added mass closes the gap on the exact mesh, but not on the moved ones: that match is chance. In the variants with ties surface to surface the
+  start lies between 53.7 and 56.5 ms in crashproof without the mass, and between 54.1 and 55.6 ms in Abaqus.
+
+So changes far below the tolerance of a real part move the folding of the strut by as much as the two programs differ in the drop. Equal runs do not show this: rounding is a much smaller disturbance, and all frames of the exact mesh fold alike.
+Whether the drop itself is as sensitive has not been tested; that needs whole runs with moved nodes.
 
 .. _small-crush:
 
@@ -408,6 +517,7 @@ How to repeat it
     python drop_5fr.py figures
 
 ``derive`` writes ``drop_5fr.json``; tables and figures come from it, and ``tests/test_fuselage_drop_page.py`` compares every number of this page with it. The runs of crashproof are of commit 9ef6377.
+``strut.json`` has the results of the strut and the frame bay (``strut.py store``).
 The decks and the outputs of Abaqus are not in the repository.
 
 .. The numbers of the sentences, compared with the json files by the test: "number SHOWN = TABLE RUN KEY" (of summary the absolute value), "constant SHOWN" for those of the model,
@@ -417,8 +527,26 @@ The decks and the outputs of Abaqus are not in the repository.
 .. number 1.8 = summary percent plastic
 .. number 21 = summary percent plastic_floor_beams
 .. number 21 = summary percent plastic_long_beams
-.. number 13 = summary percent force_48
-.. number 13 = summary percent force_58
+.. number 7 = summary percent force_first
+.. number 2.2 = summary ratio force_first
+.. number 98 = summary crashproof force_low
+.. number 139 = summary abaqus force_low
+.. number 29 = summary percent force_low
+.. number 13 = summary ratio force_low
+.. number 60 = values double force_low_ms
+.. number 60 = values single force_low_ms
+.. number 60.5 = values gpu force_low_ms
+.. number 60.5 = values cpu force_low_ms
+.. number 42 = summary force_apart difference
+.. number 30 = summary force_apart percent
+.. number 61 = summary force_apart ms
+.. number 4 = summary force_apart abaqus_then
+.. number 26 = summary force_apart crashproof
+.. number 67 = summary force_apart crashproof_ms
+.. number 28 = summary force_apart abaqus
+.. number 81 = summary force_apart abaqus_ms
+.. number 92 = values pinned force_low
+.. number 108 = values stiffness force_low
 .. number 313 = values double created
 .. number 361 = values single created
 .. number 1 = values gpu created
@@ -432,13 +560,13 @@ The decks and the outputs of Abaqus are not in the repository.
 .. number 1.6 = summary ratio crush_left
 .. number 1.6 = summary ratio plastic_long_beams
 .. number 5 = summary difference crush
-.. number 5 = summary ratio force_48
-.. number 4.5 = summary ratio force_58
 .. number 11 = summary data_set crush
 .. number 2504 = values gpu plastic_struts_60
 .. number 2727 = values cpu plastic_struts_60
 .. number 1543 = values double plastic_struts_60
 .. number 1418 = values single plastic_struts_60
+.. number 2085 = values dataset_double plastic_struts_60
+.. number 2047 = values dataset plastic_struts_60
 .. number 918 = summary difference plastic
 .. number 15 = summary ratio plastic
 .. number 955 = summary difference plastic_100
@@ -469,8 +597,38 @@ The decks and the outputs of Abaqus are not in the repository.
 .. number 1686 = values no_viscosity plastic_flight
 .. number 436 = values double plastic_flight
 .. number 3.6 = small deck plastic_clips
+.. number 0.3 = strut drop first
+.. number 1.9 = strut drop later
+.. number 8.350 = strut mass tie_3
+.. number 8.347 = strut mass tie_3_here
+.. number 3.367 = strut mass twice
+.. number 0.887 = strut mass twice_here
+.. number 6.6 = strut mass added
+.. number 5.1 = strut mass added_clips
+.. number 5.2 = strut mass clips
+.. number 274 = strut mass energy
+.. number 55 = strut mass joints
+.. number 329 = strut mass sum
+.. number 0.45 = strut mass inertia
+.. number 189 = strut mass constraint
+.. number 185 = strut mass constraint_double
+.. number 186 = strut mass constraint_single
+.. number 13 = strut alone cases
+.. number 0.06 = strut alone apart
+.. number 21.3 = strut alone slow_here
+.. number 21.4 = strut alone slow_abaqus
+.. number 3.3 = strut clips deck
+.. number 0.2 = strut clips single
+.. number 5.5 = strut bay deck
+.. number 0.2 = strut bay node
+.. number 2.2 = strut bay later
+.. number 0.5 = strut bay node_later
+.. number 53.7 = strut bay least
+.. number 56.5 = strut bay most
+.. number 54.1 = strut bay abaqus_least
+.. number 55.6 = strut bay abaqus_most
 .. number 0.7 = small deck plastic
 .. number 0.8 = small held plastic_clips
-.. constant 9.14 152,161 300 2021 48 58 60 50 80 90 100 150 106 1e-6
+.. constant 9.14 152,161 300 2021 60 50 500 1500 20 26 10 5 0.1 0.01 80 90 100 150 106 1e-6
 .. within crush_right fall acc force force_balance rebound rise kinetic_mean viscous_flight plastic_skin plastic_stiffeners plastic_struts kinetic_skin kinetic_stiffeners kinetic_clips kinetic_frames kinetic_floor_beams kinetic_struts kinetic_long_beams
-.. above force_48 force_58 plastic plastic_100 plastic_floor_beams plastic_clips plastic_frames plastic_long_beams plastic_struts_60 created viscous
+.. above force_first force_low plastic plastic_100 plastic_floor_beams plastic_clips plastic_frames plastic_long_beams plastic_struts_60 created viscous

@@ -1,6 +1,6 @@
 r"""A drop-test deck of Abaqus/Explicit in crashproof, with the curves of the run in a small ``.json``
 
-    python run_drop.py DECK OUT [--shell shell4fi|qeph|shell4] [--drilling 1] [--viscosity 0] [--threads N] [--until T] [--device cpu|cuda] [--jumps blend|shift] [--crossing normal|passage] [--edges borders|none|ANGLE] [--exclusion surface|pair] [--audit] [--profile N]
+    python run_drop.py DECK OUT [--shell shell4fi|qeph|shell4] [--drilling 1] [--viscosity 0] [--tie-mass 1] [--threads N] [--until T] [--device cpu|cuda] [--jumps blend|shift] [--crossing normal|passage] [--edges borders|none|ANGLE] [--exclusion surface|pair] [--audit] [--profile N]
 
 ``OUT`` is a folder: ``curves.json``, written anew at every field output, ``status.txt``, ``report.json`` of the reader and two restart
 files in turn. A run that finds restart files in ``OUT`` continues from the newer one (``--fresh`` starts again); the options that
@@ -35,6 +35,7 @@ def arguments(argv=None):
     p.add_argument('--shell', default='qeph', choices=['shell4fi', 'qeph', 'shell4'])
     p.add_argument('--drilling', type=float, help='factor of the stiffness of the drilling rotation of all shells (1: as Shell4 for S4R); the value of the reader by default')
     p.add_argument('--viscosity', type=float, help='linear bulk viscosity of all shells, 0: none; that of the deck by default (*BULK VISCOSITY, 0.06)')
+    p.add_argument('--tie-mass', type=int, default=0, choices=[0, 1], help='1: the mass that Abaqus adds to the main nodes of ties surface to surface (model_from_abaqus, tie_added_mass)')
     p.add_argument('--threads', type=int, default=int(os.environ.get('NP', 0)) or None)
     p.add_argument('--until', type=float, help='end time; the step time of the deck by default')
     p.add_argument('--device', default='cpu')
@@ -170,7 +171,7 @@ def build(a):
     from crashproof.explicit.solver import CrashSolver
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', AbaqusWarning)
-        m = model_from_abaqus(a.deck, s4=a.shell, contact_edges=a.edges != 'none')
+        m = model_from_abaqus(a.deck, s4=a.shell, contact_edges=a.edges != 'none', tie_added_mass=bool(a.tie_mass))
     if a.edges not in ('borders', 'none'):
         for c in m.contacts:
             if hasattr(c, 'angle'):
