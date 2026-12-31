@@ -341,7 +341,7 @@ Shell elements
     * - drill penalty of :class:`~crashproof.explicit.shell4fi.Shell4FI` (``drill_model='nodal'``), torch and compiled
       - one element with one drill rotation, six shapes; folding tube and channel, both against Abaqus S4 (``tests/test_shell4fi.py``,
         ``verif/crash/shell4/drill_fold.py``)
-      - moment per radian to 6 digits; strain energy +1.3 % before contact and +2.6 % at the end (without the penalty -20 % and -12 %)
+      - moment per radian to 6 digits; strain energy within 0.1 % before contact and at the end (+1.3 and +2.6 % with ``kinematics='qbat'``, without the penalty -20 % and -12 %)
     * - drill penalty of :class:`~crashproof.explicit.shell3.Shell3` (``drilling``), torch and compiled
       - single S3, S3R and S3RS with drill rotations, five shapes and three thicknesses; folding tube of S3R (``tests/test_shell3.py``,
         ``verif/crash/shell3/drill_abaqus.py``, ``verif/crash/shell4/drill_fold.py``)

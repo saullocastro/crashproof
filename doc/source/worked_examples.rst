@@ -33,6 +33,9 @@ feature; ``tut_`` are longer tutorials.
       - reading an OpenRadioss deck; the run folder in JSON and HDF5, for
         agents and scripts
       - OpenRadioss on the same deck
+    * - :doc:`notebooks/ex_s4_given_motion`
+      - one S4 shell on given motions of its nodes, two kinematics of Shell4FI
+      - Abaqus/Explicit on the same motions
     * - :doc:`notebooks/ex_abaqus_deck`
       - reading an Abaqus/Explicit deck; rigid cap on a steel plate
       - Abaqus/Explicit on the same deck
@@ -90,6 +93,7 @@ example needs a deck that is not in the repository, see its first section.
     notebooks/ex_single_hex_tension
     notebooks/ex_taylor_bar
     notebooks/ex_cantilever_shell_dynamic
+    notebooks/ex_s4_given_motion
     notebooks/ex_radioss_deck_tube_crush
     notebooks/ex_abaqus_deck
     notebooks/ex_design_checks
