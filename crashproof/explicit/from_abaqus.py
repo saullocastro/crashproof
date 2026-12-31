@@ -1658,6 +1658,10 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
     model.node_groups = {k: v for k, v in inp.nsets.items()}
 
     # ---------------------------------------------------------------- report
+    for name, mkw in inp.materials.items():
+        if mkw.options and not any(o.actions for o in mkw.options) and not any(s['material'] == name for s in inp.sections):
+            for o in mkw.options:
+                rep.ignored(o, 'option of an unused material')
     for kw in inp.keywords:
         if not kw.actions:
             if kw.owner is not None:
@@ -1945,9 +1949,11 @@ def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem
                  thickness_rule='simpson', s4='shell4fi'):
     from crashproof.explicit.composite import LayeredSection, Ply
     rep.params(kw, ('ELSET', 'MATERIAL', 'COMPOSITE', 'ORIENTATION', 'SECTION INTEGRATION',
-                    'CONTROLS', 'OFFSET', 'POISSON'),
+                    'CONTROLS', 'OFFSET', 'POISSON', 'TEMPERATURE'),
                harmless=('LAYUP', 'SYMMETRIC', 'NODAL THICKNESS',
                          'THICKNESS MODULUS', 'DENSITY'))
+    if kw.has('TEMPERATURE'):
+        rep.ignored(kw, 'TEMPERATURE: number of temperature points through the thickness, no temperature gradient here')
     psn = str(kw.p('POISSON')).strip().upper() if kw.has('POISSON') else 'MATERIAL'
     if psn not in ('MATERIAL', 'ELASTIC') and _float(psn) == 0.:
         shell_ithick = False
@@ -2480,7 +2486,8 @@ _CONNECTIONS = {('CARTESIAN',): 'none', ('CARDAN',): 'cardan', ('ROTATION',): 'r
 def _connectors(inp, sec, rep):
     r""":class:`~crashproof.explicit.connector.Connectors` of a ``*CONNECTOR SECTION`` whose elements belong to no ``*FASTENER``
 
-    Connection types ``CARTESIAN``, ``CARDAN``, ``ROTATION``, ``CARTESIAN`` with one of the other two; orientation at the first node;
+    Connection types ``CARTESIAN``, ``CARDAN``, ``ROTATION``, ``CARTESIAN`` with one of the other two; orientation at the first node; ``AXIAL``
+    between nodes at one place, whose force `k l` along the line between the nodes is that of three equal springs;
     linear uncoupled ``*CONNECTOR ELASTICITY`` and ``*CONNECTOR DAMPING``. ``None`` with an error on the keyword for anything else.
     """
     from crashproof.explicit.connector import Connectors
@@ -2492,11 +2499,18 @@ def _connectors(inp, sec, rep):
         return None
     rows = [_trim(r) for r in kw.data]
     types = [t.upper() for t in (rows[0] if rows else [])]
-    rot = _CONNECTIONS.get(tuple(sorted(types)))
+    axial = types == ['AXIAL']
+    rot = 'none' if axial else _CONNECTIONS.get(tuple(sorted(types)))
     if rot is None:
-        rep.error(kw, 'connection type %s not supported outside *FASTENER (only CARTESIAN, CARDAN, ROTATION, and CARTESIAN with CARDAN or '
-                  'ROTATION)' % (', '.join(types) or '(none)'))
+        rep.error(kw, 'connection type %s not supported outside *FASTENER (only CARTESIAN, CARDAN, ROTATION, CARTESIAN with CARDAN or '
+                  'ROTATION, and AXIAL between nodes at one place)' % (', '.join(types) or '(none)'))
         return None
+    if axial:
+        c = np.array([inp.conn[e] for e in els])
+        if np.any(inp.nodes[c[:, 0]] != inp.nodes[c[:, 1]]):
+            rep.error(kw, 'connection type AXIAL between nodes at different places: not supported (*SPRING of SPRINGA elements is)')
+            return None
+        rows = rows[:1] + [[]] + rows[2:]                     # Abaqus/Explicit has no use for the orientation
     if any(any(r) for r in rows[2:]):
         rep.error(kw, 'additional connection data on the third line')
         return None
@@ -2522,7 +2536,7 @@ def _connectors(inp, sec, rep):
     if beh is None:
         rep.error(kw, 'connector behavior %s not defined' % name)
         return None
-    avail = [i for i in range(1, 7) if (i <= 3 and 'CARTESIAN' in types) or (i > 3 and rot != 'none')]
+    avail = [1] if axial else [i for i in range(1, 7) if (i <= 3 and 'CARTESIAN' in types) or (i > 3 and rot != 'none')]
     v = {'CONNECTOR ELASTICITY': [None] * 6, 'CONNECTOR DAMPING': [None] * 6}
     rep.params(beh, ('NAME', 'INTEGRATION'), harmless=('EXTRAPOLATION', 'REGULARIZE', 'RTOL'))
     for o in beh.options:
@@ -2554,12 +2568,18 @@ def _connectors(inp, sec, rep):
             rep.error(kw, 'its behavior %s is not supported' % name)
         return None
     k, c = (np.array([x or 0. for x in v[q]]) for q in ('CONNECTOR ELASTICITY', 'CONNECTOR DAMPING'))
+    if axial and c.any():
+        rep.error(kw, 'damping along the line between the nodes of an AXIAL connector: not supported')
+        return None
+    if axial:                                                 # the length was zero: the force k l along the line is k (x_b - x_a)
+        k[:3] = k[0]
     label = '%s%s:CONN3D2' % (sec['prefix'], kw.pname('ELSET'))
     blk = Connectors([inp.conn[e] for e in els], k[:3], c[:3], k[3:], c[3:], rot, None if Q[0] is None else Q[0].T, name=label)
     blk.abaqus_label, blk.abaqus_elements = label, els
     blk.elem_id = np.array([inp.elem_ids[e][1] for e in els])
     rep.mapped(beh, 'explicit integration of the forces, included in the time step')
-    rep.mapped(kw, '%d connectors %s: axes turn with the first node' % (len(els), ', '.join(types)))
+    rep.mapped(kw, '%d connectors %s: %s' % (len(els), ', '.join(types), 'nodes at one place, equal stiffness in all directions; an orientation has no effect'
+                                             if axial else 'axes turn with the first node'))
     return blk
 
 

@@ -293,6 +293,15 @@ def _trim(row):
     return row
 
 
+def _node_label(s):
+    """Label of a node or an element: a number, or (instance, number) for ``INSTANCE.NUMBER`` in the assembly"""
+    if '.' in s:
+        inst, _, n = s.rpartition('.')
+        if n.isdigit() and re.search('[A-Za-z_]', inst):
+            return inst.strip().strip('"').upper(), int(n)
+    return int(_float(s))
+
+
 def _split(line):
     r"""Comma-separated fields of a line, quotes respected (quotes removed), stripped"""
     out, cur, q = [], [], False
@@ -707,7 +716,7 @@ class AbaqusInput:
         labels = []
         nn = NODES_PER_ELEMENT.get(et)
         for row in kw.data:
-            r = [int(_float(s)) for s in _trim(row) if s != '']
+            r = [_node_label(s) for s in _trim(row) if s != '']
             if not r:
                 continue
             nodes = r[1:] if nn is None else r[1:1 + nn]
@@ -805,10 +814,10 @@ class AbaqusInput:
                 for lab, (et, nl, kw) in p.elements.items():
                     key = (iname, lab)
                     try:
-                        c = tuple(node_index[(iname, n)] for n in nl)
+                        c = tuple(node_index[n if isinstance(n, tuple) else (iname, n)] for n in nl)
                     except KeyError as e:
                         raise ValueError('*ELEMENT %s: element %d refers to the undefined node %s'
-                                         % (kw.where(), lab, e.args[0][1]))
+                                         % (kw.where(), lab, '.'.join(str(x) for x in e.args[0] if x != '')))
                     elem_index[key] = len(etype)
                     etype.append(et)
                     conn.append(c)

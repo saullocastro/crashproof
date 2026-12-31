@@ -1,4 +1,5 @@
 r"""Connectors between two nodes (crashproof.explicit.connector) and their Abaqus keywords"""
+import math
 import os
 import warnings
 
@@ -381,3 +382,43 @@ def test_sections_with_the_same_law_are_one_block(tmp_path, monkeypatch):
     # another stiffness or other axes: blocks of their own
     blocks, _, _ = run([('S0', 'SOFT', ''), ('S1', 'HARD', ''), ('S2', 'SOFT', 'OB,')])
     assert [x.ne for x in blocks] == [1, 1, 1]
+
+
+def axial_deck(kind, ori='', damping='', at=0.):
+    """A mass and a free body of the same place on a spring, in an assembly with instance names in the element"""
+    k = [1] if kind == 'AXIAL' else [1, 2, 3]
+    L = ['*PART, NAME=P', '*NODE, NSET=ALL', '1, 0., 0., 0.', '2, %g, 0., 0.' % at, '*END PART', '*ASSEMBLY, NAME=A', '*INSTANCE, NAME=Seat-1, PART=P', '*END INSTANCE',
+         '*ELEMENT, TYPE=CONN3D2, ELSET=C', '1, Seat-1.1, Seat-1.2', '*CONNECTOR SECTION, ELSET=C, BEHAVIOR=B', kind + ',', ori,
+         '*ELEMENT, TYPE=MASS, ELSET=M', '2, Seat-1.2', '*MASS, ELSET=M', '100.', '*ELEMENT, TYPE=MASS, ELSET=N', '3, Seat-1.1', '*MASS, ELSET=N', '40.',
+         '*ELEMENT, TYPE=ROTARYI, ELSET=R', '4, Seat-1.1', '*ROTARY INERTIA, ELSET=R', '1000., 1000., 1000.',
+         '*ORIENTATION, NAME=O', '0.6, 0.8, 0., -0.8, 0.6, 0.', '*NSET, NSET=TOP, INSTANCE=Seat-1', '2,', '*END ASSEMBLY', '*CONNECTOR BEHAVIOR, NAME=B']
+    for i in k:
+        L += ['*CONNECTOR ELASTICITY, COMPONENT=%d' % i, '370000.']
+    L += (['*CONNECTOR DAMPING, COMPONENT=1', damping] if damping else [])
+    L += ['*MATERIAL, NAME=UNUSED', '*DENSITY', '1.', '*ELASTIC', '1., 0.3', '*INITIAL CONDITIONS, TYPE=VELOCITY', 'TOP, 1, 300.', 'TOP, 3, -7000.',
+          '*STEP', '*DYNAMIC, EXPLICIT, DIRECT USER CONTROL', '1e-4, 0.1', '*END STEP']
+    return '\n'.join(r for r in L if r) + '\n'
+
+
+def test_axial_between_nodes_at_one_place(tmp_path):
+    """AXIAL at one place: the length starts at zero, so k l along the line is an equal spring in all directions; orientation without effect"""
+    p = tmp_path / 'axial.inp'
+
+    def run(*args, **kw):
+        p.write_text(axial_deck(*args, **kw))
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            m = model_from_abaqus(str(p))
+        s = CrashSolver(m)
+        s.run()
+        return s
+    a, c = run('AXIAL', 'O,'), run('CARTESIAN')
+    assert torch.equal(a.u, c.u)
+    # two bodies on a spring: exact solution for the relative motion, from rest length zero
+    w = math.sqrt(370000. * (1. / 100. + 1. / 40.))
+    d = (a.u[1] - a.u[0]).numpy()
+    np.testing.assert_allclose(d[[0, 2]], np.array([300., -7000.]) * math.sin(w * a.t) / w, rtol=2e-2)
+    for kw, what in ((dict(damping='5.'), 'damping'), (dict(at=10.), 'different places')):
+        p.write_text(axial_deck('AXIAL', **kw))
+        with pytest.raises(NotImplementedError, match=what):
+            model_from_abaqus(str(p))
