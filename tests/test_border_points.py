@@ -124,7 +124,7 @@ def test_border_against_border_against_abaqus():
 def test_sheets_that_slide_off_a_border():
     r"""The contact goes over from the facet to the bar inside its border: displacement and speed of Abaqus/Explicit 2021, and the energy stays"""
     text, s = borders.off()
-    h, c = borders.crash(text, s, 1.2e-5)
+    h, c = borders.crash(text, s)
     for n, u, v in (('FLAT', .671, 587.), ('SKEW', .648, 568.), ('UP', -.218, -12.)):
         w = borders.lumped(*s.parts[n][1:], np.ones(len(s.parts[n][2])))
         assert w @ h[n]['U3'][:, -1] / w.sum() == pytest.approx(u, abs=.015) and w @ h[n]['V3'][:, -1] / w.sum() == pytest.approx(v, abs=15.), n
