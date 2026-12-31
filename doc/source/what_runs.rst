@@ -579,12 +579,12 @@ Ties and rigid bodies
       - yes
       - no (11)
     * - ``rbe3``
-      - torch (12)
-      - no (13)
       - yes
-      - no (13)
       - yes
-      - no (13)
+      - yes
+      - yes
+      - yes
+      - yes
     * - ``tie-chain``
       - yes
       - yes
@@ -597,8 +597,8 @@ Ties and rigid bodies
       - no (6)
       - yes
       - no (6)
-      - no (14)
-      - no (14)
+      - no (12)
+      - no (12)
 
 Contacts (with friction)
 ------------------------
@@ -622,12 +622,12 @@ Contacts (with friction)
       - yes
       - yes
     * - ``type11``
-      - torch (15)
-      - no (16)
+      - torch (13)
+      - no (14)
       - yes
-      - no (16)
+      - no (14)
       - yes
-      - no (16)
+      - no (14)
     * - ``type24``
       - yes
       - yes
@@ -651,25 +651,25 @@ Contacts (with friction)
       - yes
     * - ``edges``
       - yes
-      - no (17)
+      - no (15)
       - yes
-      - no (17)
+      - no (15)
       - yes
-      - no (17)
+      - no (15)
     * - ``increment``
       - yes
-      - no (18)
+      - no (16)
       - yes
-      - no (18)
+      - no (16)
       - yes
-      - no (18)
+      - no (16)
     * - ``increment-apart``
       - yes
-      - no (18)
+      - no (16)
       - yes
-      - no (18)
+      - no (16)
       - yes
-      - no (18)
+      - no (16)
 
 Loads and prescribed motions
 ----------------------------
@@ -721,12 +721,12 @@ Loads and prescribed motions
       - yes
       - yes
     * - ``gravity``
-      - torch (19)
+      - torch (17)
       - yes
       - yes
       - yes
-      - no (20)
-      - no (20)
+      - no (18)
+      - no (18)
 
 Rigid walls
 -----------
@@ -779,11 +779,11 @@ Rigid walls
       - yes
     * - ``mass-scaling-contact``
       - yes
-      - no (21)
+      - no (19)
       - yes
-      - no (21)
-      - no (22)
-      - no (22)
+      - no (19)
+      - no (20)
+      - no (20)
 
 Damping and pretension
 ----------------------
@@ -823,15 +823,15 @@ Damping and pretension
     * - ``pretension-solid``
       - yes
       - yes
-      - no (23)
-      - no (23)
+      - no (21)
+      - no (21)
       - yes
       - yes
     * - ``pretension-line``
       - yes
       - yes
-      - no (23)
-      - no (23)
+      - no (21)
+      - no (21)
       - yes
       - yes
     * - ``shell-viscosity``
@@ -882,8 +882,8 @@ Deletion
       - yes
       - yes
       - yes
-      - no (24)
-      - no (24)
+      - no (22)
+      - no (22)
 
 Sensors
 -------
@@ -905,14 +905,14 @@ Sensors
       - yes
       - yes
       - yes
-      - no (25)
+      - no (23)
     * - ``gate-load``
       - yes
       - yes
       - yes
       - yes
       - yes
-      - no (26)
+      - no (24)
     * - ``stop``
       - yes
       - yes
@@ -951,11 +951,11 @@ Time step
       - yes
     * - ``ams``
       - yes
-      - no (27)
-      - no (28)
-      - no (28)
+      - no (25)
+      - no (26)
+      - no (26)
       - yes
-      - no (27)
+      - no (25)
     * - ``element-bound``
       - yes
       - yes
@@ -981,17 +981,17 @@ Output
     * - ``section``
       - yes
       - yes
-      - no (29)
-      - no (29)
-      - no (30)
-      - no (30)
+      - no (27)
+      - no (27)
+      - no (28)
+      - no (28)
     * - ``strength``
       - yes
       - yes
       - yes
       - yes
-      - no (31)
-      - no (31)
+      - no (29)
+      - no (29)
     * - ``agent``
       - yes
       - yes
@@ -1021,23 +1021,21 @@ Notes
 9. tied interface TYPE2 is not compiled: tied interface TYPE2 with rupture (TieRupture) has no compiled version
 10. RBE2: no compiled version
 11. rigid body RBE2 is not compiled
-12. RBE3: no compiled version
-13. rigid body RBE3 is not compiled
-14. block 4: TiePenalty, whose springs join nodes of several partitions and are not evaluated in every process
-15. contact TYPE11: Type11 has no compiled version
-16. contact Type11 is not compiled
-17. contact edge to edge (EdgeContact): its deletions and its search need numbers on the host
-18. contact whose stiffness follows the increment (istf = 8): it needs the increment on the host
-19. ElementGravity: no compiled version of ElementGravity
-20. block 2: ElementGravity, which weighs the elements of the whole model, but the masses of a process are those of its partition
-21. hook NodalContactMassScaling in model.walls has no evaluation on the device
-22. hooks in model.walls (NodalContactMassScaling): they may read or change nodes of other partitions
-23. PretensionSection in model.walls: it repeats the start of the run with the forces of the preload
-24. monitors (Erosion): it would read the nodes and elements of one partition only
-25. a contact is switched by a sensor (GatedContact), which a decomposed run evaluates on the host
-26. a load or prescribed motion is switched by a sensor, which a decomposed run evaluates on the host
-27. selective mass scaling
-28. selective mass scaling (model.ams), whose equations join all nodes
-29. attached sections (sections.attach_sections)
-30. attached sections (sections.attach_sections): a section adds the forces of single elements while a torch block computes them, and its elements would be in several partitions; run in one process, or use the reaction of a support or the force of a rigid wall or body
-31. it would judge one partition only
+12. block 4: TiePenalty, whose springs join nodes of several partitions and are not evaluated in every process
+13. contact TYPE11: Type11 has no compiled version
+14. contact Type11 is not compiled
+15. contact edge to edge (EdgeContact): its deletions and its search need numbers on the host
+16. contact whose stiffness follows the increment (istf = 8): it needs the increment on the host
+17. ElementGravity: no compiled version of ElementGravity
+18. block 2: ElementGravity, which weighs the elements of the whole model, but the masses of a process are those of its partition
+19. hook NodalContactMassScaling in model.walls has no evaluation on the device
+20. hooks in model.walls (NodalContactMassScaling): they may read or change nodes of other partitions
+21. PretensionSection in model.walls: it repeats the start of the run with the forces of the preload
+22. monitors (Erosion): it would read the nodes and elements of one partition only
+23. a contact is switched by a sensor (GatedContact), which a decomposed run evaluates on the host
+24. a load or prescribed motion is switched by a sensor, which a decomposed run evaluates on the host
+25. selective mass scaling
+26. selective mass scaling (model.ams), whose equations join all nodes
+27. attached sections (sections.attach_sections)
+28. attached sections (sections.attach_sections): a section adds the forces of single elements while a torch block computes them, and its elements would be in several partitions; run in one process, or use the reaction of a support or the force of a rigid wall or body
+29. it would judge one partition only

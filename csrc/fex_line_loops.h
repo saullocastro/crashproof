@@ -10,6 +10,7 @@
 #include "fex_joint.h"
 #include "fex_cohcon.h"
 #include "fex_connector.h"
+#include "fex_conn_dt.h"
 
 namespace fexl {
 
@@ -30,5 +31,8 @@ void loop_cc(const CcParams& P, const CcArrays& S, double dt);
 void loop_cc_rows(const CcParams& P, const CcArrays& S);
 void loop_cc_dt(const CcParams& P, const CcArrays& S);
 void loop_conn(const ConnParams& P, const ConnArrays& S, double dt);
+void loop_conn_parts(const ConnParams& P, const ConnArrays& S, const ConnDt& D);
+void loop_conn_steps(const ConnParams& P, const ConnDt& D, const double* lam, const double* more);
+void loop_node_bounds(const double* dt, const int32_t* nodes, const int32_t* ptr, const int32_t* rows, double* lam, bool first, int n);
 
 }  // namespace fexl

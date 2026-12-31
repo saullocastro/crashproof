@@ -14,10 +14,16 @@
 //   tie_follow(tie, node, rotc)             accelerations of the secondary nodes again, after those of the main nodes changed
 //   tie_reactions(tie, node, rotc, dtv)     reactions at prescribed main dofs, impulses
 // The interface sums run over the secondary nodes in their order.
+// Couplings (fex_rbe3.h, tensor lists in fex_rbe3_bind.h), all couplings of a group per call:
+//   rbe3_velocity(group, node)       velocities of the reference nodes
+//   rbe3_acceleration(group, node)   forces to the independent nodes, their accelerations, fit at the reference nodes
+//   rbe3_follow(group, node)         that fit alone, after a hook changed the accelerations
+//   rbe3_reactions(group, node)      reactions at prescribed independent nodes
 // =======================================================================================
 #define FEX_TORCH_LIGHT
 #include "fex_rigid_bind.h"
 #include "fex_tied_bind.h"
+#include "fex_rbe3_bind.h"
 
 // rigid_velocity_body and rigid_velocity_node for all bodies.
 static void velocity(std::vector<torch::Tensor> body, std::vector<torch::Tensor> node, torch::Tensor dtv) {
@@ -159,8 +165,77 @@ static void tie_reactions(std::vector<torch::Tensor> tie, std::vector<torch::Ten
     for (int c = 0; c < 6; c++) T.impulse[c] = T.impulse[c] + T.sums[3 + c] * dt;
 }
 
+// Entries of the couplings below which their loops run on one thread. The loops run over whole couplings or nodes, so the results do
+// not depend on the number of threads.
+constexpr int RBE3_PAR = 1000;
+
+// Motion of the reference node of coupling c that fits the rows t, q of the nodes (or, with rows, of the entries).
+static void rbe3_fit(const fexk::Rbe3Arrays& R, const fexk::Rbe3Nodes& N, int c, bool geometry, const double* t, const double* q,
+                     bool rows, double* to, double* qo) {
+    double g[fexk::NGEO] = {0.}, s[fexk::NFIT] = {0.}, r[3];
+    for (int e = R.ptr[c]; e < R.ptr[c + 1]; e++) {
+        const int64_t n = rows ? 6 * (int64_t)e : 3 * (int64_t)R.nodes[e];
+        fexk::arm(N.X0, N.u, R.nodes[e], R.ref[c], r);
+        if (geometry) fexk::geo_terms(R, e, r, g);
+        fexk::fit_terms(R, e, r, t + n, q + n, s);
+    }
+    if (geometry) fexk::close_geometry(R, c, g);
+    fexk::solve_fit(R, c, s, to, qo);
+}
+
+static void rbe3_velocity(std::vector<torch::Tensor> group, std::vector<torch::Tensor> node) {
+    const fexk::Rbe3Arrays R = fexk::make_group(group);
+    const fexk::Rbe3Nodes N = fexk::make_rbe3_nodes(node);
+#pragma omp parallel for schedule(static) if (R.ne > RBE3_PAR)
+    for (int c = 0; c < R.nc; c++) rbe3_fit(R, N, c, true, N.v, N.w, false, N.v, N.w);
+}
+
+static void rbe3_acceleration(std::vector<torch::Tensor> group, std::vector<torch::Tensor> node) {
+    const fexk::Rbe3Arrays R = fexk::make_group(group);
+    const fexk::Rbe3Nodes N = fexk::make_rbe3_nodes(node);
+#pragma omp parallel if (R.ne > RBE3_PAR)
+    {
+#pragma omp for schedule(static)
+        for (int c = 0; c < R.nc; c++) {
+            double g[fexk::NGEO] = {0.}, h[6], r[3];
+            for (int e = R.ptr[c]; e < R.ptr[c + 1]; e++) {
+                fexk::arm(N.X0, N.u, R.nodes[e], R.ref[c], r);
+                fexk::geo_terms(R, e, r, g);
+            }
+            fexk::close_geometry(R, c, g);
+            fexk::solve_force(R, N, c, h);
+            for (int e = R.ptr[c]; e < R.ptr[c + 1]; e++) {
+                fexk::arm(N.X0, N.u, R.nodes[e], R.ref[c], r);
+                fexk::spread(R, c, e, r, h);
+            }
+        }
+#pragma omp for schedule(static)
+        for (int j = 0; j < R.nu; j++) fexk::add_node(R, N, j);
+#pragma omp for schedule(static)
+        for (int c = 0; c < R.nc; c++) rbe3_fit(R, N, c, false, R.acc, R.acc + 3, true, N.a, N.wd);
+    }
+}
+
+static void rbe3_follow(std::vector<torch::Tensor> group, std::vector<torch::Tensor> node) {
+    const fexk::Rbe3Arrays R = fexk::make_group(group);
+    const fexk::Rbe3Nodes N = fexk::make_rbe3_nodes(node);
+#pragma omp parallel for schedule(static) if (R.ne > RBE3_PAR)
+    for (int c = 0; c < R.nc; c++) rbe3_fit(R, N, c, false, N.a, N.wd, false, N.a, N.wd);
+}
+
+static void rbe3_reactions(std::vector<torch::Tensor> group, std::vector<torch::Tensor> node) {
+    const fexk::Rbe3Arrays R = fexk::make_group(group);
+    const fexk::Rbe3Nodes N = fexk::make_rbe3_nodes(node);
+#pragma omp parallel for schedule(static) if (R.ne > RBE3_PAR)
+    for (int j = 0; j < R.nu; j++) fexk::react_node(R, N, j);
+}
+
 // Python module: the functions listed at the top of the file.
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
+    m.def("rbe3_velocity", &rbe3_velocity);
+    m.def("rbe3_acceleration", &rbe3_acceleration);
+    m.def("rbe3_follow", &rbe3_follow);
+    m.def("rbe3_reactions", &rbe3_reactions);
     m.def("tie_velocity", &tie_velocity);
     m.def("tie_acceleration", &tie_acceleration);
     m.def("tie_follow", &tie_follow);

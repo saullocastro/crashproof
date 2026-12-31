@@ -30,6 +30,7 @@ from crashproof.explicit.restart import load_restart, save_restart  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
 
 E = 1e5
+OFFSET = 0.003          # largest offset of a hand-over; must stay within the gaps (see test_handover_offsets)
 cuda = pytest.mark.skipif(not torch.cuda.is_available(), reason='no CUDA device')
 DEVICES = ['cpu', pytest.param('cuda', marks=cuda)]
 C1, C4 = (0.01, 0.002, 1e-4, 1e-5, 1e-3), (0.1, 0.5)
@@ -334,8 +335,8 @@ def test_handover_offsets(fric, inacti, device):
             assert fuse_contacts(model) == 1
         s = CrashSolver(model, device=device)
         p = ct.passes[0]
-        x = 0.012 * torch.sin(torch.arange(len(p.sec), device=s.dev, dtype=torch.float64))
-        p.pimp, p.xcap = x, 0.012
+        x = OFFSET * torch.sin(torch.arange(len(p.sec), device=s.dev, dtype=torch.float64))
+        p.pimp, p.xcap = x, OFFSET
         if fric:
             p.ft[:] = x[:, None]
         out.append((s, ct, p))
@@ -355,6 +356,7 @@ def test_handover_offsets(fric, inacti, device):
                 f = [torch.zeros(len(p0.sec), v.dim() and v[0].numel(), dtype=v.dtype, device=v.device).index_add_(0, i, v.reshape(len(i), -1))
                      for i, v in (a, b)]
                 assert tfc._rel(*f) < TOL
+    assert s0.inc == s1.inc == 250 and s0.t > 0.       # an offset beyond the gap would stop both runs
     assert c0.energy != 0. and left > 0
 
 

@@ -19,7 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'fused'))
 
 import check_devloads as cd  # noqa: E402
-from crashproof.explicit import fused_rigid, fused_tied, step_graph  # noqa: E402
+from crashproof.explicit import fused_line, fused_rbe3, fused_rigid, fused_tied, step_graph  # noqa: E402
 from crashproof.explicit.agent_output import AgentOutput  # noqa: E402
 from crashproof.explicit.determinism import set_deterministic  # noqa: E402
 from crashproof.explicit.device_loads import AmplitudeTable, amplitude_why_not  # noqa: E402
@@ -174,7 +174,7 @@ class _CpuGraph(StepGraph):
             return g
         old = [(t, t.clone()) for t in {id(x[3]): x[3] for x in step_graph._slots(self.s).values()}.values()]
         rec = _Recorder()
-        ext = fused_rigid._ext
+        ext, line = fused_rigid._ext, fused_line._ext
         blocks = [b.__dict__.get('x', b) for b in self.s.model.blocks]             # x: a block of one design in a batch
         blocks = [(b, b._blk) for b in blocks if hasattr(b, '_blk')]
         for b, x in blocks:
@@ -186,7 +186,9 @@ class _CpuGraph(StepGraph):
             c._kz = _Native(x, rec)
         with mock.patch.object(torch.cuda, 'CUDAGraph'), mock.patch.object(torch.cuda, 'graph', lambda g, pool: rec), \
                 mock.patch.object(fused_rigid, '_ext', lambda dev: _Native(ext(dev), rec)), \
-                mock.patch.object(fused_tied, '_ext', lambda dev: _Native(ext(dev), rec)):
+                mock.patch.object(fused_tied, '_ext', lambda dev: _Native(ext(dev), rec)), \
+                mock.patch.object(fused_rbe3, '_ext', lambda dev: _Native(ext(dev), rec)), \
+                mock.patch.object(fused_line, '_ext', lambda dev: _Native(line(dev), rec)):
             super()._capture(phase, pool)
         for b, x in blocks:
             b._blk = x

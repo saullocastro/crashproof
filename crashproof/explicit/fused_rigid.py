@@ -423,7 +423,8 @@ def fuse_rigid(model, ties=True, report=None):
     In place, for objects of exactly the class :class:`~crashproof.explicit.rigid.RigidBody`. With
     ``ties`` the tied interfaces without rupture also become
     :class:`~crashproof.explicit.fused_tied.FusedTiedType2`
-    (:func:`~crashproof.explicit.fused_tied.fuse_ties`).
+    (:func:`~crashproof.explicit.fused_tied.fuse_ties`). The couplings :class:`~crashproof.explicit.rbe.RBE3` become
+    :class:`~crashproof.explicit.fused_rbe3.FusedRBE3`.
 
     Parameters
     ----------
@@ -437,13 +438,15 @@ def fuse_rigid(model, ties=True, report=None):
     Returns
     -------
     int
-        Number of bodies and interfaces switched.
+        Number of bodies, couplings and interfaces switched.
     """
     n = 0
     for r in model.rigid:
         if type(r) is RigidBody:
             r.__class__ = FusedRigidBody
             n += 1
+    from .fused_rbe3 import fuse_couplings
+    n += fuse_couplings(model)
     if ties:
         from .fused_tied import fuse_ties
         n += fuse_ties(model, report=report)

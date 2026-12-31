@@ -147,6 +147,14 @@ struct CohesiveBlock : fexl::CcBase {
     }
 };
 
+// Largest (2 / dt)^2 of the elements of one block at the nodes, into lam (nn,), see NodeBounds of fused_joint.py.
+static void node_bounds(Tensor dt, Tensor nodes, Tensor ptr, Tensor rows, Tensor lam, bool first) {
+    const int64_t n = nodes.numel();
+    fexl::launch_node_bounds(fexl::ptr<double>(dt, dt.numel()), fexl::ptr<int32_t>(nodes, n), fexl::ptr<int32_t>(ptr, n + 1),
+                         fexl::ptr<int32_t>(rows, rows.numel()), fexl::ptr<double>(lam, lam.numel()), first, (int)n, stream());
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+}
+
 struct ConnectorBlock : fexl::ConnBase {
     using fexl::ConnBase::ConnBase;
     void forces(Tensor X0, Tensor u, Tensor w, Tensor fint, Tensor mint, double dt, double) {
@@ -155,6 +163,15 @@ struct ConnectorBlock : fexl::ConnBase {
     }
     void forces_dev(Tensor X0, Tensor u, Tensor w, Tensor fint, Tensor mint, Tensor dtv) {
         fexl::launch_conn(P, with_nodes(X0, u, w, fint, mint), 0., values(dtv), stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+    void parts(Tensor X0, Tensor u, Tensor mass, Tensor Ir, Tensor presc) {
+        fexl::launch_conn_parts(P, with_positions(X0, u), with_masses(mass, Ir, presc), stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+    void steps(Tensor lam, Tensor more) {
+        TORCH_CHECK(lam.numel() == more.numel() && lam.numel() == (Q.size() == 22 ? Q[18].numel() : -1), "fex_conn_dt: nodal bounds");
+        fexl::launch_conn_steps(P, D, fexl::node(lam), fexl::node(more), stream());
         C10_CUDA_KERNEL_LAUNCH_CHECK();
     }
 };
@@ -183,8 +200,12 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     def_block<TieBlock>(m, "TieBlock");
     def_block<FastenerBlock>(m, "FastenerBlock");
     def_block<CohesiveBlock>(m, "CohesiveBlock").def("rows", &CohesiveBlock::rows);
+    m.def("node_bounds", &node_bounds);
     pybind11::class_<ConnectorBlock>(m, "ConnectorBlock", pybind11::module_local())
         .def(pybind11::init<std::vector<Tensor>, std::vector<double>>())
         .def("forces", &ConnectorBlock::forces)
-        .def("forces_dev", &ConnectorBlock::forces_dev);
+        .def("forces_dev", &ConnectorBlock::forces_dev)
+        .def("tables", &ConnectorBlock::tables)
+        .def("parts", &ConnectorBlock::parts)
+        .def("steps", &ConnectorBlock::steps);
 }

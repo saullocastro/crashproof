@@ -129,6 +129,77 @@ __global__ void k_cc_dt(fexl::CcParams P, fexl::CcArrays S) {
 __global__ void k_conn(fexl::ConnParams P, fexl::ConnArrays S, double dt, const double* dtv) {
     if (item() < P.ne) fexl::connector_element(P, S, item(), dtv ? dtv[0] : dt);
 }
+constexpr int BC = 64;            // threads per block of a coupling
+// k_conn_comp: comp_terms and comp_close, one block per coupling.
+// Notes: block reduction, pairwise in a fixed order.
+// References:
+//   connector.py, Connectors._compliance (torch reference).
+__global__ void k_conn_comp(fexl::ConnArrays S, fexl::ConnDt D) {
+    __shared__ double s[fexl::NCOMP][BC];
+    const int c = blockIdx.x, t = threadIdx.x;
+    double x[fexl::NCOMP];
+    for (int i = 0; i < fexl::NCOMP; i++) x[i] = 0.;
+    for (int e = D.cptr[c] + t; e < D.cptr[c + 1]; e += BC) fexl::comp_terms(D, S, c, e, x);
+    for (int i = 0; i < fexl::NCOMP; i++) s[i][t] = x[i];
+    __syncthreads();
+    for (int h = BC / 2; h > 0; h >>= 1) {
+        if (t < h)
+            for (int i = 0; i < fexl::NCOMP; i++) s[i][t] += s[i][t + h];
+        __syncthreads();
+    }
+    if (t == 0) {
+        for (int i = 0; i < fexl::NCOMP; i++) x[i] = s[i][0];
+        fexl::comp_close(D, c, x);
+    }
+}
+// k_conn_part: connector_part, one thread per connector.
+// Notes: writes D.lam and D.mu.
+// References:
+//   connector.py, Connectors._parts (torch reference).
+__global__ void k_conn_part(fexl::ConnParams P, fexl::ConnArrays S, fexl::ConnDt D) {
+    if (item() < P.ne) fexl::connector_part(P, S, D, item());
+}
+// k_conn_node: connector_node, one thread per node that carries connectors.
+// Notes: writes D.lamn and D.mun.
+// References:
+//   connector.py, Connectors.joint_part (torch reference).
+__global__ void k_conn_node(fexl::ConnDt D) {
+    if (item() < D.nq) fexl::connector_node(D, item());
+}
+// k_node_bound: node_bound, one thread per node.
+// Notes: writes lam at the nodes.
+// References:
+//   fused_joint.py, NodeBounds (torch reference).
+__global__ void k_node_bound(const double* dt, const int32_t* nodes, const int32_t* ptr, const int32_t* rows, double* lam, bool first, int n) {
+    if (item() < n) fexl::node_bound(dt, nodes, ptr, rows, lam, first, item());
+}
+// k_conn_step: largest nodal bounds of a connector and its time step, one block per connector.
+// Notes: writes D.dte.
+// References:
+//   connector.py, Connectors.stable_dt_current (torch reference).
+__global__ void k_conn_step(fexl::ConnDt D, const double* lam, const double* more) {
+    __shared__ double s[2][BC];
+    const int e = blockIdx.x, t = threadIdx.x;
+    double l = 0., m = 0.;
+    for (int k = D.rptr[e] + t; k < D.rptr[e + 1]; k += BC) {
+        const int n = D.rnodes[k];
+        const double x = lam[n] + more[n];
+        l = x > l || x != x ? x : l;
+        m = D.mun[n] > m ? D.mun[n] : m;
+    }
+    s[0][t] = l;
+    s[1][t] = m;
+    __syncthreads();
+    for (int h = BC / 2; h > 0; h >>= 1) {
+        if (t < h) {
+            const double x = s[0][t + h];
+            if (x > s[0][t] || x != x) s[0][t] = x;
+            if (s[1][t + h] > s[1][t]) s[1][t] = s[1][t + h];
+        }
+        __syncthreads();
+    }
+    if (t == 0) D.dte[e] = fexl::connector_step(s[0][0], s[1][0]);
+}
 }  // namespace
 
 namespace fexl {
@@ -200,5 +271,30 @@ void launch_conn(const ConnParams& P, const ConnArrays& S, double dt, const doub
     k_conn<<<blocks(P.ne, BE), BE, 0, st>>>(P, S, dt, dtv);
     k_gather3<<<blocks(S.nb, BN), BN, 0, st>>>(S.nlist, S.nptr, S.nadj, S.fe, 1., S.fint, S.nb);
     k_gather3<<<blocks(S.nb, BN), BN, 0, st>>>(S.nlist, S.nptr, S.nadj, S.me, 1., S.mint, S.nb);
+}
+// launch_conn_parts: bounds of the connectors alone and their sums at the nodes.
+// Notes: up to three launches on the stream st, no synchronisation.
+// References:
+//   connector.py, Connectors.joint_part (torch reference).
+void launch_conn_parts(const ConnParams& P, const ConnArrays& S, const ConnDt& D, cudaStream_t st) {
+    if (!P.ne) return;
+    if (D.nc) k_conn_comp<<<D.nc, BC, 0, st>>>(S, D);
+    k_conn_part<<<blocks(P.ne, BE), BE, 0, st>>>(P, S, D);
+    k_conn_node<<<blocks(D.nq, BN), BN, 0, st>>>(D);
+}
+// launch_conn_steps: time steps of the connectors from the bounds lam (elements) + more (joints) at the nodes.
+// Notes: one launch on the stream st, one block per connector.
+// References:
+//   connector.py, Connectors.stable_dt_current (torch reference).
+void launch_conn_steps(const ConnParams& P, const ConnDt& D, const double* lam, const double* more, cudaStream_t st) {
+    if (P.ne) k_conn_step<<<P.ne, BC, 0, st>>>(D, lam, more);
+}
+// launch_node_bounds: node_bound for n nodes.
+// Notes: one launch on the stream st.
+// References:
+//   fused_joint.py, NodeBounds (torch reference).
+void launch_node_bounds(const double* dt, const int32_t* nodes, const int32_t* ptr, const int32_t* rows, double* lam, bool first, int n,
+                        cudaStream_t st) {
+    if (n) k_node_bound<<<blocks(n, BN), BN, 0, st>>>(dt, nodes, ptr, rows, lam, first, n);
 }
 }  // namespace fexl

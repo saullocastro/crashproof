@@ -396,7 +396,7 @@ class Connectors:
     # time step
     def _ends(self, model):
         r"""What carries the ends: tables of the nodes of the couplings, and the nodes at which the parts of each connector count"""
-        from .rbe import RBE2, RBE3
+        from .rbe import RBE2, RBE3, CouplingCompliance
         ref = {int(r.ref): r for r in model.rigid if isinstance(r, RBE3)}
         stiff = {}
         for r in model.rigid:
@@ -415,12 +415,7 @@ class Connectors:
                     ends=ll(ends), rbe2={i: stiff[n] for i, n in enumerate(ends.tolist()) if n in stiff}, mu=None, held=None)
         q.cl = ll([i for i, n in enumerate(ends.tolist()) if n in ref])
         R = [ref[n] for n in ends.tolist() if n in ref]
-        km = max((len(r.nodes_np) for r in R), default=1)
-        cn, W = np.full((len(R), km), -1), np.zeros((len(R), km, 6, 6))
-        for i, r in enumerate(R):
-            n = len(r.nodes_np)
-            cn[i, :n], W[i, :n, :3, :3], W[i, :n, 3:, 3:] = r.nodes_np, r.tw_np, r.rw_np
-        q.cn, q.W = ll(cn), torch.as_tensor(W, dtype=self.dtype, device=self.dev)
+        q.coupling = CouplingCompliance(R, self.dev, self.dtype)
         return q
 
     def _bodies(self, solver):
@@ -483,22 +478,7 @@ class Connectors:
             B = torch.cat([torch.cat([im[:, None, None] * I - j * (H @ H), -j * H], 2), torch.cat([j * H, j * I.expand(len(rows), 3, 3)], 2)], 1)
             S = S.index_copy(0, rows, B)
         if len(q.cl):
-            on = q.cn >= 0
-            nd = q.cn.clamp_min(0)
-            r = (x[nd] - x.index_select(0, q.ends.index_select(0, q.cl))[:, None]) * on[..., None]
-            n = on.sum(1).to(self.dtype)
-            L = torch.sqrt((r * r).sum(2)).sum(1) / n
-            G = torch.eye(6, dtype=self.dtype, device=self.dev).repeat(len(nd), nd.shape[1], 1, 1)
-            G[:, :, :3, 3:] = -_hat(r.reshape(-1, 3)).reshape(len(nd), -1, 3, 3)
-            sc = torch.ones(len(nd), 6, dtype=self.dtype, device=self.dev)
-            sc[:, 3:] = (L * L)[:, None]
-            W = q.W * sc[:, None, :, None]
-            rot = solver.rot[nd].to(self.dtype)[..., None, None]
-            W = torch.cat([W[:, :, :3], W[:, :, 3:] * rot], 2)
-            WG = W @ G
-            Ai = torch.linalg.inv((G.transpose(2, 3) @ WG).sum(1))
-            T = (WG.transpose(2, 3) @ (inv[nd][..., None] * WG)).sum(1)
-            S = S.index_copy(0, q.cl, Ai @ T @ Ai)
+            S = S.index_copy(0, q.cl, q.coupling(solver, inv))
         return S
 
     def _parts(self, solver):

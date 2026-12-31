@@ -254,7 +254,8 @@ class CrashSolver:
     that would start at ``T`` raises ``RuntimeError`` at the next check. Requires: compiled
     element blocks (shells, solids), compiled TYPE7, TYPE24 and TYPE25 contacts active over the whole run or switched by a sensor
     (:class:`~crashproof.explicit.sensors.GatedContact`), compiled rigid bodies and
-    tied interfaces (:class:`~crashproof.explicit.fused_tied.FusedTiedType2`), hooks in ``model.walls`` with an evaluation on the
+    tied interfaces (:class:`~crashproof.explicit.fused_tied.FusedTiedType2`) and couplings
+    (:class:`~crashproof.explicit.fused_rbe3.FusedRBE3`), hooks in ``model.walls`` with an evaluation on the
     device (rigid walls, damping, pretension: :func:`~crashproof.explicit.device_loads.hook_why_not`), and no selective mass scaling.
     Concentrated loads, follower pressure, gravity and prescribed motions need amplitudes that can be evaluated on the device:
     all kinds of :class:`~crashproof.explicit.model.Amplitude`, also switched by a sensor
@@ -482,6 +483,7 @@ class CrashSolver:
                 return False, why or 'contact %s is not compiled' % type(c).__name__
             if not (c.tstart <= 0. and c.tstop >= m.T):
                 return False, 'contact %s not active over the whole run' % type(c).__name__
+        from crashproof.explicit.fused_rbe3 import FusedRBE3
         from crashproof.explicit.fused_rigid import FusedRigidBody
         from crashproof.explicit.fused_tied import FusedTiedType2, why_not as tie_why_not
         for r in m.rigid:
@@ -490,7 +492,7 @@ class CrashSolver:
             if type(r).__name__ == 'TiedType2':
                 return False, 'tied interface %s is not compiled%s' % (
                     r.name, ': ' + tie_why_not(r) if tie_why_not(r) else '')
-            if not isinstance(r, FusedRigidBody):
+            if not isinstance(r, (FusedRigidBody, FusedRBE3)):
                 return False, 'rigid body %s is not compiled' % type(r).__name__
         return True, ''
 

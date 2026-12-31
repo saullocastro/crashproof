@@ -19,7 +19,7 @@ solver is created::
     solver = CrashSolver(model, device='cuda')
 
 What is not covered stays in torch, and the two kinds work in one model. The
-following have no compiled version: quadratic beams, kinematic joints, RBE2 and RBE3, ``Type11`` contacts, rigid walls, pressure loads and selective mass scaling. The compiled code is always
+following have no compiled version: quadratic beams, kinematic joints, RBE2, ``Type11`` contacts, rigid walls, pressure loads and selective mass scaling. The compiled code is always
 in double precision. :ref:`performance-compiled-inventory` has the same coverage as
 tables of blocks and materials, next to the timings.
 
@@ -726,6 +726,50 @@ are rebound. The compiled tie
 (:class:`~crashproof.explicit.fused_tied.FusedTiedType2`) halves the time of
 the compiled model with torch ties and makes the device-time mode possible.
 
+.. _compiled-couplings:
+
+**Couplings (RBE3).** :func:`~crashproof.explicit.fused_rigid.fuse_rigid` also switches the interpolation elements to
+:class:`~crashproof.explicit.fused_rbe3.FusedRBE3` (``csrc/fex_rbe3.h``, in the rigid-body extension). All couplings that follow each other in
+``model.rigid`` are one call: matrices and forces per coupling, accelerations per independent node, fit per coupling. Couplings may share
+nodes. The torch class multiplies 6x6 matrices for each node; the loops write the 3x3 blocks out. The results agree to round-off, since the
+sums run in another order. No update needs the host, so that models with couplings run in the device-time mode.
+
+.. list-table:: 30 seats on a plate of 170 000 S4 shells, CPU, ms per increment (``verif/crash/connectors/seats/bench.py``)
+    :header-rows: 1
+
+    * - Part
+      - torch, 1 thread
+      - compiled, 1 thread
+      - torch, 4 threads
+      - compiled, 4 threads
+    * - Couplings
+      - 348.8
+      - 1.4
+      - 155.3
+      - 0.49
+    * - Time step of the connectors
+      - 37.3
+      - 1.2
+      - 14.5
+      - 0.47
+    * - Forces of the connectors
+      - 1.3
+      - 0.03
+      - 1.2
+      - 0.05
+    * - Shells
+      - 114.5
+      - 115.1
+      - 32.4
+      - 29.8
+    * - Share of the seats in the increment
+      - 71 %
+      - 1.9 %
+      - 82 %
+      - 2.8 %
+
+A seat is a mass of 100 kg on a connector whose first node is held by a coupling of 200 to 400 shell nodes.
+
 
 .. _explicit-compiled-lines:
 
@@ -977,7 +1021,7 @@ A cohesive interface between two layers does the same.
       - all options of ``FastenerLaw``, several layers, pretension of a :class:`~crashproof.explicit.pretension.FastenerCut`
       - a subclass of ``FastenerLaw``
     * - ``Connectors`` (``CONN3D2`` outside ``*FASTENER``)
-      - all rotational parts, damping; the time step stays in torch
+      - all rotational parts, damping, the time step for every kind of end
       - --
     * - ``Spring4``, ``Spring13`` without mass (``SPRINGA``, ``DASHPOTA``)
       - all laws
@@ -985,6 +1029,10 @@ A cohesive interface between two layers does the same.
     * - ``CohesiveContact`` (``*COHESIVE BEHAVIOR``)
       - all options: every ``offset``, ``frame_terms``, ``combine_dt``; the coupled ``Type7``, given or automatic
       - another law than ``BilinearTractionSeparation``; a coupled ``Type24`` or ``Type25``
+
+**Time step of the connectors.** Four passes (``csrc/fex_conn_dt.h``): the compliance of the reference node of each coupling that carries a
+connector, the bounds of each connector, their sums at the nodes that carry them, and, after the elements, the steps from the largest sum.
+The bound is that of :class:`~crashproof.explicit.connector.Connectors`. The bounds of the elements at the nodes of the joints are taken in the same extension.
 
 **Loops.** A tie is one loop over the secondary nodes. A fastener takes two: over its couplings (rotation, centre and inertia of
 each cloud of nodes), then over the connectors, which distribute their force and moment to the clouds. Each joint writes its

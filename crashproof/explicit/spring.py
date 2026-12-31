@@ -26,6 +26,7 @@ import numpy as np
 import torch
 
 from .determinism import index_add
+from .device_loads import Derived
 from .joint_sum import bound_of_step, joint_sum, largest_at_nodes
 
 __all__ = ['SpringLaw', 'Spring4', 'Spring13', 'springs_from_deck', 'massless_dt']
@@ -278,6 +279,13 @@ def massless_dt(m, conn, k, c, lam=None):
     nodes, of the sums of `k` and `c` of all the massless springs at the node, so that springs
     and dashpots on the same nodes (Abaqus ``SPRINGA`` and ``DASHPOTA`` side by side) give the
     step of the combined element.
+
+    The reference node of a coupling (:class:`~crashproof.explicit.rbe.RBE3`) has no mass either, but it is not a support: its
+    independent nodes carry the spring. For a spring with such an end the blocks replace `1/m_I` by the largest row sum of the absolute
+    compliance of the reference node (:class:`~crashproof.explicit.rbe.CouplingCompliance`; for :class:`Spring13` that of the
+    rotations with `k_r` is added), sum the products `k q` and `c q` of all massless springs at each node that carries them, add the
+    bounds of the elements and other joints there, and take the largest sum, as
+    :class:`~crashproof.explicit.connector.Connectors` do.
     """
     dev, dt = m.device, m.dtype
     mm = torch.cat([m, m.new_zeros(1)])
@@ -368,9 +376,56 @@ class _Massless:
         cn = torch.where(self._dtconn >= 0, self._dtconn, torch.full_like(self._dtconn, nn))
         return ks[cn].max(1).values, cs[cn].max(1).values
 
+    _coupled = None
+
+    def _couple(self, solver):
+        r"""Look for ends on reference nodes of couplings (:class:`~crashproof.explicit.rbe.RBE3`), which have no mass: ``dt_conn`` gets the
+        nodes that carry each spring, and the time step the sum of all joints at them"""
+        from .rbe import RBE3, CouplingCompliance
+        self._coupled = None
+        self.__dict__.pop('dt_conn', None)
+        self.__dict__.pop('sum_alone', None)
+        ref = {int(r.ref): r for r in getattr(solver.model, 'rigid', None) or () if isinstance(r, RBE3)}
+        on = [[int(n) in ref for n in row] for row in self.conn]
+        if not any(map(any, on)):
+            return
+        mine = {int(n) for b in solver.model.blocks if getattr(b, 'massless', False) for n in np.asarray(b.conn).reshape(-1)}
+        rows = [np.unique(np.concatenate([np.append(ref[n].nodes_np, n) if n in ref else [n] for n in row])) for row in self.conn.tolist()]
+        pad = np.full((self.ne, max(map(len, rows))), -1)
+        for e, r in enumerate(rows):
+            pad[e, :len(r)] = r
+        self.dt_conn, self.sum_alone = torch.as_tensor(pad, device=self.dev), True
+        self._coupled = Derived(at=torch.as_tensor(np.any(on, 1), device=self.dev),
+                                compliance=CouplingCompliance([r for n, r in ref.items() if n in mine], self.dev, self.dtype))
+
+    def _coupled_dt(self, m, lam, dte):
+        r"""``dte`` (ne,) with the steps of the springs on couplings: the nodes of the coupling carry the end (:func:`massless_dt`, Notes)"""
+        s, C, nn = self._solver, self._coupled.compliance, self.nn
+        inverse = lambda a: torch.where(a > 0, 1. / a.clamp_min(1e-300), torch.zeros_like(a))
+        inv = torch.cat([inverse(m)[:, None].expand(-1, 3), inverse(s.Ir)[:, None].expand(-1, 3)], 1)
+        S = C(s, inv * (~s.presc).to(inv.dtype)).abs()
+        qt, qr = (torch.cat([inverse(a), a.new_zeros(1)]).index_copy(0, C.ref, S[:, i:i + 3, i:i + 3].sum(2).max(1).values)
+                  for a, i in ((m, 0), (s.Ir, 3)))
+        sums = [m.new_zeros(nn + 1), m.new_zeros(nn + 1)]
+        for b in s.model.blocks:
+            if not getattr(b, 'massless', False) or not hasattr(b, '_dtconn'):
+                continue
+            ends = lambda q: q[torch.where(b._dtconn >= 0, b._dtconn, nn)].sum(1) * b.active.to(q.dtype)
+            at = getattr(b, 'dt_conn', b._dtconn)
+            for to, k, kr in ((sums[0], '_kdt', '_krdt'), (sums[1], '_cdt', '_crdt')):
+                x = getattr(b, k) * ends(qt) + (getattr(b, kr) * ends(qr) if hasattr(b, kr) else 0.)
+                index_add(to, torch.where(at >= 0, at, nn).reshape(-1), x[:, None].expand(at.shape).reshape(-1))
+        at = torch.where(self.dt_conn >= 0, self.dt_conn, nn)
+        w2, c = sums[0][:nn] + (0. if lam is None else lam), sums[1][:nn]
+        w2, c = (torch.cat([x, x.new_zeros(1)])[at].max(1).values for x in (w2, c))
+        den = torch.sqrt(w2 + 0.25 * c * c) + 0.5 * c
+        return torch.where(self._coupled.at, 2. / den.clamp_min(1e-300), dte)
+
     def _massless_dt(self, m, lam):
         k, c = self._sums()
         dte = massless_dt(m, self._dtconn, k, c, lam)
+        if self._coupled is not None and hasattr(self._solver, 'presc') and hasattr(self._solver, 'mass'):
+            dte = self._coupled_dt(m, lam, dte)
         return torch.where(self.active, dte, torch.full_like(dte, math.inf))
 
     def _stable_dt_massless(self):
@@ -394,7 +449,7 @@ class _Massless:
         (nn,) tensor
             `\lambda^k_I`, 1 / time^2, zero at the nodes without a joint of the block; see :mod:`crashproof.explicit.joint_sum`.
         """
-        return largest_at_nodes(self.nn, self._dtconn, bound_of_step(self._own_step(solver)))
+        return largest_at_nodes(self.nn, self._dtconn if self._coupled is None else self.dt_conn, bound_of_step(self._own_step(solver)))
 
     def _own_step(self, solver):
         r"""Time steps from all springs without mass at the nodes, without the elements and the other joints"""
@@ -487,6 +542,7 @@ class Spring4(_Massless):
         if self.massless:
             self._solver = solver
             self._dtconn = self.c
+            self._couple(solver)
             self._kdt = self._law.kdt / self.xl0
             self._cdt = self._law.p.C / self.xl0
             self.stable_dt_current = self._stable_dt_current_massless
@@ -724,6 +780,7 @@ class Spring13(_Massless):
         if self.massless:
             self._solver = solver
             self._dtconn = self.c
+            self._couple(solver)
             self._set_massless_k(self.L0)
             self.stable_dt_current = self._stable_dt_current_massless13
 

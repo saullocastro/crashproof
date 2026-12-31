@@ -301,7 +301,11 @@ def test_time_step_of_the_section_inertia(sec, kw, L):
         s = CrashSolver(CrashModel(X0=X, rot=np.ones(2, bool), blocks=[b], v0=v0, w0=w0, dt_factor=f, T=1e9))
         top = []
         for _ in range(600):
-            s.step()
+            try:
+                s.step()
+            except RuntimeError as err:                    # the unstable run ends when the element is destroyed
+                assert not ok and 'no step can be made' in str(err)
+                break
             top.append(float(s.v.abs().max() + L * s.w.abs().max()))
         n = len(top) // 2
         assert max(top[n:]) < 1.3 * max(top[:n]) if ok else max(top) > 1e3 * top[0]

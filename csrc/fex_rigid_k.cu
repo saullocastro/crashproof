@@ -5,6 +5,7 @@
 // work; the force sums are block reductions in a fixed order (deterministic).
 // Tied interface: one thread per secondary node or main node; the interface sums are one block
 // reduction over the secondary nodes in a fixed order (deterministic).
+// Couplings (fex_rbe3.h): one block of NC threads per coupling with block reductions in a fixed order, one thread per distinct node.
 // =======================================================================================
 #include "fex_rigid_launch.h"
 
@@ -119,6 +120,78 @@ __global__ void k_tie_reactions(fext::TieArrays T, fext::TieNodes N, const doubl
     if (q < 6) T.impulse[q] = T.impulse[q] + T.sums[3 + q] * dtv[0];
 }
 
+constexpr int NC = 64;
+
+// reduce_block: sum of acc (K) over the threads of a block, pairwise in an order that depends only on NC; every thread gets it.
+template <int K>
+__device__ void reduce_block(double (*s)[NC], double* acc) {
+    for (int i = 0; i < K; i++) s[i][threadIdx.x] = acc[i];
+    __syncthreads();
+    for (int h = NC / 2; h > 0; h >>= 1) {
+        if ((int)threadIdx.x < h)
+            for (int i = 0; i < K; i++) s[i][threadIdx.x] += s[i][threadIdx.x + h];
+        __syncthreads();
+    }
+    for (int i = 0; i < K; i++) acc[i] = s[i][0];
+    __syncthreads();
+}
+
+// k_rbe3_fit: motion of the reference node that fits the rows t, q of the nodes (or, with rows, of the entries); geometry: A and L first.
+__global__ void k_rbe3_fit(fexk::Rbe3Arrays R, fexk::Rbe3Nodes N, bool geometry, const double* t, const double* q, bool rows,
+                           double* to, double* qo) {
+    constexpr int K = fexk::NGEO + fexk::NFIT;
+    __shared__ double s[K][NC];
+    const int c = blockIdx.x;
+    double x[K], r[3];
+    for (int i = 0; i < K; i++) x[i] = 0.;
+    for (int e = R.ptr[c] + threadIdx.x; e < R.ptr[c + 1]; e += NC) {
+        const int64_t n = rows ? 6 * (int64_t)e : 3 * (int64_t)R.nodes[e];
+        fexk::arm(N.X0, N.u, R.nodes[e], R.ref[c], r);
+        if (geometry) fexk::geo_terms(R, e, r, x);
+        fexk::fit_terms(R, e, r, t + n, q + n, x + fexk::NGEO);
+    }
+    reduce_block<K>(s, x);
+    if (threadIdx.x == 0) {
+        if (geometry) fexk::close_geometry(R, c, x);
+        fexk::solve_fit(R, c, x + fexk::NGEO, to, qo);
+    }
+}
+
+// k_rbe3_spread: A, L, the force of the reference node and the rows p, one block per coupling.
+__global__ void k_rbe3_spread(fexk::Rbe3Arrays R, fexk::Rbe3Nodes N) {
+    __shared__ double s[fexk::NGEO][NC];
+    __shared__ double h[6];
+    const int c = blockIdx.x;
+    double x[fexk::NGEO], r[3];
+    for (int i = 0; i < fexk::NGEO; i++) x[i] = 0.;
+    for (int e = R.ptr[c] + threadIdx.x; e < R.ptr[c + 1]; e += NC) {
+        fexk::arm(N.X0, N.u, R.nodes[e], R.ref[c], r);
+        fexk::geo_terms(R, e, r, x);
+    }
+    reduce_block<fexk::NGEO>(s, x);
+    if (threadIdx.x == 0) {
+        fexk::close_geometry(R, c, x);
+        fexk::solve_force(R, N, c, h);
+    }
+    __syncthreads();
+    for (int e = R.ptr[c] + threadIdx.x; e < R.ptr[c + 1]; e += NC) {
+        fexk::arm(N.X0, N.u, R.nodes[e], R.ref[c], r);
+        fexk::spread(R, c, e, r, h);
+    }
+}
+
+// k_rbe3_nodes: add_node, one thread per distinct independent node.
+__global__ void k_rbe3_nodes(fexk::Rbe3Arrays R, fexk::Rbe3Nodes N) {
+    const int j = blockIdx.x * blockDim.x + threadIdx.x;
+    if (j < R.nu) fexk::add_node(R, N, j);
+}
+
+// k_rbe3_react: react_node, one thread per distinct independent node.
+__global__ void k_rbe3_react(fexk::Rbe3Arrays R, fexk::Rbe3Nodes N) {
+    const int j = blockIdx.x * blockDim.x + threadIdx.x;
+    if (j < R.nu) fexk::react_node(R, N, j);
+}
+
 // number of blocks of NT threads for n threads
 inline int nblk(int n) { return (n + NT - 1) / NT; }
 }  // namespace
@@ -162,3 +235,25 @@ void launch_tie_reactions(const TieArrays& T, const TieNodes& N, const double* d
     k_tie_reactions<<<nblk(n), NT, 0, st>>>(T, N, dtv);
 }
 }  // namespace fext
+
+namespace fexk {
+// Launch k_rbe3_fit for the velocities, with the matrices, on stream st.
+void launch_rbe3_velocity(const Rbe3Arrays& R, const Rbe3Nodes& N, cudaStream_t st) {
+    if (R.nc > 0) k_rbe3_fit<<<R.nc, NC, 0, st>>>(R, N, true, N.v, N.w, false, N.v, N.w);
+}
+// Launch k_rbe3_spread, k_rbe3_nodes and k_rbe3_fit in this order on stream st.
+void launch_rbe3_acceleration(const Rbe3Arrays& R, const Rbe3Nodes& N, cudaStream_t st) {
+    if (R.nc == 0) return;
+    k_rbe3_spread<<<R.nc, NC, 0, st>>>(R, N);
+    k_rbe3_nodes<<<nblk(R.nu), NT, 0, st>>>(R, N);
+    k_rbe3_fit<<<R.nc, NC, 0, st>>>(R, N, false, R.acc, R.acc + 3, true, N.a, N.wd);
+}
+// Launch k_rbe3_fit for the accelerations of the nodes on stream st.
+void launch_rbe3_follow(const Rbe3Arrays& R, const Rbe3Nodes& N, cudaStream_t st) {
+    if (R.nc > 0) k_rbe3_fit<<<R.nc, NC, 0, st>>>(R, N, false, N.a, N.wd, false, N.a, N.wd);
+}
+// Launch k_rbe3_react on stream st.
+void launch_rbe3_reactions(const Rbe3Arrays& R, const Rbe3Nodes& N, cudaStream_t st) {
+    if (R.nu > 0) k_rbe3_react<<<nblk(R.nu), NT, 0, st>>>(R, N);
+}
+}  // namespace fexk

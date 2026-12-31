@@ -8,6 +8,7 @@
 #define FEX_TORCH_LIGHT
 #include "fex_rigid_bind.h"
 #include "fex_tied_bind.h"
+#include "fex_rbe3_bind.h"
 #include "fex_rigid_launch.h"
 #include <c10/cuda/CUDAStream.h>
 #include <c10/cuda/CUDAException.h>
@@ -60,8 +61,36 @@ static void tie_reactions(Tensors tie, Tensors node, int64_t rotc, torch::Tensor
     C10_CUDA_KERNEL_LAUNCH_CHECK();
 }
 
+// Launch the velocities of the reference nodes.
+static void rbe3_velocity(Tensors group, Tensors node) {
+    fexk::launch_rbe3_velocity(fexk::make_group(group), fexk::make_rbe3_nodes(node), stream());
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+}
+
+// Launch the transfer of the forces and the fit of the accelerations.
+static void rbe3_acceleration(Tensors group, Tensors node) {
+    fexk::launch_rbe3_acceleration(fexk::make_group(group), fexk::make_rbe3_nodes(node), stream());
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+}
+
+// Launch the fit of the accelerations.
+static void rbe3_follow(Tensors group, Tensors node) {
+    fexk::launch_rbe3_follow(fexk::make_group(group), fexk::make_rbe3_nodes(node), stream());
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+}
+
+// Launch the reactions at prescribed independent nodes.
+static void rbe3_reactions(Tensors group, Tensors node) {
+    fexk::launch_rbe3_reactions(fexk::make_group(group), fexk::make_rbe3_nodes(node), stream());
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+}
+
 // Python module: the functions of fex_rigid_cpu.cpp.
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
+    m.def("rbe3_velocity", &rbe3_velocity);
+    m.def("rbe3_acceleration", &rbe3_acceleration);
+    m.def("rbe3_follow", &rbe3_follow);
+    m.def("rbe3_reactions", &rbe3_reactions);
     m.def("tie_velocity", &tie_velocity);
     m.def("tie_acceleration", &tie_acceleration);
     m.def("tie_reactions", &tie_reactions);

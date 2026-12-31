@@ -356,9 +356,9 @@ Constraints, walls and contact
       - not mapped
       - ``*COUPLING`` + ``*DISTRIBUTING``
       - :class:`~crashproof.explicit.rbe.RBE3`
-      - no
-      - yes, repeated
-      - Constraints; ``test_rbe``
+      - yes
+      - yes, repeated; compiled version not run on CUDA
+      - Constraints; ``test_rbe``, ``test_fused_rbe3``
     * - Tied interface
       - ``/INTER/TYPE2``
       - ``*TIE``
@@ -379,7 +379,7 @@ Constraints, walls and contact
       - :class:`~crashproof.explicit.connector.Connectors`
       - yes
       - yes, not run on CUDA
-      - Constraints; ``test_connector``
+      - Constraints; ``test_connector``, ``test_connector_step``
     * - Mesh-independent fasteners
       - --
       - ``*FASTENER``, ``*CONNECTOR BEHAVIOR``
