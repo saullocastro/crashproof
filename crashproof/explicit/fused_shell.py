@@ -883,7 +883,9 @@ class FusedShell4FI(_FusedShellMixin, Shell4FI):
             + [none if self._kdr is None else self._kdr.contiguous()] \
             + [tab, none, z, none if self._dt_f is None else self._dt_f.to(**f64).contiguous()]
         h = getattr(_point_material(self.material), 'h', None)
-        state = [self.Ng, self.Mg, self.Qg, self._Nel, self.edamp, self.taud]
+        if self.s4 is not None:
+            self.s4 = self.s4.contiguous()
+        state = [self.Ng, self.Mg, self.Qg, self._Nel, self.edamp, self.taud, none if self.s4 is None else self.s4]
         nofilter = h is None or h.c == 0. or math.isinf(h.fcut)               # JohnsonCookHardening.alpha
         self._blk = load_ext('shell4fi_' + ('cuda' if dev.type == 'cuda' else 'cpu')).ShellBlock(
             self._T, self._params(extra) + [1. if nofilter else 0.], state)

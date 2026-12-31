@@ -15,6 +15,7 @@ namespace fexs {
 //   nofilter      the strain rate is not filtered (alpha = 1 at every increment)
 struct FiArrays {
     double *Ng, *Mg, *Qg, *Nel, *edamp, *taud;
+    double* s4;       // (ne, 44) state of the kinematics 's4' (fex_shell_fi_s4.h), null for the others
     int nofilter;
 };
 // mat: MAT of fex_shell_fi.h

@@ -429,6 +429,7 @@ template <class T> FEX_HD inline void fi_put(double* a, long st, int nl, T v) {
 }
 
 #include "fex_shell_fi_bv.h"   // fi_viscosity
+#include "fex_shell_fi_s4.h"   // s4_strains, s4_shear, s4_forces
 
 // fi_nodal_drill: penalty between the rotation of each node about the normal and the mean in-plane rotation of the element
 // (drill_model 'nodal'), called after the resultants. Updates taud (here the moments of the nodes) and edrill; returns the energy
@@ -491,6 +492,7 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
     }
     const T idt = 1. / dt;
     fi_frame(xe, R, x);
+    const bool s4 = F.s4 != nullptr;                           // kinematics 's4': strains, shear and forces of fex_shell_fi_s4.h
     T nI[4][3], be[4][3];
     for (int a = 0; a < 4; a++) {
         const int b = (a + 1) & 3, c = (a + 3) & 3;
@@ -499,13 +501,15 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
             p[i] = x[b][i] - x[a][i]; q[i] = x[c][i] - x[a][i];
             vl[a][i] = dot(R[i], ve[a]); wl[a][i] = dot(R[i], we[a]);
         }
+        if (s4) continue;
         cross(p, q, nI[a]);
         const T in = 1. / vmax(vsqrt(dot(nI[a], nI[a])), T{} + 1e-300);
         for (int i = 0; i < 3; i++) nI[a][i] = nI[a][i] * in;
         cross(wl[a], nI[a], be[a]);
     }
     T X[4][3], D[4][3], U[4][3], B[4][3], Wm[4][3];
-    modes(x, X); modes(nI, D); modes(vl, U); modes(be, B);
+    modes(x, X); modes(vl, U);
+    if (!s4) { modes(nI, D); modes(be, B); }
     // drilling: stresses at the Gauss points, or with S.kdr the penalty of the nodes (drill_model 'nodal')
     const bool nodal = P.drill > 0. && S.kdr, point = P.drill > 0. && !S.kdr;
     if (point) modes(wl, Wm);
@@ -513,7 +517,7 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
     // gamma_eta, half the difference of v on the mean normal and the mean beta on half the side
     constexpr int TI[4] = {0, 3, 0, 1}, TJ[4] = {1, 2, 3, 2};
     T td[4][3], tg[4][3], gt[4];
-    for (int k = 0; k < 4; k++) {
+    for (int k = 0; k < 4 && !s4; k++) {
         const int i0 = TI[k], j0 = TJ[k];
         gt[k] = T{};
         for (int i = 0; i < 3; i++) {
@@ -522,13 +526,21 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
             gt[k] = gt[k] + 0.5 * ((vl[j0][i] - vl[i0][i]) * td[k][i] + (be[i0][i] + be[j0][i]) * tg[k][i]);
         }
     }
-    const bool centre = P.hm > 0.;                             // shear_field 'centre', see fi_centre_shear
+    const bool centre = P.hm > 0. && !s4;                             // shear_field 'centre', see fi_centre_shear
     if (centre) fi_centre_shear(gt);
     // strain increments at the Gauss points; the in-plane shear of the centre
     const bool cm = P.ishell <= 1, cb = P.ishell == 1, full = P.rotcorr == 1;
     FiPoint<T> p[5];
     T de[5][3], dk[5][3], dg[4][2], skew[4];
+    S4State<T> Q4;
+    if (s4) {
+        modes(wl, Wm);
+        for (int a = 1; a < 4; a++) for (int i = 0; i < 3; i++) { U[a][i] = dt * U[a][i]; Wm[a][i] = dt * Wm[a][i]; }
+        s4_strains(X, U, Wm, F.s4 + 44L * e, nl, Q4, de, dk);
+        for (int g = 0; g < 4; g++) p[g].j = Q4.p[g].j;
+    }
     for (int g = 0; g < 5; g++) {
+        if (s4) break;
         if (g == 4 && !(cm && P.proj == 0)) break;
         const double xi = fi_xi(g), eta = fi_eta(g);
         T H[3][2], L1[2][2];
@@ -552,7 +564,7 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
         }
     }
     const T A = p[0].j + p[1].j + p[2].j + p[3].j, iA = 1. / A;
-    if (cm) {
+    if (cm && !s4) {
         T c = P.proj ? T{} : de[4][2], k = cb && !P.proj ? dk[4][2] : T{};
         if (P.proj == 1) {
             c = (p[0].j * de[0][2] + p[1].j * de[1][2] + p[2].j * de[2][2] + p[3].j * de[3][2]) * iA;
@@ -651,7 +663,8 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
         s33 = s33 + p[g].j * g33;
         sden = sden + p[g].j * gden;
     }
-    if (P.ithick) fi_put(S.thk + e, 1, nl, t + t * (s33 * iA) * fa);
+    const T tnew = P.ithick ? t + t * (s33 * iA) * fa : t;
+    if (P.ithick) fi_put(S.thk + e, 1, nl, tnew);
     if (MAT != 0) fi_put(S.edis + e, 1, nl, fi_get<T>(S.edis + e, 1, nl) + t * sden * fa);
     for (int l = 0; l < nl; l++) {
         double o = lane(off, l) * lane(fa, l);
@@ -663,6 +676,12 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
     const T eta = visc ? sel(dt > 0., P.dn / sqrt(2.) * M.rho * P.wave * vsqrt(vabs(A)) * idt, T{}) : T{};
     const double kG = P.kshear * M.G;
     const T tt = t * t;
+    T d4[4][3], h4[4][3], P4[4], q4[2], dE4 = T{};             // directors, half sides, forces of the sides
+    if (s4) {
+        dE4 = 0.5 * off * s4_shear(F.s4 + 44L * e, nl, xe, we, Q4.j0, t, dt, fa, d4, h4, P4, q4);
+        const T c = 0.25 * off / Q4.j0, u = X[1][0] * q4[0] + X[2][0] * q4[1], v = X[1][1] * q4[0] + X[2][1] * q4[1];
+        q4[0] = c * u; q4[1] = c * v;                          // section force in the axes of the element
+    }
     T Nr[3] = {T{}, T{}, T{}}, Mr[3] = {T{}, T{}, T{}}, Qr[2] = {T{}, T{}};
     for (int g = 0; g < 4; g++) {
         const long r3 = 12, r2 = 8;                            // (ne, 4, 3) and (ne, 4, 2)
@@ -687,7 +706,12 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
             Nr[i] = Nr[i] + w * Nm[g][i];
             Mr[i] = Mr[i] + w * m;
         }
-        for (int i = 0; i < 2; i++) {
+        if (s4) for (int i = 0; i < 2; i++) {
+            fi_put(S.tau + 8L * e + 2 * g + i, r2, nl, q4[i] / tnew);
+            fi_put(F.Qg + 8L * e + 2 * g + i, r2, nl, q4[i]);
+            Qr[i] = q4[i];
+        }
+        for (int i = 0; i < 2 && !s4; i++) {
             double *ta = S.tau + 8L * e + 2 * g + i, *Qo = F.Qg + 8L * e + 2 * g + i;
             const T tn = fi_get<T>(ta, r2, nl) + kG * dg[g][i], qn = t * tn * off;
             eQ = eQ + (fi_get<T>(Qo, r2, nl) + qn) * dg[g][i];
@@ -702,7 +726,8 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
     for (int i = 0; i < 3; i++) { fi_put(S.Nres + 3L * e + i, 3, nl, Nr[i]); fi_put(S.Mres + 3L * e + i, 3, nl, Mr[i]); }
     for (int i = 0; i < 2; i++) fi_put(S.Qres + 2L * e + i, 2, nl, Qr[i]);
     if (visc) fi_put(F.edamp + e, 1, nl, fi_get<T>(F.edamp + e, 1, nl) + dV);
-    if (S.kbv) dE = dE + fi_viscosity(S, e, nl, x, p, A, dt, de, dk, Nm, Mm);
+    if (S.kbv) dE = dE + fi_viscosity(S, e, nl, x, p, A, dt, de, dk, Nm, Mm, s4 ? 1. : 0.71 * 0.71);
+    dE = dE + dE4;
     // internal forces: transpose of the strain increments
     T FV[4][3], FB[4][3], S0[2][2], S1[2][2], n12 = T{}, m12 = T{}, PT[4] = {T{}, T{}, T{}, T{}}, Md[4][3];
     for (int a = 0; a < 4; a++) for (int i = 0; i < 3; i++) { FV[a][i] = T{}; FB[a][i] = T{}; Md[a][i] = T{}; }
@@ -710,7 +735,7 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
         n12 = n12 + p[g].j * Nm[g][2];
         m12 = m12 + p[g].j * Mm[g][2];
     }
-    for (int g = 0; g < 5; g++) {
+    for (int g = 0; g < 5 && !s4; g++) {
         if (g == 4 && !(cm && P.proj == 0)) break;
         const double xi = fi_xi(g), eta_ = fi_eta(g);
         const T j = p[g].j;
@@ -757,8 +782,8 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
     if (centre) fi_centre_shear(PT);                           // symmetric: its own transpose
     T fv[4][3], fb[4][3], mo[4][3];
     for (int a = 0; a < 4; a++) for (int i = 0; i < 3; i++) { fv[a][i] = T{}; fb[a][i] = T{}; }
-    add_modes(FV, fv); add_modes(FB, fb);
-    for (int k = 0; k < 4; k++) {
+    if (!s4) { add_modes(FV, fv); add_modes(FB, fb); }
+    for (int k = 0; k < 4 && !s4; k++) {
         const int i0 = TI[k], j0 = TJ[k];
         for (int i = 0; i < 3; i++) {
             const T a = 0.5 * PT[k] * td[k][i], b = 0.5 * PT[k] * tg[k][i];
@@ -766,16 +791,32 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
             fb[j0][i] = fb[j0][i] + b; fb[i0][i] = fb[i0][i] + b;
         }
     }
-    for (int a = 0; a < 4; a++) cross(nI[a], fb[a], mo[a]);
+    if (s4) {
+        for (int a = 0; a < 4; a++) for (int i = 0; i < 3; i++) mo[a][i] = T{};
+        s4_forces(Q4, Nm, Mm, fv, mo);
+    } else {
+        for (int a = 0; a < 4; a++) cross(nI[a], fb[a], mo[a]);
+    }
     if (point) add_modes(Md, mo);
     if (nodal) for (int a = 0; a < 4; a++) {
         fv[a][0] = fv[a][0] + dfx[a]; fv[a][1] = fv[a][1] + dfy[a]; mo[a][2] = mo[a][2] + dmz[a];
     }
+    T fg[4][6];
     for (int a = 0; a < 4; a++)
         for (int i = 0; i < 3; i++) {
-            fi_put(S.fe + 24L * e + 6 * a + i, 24, nl, R[0][i] * fv[a][0] + R[1][i] * fv[a][1] + R[2][i] * fv[a][2]);
-            fi_put(S.fe + 24L * e + 6 * a + 3 + i, 24, nl, R[0][i] * mo[a][0] + R[1][i] * mo[a][1] + R[2][i] * mo[a][2]);
+            fg[a][i] = R[0][i] * fv[a][0] + R[1][i] * fv[a][1] + R[2][i] * fv[a][2];
+            fg[a][3 + i] = R[0][i] * mo[a][0] + R[1][i] * mo[a][1] + R[2][i] * mo[a][2];
         }
+    for (int k = 0; k < 4 && s4; k++) {                        // transverse shear, global axes
+        T m[3];
+        cross(d4[k], h4[k], m);
+        const T c = 0.5 * off * P4[k];
+        for (int i = 0; i < 3; i++) {
+            fg[TI[k]][i] = fg[TI[k]][i] - c * d4[k][i]; fg[TJ[k]][i] = fg[TJ[k]][i] + c * d4[k][i];
+            fg[TI[k]][3 + i] = fg[TI[k]][3 + i] + c * m[i]; fg[TJ[k]][3 + i] = fg[TJ[k]][3 + i] + c * m[i];
+        }
+    }
+    for (int a = 0; a < 4; a++) for (int i = 0; i < 6; i++) fi_put(S.fe + 24L * e + 6 * a + i, 24, nl, fg[a][i]);
     // time step of the geometry of the increment, time-step deletion (Shell4._delete_small_dt)
     const T dte = fi_charlen(x) * (sqrt(1. + P.dn * P.dn) - P.dn) / P.wave;
     for (int l = 0; l < nl; l++) {
