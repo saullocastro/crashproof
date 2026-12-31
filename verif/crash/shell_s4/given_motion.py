@@ -113,7 +113,7 @@ def run(at=None, el=None, **options):
     import torch
     from crashproof.explicit.plane_stress import ElasticPlaneStress, J2JohnsonCookPlaneStress, JohnsonCookHardening
     from crashproof.explicit.shell4fi import Shell4FI
-    opt = dict(N=5, ithick=True, thickness_rule='simpson', drilling=1., drill_model='nodal', dn=0., shear_field='centre', rotary='scaled')
+    opt = dict(N=5, ithick=True, thickness_rule='simpson', drilling=1., drill_model='nodal', dn=0., rotary='scaled', kinematics='s4')
     opt.update(options)
     el = el or elements()
     out, at = [None] * len(el), set(at if at is not None else range(N // FRAMES, N + 1, N // FRAMES))
@@ -160,6 +160,11 @@ def reference(folder, name='motion'):
     return at, out
 
 
+def invariants(s):
+    r"""Half the sum and the radius of Mohr's circle: independent of the axes, which differ on skew elements"""
+    return np.stack([.5 * (s[..., 0] + s[..., 1]), np.hypot(.5 * (s[..., 0] - s[..., 1]), s[..., 2])], -1)
+
+
 def compare(folder, only=None, **options):
     at, ref = reference(folder)
     ours = run(at, **options)
@@ -170,7 +175,7 @@ def compare(folder, only=None, **options):
             continue
         F, M = np.abs(r['RF']).max(), np.abs(r['RM']).max()
         F, M = max(F, M / SIDE), max(M, F * T / 10.)
-        d = [np.abs(a['RF'] - r['RF']).max() / F, np.abs(a['RM'] - r['RM']).max() / M, np.abs(a['S'] - r['S']).max() / max(np.abs(r['S']).max(), 1e-3),
+        d = [np.abs(a['RF'] - r['RF']).max() / F, np.abs(a['RM'] - r['RM']).max() / M, np.abs(invariants(a['S']) - invariants(r['S'])).max() / max(np.abs(r['S']).max(), 1e-3),
              np.abs(a['PEEQ'] - r['PEEQ']).max() / max(r['PEEQ'].max(), 1e-9), np.abs(a['STH'] - r['STH'].mean(1)).max() / T]
         print('%-28s ' % (name + '_' + m) + ' '.join('%9.1e' % z for z in d))
 
