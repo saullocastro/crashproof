@@ -3023,11 +3023,26 @@ def _contact_pair(inp, kw, scope, rep, contacts, blocks, elem_seg_k, elem_block,
             sec = np.unique(s1segs)
         # Abaqus penalty friction sticks (elastic slip, then Coulomb): the incremental Type7
         # formulation; the viscous one (iform 1) has no force at zero sliding speed
+        if not (s2.kseg_np > 0).any():         # all faces rigid: they have no stiffness of their own, that of the other side counts
+            s2 = _surface(inp, r[1], scope, elem_seg_k, elem_block, rep, kw, X, rigid_k=_side_stiffness(inp, sec, elem_seg_k))
+            if not (s2.kseg_np > 0).any():
+                rep.error(kw, 'no contact stiffness: neither %s nor %s has a deformable element' % (r[0], r[1]))
+                continue
         ct = Type7(sec, s2, secondary_surface=ssurf, igap=1, fric=fric, iform=2 if fric > 0 else 1)
         ct.name = '%s/%s' % (r[0], r[1])
         contacts.append(ct)
         rep.approx(kw, 'contact pair (%s) -> Type7 penalty node-to-surface contact, gap from the '
                    'shell thicknesses%s' % (mc, ', incremental (stick/slip) friction' if fric > 0 else ''))
+
+
+def _side_stiffness(inp, nodes, elem_seg_k):
+    r"""Largest contact stiffness of the deformable elements at the nodes: `E t` of shells, `K V^{1/3}` of solids (that of a cube)"""
+    at, k = set(int(n) for n in nodes), 0.
+    for e, (_, q) in elem_seg_k.items():
+        q = q[1] * q[2] ** (1. / 3.) if isinstance(q, tuple) and q[0] == 'solid' else 0. if isinstance(q, tuple) else q
+        if q > k and at.intersection(int(n) for n in inp.conn[e]):
+            k = q
+    return k
 
 
 def _shell_sided(inp, segs, els):

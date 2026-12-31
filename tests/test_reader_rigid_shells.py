@@ -31,12 +31,12 @@ def _deck(path, etype, contact):
     return str(path)
 
 
-@pytest.mark.parametrize('contact', ['general'])
+@pytest.mark.parametrize('contact', ['general', 'pair'])
 @pytest.mark.parametrize('etype, gap', [('R3D4', 0.5), ('S4', 1.5), ('S4R', 1.5), ('C3D8R', 0.5)])
 def test_plate_bounces_off_rigid_ground(tmp_path, etype, gap, contact):
     r"""The plate comes back, and its lowest point is half of both thicknesses above the ground within 0.1 mm (pairs: not below that)
 
-    Before the repair it fell through a ground of shells that a rigid body holds, without a message."""
+    Before the repair it fell through a ground of shells that a rigid body holds in the general contact, and contact pairs on a rigid surface had no stiffness: they only damped."""
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', AbaqusWarning)
         m = model_from_abaqus(_deck(tmp_path / 'a.inp', etype, contact))
