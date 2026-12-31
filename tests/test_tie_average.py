@@ -260,3 +260,20 @@ def test_solid_on_shell_turns_as_one_body(tmp_path, extra):
     e = X + s.u - X @ torch.tensor([[c, 0., -z], [0., 1., 0.], [z, 0., c]], dtype=s.dtype)
     assert s.E['ALLIE'] < 5e-4 * s.E['ALLKE']
     assert float((e - e.mean(0)).norm(dim=1).max()) < 0.02
+
+
+def test_arm_counts_in_the_inertia_of_a_chain(tmp_path):
+    r"""Plates A, B, C in a chain, node to surface without rotations: the inertia of the nodes of B is that of their shells, `m_s r^2` of their arms and the share of C
+
+    Before the repair the tie of C set the inertia of these nodes in each increment, without the arms."""
+    m = _model(_deck(tmp_path / 'a.inp', extra=', NO ROTATION', gap=2., push=False))
+    s = CrashSolver(m)
+    hang, tie = [t for t in m.rigid if isinstance(t, TiedType2)]
+    free = _model(_deck(tmp_path / 'b.inp', extra=', NO ROTATION', gap=2., push=False))
+    free.rigid = [t for t in free.rigid if not isinstance(t, TiedType2)]
+    own, arm = CrashSolver(free).Ir[tie.sec], tie.ms * (tie._arm ** 2).sum(1)
+    j = torch.isin(tie.sec, hang.mn)
+    assert bool(j.any()) and float((arm / own)[j].min()) > 0.01
+    for _ in range(2):
+        assert float((s.Ir[tie.sec] / (own + arm + hang._Iadd[tie.sec]) - 1.).abs().max()) < 1e-9
+        s.step(1e-7)

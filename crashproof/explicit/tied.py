@@ -727,7 +727,11 @@ class TiedType2:
             r = (torch.ones_like(h) if whole else torch.where(h > 1e-9 * self.face, 1. - self.face / h.clamp_min(1e-300), 0. * h)) * solver.rot[self.sec]
             if bool((r != 0).any()):
                 self._arm = d * r[:, None]
-                solver.Ir[self.sec] += solver.mass[self.sec] * (self._arm ** 2).sum(1)
+                more = solver.mass[self.sec] * (self._arm ** 2).sum(1)
+                solver.Ir[self.sec] += more
+                for t in self._up:                                       # these ties set the inertia of the nodes in each increment
+                    if t.rotc:
+                        t.Ir_base[self.sec] += more
 
     def _turn_arm(self, solver):
         r"""Turn the arms with the secondary nodes over the increment, and add their part of the velocities"""
