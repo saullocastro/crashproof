@@ -557,343 +557,290 @@ stays in torch, with the reason in the report of ``fuse_model`` and from
 CPU against Abaqus/Explicit
 ---------------------------
 
-Both codes on the same eight cores of one node (two Xeon Gold 5218, one hardware thread per core of one socket), one run at a time, Abaqus/Explicit
-2021.HF9 with one domain per core, crashproof with its compiled blocks. The clock covers the same interval of model time in both, after the first yield or
-contact, without start and output (``verif/crash/cpu_abaqus/bench.py``). Other jobs ran on the other cores of the node during all of the runs (load
-7.0-15.8, median 8.8, eight of it ours), so the memory bandwidth was shared. "Before" is the state before the loops of :ref:`compiled-vector-loops`. The F-28 section is the
-drop test of :doc:`explicit_verification` (152,161 S4, 176,411 nodes, general contact, ties; data CC-BY-4.0, DOI 10.5281/zenodo.7724227); its crush was timed from a restart, where
-Abaqus cannot start, and Abaqus needed 43.0 ms (single) and 66.7 ms (double) per increment on average over its whole run.
+Both codes on the same cores of one socket of a node (two Xeon Gold 5218, one hardware thread per core), one run at a time, crashproof with its compiled blocks in double precision, Abaqus/Explicit 2021.HF9 with one
+domain per core in single precision, its default, and in double. The clock covers the same interval of model time in both, after the first yield or contact, without start and output
+(``verif/crash/cpu_abaqus/bench.py``). The codes ran in turn, each run on the cores that were quietest just before it. Other jobs used the node too (load 5 to 24, median 9), so their work on our cores was recorded with every run,
+and runs with more than a tenth of a processor per core are left out, for both codes alike (212 of 599); they were up to 30 times slower. An asterisk marks a range above 10 % of the median.
 
-The two codes choose different increments. So the last two columns matter as much as the time per increment: the increment of crashproof over that of
-Abaqus, and the time for the same model time over that of Abaqus in single precision, its default.
+The two codes choose different increments, so the last column is what counts: the time for the same model time. It is the product of the two columns before it.
 
-.. list-table:: Milliseconds per increment on 8 threads, median (smallest-largest) of the repetitions
+.. list-table:: Milliseconds per increment on 8 threads: median (smallest-largest) of 4 runs
     :header-rows: 1
 
     * - Case
       - Abaqus single
       - Abaqus double
-      - Before
-      - Now
-      - Increment over that of Abaqus
-      - Now, same model time, over Abaqus single
-    * - 1,000 S4R, plastic
-      - 0.191 (0.19-0.194)
-      - 0.197 (0.194-0.198)
-      - 1.82 (1.81-1.85)
-      - 0.316 (0.308-0.323)
-      - 1.02
-      - 1.62
+      - crashproof
+      - Time per increment, crashproof / Abaqus single
+      - Number of increments, crashproof / Abaqus
+      - Same model time, crashproof / Abaqus single
     * - 46,656 C3D8R, elastic
-      - 2.5 (2.36-3.17)
-      - 3.52 (3.52-3.62)
-      - 36.3 (36.1-36.7)
-      - 3.44 (3.32-25.9)
-      - 0.58
-      - 2.37
+      - 2.52 (2.19-4.21)*
+      - 3.37 (3.25-5.21)*
+      - 3.34 (3-3.88)*
+      - 1.33
+      - 1.72
+      - 2.29
     * - 46,656 C3D8R, plastic
-      - 3.13 (3.06-4.99)
-      - 4.53 (4.47-4.58)
-      - 26.8 (26.6-27.5)
-      - 4.04 (4.01-4.18)
-      - 0.58
-      - 2.22
+      - 2.91 (2.86-3)
+      - 3.99 (3.95-4.36)*
+      - 4.1 (4.08-4.28)
+      - 1.41
+      - 1.72
+      - 2.42
+    * - 6,000 C3D10M, plastic
+      - 1.13 (1.11-1.16)
+      - 1.57 (1.51-3.05)*
+      - 1.4 (1.3-1.54)*
+      - 1.25
+      - 2.15
+      - 2.68
+    * - 10,000 S4R, 8 plies, Hashin damage
+      - 1.28 (1.21-2.05)*
+      - 1.95 (1.94-2.49)*
+      - 1.89 (1.73-1.94)*
+      - 1.48
+      - 1.58
+      - 2.32
+    * - 48,000 C3D4, plastic
+      - 2.06 (2-2.13)
+      - 2.4 (2.38-3.95)*
+      - 2 (1.86-2.04)
+      - 0.97
+      - 1.65
+      - 1.60
+    * - 1,000 S4R, plastic
+      - 0.199 (0.191-0.265)*
+      - 0.213 (0.198-0.228)*
+      - 0.338 (0.322-0.367)*
+      - 1.70
+      - 1.04
+      - 1.77
     * - 40,000 S4R, elastic
-      - 2.48 (2.01-2.78)
-      - 4.26 (3.49-4.98)
-      - 8.27 (8.17-10.9)
-      - 2.91 (2.87-8.01)
-      - 1.10
-      - 1.07
+      - 2.02 (2.01-2.08)
+      - 3.43 (3.25-3.49)
+      - 3.14 (2.9-3.57)*
+      - 1.56
+      - 0.97
+      - 1.50
     * - 40,000 S4R, plastic
-      - 6.95 (6.04-8.19)
-      - 7.16 (6.22-7.8)
-      - 28.5 (28.4-933)
-      - 7.62 (7.13-7.83)
-      - 1.09
+      - 5.85 (5.79-5.96)
+      - 6.1 (5.99-6.27)
+      - 6.98 (6.63-7.27)
+      - 1.19
+      - 0.97
+      - 1.16
+    * - 40,000 S4, elastic
+      - 7.31 (6.97-16.9)*
+      - 12.5 (12.4-24.7)*
+      - 4.87 (4.65-6.34)*
+      - 0.67
+      - 1.11
+      - 0.74
+    * - 40,000 S4, plastic
+      - 22.5 (22.3-22.7)
+      - 23.7 (23.3-26.7)*
+      - 14 (13.7-27.4)*
+      - 0.62
+      - 1.11
+      - 0.69
+    * - ten sheets of S4R in contact
+      - 9.65 (9.41-17.7)*
+      - 19.2 (11.5-22.2)*
+      - 6.88 (6.38-8.96)*
+      - 0.71
+      - 0.93
+      - 0.66
+    * - two tied sheets of S4
+      - 21.3 (20.9-31.5)*
+      - 26.1 (25.6-26.8)
+      - 9.27 (9.04-13.3)*
+      - 0.44
+      - 1.13
+      - 0.49
+
+.. list-table:: Milliseconds per increment on 1 thread: median (smallest-largest) of 3 to 4 runs
+    :header-rows: 1
+
+    * - Case
+      - Abaqus single
+      - Abaqus double
+      - crashproof
+      - Time per increment, crashproof / Abaqus single
+      - Number of increments, crashproof / Abaqus
+      - Same model time, crashproof / Abaqus single
+    * - 46,656 C3D8R, elastic
+      - 14.7 (13.7-14.9)
+      - 23 (22.3-23.6)
+      - 18.4 (16.7-19.7)*
+      - 1.25
+      - 1.72
+      - 2.15
+    * - 46,656 C3D8R, plastic
+      - 18.4 (18.2-19.5)
+      - 27.1 (26.5-27.3)
+      - 24.3 (23.5-25.5)
+      - 1.32
+      - 1.72
+      - 2.27
+    * - 6,000 C3D10M, plastic
+      - 7.53 (7.4-8.1)
+      - 11 (10.8-11.2)
+      - 6.89 (6.3-7.14)*
+      - 0.92
+      - 2.15
+      - 1.96
+    * - 10,000 S4R, 8 plies, Hashin damage
+      - 8.06 (7.07-8.33)*
+      - 12.9 (12.8-12.9)
+      - 10.7 (9.4-11)*
+      - 1.32
+      - 1.58
+      - 2.09
+    * - 48,000 C3D4, plastic
+      - 14.6 (14-15.4)
+      - 17 (16.9-17.6)
+      - 9.54 (8.8-10.2)*
+      - 0.65
+      - 1.65
+      - 1.08
+    * - 1,000 S4R, plastic
+      - 0.971 (0.967-0.98)
+      - 0.938 (0.901-0.957)
+      - 1.09 (1.02-1.1)
+      - 1.13
+      - 1.04
+      - 1.17
+    * - 40,000 S4R, elastic
+      - 14.2 (12.5-14.3)*
+      - 24.2 (22.8-27)*
+      - 18.9 (18.6-19.6)
+      - 1.33
+      - 0.97
+      - 1.29
+    * - 40,000 S4R, plastic
+      - 44.1 (42.7-45.3)
+      - 46.6 (44.6-53.3)*
+      - 45.3 (45.1-46.6)
+      - 1.03
+      - 0.97
       - 1.00
     * - 40,000 S4, elastic
-      - 7.7 (7.67-7.79)
-      - 13.3 (13.3-17.3)
-      - 8.84 (8.72-8.99)
-      - 4.04 (3.87-4.22)
-      - 0.96
-      - 0.55
-    * - 40,000 S4, plastic
-      - 23.1 (23.1-24.1)
-      - 24.7 (24.4-25.4)
-      - 19.3 (19-19.4)
-      - 14 (13.5-14.3)
-      - 0.95
-      - 0.64
-    * - 10,000 S4R, 8 plies, Hashin damage
-      - 1.26 (1.25-1.33)
-      - 2 (1.9-2.06)
-      - 5.83 (5.72-5.84)
-      - 1.57 (1.41-1.65)
-      - 0.67
-      - 1.85
-    * - 48,000 C3D4, plastic
-      - 2.03 (1.99-2.25)
-      - 2.38 (2.3-2.9)
-      - 8.24 (8.1-8.47)
-      - 3.31 (3.28-3.74)
-      - 0.61
-      - 2.69
-    * - 6,000 C3D10M, plastic
-      - 1.11 (1.11-1.22)
-      - 1.65 (1.52-2.08)
-      - 7.57 (7.36-7.64)
-      - 3.64 (3.36-3.69)
-      - 0.47
-      - 7.01
-    * - two sheets of S4R in contact
-      - 10.4 (10.2-10.4)
-      - 13.2 (13.2-13.2)
-      - 34.3 (33.6-36.8)
-      - 6 (5.85-6.25)
-      - 1.07
+      - 50.1 (49.9-53.9)
+      - 91.6 (90.8-92.9)
+      - 27.2 (27.1-27.6)
       - 0.54
-    * - F-28 section, early flight
-      - 42.7 (42.5-43.5)
-      - 66.4 (66.3-66.4)
-      - 52 (51.8-53.8)
-      - 30.5 (30.1-32.3)
-      - 0.94
-      - 0.76
-    * - two tied sheets of S4
-      - 21.3 (21.2-21.4)
-      - 25.8 (25.6-26.9)
-      - 13.3 (12.7-13.5)
-      - 8.03 (7.72-8.44)
-      - 0.93
-      - 0.41
-    * - F-28 section, crush
-      - -
-      - -
-      - 53.1 (52.8-54.5)
-      - 32.2 (31.9-130)
-      - -
-      - -
-
-.. list-table:: Median milliseconds per increment on 1, 2, 4 and 8 threads
-    :header-rows: 1
-
-    * - Case
-      - Abaqus single
-      - Abaqus double
-      - Before
-      - Now
-    * - 1,000 S4R, plastic
-      - 0.952 / 0.535 / 0.313 / 0.191
-      - 0.919 / 0.529 / 0.312 / 0.197
-      - 4.41 / 2.84 / 2.09 / 1.82
-      - 1.19 / 0.685 / 0.481 / 0.316
-    * - 46,656 C3D8R, elastic
-      - 14.1 / 7.61 / 4.25 / 2.5
-      - 23.4 / 11.9 / 6.27 / 3.52
-      - 185 / 94.3 / 59.8 / 36.3
-      - 21.2 / 10.4 / 5.95 / 3.44
-    * - 46,656 C3D8R, plastic
-      - 20 / 10.1 / 5.69 / 3.13
-      - 26.7 / 14.6 / 7.52 / 4.53
-      - 149 / 77.7 / 49 / 26.8
-      - 25.1 / 12.9 / 7.51 / 4.04
-    * - 40,000 S4R, elastic
-      - 13.7 / 7.24 / 3.82 / 2.48
-      - 23.2 / 12.1 / 6.3 / 4.26
-      - 29.9 / 17.2 / 10.3 / 8.27
-      - 19.5 / 9.61 / 5.62 / 2.91
-    * - 40,000 S4R, plastic
-      - 43.5 / 22.4 / 11.3 / 6.95
-      - 45.4 / 23 / 11.8 / 7.16
-      - 166 / 85.1 / 45.9 / 28.5
-      - 49.5 / 25.2 / 13 / 7.62
-    * - 40,000 S4, elastic
-      - 50.4 / 25.6 / 14.1 / 7.7
-      - 90.6 / 46.7 / 24 / 13.3
-      - 36.4 / 20.2 / 11.8 / 8.84
-      - 25.1 / 13 / 6.83 / 4.04
+      - 1.11
+      - 0.60
     * - 40,000 S4, plastic
-      - 167 / 85 / 43.3 / 23.1
-      - 176 / 89.6 / 45.6 / 24.7
-      - 102 / 55.8 / 29.7 / 19.3
-      - 90.6 / 48.3 / 24.6 / 14
-    * - 10,000 S4R, 8 plies, Hashin damage
-      - 7.17 / 4.12 / 2.21 / 1.26
-      - 12.7 / 6.57 / 3.84 / 2
-      - 16 / 10.1 / 7.25 / 5.83
-      - 9.14 / 4.86 / 2.68 / 1.57
-    * - 48,000 C3D4, plastic
-      - 13.5 / 7.19 / 3.65 / 2.03
-      - 16.3 / 8.57 / 4.42 / 2.38
-      - 32.6 / 18.7 / 11.8 / 8.24
-      - 21.7 / 11.2 / 6.06 / 3.31
-    * - 6,000 C3D10M, plastic
-      - 7.09 / 3.69 / 1.95 / 1.11
-      - 9.96 / 5.19 / 2.79 / 1.65
-      - 30.8 / 17.5 / 10.9 / 7.57
-      - 23.5 / 12.4 / 6.56 / 3.64
-    * - two sheets of S4R in contact
-      - 50 / 29.3 / 15.6 / 9.46
-      - 64.3 / 37.2 / 19.6 / 12.7
-      - 163 / 86.6 / 47.7 / 34.3
-      - 33.4 / 18 / 10.5 / 6
-    * - F-28 section, early flight
-      - 263 / 137 / 74.2 / 41
-      - 409 / 217 / 114 / 61.8
-      - 242 / 141 / 80.7 / 52
-      - 165 / 97.4 / 48.9 / 30.5
+      - 168 (166-172)
+      - 181 (178-187)
+      - 94.9 (93.8-97.7)
+      - 0.57
+      - 1.11
+      - 0.63
+    * - ten sheets of S4R in contact
+      - 51.8 (50.7-53.4)
+      - 65.6 (64.6-66)
+      - 33.9 (31.9-36.8)*
+      - 0.65
+      - 0.93
+      - 0.61
     * - two tied sheets of S4
-      - 95.7 / 59.5 / 32.3 / 21.3
-      - 144 / 84.3 / 43.6 / 25.8
-      - 63.5 / 33.6 / 19.3 / 13.3
-      - 49.6 / 26.2 / 14.4 / 8.03
-    * - F-28 section, crush
-      - - / - / - / -
-      - - / - / - / -
-      - 246 / 142 / 82.2 / 53.1
-      - 173 / 93.8 / 51.9 / 32.2
+      - 102 (99.5-110)
+      - 146 (145-160)*
+      - 52.1 (50.1-53.2)
+      - 0.51
+      - 1.14
+      - 0.58
 
-Three repetitions, all codes in turn within each; the tetrahedra of the last column were timed again on their own after a later change. The sheets in contact and the
-F-28 section were timed again on another day, with Abaqus on 8 threads beside them (first table; its times on 1 to 4 threads are the older ones), after the loops of
-:ref:`compiled-near-pairs`. crashproof then also had the contact between the free edges and the bulk viscosity of the shells, which "Before" had not; the table below compares equal models. A few of the single runs were disturbed by the other jobs (the large upper ends), so the table gives medians.
+**Where Abaqus is faster, and why.** For all solids, the laminate, the small model and ``S4R``, flowing ``S4R`` on one thread excepted, where both take the same time. Number and time of the increments are measured; what Abaqus does inside is known
+only from its documentation.
 
-**Tetrahedra in vector loops and the closer time step**, measured later on 1 and 4 threads (four cores of the same kind of node, three repetitions, the hexahedra five; other jobs kept the load of the node at 20 to 25,
-so compare within this table only). "Before" is the state of the tables above, "option" is :func:`~crashproof.explicit.step_bound.set_step_bound` (:ref:`closer-time-step`).
+- **Time step of solids and laminates: the larger cause for each of them.** crashproof makes 1.72 times as many increments for ``C3D8R``, 1.65 for ``C3D4``, 2.15 for ``C3D10M`` and 1.58 for the laminate. ``Hex8R`` takes the length of
+  Flanagan and Belytschko (1981), `V/\sqrt{2\sum|\boldsymbol b_I|^2}`, which is `h/\sqrt 3` for a cube; the step of Abaqus is that of `h` within 1 %, with the same factor 0.9 and bulk viscosity. The tetrahedra have Cauchy-Schwarz bounds
+  (:doc:`solids`), and the laminate the thickness-weighted `A_{11}` of its plies without their angles (:doc:`composites`). Closer bounds exist as an option, off by default (:ref:`closer-time-step`), see the table below. The rest is not in the single element, whose exact
+  frequency the option takes for ``C3D8R`` and ``C3D4``; we suppose that it is the global estimate that the documentation of Abaqus describes.
+- **Precision: the larger part of the time per increment.** The blocks of the crash solver exist in double precision only. On one thread single precision makes an increment of Abaqus 1.5 to 1.8 times faster for ``C3D8R``, ``C3D10M``, the laminate and elastic
+  shells, 1.2 times for ``C3D4`` and hardly for flowing shells. Against its double precision crashproof needs 0.3 to 0.97 of the time per increment on one thread and up to 1.14 on eight, in all cases but the small one. In the coupon solver single precision gains nothing on the CPU
+  (``verif/crash/cpu_abaqus/precision.py``: ``fp64`` 21-24, ``fp32`` 30-33 ms), because its loops take one element at a time; it can pay only where it doubles the lanes of a vector.
+- **Threads.** From one to eight threads crashproof gains a factor of 4.8 to 6.8 in the cases with 6,000 elements or more, Abaqus 4.8 to 7.5, and more than crashproof in all of them but the tied sheets. This is why the ratios on eight threads are
+  the worse ones, most of all for the tetrahedra. Which part of the increment stays behind was not examined.
+- **Geometry of S4R.** ``Shell4`` computes its geometry, hourglass control and forces one element at a time; only the plastic points go through a vector loop. An elastic increment of 40,000 elements on one thread spends 16.1 of its 18.8 ms in these loops, where Abaqus needs 14.2 ms for everything.
+- **Small models.** With 1,000 elements on 8 threads the loops over the elements take 0.15 of 0.31 ms, those over the nodes, on one thread below 4,096 nodes, 0.07 and the calls from Python 0.08; the last two alone are three quarters of the whole increment of Abaqus (0.20 ms).
 
-.. list-table:: Median milliseconds per increment on 1 / 4 threads
+.. list-table:: Standard step / option
     :header-rows: 1
 
     * - Case
-      - Abaqus single
-      - Abaqus double
+      - Increment over that of Abaqus
+      - ms per increment, 8 threads
+      - 1 thread
+      - Same model time over Abaqus single, 8 threads
+      - 1 thread
+    * - 46,656 C3D8R, elastic
+      - 0.58 / 0.70
+      - 3.34 / 4.35
+      - 18.4 / 23.6
+      - 2.29 / 2.46
+      - 2.15 / 2.27
+    * - 46,656 C3D8R, plastic
+      - 0.58 / 0.70
+      - 4.1 / 4.83
+      - 24.3 / 29.7
+      - 2.42 / 2.35
+      - 2.27 / 2.29
+    * - 6,000 C3D10M, plastic
+      - 0.47 / 0.87
+      - 1.4 / 1.77
+      - 6.89 / 8.67
+      - 2.68 / 1.81
+      - 1.96 / 1.33
+    * - 10,000 S4R, 8 plies, Hashin damage
+      - 0.63 / 0.85
+      - 1.89 / 1.87
+      - 10.7 / 10.4
+      - 2.32 / 1.71
+      - 2.09 / 1.51
+    * - 48,000 C3D4, plastic
+      - 0.61 / 0.70
+      - 2 / 2.26
+      - 9.54 / 10.8
+      - 1.60 / 1.56
+      - 1.08 / 1.05
+
+The option pays for ``C3D10M`` and the laminate. For ``C3D8R`` and ``C3D4`` each increment costs about as much more as the smaller number of increments saves.
+
+Abaqus is not faster for fully integrated shells (``S4``), flat or tied, nor for sheets in contact.
+
+**Two causes repaired** since the last comparison, at the same bits or to round-off (:ref:`compiled-vector-loops`): the rotation of the corotational ``Hex8R`` was iterated up to eight times where three or four are
+enough, and the points of ``Shell4`` filled five of eight lanes. "Before" and "now" ran in turn in the same session. The cases that the changes do not touch differ by -9 to +6 % in it, so the gains
+on 8 threads are not much above the scatter. On one thread, runs of the two versions right after each other gave 18, 10 and 14 % for the first three rows.
+
+.. list-table:: Milliseconds per increment on 8 / 1 threads
+    :header-rows: 1
+
+    * - Case
       - Before
       - Now
-      - Now, option
+      - Change
     * - 46,656 C3D8R, elastic
-      - 18.3 / 5.55
-      - 27.1 / 7.81
-      - 24.8 / 7.67
-      - 25.1 / 7.57
-      - 31.0 / 8.80
-    * - 48,000 C3D4, plastic
-      - 16.8 / 4.99
-      - 20.0 / 5.77
-      - 29.8 / 8.43
-      - 12.5 / 4.50
-      - 14.3 / 4.97
-    * - 6,000 C3D10M, plastic
-      - 8.82 / 2.61
-      - 12.6 / 5.00
-      - 32.7 / 11.8
-      - 8.09 / 2.77
-      - 11.1 / 4.07
-    * - 10,000 S4R, 8 plies, Hashin damage
-      - 10.2 / 3.08
-      - 15.7 / 4.45
-      - 13.0 / 4.32
-      - 13.1 / 4.30
-      - 13.2 / 4.11
+      - 3.8 / 21.1
+      - 3.34 / 18.4
+      - -12 % / -13 %
+    * - 46,656 C3D8R, plastic
+      - 4.61 / 26.2
+      - 4.1 / 24.3
+      - -11 % / -7 %
+    * - 40,000 S4R, plastic
+      - 8.07 / 52.7
+      - 6.98 / 45.3
+      - -13 % / -14 %
+    * - 1,000 S4R, plastic
+      - 0.36 / 1.22
+      - 0.338 / 1.09
+      - -6 % / -11 %
 
-.. list-table:: Increment over that of Abaqus, and time for the same model time over Abaqus single, 4 threads
-    :header-rows: 1
-
-    * - Case
-      - Increment
-      - Increment, option
-      - Time, before
-      - Time, now
-      - Time, option
-    * - 46,656 C3D8R, elastic
-      - 0.58
-      - 0.70
-      - 2.38
-      - 2.35
-      - 2.25
-    * - 48,000 C3D4, plastic
-      - 0.61
-      - 0.70
-      - 2.78
-      - 1.49
-      - 1.42
-    * - 6,000 C3D10M, plastic
-      - 0.47
-      - 0.87
-      - 9.70
-      - 2.27
-      - 1.79
-    * - 10,000 S4R, 8 plies, Hashin damage
-      - 0.63
-      - 0.85
-      - 2.21
-      - 2.20
-      - 1.56
-
-The option pays for ``C3D10M`` and the laminate. For ``C3D8R`` the bound with the hourglass control costs as much as the longer increment saves (on one thread 2.36 without and 2.41 with it), and
-for ``C3D4`` little is left. The remaining difference of the increments is not in the single element: its exact frequency is used for ``C3D8R`` and ``C3D4``.
-
-**Where Abaqus is faster, and why.** This list describes the state of the first two tables. The causes in crashproof are measured, by timers around the parts of the increment and by switching them. What Abaqus does inside is known only
-from its documentation, and the reasons on its side are inferred.
-
-- **Time step of solids.** ``C3D8R``: 0.58 of the increment of Abaqus. crashproof takes the length of Flanagan and Belytschko (1981), `V/\sqrt{2\sum|\boldsymbol b_I|^2}`,
-  which is `h/\sqrt 3` for a cube; the Abaqus step is that of `h` within 1 %, with the same factor 0.9 and bulk viscosity. The bound of the element alone
-  would allow 1.23 times ours for a cube at `\nu = 0.33` (`\omega^2 \le 8(\lambda \operatorname{tr}\boldsymbol G + 2\mu g_{max})/(\rho V^2)` with `\boldsymbol G = \sum \boldsymbol
-  b_I\boldsymbol b_I^T` and its largest eigenvalue `g_{max}`); the rest needs a look at more than one element. We suppose that this is the global estimate of
-  the Abaqus documentation. ``C3D4`` 0.61 and ``C3D10M`` 0.47 of the Abaqus increment: Cauchy-Schwarz bounds, see :doc:`solids`. On regular blocks of 1,728 ``C3D8R``, elastic and flowing, a factor of
-  1.72 on the increment stayed stable (energy balance unchanged, displacements of the flowing block within 6e-5), 1.90 did not. This says nothing about distorted meshes or contact, so nothing was changed there; the bound of the element is now an option.
-- **Time step of laminates.** 0.67 of Abaqus. crashproof uses the thickness-weighted `A_{11}` of the plies without their angles, as OpenRadioss does (see :doc:`composites`),
-  for the quasi-isotropic layup of the test 1.5 times the wave speed of the section. A factor of 1.48 and of 1.60 stayed stable on the flat sheet (displacements within 9e-4).
-- **Tetrahedra** (since then in vector loops, see above). Per increment 1.6 (``C3D4``) and 3.3 times (``C3D10M``) Abaqus. ``Tet4`` and ``Tet10M`` update one element and one point at a time. In a profile of one thread (some 20 samples
-  each, before the second power of the hardening law was removed) half of ``Tet4`` was powers and more than half of ``Tet10M`` the geometry of its points. The vector loop of ``Hex8R`` shows what is possible: 5 times less for the flowing hexahedron.
-- **Small models.** 0.12 ms per increment more than Abaqus with 1,000 elements: the calls from Python, 0.13 of 0.30 ms outside the element loop.
-- **Precision.** The blocks of the crash solver exist in double precision only, and the default of Abaqus is single, which gives Abaqus a factor of 1.4 to 1.7 per increment for
-  elastic shells and solids and for the F-28 section, 1.0 to 1.1 for flowing shells. Against its double precision crashproof needs 0.3 to 1.06 of the time per increment for all shells and hexahedra without contact, from 10,000
-  elements on; in single precision Abaqus is ahead by 1.2 (``S4R`` elastic, laminate) to 1.4 (``C3D8R``).
-
-Abaqus is not faster for fully integrated shells (``S4`` against ``Shell4FI``), flat, tied or in the F-28 section, nor for the sheets in contact: with 8 threads its default precision needs
-1.4 times as much per increment as crashproof in double precision on the F-28 section, its double precision 2.2 times.
-
-**Contacts and ties** no longer count among the causes. Milliseconds per increment before and after the loops of :ref:`compiled-near-pairs`, the same model and the same bits of the
-motion:
-
-.. list-table:: Contacts and ties on 1, 2, 4 and 8 threads
-    :header-rows: 1
-
-    * - Case
-      - Before
-      - After
-    * - two sheets of S4R in contact, whole increment
-      - 138 / 73.5 / 40.5 / 25.7
-      - 33.4 / 18 / 10.5 / 6
-    * - F-28 section, early flight, whole increment
-      - 245 / 248 / 81.4 / 56.9
-      - 165 / 97.4 / 48.9 / 30.5
-    * - F-28 section, crush, whole increment
-      - 241 / 138 / 81.1 / 55.4
-      - 173 / 93.8 / 51.9 / 32.2
-    * - TYPE25 of the crush alone
-      - 46 / - / 22.4 / 23.8
-      - 3.1 / - / 1.4 / 1.2
-    * - contact between edges of the crush alone
-      - 17.8 / - / 8.4 / 8.7
-      - 1.5 / - / 0.7 / 0.7
-    * - ties of the crush alone
-      - 17.6 / - / 7.3 / 5.2
-      - 13.8 / - / 5.2 / 3.4
-
-The times of the crush and of the parts leave out the search; it fell into the flight on 2 threads before the change (248 ms). With a margin of 4 mm a search comes about every 205 increments in the crush and every 550 in the flight. That of TYPE25 took 1.6 s and takes
-46 ms, 0.2 instead of 7.9 ms per increment of the crush; that of the edges takes 90 ms, 0.45 ms per increment, as before. Larger margins (tried up to 16 mm) save up to 0.3 ms per increment more, smaller ones cost: with 1 mm
-the edges alone need 1.6 ms.
-
-What is left on the F-28 section in flight, 30.5 ms on 8 threads and 161 ms on one: the shells 20.4 (124), the motion of the nodes and the sum of the element forces 4.3 (17), the ties
-3.0 (14), most of it access to the nodes of 56,000 segments in memory, the contacts with their edges 1.3 (4), penalty ties and gravity in torch 1.1 (1.9). The shells are now two thirds.
-
-**Reduced precision** exists only in the coupon solver (:class:`~crashproof.fused.FusedSolver`, ``precision``; ``verif/crash/cpu_abaqus/precision.py``), and on the CPU it gains
-nothing. 21,952 fully integrated hexahedra, half ccf3d and half J2, 8 threads: ``fp64`` 21-24 ms per increment, ``mixed`` 29-32 ms, ``fp32`` 30-33 ms, displacements off by
-6.5e-7 and 1.0e-6 of the largest after 80 increments. Until December 2026 ``fp64`` took 38-43 ms, because the polar decomposition met the slow path of ``pow``. These loops work on one element at a
-time; single precision can pay only where it doubles the lanes of a vector.
-
-**What the loops brought**, 8 threads, switched on and off in one process: nodal loops 62.1 to 48.5 ms (F-28), 1.7 to 0.21 ms (1,000 elements); ``Hex8R`` 28.7-33.8 to
-3.2-3.4 ms (elastic) and 17.8-20.4 to 3.7-3.8 ms (flowing); points of ``ShellQEPH`` 21.4-23.4 to 7.3-7.4 ms. Between versions: ``Tet4`` with the corotational
-update 78-97 to 7.4-8.5 ms, by a series in place of a power whose argument is next to one, the largest single factor found.
+**F-28 section** of the drop test in :doc:`explicit_verification` (152,161 S4, 176,411 nodes, general contact, ties; data CC-BY-4.0, DOI 10.5281/zenodo.7724227), measured earlier in December 2026 on 8 threads and
+not repeated here: 30.5 ms per increment in early flight, Abaqus 42.7 (single) and 66.4 (double), with 0.94 of its increment, so 0.76 of its time; 32.2 ms in the crush, timed from a restart, where Abaqus
+cannot start. Of the 30.5 ms the shells take 20.4, the nodes 4.3, the ties 3.0, the contacts 1.3, penalty ties and gravity 1.1.

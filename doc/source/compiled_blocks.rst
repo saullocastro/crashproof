@@ -339,12 +339,14 @@ On the CPU six parts of the increment have loops of their own besides the kernel
   ``solver.compiled_step = False`` keeps the torch operations.
 - **Hexahedra** (``csrc/fex_solid_v.h``). :class:`~crashproof.explicit.hex8r.Hex8R` with ``gradient='fb'`` and elastic or Johnson-Cook J2 points,
   without failure model and heating, takes 2, 4 or 8 elements at a time. The mean gradients come from the closed form of their
-  integrals (Flanagan and Belytschko 1981), the exact values that the torch reference gets from 2 x 2 x 2 points. Other settings run one element at a time.
+  integrals (Flanagan and Belytschko 1981), the exact values that the torch reference gets from 2 x 2 x 2 points. The rotation of the corotational update
+  is iterated until a step moves it by less than 1e-9; the error is squared in each step, so it is then below round-off. Other settings run one element at a time.
 - **Tetrahedra** (``csrc/fex_solid_pt_v.h``). :class:`~crashproof.explicit.tetpenta.Tet4` with both pressures and :class:`~crashproof.explicit.tetpenta.Tet10M`, for the same
   materials. The gradient vectors of ``Tet10M`` stay in the two factors of its projection, so that the sums over the nodes run once for each of the four functions
   of the projection. The time step is written with the forces, as for the hexahedra.
 - **Points of shells** (``csrc/fex_shell_pts.h``). ``Shell4``, ``ShellQEPH`` and ``Shell3`` with Johnson-Cook J2 plasticity update the points of
-  an element together, with the return of the compiled ``Shell4FI``. Their geometry and hourglass control stay as they are.
+  an element together, with the return of the compiled ``Shell4FI``. Their geometry and hourglass control stay as they are. ``Shell4`` hands over the points of eight
+  consecutive elements at once: five points of one element would leave three of eight lanes empty. An element has the same bits whatever elements are beside it.
 - **Damaged plies** (same file). The plies of a layered section with :class:`~crashproof.explicit.ply_damage.PlyDamage` (Hashin or Puck) go through
   their law together, bit for bit as one after the other. The law has some forty divisions, which take as long in a vector as one by one, so modes that have
   not started are left out. The other ply materials run one ply at a time.

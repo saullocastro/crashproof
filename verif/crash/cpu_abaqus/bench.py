@@ -172,6 +172,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('out')
     p.add_argument('--table', action='store_true')
+    p.add_argument('--others', type=float, default=.1, help='--table leaves out runs with more work of others than this, processors per core')
     p.add_argument('--one', help=argparse.SUPPRESS)
     p.add_argument('--cases', nargs='+', default=list(END))
     p.add_argument('--threads', nargs='+', type=int, default=[1, 2, 4, 8])
@@ -186,7 +187,7 @@ def main(argv=None):
     p.add_argument('--until', type=float, default=None, help='end time of the decks of --deck')
     a = p.parse_args(argv)
     if a.table:
-        return table(a.out)
+        return table(a.out, a.others)
     decks, starts = pairs(a.deck), pairs(a.restart)
     if a.one:
         a.margin = a.margin or 1.
@@ -236,11 +237,13 @@ def main(argv=None):
     shutil.rmtree(tmp)
 
 
-def table(path):
+def table(path, others=.1):
     r"""Medians and ranges of the time per increment, then the increments per unit of model time and the time for the same model time, over Abaqus single"""
     import numpy as np
     with open(path) as f:
         Q = [json.loads(ln) for ln in f]
+    every, Q = len(Q), [q for q in Q if sum(q.get('others', ())) < others]
+    print('%d of %d runs left out: other processes on the cores' % (every - len(Q), every))
     codes = list(dict.fromkeys(q['code'] for q in Q))
     val = {}
     for q in Q:

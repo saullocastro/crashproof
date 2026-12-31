@@ -279,8 +279,8 @@ Shell elements
       - the lists of the grid search of the GPU, pair for pair
     * - vector loops of ``Hex8R`` and of the points of ``Shell4``, ``ShellQEPH``, ``Shell3``; damaged plies
       - distorted blocks that flow, 60 increments, five settings of ``Hex8R``, three hardening laws with 3 and 9 points, 13 plies with Hashin and Puck damage through all modes; each instruction set and the
-        loop for one element (``tests/test_vector_loops.py``); against torch ``test_fused_solid.py``, ``test_fused_shell.py``, ``test_fused_shell3.py``
-      - the same bits for SSE2, AVX2 and AVX-512; plies: also those of the scalar loop; else 1e-10 or less from the loop for one element after 60 increments; 1e-12 or less from torch in the cases
+        loop for one element, and 25 ``Shell4`` in three orders, some of them deleted (``tests/test_vector_loops.py``); against torch ``test_fused_solid.py``, ``test_fused_shell.py``, ``test_fused_shell3.py``
+      - the same bits for SSE2, AVX2 and AVX-512, and for a ``Shell4`` whatever elements are beside it; plies: also those of the scalar loop; else 1e-10 or less from the loop for one element after 60 increments; 1e-12 or less from torch in the cases
         of one element
     * - compiled foams and honeycombs on ``Hex8R``, ``Hex8RAxes`` and ``Tet4``
         (:mod:`~crashproof.explicit.fused_solid`)
