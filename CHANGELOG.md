@@ -8,6 +8,14 @@ take the section "Unreleased".
 
 ### Notes for users of earlier versions of `main`
 
+- **`*NONSTRUCTURAL MASS` of Abaqus decks is read** for shells and solids: `TOTAL MASS` (in proportion to mass or volume), `MASS PER VOLUME` and `MASS PER AREA`. It was an unsupported keyword, left out with a warning with `strict=False`.
+  **Results of decks with it change**; the other forms are refused by name.
+- **The largest increment of `*DYNAMIC, EXPLICIT` (fourth entry of its data line) is an upper bound of the increment**, as in Abaqus. The reader ignored it without a message. **Results of Abaqus decks change where this entry is below the stable increment.**
+- **Chained ties run with the nodal time step** (`dt_nodal='interface'`, `crashproof.explicit.nodal_dt`). The stiffness of all ties was moved to the main nodes at once, so some of it stayed at nodes without a mass, the increment was zero and the
+  run did nothing. It now moves tie by tie, with the offsets of the whole chain. Models without a chain keep every bit.
+- **An increment of zero, or one that is not a number, stops the run with a message** that names the element, node or contact. `step()` returned without a step, for ever.
+- **`Thick` of `/PART` in Radioss decks is the virtual thickness of the Reference Guide: it counts for the gap of the interfaces only.** The reader gave it to the elements, with their mass and stiffness (a small model weighed 64 in place of 197 kg).
+  Mass, section and contact stiffness now follow the property (or the element card). On beams, trusses and springs, where it was ignored without a message, it takes the place of `sqrt(S)` in the gap. **Results of Radioss decks with `Thick` on a `/PART` change**; all others keep every bit.
 - **TYPE25 no longer creates energy when a sheet has contact on both sides.** The nodes of a sheet between two others took the side of one neighbour to the other and were pushed through it; three stacked sheets reached 20 times their
   kinetic energy, at any increment, while the energy balance looked right. **Results of models with the default law change where a node changes between two sheets, or two walls of a fold, that have no common node**: Radioss decks and models made by hand,
   with TYPE25 and TYPE24. Contact on one side of each sheet keeps every bit. Abaqus decks do not change: their law (`crossing='passage'`) never had the fault. The CUDA kernels have to be built anew.

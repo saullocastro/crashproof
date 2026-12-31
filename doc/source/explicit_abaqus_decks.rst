@@ -194,12 +194,15 @@ Supported keywords
     * - ``*DAMAGE INITIATION, CRITERION=QUADS`` + ``*DAMAGE EVOLUTION``
         (``BK``, ``POWER LAW``, mode independent)
       - :class:`~crashproof.explicit.cohesive.BilinearTractionSeparation`
+    * - ``*NONSTRUCTURAL MASS`` (``UNITS=TOTAL MASS``, ``MASS PER VOLUME``, ``MASS PER AREA``; ``DISTRIBUTION``) on shells and solids
+      - density of the elements, by the ratio of nonstructural to structural mass; ``MASS PER LENGTH``, beams, trusses, cohesive elements and
+        rigid bodies are errors
     * - ``*STEP``, ``*DYNAMIC, EXPLICIT``, ``*BULK VISCOSITY``, ``*FIXED MASS
         SCALING`` / ``*VARIABLE MASS SCALING`` (``DT``, ``BELOW MIN``)
       - ``T``, ``dt_factor`` (0.9 times ``SCALE FACTOR``, which does not change the stiffness of the general contact), bulk viscosity of
         the solids and, its linear part, of the shells, beams and trusses (0.06 and 1.2 without the keyword or its data line, times the factors of ``*SECTION
-        CONTROLS``, which beams do not use; :ref:`shell-bulk-viscosity`, :ref:`line-bulk-viscosity`), ``dt_min_target``; ``DIRECT USER CONTROL`` caps the
-        increment
+        CONTROLS``, which beams do not use; :ref:`shell-bulk-viscosity`, :ref:`line-bulk-viscosity`), ``dt_min_target``; ``DIRECT USER CONTROL`` and
+        the largest increment (fourth entry of ``*DYNAMIC, EXPLICIT``) cap the increment
     * - ``*BOUNDARY`` (dofs, ``ENCASTRE``, ``PINNED``, ``X/Y/ZSYMM``,
         ``X/Y/ZASYMM``; ``TYPE=DISPLACEMENT``, ``VELOCITY``), ``*AMPLITUDE``
         (``TABULAR``, ``SMOOTH STEP``)

@@ -118,7 +118,12 @@ def _impact(kind, tied_masses=True, T=4e-5, tie=True):
     dt0 = s.dt
     dts, pmax = [], 0
     while s.t < T and len(dts) < 20000:
-        s.step()
+        try:
+            s.step()
+        except RuntimeError as e:                         # an increment of zero stops the run and names the contact
+            assert not tied_masses and 'time increment is 0' in str(e) and 'contact' in str(e)
+            dts.append(0.)
+            break
         dts.append(s.dt)
         pmax = max(pmax, ct.npairs)
     return s, ct, imp, dt0, dts, pmax

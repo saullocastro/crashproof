@@ -1191,6 +1191,24 @@ Constraints, walls, loads and contact
         (``tests/test_tied.py``, ``tests/test_rbe.py``)
       - momentum ``F t`` and ``u = F t^2 / 2M`` to 1e-11 (before 2026-12-24 the first half step
         left these forces out)
+    * - virtual thickness ``Thick`` of ``/PART``
+      - deck with a plate of 1.5 mm and ``Thick`` 0.5: shells, their gap in ``/INTER/TYPE7``, ``TYPE25`` and ``/LINE/SURF``
+        (``tests/test_radioss_part_thick.py``)
+      - nodal masses, thickness and contact stiffness equal to the bit to those without it, gap from 0.5; meaning after the Reference
+        Guide, ``/PART``, not compared with a run of OpenRadioss
+    * - chained ties in the nodal time step
+      - three plates tied by hand in a chain, stiff springs on the upper one, five kinds of ties
+        (``tests/test_nodal_dt.py``)
+      - all stiffness arrives at nodes with a mass, to 1e-12; the largest stable increment is 1.09 to 2.5 times the rule, by bisection (before: increment zero)
+    * - largest increment of ``*DYNAMIC, EXPLICIT``
+      - seven strips and a bar, fourth entry 3e-7 s, with ``SCALE FACTOR`` 1 and 0.5; Abaqus/Explicit 2021
+        (``tests/test_abaqus_mass_increment.py``)
+      - 5000 increments of 3e-7 s in both programs; with the factor 0.5 the bound is not scaled (Abaqus takes 2.969e-7 s, half its stable increment)
+    * - ``*NONSTRUCTURAL MASS``
+      - six cantilevers (S4, S4R, S3R, C3D8R) with the three units, both distributions and two definitions on one set, from an initial velocity;
+        Abaqus/Explicit 2021 (``tests/test_abaqus_mass_increment.py`` checks the masses)
+      - total mass 1.97176e-5 t in both; tip deflection of the S4 within 1e-4 of its largest value, S3R 0.6 %, S4R 1.5 to 3.9 %, where the same
+        strips without the mass differ by 3.2 to 4.2 %. The single layer of C3D8R in bending differs by as much with as without it, so it checks the mass only
     * - chained ties
       - secondary node tied to a segment whose nodes are tied themselves, both orders of the ties,
         torch and compiled; Abaqus ``*TIE`` and OpenRadioss ``/INTER/TYPE2`` decks; free edge as no

@@ -44,7 +44,7 @@ from crashproof.explicit.joint_sum import start_joints
 from crashproof.explicit.rbe import link_ties
 from crashproof.explicit.section_shear import warn_shear_factor
 from crashproof.explicit import shell_viscosity
-from crashproof.explicit.short_increment import ShortIncrement
+from crashproof.explicit.short_increment import ShortIncrement, governing
 
 _EKEYS = ('ALLWK', 'ALLIE', 'ALLHG', 'ALLKE', 'ALLCT', 'ALLDMD', 'ALLPD', 'ALLCD')
 #: device-time mode: the increments between two host checks of the end time assume that the
@@ -610,6 +610,11 @@ class CrashSolver:
             the increment (``follows_dt``) :meth:`next_dt` is evaluated for a given one too, unless the caller has done it: the stiffness
             belongs to the increment that the model would take, not to one that was cut.
 
+        Raises
+        ------
+        RuntimeError
+            If the increment of the model is zero or not a number before the end time; the message names the element, node or contact.
+
         Notes
         -----
         Central differences with half-step velocities, as in :meth:`crashproof.solver.Solver.step`:
@@ -637,6 +642,10 @@ class CrashSolver:
             dt = self.next_dt()
             if dt < self._short.limit:
                 self._short.report(self, dt)
+            if not dt > 0. and self.t < self.model.T * (1 - 1e-12):          # the run would stand still without a word
+                g = governing(self)
+                raise RuntimeError('the time increment is %g at t = %.4g (increment %d), no step can be made. It is set by %s. %s'
+                                   % (dt, self.t, self.inc, g['what'], g['advice']))
         elif self._dt_at != self.inc and any(getattr(c, 'follows_dt', False) for c in self._dt_contacts()[0]):
             self.next_dt()                         # their stiffness depends on the increment of the model, not on the given one
         if self.t + dt > self.model.T * (1 - 1e-12):

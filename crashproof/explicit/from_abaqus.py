@@ -243,6 +243,87 @@ def _solid_volume(xe):
     raise ValueError(nen)
 
 
+def _nonstructural_mass(inp, rep, rigid_elems, X):
+    r"""Factor on the density of each element that ``*NONSTRUCTURAL MASS`` reaches, ``{element: 1 + m_n / m_s}``
+
+    ``m_s`` is the structural mass of the element (density of the material times the initial volume), ``m_n`` the sum of its nonstructural
+    masses: ``UNITS=TOTAL MASS`` in proportion to ``m_s`` (default) or to the volume, ``MASS PER VOLUME`` times the volume, ``MASS PER AREA``
+    times the area of shells. Everything else gets an error in the report."""
+    kws = [(kw, scope) for kw, scope in inp.model_data if kw.name == 'NONSTRUCTURAL MASS']
+    if not kws:
+        return {}
+    sec_of = {int(e): sec for sec in inp.sections for e in sec['elements']}
+
+    def density(sec, name):
+        kw = inp.materials.get(name)
+        d = None if kw is None else kw.option('DENSITY')
+        return 0. if d is None else d.floats(0)[0]
+
+    def structural(e):
+        r"""Mass, volume and area (0 for solids) of the element"""
+        sec, xe = sec_of[e], X[np.asarray(inp.conn[e], np.int64)]
+        kw = sec['kw']
+        if inp.etype[e] not in _SHELL_TYPES:
+            V = float(_solid_volume(xe[None])[0])
+            return density(sec, sec['material']) * V, V, 0.
+        a, b = (xe[2] - xe[0], xe[3] - xe[1]) if len(xe) == 4 else (xe[1] - xe[0], xe[2] - xe[0])
+        A = 0.5 * float(np.linalg.norm(np.cross(a, b)))
+        if kw.has('COMPOSITE'):
+            plies = [(_float(r[0]), r[2].upper() if len(r) > 2 else sec['material']) for r in map(_trim, kw.data) if r]
+        else:
+            plies = [((kw.floats(0) if kw.data else [0.])[0], sec['material'])]
+        return A * sum(t * density(sec, m) for t, m in plies), A * sum(t for t, _ in plies), A
+    data, extra = {}, {}
+    for kw, scope in kws:
+        rep.params(kw, ('ELSET', 'UNITS', 'DISTRIBUTION'))
+        units, dist = kw.pname('UNITS'), kw.pname('DISTRIBUTION') or 'MASS PROPORTIONAL'
+        if units not in ('TOTAL MASS', 'MASS PER VOLUME', 'MASS PER AREA'):
+            rep.error(kw, 'UNITS=%s not supported (TOTAL MASS, MASS PER VOLUME and MASS PER AREA are)' % units)
+            continue
+        if units == 'TOTAL MASS' and dist not in ('MASS PROPORTIONAL', 'VOLUME PROPORTIONAL'):
+            rep.error(kw, 'DISTRIBUTION=%s' % dist)
+            continue
+        if not kw.has('ELSET') or not kw.data or not kw.floats(0):
+            rep.error(kw, 'needs ELSET and a value')
+            continue
+        try:
+            els = sorted(set(int(e) for e in inp.elset(kw.pname('ELSET'), scope)))
+        except KeyError:
+            rep.error(kw, 'element set %s not defined' % kw.p('ELSET'))
+            continue
+        bad = sorted({inp.etype[e] for e in els if inp.etype[e] not in (_SHELL_TYPES if units == 'MASS PER AREA' else _SHELL_TYPES | _SOLID_TYPES)})
+        if bad or not els:
+            rep.error(kw, 'UNITS=%s on %s elements (%s)' % (units, ', '.join(bad) or 'no', 'shells only' if units == 'MASS PER AREA' else 'shells and solids only'))
+            continue
+        if any(e in rigid_elems for e in els):
+            rep.error(kw, 'on elements of a *RIGID BODY; give the mass to its reference node')
+            continue
+        if any(e not in sec_of for e in els):
+            rep.error(kw, 'on elements without a section')
+            continue
+        for e in els:
+            if e not in data:
+                data[e] = structural(e)
+        m = np.array([data[e] for e in els])
+        if not (m[:, 0] > 0.).all():
+            rep.error(kw, 'on elements without structural mass, which Abaqus does not allow')
+            continue
+        v = kw.floats(0)[0]
+        col = {'MASS PER VOLUME': 1, 'MASS PER AREA': 2}.get(units, 0 if dist == 'MASS PROPORTIONAL' else 1)
+        add = v * m[:, col] / (m[:, col].sum() if units == 'TOTAL MASS' else 1.)
+        f = v / m[:, 0].sum() if units == 'TOTAL MASS' and col == 0 else None          # one factor for all, free of round-off
+        for q, e in enumerate(els):
+            extra[e] = extra.get(e, 0.) + (add[q] / m[q, 0] if f is None else f)
+        rep.mapped(kw, 'mass %.6g on %d elements of mass %.6g (%s%s), as density of the elements: mass and rotary inertia, time increment and '
+                   'gravity follow' % (add.sum(), len(els), m[:, 0].sum(), units.lower(), ', ' + dist.lower() if units == 'TOTAL MASS' else ''))
+    out = {e: float('%.12g' % (1. + x)) for e, x in extra.items()}     # equal densities to round-off make one block
+    if out and min(out.values()) <= 0.:
+        e = min(out, key=out.get)
+        rep.error(kws[0][0], 'element %d is left with a mass of %.3g times its structural mass' % (inp.elem_ids[e][1], out[e]))
+        return {}
+    return out
+
+
 # ------------------------------------------------------------------------------------------
 # materials
 # ------------------------------------------------------------------------------------------
@@ -254,11 +335,12 @@ class _Materials:
         self.cache = {}
         self.adiabatic = False      # *DYNAMIC, EXPLICIT, ADIABATIC or *ADIABATIC in the step
         self.t0 = 0.                # initial temperature (*INITIAL CONDITIONS, TYPE=TEMPERATURE)
+        self.density_factor = 1.    # *NONSTRUCTURAL MASS on the elements of the next block
 
     def get(self, name, use, controls=None, where=None):
         r"""Material ``name`` for ``use`` in ``('shell', 'solid', 'cohesive')``; ``None`` if
         it cannot be built (error recorded)"""
-        key = (name, use, id(controls))
+        key = (name, use, id(controls), self.density_factor)
         if key in self.cache:
             return self.cache[key]
         kw = self.inp.materials.get(name)
@@ -285,7 +367,7 @@ class _Materials:
             self.rep.approx(d, 'temperature-dependent density: first value used')
         else:
             self.rep.mapped(d)
-        return d.floats(0)[0]
+        return d.floats(0)[0] * self.density_factor
 
     def _check_options(self, kw, used):
         if kw.option('USER MATERIAL') is not None:
@@ -407,7 +489,7 @@ class _Materials:
             v = [r for r in sh.data if _trim(r)]
             if len(v) > 1:
                 self.rep.approx(sh, 'temperature-dependent specific heat: first value used')
-            cp = sh.floats(0)[0]
+            cp = sh.floats(0)[0] / self.density_factor              # nonstructural mass takes no heat: rho c stays
             if ihf is not None:
                 vals = ihf.floats()
                 eta = vals[0] if vals else 0.9
@@ -1166,7 +1248,14 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
     directly, ``*VISCOELASTIC, TIME=PRONY`` and ``*MULLINS EFFECT`` ->
     :mod:`crashproof.explicit.hyperelastic`.
 
-    **Step.** One ``*STEP`` with ``*DYNAMIC, EXPLICIT``: time period -> ``T``; ``SCALE
+    **Nonstructural mass.** ``*NONSTRUCTURAL MASS`` on shells and solids (``ELSET``; ``UNITS=TOTAL MASS`` with both ``DISTRIBUTION``,
+    ``MASS PER VOLUME``, ``MASS PER AREA`` on shells) raises the density of its elements by `m_n / m_s`, the nonstructural over the structural
+    mass, so mass, rotary inertia, stable increment, bulk viscosity and gravity follow; `\rho c_p` of adiabatic heating does not change.
+    Several definitions on an element add up, each proportional to the mass without the others. A section with several densities becomes several blocks.
+    ``MASS PER LENGTH``, other elements, rigid bodies and elements without a structural mass are errors.
+
+    **Step.** One ``*STEP`` with ``*DYNAMIC, EXPLICIT``: time period -> ``T``; the fourth entry of the data line, the largest increment, is an
+    upper bound of the increment after ``SCALE FACTOR`` (automatic incrementation only; an error below the ``DT`` of a mass scaling); ``SCALE
     FACTOR`` times 0.9 -> ``dt_factor``; ``DIRECT USER CONTROL`` and ``FIXED TIME
     INCREMENTATION`` cap the increment (approximated); ``*FIXED MASS SCALING`` or ``*VARIABLE
     MASS SCALING`` with ``DT`` and ``TYPE=BELOW MIN`` (whole model) -> ``dt_min_target``;
@@ -1246,7 +1335,7 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
     bulk = (0.06, 1.2)
     T = 1.
     dt_factor = 0.9
-    dt_cap = None
+    dt_cap = dt_max = None
     dt_min_target = 0.
     if step is not None:
         dyn = [k for k in step['keywords'] if k.name == 'DYNAMIC']
@@ -1262,6 +1351,11 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
             T = v[1] if v[1] > 0 else T
             if k.has('SCALE FACTOR'):
                 dt_factor = 0.9 * float(k.p('SCALE FACTOR'))
+            if v[3] > 0 and not k.has('DIRECT USER CONTROL') and not k.has('FIXED TIME INCREMENTATION'):
+                dt_max, dyn_max = v[3], k
+                rep.mapped(k, 'largest increment %g' % dt_max)
+            elif v[3] > 0:
+                rep.ignored(k, 'fourth entry %g: the largest increment belongs to automatic incrementation only' % v[3])
             if k.has('DIRECT USER CONTROL') and v[0] > 0:
                 dt_cap = v[0]
                 rep.approx(k, 'DIRECT USER CONTROL: increment %g used as an upper bound' % v[0])
@@ -1302,6 +1396,10 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
                                    'mass added per element at every increment where the element '
                                    'time step is below DT)' % dt_min_target)
 
+    if dt_max is not None:
+        if dt_max < dt_min_target:
+            rep.error(dyn_max, 'largest increment %g below the DT %g of the mass scaling' % (dt_max, dt_min_target))
+        dt_cap = dt_max if dt_cap is None else min(dt_cap, dt_max)
     if step is not None and any(k.name == 'ADIABATIC' for k in step['keywords']):
         mats.adiabatic = True
     # initial temperatures (before the materials: their initial state)
@@ -1318,6 +1416,7 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
                 rigid_elems.update(inp.elset(kw.pname('ELSET'), scope).tolist())
             except KeyError:
                 pass
+    nonstructural = _nonstructural_mass(inp, rep, rigid_elems, X)      # element -> factor on the density
     has_section = np.zeros(inp.ne, bool)
     for si, sec in enumerate(inp.sections):
         kw = sec['kw']
@@ -1338,10 +1437,14 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
             rep.mapped(kw, 'elements of a rigid body')
             continue
         types = sorted(set(inp.etype[e] for e in els))
-        for et in types:
-            sel = np.array([e for e in els if inp.etype[e] == et], np.int64)
+        # one block for each element type and, with *NONSTRUCTURAL MASS, for each density
+        for et, factor in [(et, f) for et in types for f in sorted({nonstructural.get(int(e), 1.) for e in els if inp.etype[e] == et})]:
+            sel = np.array([e for e in els if inp.etype[e] == et and nonstructural.get(int(e), 1.) == factor], np.int64)
+            mats.density_factor = factor
             conn = np.array([inp.conn[e] for e in sel], np.int64)
             label = '%s%s:%s' % (sec['prefix'], kw.pname('ELSET'), et)
+            if label in info.blocks:
+                label += ' (density x %.6g)' % factor
             blk = _section_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, bulk,
                                  shell_ithick, c3d8, elem_seg_k, X, c3d10=c3d10,
                                  thickness_rule=thickness_rule, s4=s4)
@@ -1360,6 +1463,7 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
                 elem_block[int(e)] = (blk, r)
             if et in _SHELL_TYPES or et in ('B31', 'PIPE31', 'B32'):
                 rot[np.unique(conn)] = True
+    mats.density_factor = 1.
     for ctl in inp.section_controls.values():
         if id(ctl) in controls_used:
             continue
