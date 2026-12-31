@@ -43,10 +43,10 @@ import math
 import numpy as np
 import torch
 
-from ..hex8 import det3, polar_rotation
+from ..hex8 import det3
 from .determinism import index_add
 from .step_bound import point_solid
-from .hex8r import _adjugate, _voigt, _tensor, _stress_voigt, _rotate_sv
+from .hex8r import _adjugate, _rotation, _voigt, _tensor, _stress_voigt, _rotate_sv
 
 __all__ = ['Tet4', 'Tet10M', 'Penta6', 'external_faces', 'face_stiffness', 'brick_to_tet_penta',
            'box_mesh',
@@ -215,9 +215,9 @@ class _PointSolid:
         return torch.where(ok, dte, torch.full_like(dte, math.inf))
 
     # -----------------------------------------------------------------------------------------
-    def _frame(self, xe):
-        r"""Element rotation `R(F)` of the corner deformation gradient"""
-        return polar_rotation(self._corner_jacobian(xe) @ self.J0i)
+    def _frame(self, xe, act):
+        r"""Element rotation `R(F)` of the corner deformation gradient, the unit matrix for elements that are not active"""
+        return _rotation(self._corner_jacobian(xe) @ self.J0i, act)
 
     def _pressure_for_forces(self, p, act, W1):
         r"""Pressure (ne, ng) used in the forces; the identity here (see :class:`Tet4`)"""
@@ -256,8 +256,8 @@ class _PointSolid:
         H = H * actf[:, None, None, None]
         mat = self.material
         if self.stress_update == 'corotational':
-            Em = self._frame(xm)[:, None]
-            E1 = self._frame(x1)[:, None]
+            Em = self._frame(xm, act)[:, None]
+            E1 = self._frame(x1, act)[:, None]
             Hl = Em.transpose(-1, -2) @ H @ Em
             deps = _voigt(0.5 * (Hl + Hl.transpose(-1, -2)))
             sig_old = self.sig_loc
@@ -319,7 +319,7 @@ class _PointSolid:
         bbar1 = g1['B'].sum(1)
         ev = torch.diagonal(H, dim1=2, dim2=3).sum(-1)
         ev = (Wm * ev).sum(1) / Vm / dt
-        L = self.char_length(g=dict(B=g1['B'], W=W1))
+        L = torch.where(act, self.char_length(g=dict(B=g1['B'], W=W1)), torch.ones_like(V1))
         cs = self._c
         if self.bv_form == 'radioss':
             ad = torch.clamp(-ev, min=0.)

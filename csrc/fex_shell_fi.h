@@ -343,7 +343,7 @@ FEX_HD inline void fi_j2(const PSMat& M, const fexv::SolidMat* C, const double* 
         fi_flow<T, TAB>(M, C, tab, ep, h, sy0, H0);
     } else {
         smax = M.icc == 1 ? M.sig_max * h.q : T{} + M.sig_max;
-        pn0 = M.n == 1. ? ep : (any(ep > 0.) ? vpow(vmax(ep, T{}), M.n) : T{});
+        pn0 = M.n == 1. ? ep : (any(ep > 0.) ? vpow(vmax(ep, T{}), M.n) : T{} + (M.n == 0. ? 1. : 0.));
         sy0 = vmin((M.a + M.b * pn0) * h.q, smax);
     }
     const Mask yld = (sbt > sy0) & (ep < M.eps_max);

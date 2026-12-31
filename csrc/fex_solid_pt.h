@@ -270,6 +270,7 @@ FEX_HD inline bool pt_geom<6, 6>(int kind, const double* gt, const double x[6][3
 
 // pt_frame: rotation R of the corotational frame of element e (_PointSolid._frame).
 // Parameters:
+//   act  false: the unit matrix, the shape of a deleted element may have no rotation (hex_frame)
 //   x  (NEN, 3) nodal positions
 //   R  out, (9,) row-major, frame axes as columns
 // Notes:
@@ -278,7 +279,7 @@ FEX_HD inline bool pt_geom<6, 6>(int kind, const double* gt, const double x[6][3
 // References:
 //   tetpenta.py, _PointSolid._frame, _corner_jacobian (torch reference).
 template <int NEN>
-FEX_HD inline void pt_frame(const PtParams& P, const PtArrays& S, int e, const double x[NEN][3], double R[9]) {
+FEX_HD inline void pt_frame(const PtParams& P, const PtArrays& S, int e, bool act, const double x[NEN][3], double R[9]) {
     double C[9], F[9];
     if (P.kind == 2) {
         const double* dN0 = S.gt + 108;
@@ -293,6 +294,7 @@ FEX_HD inline void pt_frame(const PtParams& P, const PtArrays& S, int e, const d
             for (int k = 0; k < 3; k++) C[3 * i + k] = x[k + 1][i] - x[0][i];
     }
     matmul3(C, S.J0i + 9 * e, F);
+    if (!act) for (int k = 0; k < 9; k++) F[k] = k % 4 == 0 ? 1. : 0.;
     polar_rotation(F, R);
 }
 
@@ -413,8 +415,8 @@ FEX_HD inline void pt_element(const PtParams& P, const PtArrays& S, int e, doubl
     } else {
         double Em[9], E1[9];
         if (P.su == 0) {
-            pt_frame<NEN>(P, S, e, xm, Em);
-            pt_frame<NEN>(P, S, e, x1, E1);
+            pt_frame<NEN>(P, S, e, act, xm, Em);
+            pt_frame<NEN>(P, S, e, act, x1, E1);
         }
         for (int g = 0; g < NG; g++) {
             double* sg = S.sig + 6 * (NG * e + g);
@@ -539,7 +541,7 @@ FEX_HD inline void pt_element(const PtParams& P, const PtArrays& S, int e, doubl
     double ev = 0.;
     for (int g = 0; g < NG; g++) ev += Wm[g] * ((H[g][0] + H[g][4]) + H[g][8]);
     ev = ev / Vm / dt;
-    double L = pt_char_length<NEN, NG>(B1, W1, S.mfrac + NEN * e);
+    double L = act ? pt_char_length<NEN, NG>(B1, W1, S.mfrac + NEN * e) : 1.;
     double cs = P.cs, q;
     if ((P.bvf & 1) == 0) {
         double ad = -ev > 0. ? -ev : 0.;

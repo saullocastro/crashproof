@@ -329,8 +329,10 @@ class _BeamKinematics:
         x = (s.X0 + s.u)[c]
         d = x[:, 1] - x[:, 0]
         L = d.norm(dim=1)
-        e1 = d / L[:, None]
         Q = self.triad
+        meet = L < 1e-12 * self.Lold                # nodes at one place (removed beams): the last length and direction
+        L = torch.where(meet, self.Lold, L)
+        e1 = torch.where(meet[:, None], Q[:, 0], d / L[:, None])
         a = Q[:, 0]
         # swing: smallest rotation a -> e1, quaternion (sqrt((1 + c)/2), (a x e1) / (2 sqrt((1 + c)/2)))
         k = torch.cross(a, e1, dim=1)

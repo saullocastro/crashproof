@@ -1167,6 +1167,7 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
     constexpr bool FM = LAY == 3;               // point material with FLD criteria
     const PSMat& M = P.m;
     const int N = P.N, nsv = P.nsv;
+    const int64_t pe = (int64_t)N * e;   // first point of the element: 3 pe and nsv pe can exceed 32 bits
     double off_old = S.off[e];
     double off = off_old < 0.1 ? 0. : (off_old < 1. ? 0.8 * off_old : off_old);
     bool act = S.active[e] && (off > 0.);
@@ -1204,7 +1205,7 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
                 int n = 1;
                 while (k + n < N && P.grp[k + n] == P.grp[k]) n++;
                 PlySums R = {{sN[0], sN[1], sN[2]}, {sM[0], sM[1], sM[2]}, s33, sden, L.wpf, L.npf};
-                const long q = (long)N * e + k;
+                const int64_t q = pe + k;
                 S.plies(P.ply[P.grp[k]], n, nsv, P.zeta + k, P.wN + k, P.wM + k, t, de, dk, S.lc + q, S.ls + q, S.sig + 3 * q, S.sv + nsv * q, dt, lcA, R);
                 for (int i = 0; i < 3; i++) { sN[i] = R.sN[i]; sM[i] = R.sM[i]; }
                 s33 = R.s33; sden = R.sden; L.wpf = R.wpf; L.npf = R.npf;
@@ -1214,9 +1215,9 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
 #endif
             double zt = P.zeta[k] * t;
             double d[3] = {de[0] + zt * dk[0], de[1] + zt * dk[1], de[2] + zt * dk[2]};
-            double* sg = S.sig + 3 * (N * e + k);
-            double* sv = S.sv + nsv * (N * e + k);
-            const double c = S.lc[N * e + k], sn_ = S.ls[N * e + k];
+            double* sg = S.sig + 3 * (pe + k);
+            double* sv = S.sv + nsv * (pe + k);
+            const double c = S.lc[pe + k], sn_ = S.ls[pe + k];
             const PlyMat& Mp = P.ply[P.grp[k]];
             double dl[3], sl[3], sp[3], sn[3], svo[MAXSVL], sv1[MAXSVL];
             rot_strain(d, c, sn_, dl);
@@ -1263,13 +1264,13 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
         for (int k = 0; k < N; k++) {
             const double zt = P.zeta[k] * t;
             const double d[3] = {de[0] + zt * dk[0], de[1] + zt * dk[1], de[2] + zt * dk[2]};
-            double* sg = S.sig + 3 * (N * e + k);
-            double* sv = S.sv + nsv * (N * e + k);
+            double* sg = S.sig + 3 * (pe + k);
+            double* sv = S.sv + nsv * (pe + k);
             const double so[3] = {sg[0], sg[1], sg[2]};
             const double sv0[4] = {sv[0], sv[1], 0., X.therm ? sv[3] : 0.};   // start, for fm_flow
             double sn[3], dener, dmd, de33;
             bool yld;
-            const double ca = AN ? S.lc[N * e + k] : 1., sa = AN ? S.ls[N * e + k] : 0.;
+            const double ca = AN ? S.lc[pe + k] : 1., sa = AN ? S.ls[pe + k] : 0.;
             fm_point<AN>(M, F, S.fld, d, so, ca, sa, sv, dt, epsd, alpha, lc, N % 2 == 1 && k == N / 2, F.fw[k], sn, dener, dmd,
                      de33, yld, fwf, fcf);
             for (int i = 0; i < 3; i++) sg[i] = sn[i];
@@ -1304,8 +1305,8 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
     for (int k = k0; k < N; k++) {
         double zt = P.zeta[k] * t;
         double d[3] = {de[0] + zt * dk[0], de[1] + zt * dk[1], de[2] + zt * dk[2]};
-        double* sg = S.sig + 3 * (N * e + k);
-        double* sv = S.sv + nsv * (N * e + k);
+        double* sg = S.sig + 3 * (pe + k);
+        double* sv = S.sv + nsv * (pe + k);
         double so[3] = {sg[0], sg[1], sg[2]}, svo[MAXSV], sv1[MAXSV];
         for (int j = 0; j < nm; j++) { svo[j] = sv[j]; sv1[j] = sv[j]; }
         bool fold = false;
@@ -1570,10 +1571,11 @@ FEX_HD inline double dmg_dt_factor(const ShellParams& P, const ShellArrays& S, i
     gxx /= s; gyy /= s; gxy /= s;
     double C[6] = {0., 0., 0., 0., 0., 0.}, C0[6] = {0., 0., 0., 0., 0., 0.};
     const int N = P.N, nsv = P.nsv;
+    const int64_t pe = (int64_t)N * e;
     for (int k = 0; k < N; k++) {
         double q[4], q0[4];
-        ply_qd(P.ply[P.grp[k]], S.sv + nsv * (N * e + k), q, q0);
-        const double c = S.lc[N * e + k], sn = S.ls[N * e + k];
+        ply_qd(P.ply[P.grp[k]], S.sv + nsv * (pe + k), q, q0);
+        const double c = S.lc[pe + k], sn = S.ls[pe + k];
         rot_add_q(q, c, sn, P.wN[k], C);
         rot_add_q(q0, c, sn, P.wN[k], C0);
     }

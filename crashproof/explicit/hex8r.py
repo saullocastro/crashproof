@@ -158,6 +158,13 @@ def _adjugate(A):
                         torch.stack([d * h - e * g, b * g - a * h, a * e - b * d], -1)], -2)
 
 
+def _rotation(F, act):
+    r"""Rotation of the polar decomposition of ``F`` (ne, 3, 3), the unit matrix where ``act`` does not hold
+
+    A deleted element may be flat or have all nodes at one point: ``F`` is singular then."""
+    return polar_rotation(torch.where(act[:, None, None], F, torch.eye(3, dtype=F.dtype, device=F.device)))
+
+
 def _voigt(A):
     r"""Symmetric part of (..., 3, 3) tensors as ``11, 22, 33, 12, 23, 13``, engineering shear"""
     return torch.stack((A[..., 0, 0], A[..., 1, 1], A[..., 2, 2], A[..., 0, 1] + A[..., 1, 0],
@@ -772,11 +779,11 @@ class Hex8R:
         return torch.where(plastic, Ge, torch.full_like(Ge, G))
 
     # -----------------------------------------------------------------------------------------
-    def _frame(self, xe):
-        r"""Element frame `R(F) E_0` from the centre Jacobian"""
+    def _frame(self, xe, act):
+        r"""Element frame `R(F) E_0` from the centre Jacobian, `E_0` for elements that are not active"""
         J = torch.einsum('eai,aj->eij', xe, self.dN0)
         F = J @ self.J0ci
-        return polar_rotation(F) @ self.E0
+        return _rotation(F, act) @ self.E0
 
     def forces(self, s, dt):
         r"""Internal forces at the end of the increment
@@ -809,13 +816,13 @@ class Hex8R:
         H = H * act[:, None, None]
         mat = self.material
         if self.stress_update == 'corotational':
-            Em = self._frame(xm)
-            E1 = self._frame(x1)
+            Em = self._frame(xm, act)
+            E1 = self._frame(x1, act)
             Hl = Em.transpose(1, 2) @ H @ Em
             deps = _voigt(0.5 * (Hl + Hl.transpose(1, 2)))
             sig_old = self.sig_loc
         else:
-            E1 = self._frame(x1)
+            E1 = self._frame(x1, act)
             Wt = 0.5 * (H - H.transpose(1, 2))
             I3 = torch.eye(3, dtype=H.dtype, device=H.device).expand_as(H)
             dR = torch.linalg.solve(I3 - 0.5 * Wt, I3 + 0.5 * Wt)
@@ -853,7 +860,7 @@ class Hex8R:
         rho0 = mat.rho
         rho = rho0 * self.V0 / V1s
         ev = torch.diagonal(H, dim1=1, dim2=2).sum(1) / dt
-        L = self.char_length(x1, b1, V1s)
+        L = torch.where(act, self.char_length(x1, b1, V1s), torch.ones_like(V1s))
         cs = self._c
         if self.bv_form == 'radioss':
             ad = torch.clamp(-ev, min=0.)

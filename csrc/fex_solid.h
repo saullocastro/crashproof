@@ -1922,13 +1922,14 @@ FEX_HD inline double hex_char_length(int len, const double x[8][3], const double
 
 // hex_frame: element frame of the positions x (Hex8R._frame).
 // Parameters:
+//   act false: E0, the shape of a deleted element may have no rotation (flat, nodes at one point)
 //   x   (8, 3) positions;  Ef  out, (9,) row-major, frame axes as columns
 // Notes:
 //   Ef = R(F) E0, F = J(0) J0(0)^-1 the deformation gradient at the centre, R(F) its rotation
 //   (polar_rotation) and E0 the initial frame.
 // References:
 //   hex8r.py, Hex8R._frame (torch reference).
-FEX_HD inline void hex_frame(const HexArrays& S, int e, const double x[8][3], double Ef[9]) {
+FEX_HD inline void hex_frame(const HexArrays& S, int e, bool act, const double x[8][3], double Ef[9]) {
     double J[9], F[9], R[9];
     for (int i = 0; i < 3; i++)
         for (int j = 0; j < 3; j++) {
@@ -1937,6 +1938,7 @@ FEX_HD inline void hex_frame(const HexArrays& S, int e, const double x[8][3], do
             J[3 * i + j] = s;
         }
     matmul3(J, S.J0ci + 9 * e, F);
+    if (!act) for (int k = 0; k < 9; k++) F[k] = k % 4 == 0 ? 1. : 0.;
     polar_rotation(F, R);
     matmul3(R, S.E0 + 9 * e, Ef);
 }
@@ -2167,8 +2169,8 @@ FEX_HD inline void hex_element(const HexParams& P, const HexArrays& S, int e, do
     double* sloc = S.sig_loc + 6 * e;
     if (P.su == 0) {
         double Em[9], T1[9], Hl[9];
-        hex_frame(S, e, xm, Em);
-        hex_frame(S, e, x1, E1);
+        hex_frame(S, e, act, xm, Em);
+        hex_frame(S, e, act, x1, E1);
         // Em^T H Em
         for (int i = 0; i < 3; i++)
             for (int j = 0; j < 3; j++) T1[3 * i + j] = Em[i] * H[j] + Em[3 + i] * H[3 + j] + Em[6 + i] * H[6 + j];
@@ -2178,7 +2180,7 @@ FEX_HD inline void hex_element(const HexParams& P, const HexArrays& S, int e, do
         voigt_sym(Hl, deps);
         for (int i = 0; i < 6; i++) sold[i] = sloc[i];
     } else {
-        hex_frame(S, e, x1, E1);
+        hex_frame(S, e, act, x1, E1);
         double A[9], B[9], Ai[9], dR[9], T[9], Sr[9];
         for (int i = 0; i < 3; i++)
             for (int j = 0; j < 3; j++) {
@@ -2229,7 +2231,7 @@ FEX_HD inline void hex_element(const HexParams& P, const HexArrays& S, int e, do
     // bulk viscosity
     double rho = M.rho * S.V0[e] / V1s;
     double ev = (H[0] + H[4] + H[8]) / dt;
-    double L = hex_char_length(P.len, x1, b1, V1s);
+    double L = act ? hex_char_length(P.len, x1, b1, V1s) : 1.;
     double cs = P.cs, q;
     if ((P.bvf & 1) == 0) {
         double ad = -ev > 0. ? -ev : 0.;
@@ -2832,13 +2834,14 @@ FEX_HD inline void tsh_geom(const TshParams& P, const double x[8][3], TshGeom& g
 
 // tsh_frame: element frame of the centre Jacobian J (TShell8._frame).
 // Parameters:
-//   J  (9,) centre Jacobian;  Ef  out, (9,) row-major, frame axes as columns
+//   act  false: E0, as hex_frame;  J  (9,) centre Jacobian;  Ef  out, (9,) row-major, frame axes as columns
 // Notes: Ef = R(J J0^-1) E0, R the rotation of the polar decomposition; as hex_frame.
 // References:
 //   tshell.py, TShell8._frame (torch reference).
-FEX_HD inline void tsh_frame(const TshArrays& S, int e, const double* J, double* Ef) {
+FEX_HD inline void tsh_frame(const TshArrays& S, int e, bool act, const double* J, double* Ef) {
     double F[9], R[9];
     matmul3(J, S.J0ci + 9 * e, F);
+    if (!act) for (int k = 0; k < 9; k++) F[k] = k % 4 == 0 ? 1. : 0.;
     polar_rotation(F, R);
     matmul3(R, S.E0 + 9 * e, Ef);
 }
@@ -2961,8 +2964,8 @@ FEX_HD inline void tsh_element(const TshParams& P, const TshArrays& S, int e, do
     double actf = act ? 1. : 0.;
     double Vms = act ? gm.V : 1., V1s = act ? g1.V : 1.;
     double Em[9], E1[9];
-    tsh_frame(S, e, gm.J, Em);
-    tsh_frame(S, e, g1.J, E1);
+    tsh_frame(S, e, act, gm.J, Em);
+    tsh_frame(S, e, act, g1.J, E1);
     double H[9], T1[9], Hl[9];
     for (int i = 0; i < 3; i++)
         for (int j = 0; j < 3; j++) {
@@ -3045,7 +3048,7 @@ FEX_HD inline void tsh_element(const TshParams& P, const TshArrays& S, int e, do
     // bulk viscosity
     double rho = M.rho * S.V0[e] / V1s;
     double ev = (H[0] + H[4] + H[8]) / dt;
-    double L = tsh_char_length(P, x1, g1.b, V1s);
+    double L = act ? tsh_char_length(P, x1, g1.b, V1s) : 1.;
     double ad = -ev > 0. ? -ev : 0.;
     double q = rho * ad * L * (P.b_quad * P.b_quad * ad * L + P.b_lin * P.cs) * actf;
     double dvd = bv_work(P.ero >= 2, S.evd, P.ne, e, q, ev, dt, gm.V, actf);
@@ -3236,15 +3239,16 @@ FEX_HD inline double tet_char_length(const double b[4][3], double W, const doubl
 
 // tet_frame: rotation R of the corotational frame of Tet4 (_PointSolid._frame).
 // Parameters:
-//   x  (4, 3) positions;  R  out, (9,) row-major, frame axes as columns
+//   act  false: the unit matrix, as hex_frame;  x  (4, 3) positions;  R  out, (9,) row-major, frame axes as columns
 // Notes: rotation of the polar decomposition of C J0^-1, C with the columns x_k - x_0.
 // References:
 //   tetpenta.py, _PointSolid._frame (torch reference).
-FEX_HD inline void tet_frame(const TetArrays& S, int e, const double x[4][3], double R[9]) {
+FEX_HD inline void tet_frame(const TetArrays& S, int e, bool act, const double x[4][3], double R[9]) {
     double C[9], F[9];
     for (int i = 0; i < 3; i++)
         for (int k = 0; k < 3; k++) C[3 * i + k] = x[k + 1][i] - x[0][i];
     matmul3(C, S.J0i + 9 * e, F);
+    if (!act) for (int k = 0; k < 9; k++) F[k] = k % 4 == 0 ? 1. : 0.;
     polar_rotation(F, R);
 }
 
@@ -3300,8 +3304,8 @@ FEX_HD inline void tet_element(const TetParams& P, const TetArrays& S, int e, do
     double* sloc = S.sig_loc + 6 * e;
     if (P.su == 0) {
         double Em[9], T1[9], Hl[9];
-        tet_frame(S, e, xm, Em);
-        tet_frame(S, e, x1, E1);
+        tet_frame(S, e, act, xm, Em);
+        tet_frame(S, e, act, x1, E1);
         for (int i = 0; i < 3; i++)
             for (int j = 0; j < 3; j++) T1[3 * i + j] = Em[i] * H[j] + Em[3 + i] * H[3 + j] + Em[6 + i] * H[6 + j];
         for (int i = 0; i < 3; i++)
@@ -3370,7 +3374,7 @@ FEX_HD inline void tet_element(const TetParams& P, const TetArrays& S, int e, do
     double rho = M.rho * S.V0[e] / V1;
     double ev = (H[0] + H[4] + H[8]);
     ev = (Wm * ev) / Vm / dt;
-    double L = tet_char_length(b1, W1, S.mfrac + 4 * e);
+    double L = act ? tet_char_length(b1, W1, S.mfrac + 4 * e) : 1.;
     double cs = P.cs, q;
     if ((P.bvf & 1) == 0) {
         double ad = -ev > 0. ? -ev : 0.;

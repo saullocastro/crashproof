@@ -27,7 +27,7 @@ import numpy as np
 import torch
 
 from ..hex8 import NXI, NETA, NZETA, polar_rotation, det3, shape_tables
-from .hex8r import hourglass_vectors, _adjugate, _tensor, _stress_voigt
+from .hex8r import hourglass_vectors, _adjugate, _rotation, _tensor, _stress_voigt
 from .hex8r import Hex8R
 from .determinism import index_add
 
@@ -422,9 +422,9 @@ class TShell8:
         Ji = adj / torch.where(d0 > 0, d0, torch.ones_like(d0))[:, None, None]  # dxi_k/dx_j
         return dict(J=J, b=b, V=V, Vk=Vk, gam=gam, Ji=Ji)
 
-    def _frame(self, J):
-        r"""Element frame `R(F) E_0` from the centre Jacobian"""
-        return polar_rotation(J @ self.J0ci) @ self.E0
+    def _frame(self, J, act):
+        r"""Element frame `R(F) E_0` from the centre Jacobian, `E_0` for elements that are not active"""
+        return _rotation(J @ self.J0ci, act) @ self.E0
 
     def _bending(self, g, E, vl):
         r"""Curvature-like rates: the in-plane block of `L_h` (ne, 2, 2) of the local nodal
@@ -594,7 +594,7 @@ class TShell8:
         actf = act.to(self.dtype)
         Vms = torch.where(act, gm['V'], torch.ones_like(gm['V']))
         V1s = torch.where(act, g1['V'], torch.ones_like(g1['V']))
-        Em, E1 = self._frame(gm['J']), self._frame(g1['J'])
+        Em, E1 = self._frame(gm['J'], act), self._frame(g1['J'], act)
         # strain increments at the points (mid-increment geometry, corotational frame)
         H = torch.einsum('eai,eaj->eij', du, gm['b']) / Vms[:, None, None]
         Hl = Em.transpose(1, 2) @ H @ Em * actf[:, None, None]
@@ -638,7 +638,7 @@ class TShell8:
         # bulk viscosity (constant part)
         rho = mat.rho * self.V0 / V1s
         ev = torch.diagonal(H, dim1=1, dim2=2).sum(1) / dt
-        L = self.char_length(x1, g1['b'], V1s)
+        L = torch.where(act, self.char_length(x1, g1['b'], V1s), torch.ones_like(V1s))
         ad = torch.clamp(-ev, min=0.)
         q = rho * ad * L * (self.b_quad ** 2 * ad * L + self.b_lin * self._c) * actf
         if self.bv_energy == 'trapezoid':

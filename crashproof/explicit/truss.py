@@ -239,6 +239,7 @@ class Truss:
         x = (s.X0 + s.u)[self.c]
         d = x[:, 1] - x[:, 0]
         L = d.norm(dim=1)
+        L = torch.where(L < 1e-12 * self.Lold, self.Lold, L)      # nodes at one place (removed trusses): the last length
         dL = L - self.Lold
         de = 2. * dL / (L + self.Lold)
         E, act = self.E, self.active
