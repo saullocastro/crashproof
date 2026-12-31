@@ -247,6 +247,9 @@ take the section "Unreleased".
 
 ### Fixed
 
+- **A deleted solid that was pressed flat made the forces of its nodes NaN**, and with them the whole model (`Hex8R`, `Tet4`, `Tet10M`, `Penta6`, `TShell8`; in the torch, CPU and CUDA versions). An eroded element goes on moving
+  with its nodes; when it had no volume left, the rotation of its axes could not be found and zero stress times NaN was added to nodes that living elements share. Deleted elements now keep the unit rotation. Results of runs that did not
+  end in NaN keep every bit, and the step costs the same.
 - The page of the fuselage drop test has new numbers of the small crush model, run with the repaired ties and contact law: plate stopped at 47 ms (was 23; Abaqus 44.5), plastic work 4245 J (4039; Abaqus 4215). Its runs now go to 80 ms, as 36 ms
   no longer hold the whole crush. The numbers of the whole fuselage are still of runs before these repairs, and the page says so.
 - **`set_step_bound` failed with an `AttributeError` for a solid whose material has a failure model** (`FailureMaterial`). The wrapped material now decides, as the documentation says.

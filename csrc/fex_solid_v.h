@@ -210,8 +210,8 @@ inline void phys_v(const HexParams& P, const V* a, const V y[3][4], V o[3][4]) {
     }
 }
 
-// frame_v: element frame (hex_frame).
-inline void frame_v(const HexArrays& S, int e, int nl, const V x[8][3], V* E) {
+// frame_v: element frame (hex_frame), E0 where the mask on does not hold.
+inline void frame_v(const HexArrays& S, int e, int nl, VI on, const V x[8][3], V* E) {
     V J[9], C[9], F[9], R[9];
     for (int i = 0; i < 3; i++) {
         const V p = x[6][i] - x[0][i], q = x[2][i] - x[4][i], r = x[1][i] - x[7][i], s = x[5][i] - x[3][i];
@@ -221,6 +221,7 @@ inline void frame_v(const HexArrays& S, int e, int nl, const V x[8][3], V* E) {
     }
     for (int k = 0; k < 9; k++) C[k] = vget(S.J0ci + 9L * e + k, 9, nl);
     mul3v(J, C, F);
+    for (int k = 0; k < 9; k++) F[k] = sel(on, F[k], V{} + (k % 4 == 0 ? 1. : 0.));
     polar_v(F, R);
     for (int k = 0; k < 9; k++) C[k] = vget(S.E0 + 9L * e + k, 9, nl);
     mul3v(R, C, E);
@@ -306,11 +307,11 @@ inline void hex_batch(const HexParams& P, const HexArrays& S, int e, int nl, dou
             H[3 * i + j] = s * iVm;
         }
     V E1[9], d[6], so[6], sn[6];
-    frame_v(S, e, nl, x1, E1);
+    frame_v(S, e, nl, on, x1, E1);
     double *sig = S.sig + 6L * e, *slo = S.sig_loc + 6L * e;
     if (P.su == 0) {                                    // Em^T H Em, stress in the element axes
         V Em[9], A[9], Hl[9];
-        frame_v(S, e, nl, xm, Em);
+        frame_v(S, e, nl, on, xm, Em);
         for (int i = 0; i < 3; i++)
             for (int j = 0; j < 3; j++) A[3 * i + j] = Em[i] * H[j] + Em[3 + i] * H[3 + j] + Em[6 + i] * H[6 + j];
         mul3v(A, Em, Hl);
@@ -360,7 +361,7 @@ inline void hex_batch(const HexParams& P, const HexArrays& S, int e, int nl, dou
     }
     for (int i = 0; i < 6; i++) vput(sig + i, 6, nl, sel(on, Sg[i], vget(sig + i, 6, nl)));
     // bulk viscosity
-    const V rho = M.rho * vget(S.V0 + e, 1, nl) / Vs, ev = (H[0] + H[4] + H[8]) / dt, L = charlen_v(P.len, x1, b, Vs);
+    const V rho = M.rho * vget(S.V0 + e, 1, nl) / Vs, ev = (H[0] + H[4] + H[8]) / dt, L = sel(on, charlen_v(P.len, x1, b, Vs), one);
     const double cs = P.cs;
     V q;
     if ((P.bvf & 1) == 0) {
