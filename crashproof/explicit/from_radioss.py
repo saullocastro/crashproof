@@ -215,6 +215,15 @@ _HEX_FACES = np.array([[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [
                        [3, 0, 4, 7]])
 
 
+def _gap_segs(ctx):
+    r"""``ctx['shell_segs']`` with the thickness that counts for the gap of the interfaces: the element card, else
+    ``Thick`` of ``/PART`` (kept in ``ctx['gap_thick']``), else the property; stiffnesses are not touched"""
+    gt = ctx.get('gap_thick') or {}
+    if not gt:
+        return ctx['shell_segs']
+    return {p: (s[0], gt.get(p, s[1])) + tuple(s[2:]) for p, s in ctx['shell_segs'].items()}
+
+
 def surface_from_deck(deck, sid, ctx, _depth=0):
     r"""Contact surface ``/SURF`` of a deck as segments with their thickness, stiffness and elements
 
@@ -245,6 +254,7 @@ def surface_from_deck(deck, sid, ctx, _depth=0):
         raise RecursionError('/SURF nesting too deep')
     s = deck.surfaces[sid]
     typ = s['type'].upper()
+    faces = {'shell_segs': _gap_segs(ctx), 'brick_faces': ctx['brick_faces']}
     out = []
     if typ in ('PART', 'PART/EXT'):
         for p in s['ids']:
@@ -252,8 +262,8 @@ def surface_from_deck(deck, sid, ctx, _depth=0):
             if p <= 0:
                 raise NotImplementedError('/SURF/PART/%d: negative part identifier' % sid)
             for key in ('shell_segs', 'brick_faces'):
-                if p in ctx[key]:
-                    out.append(ctx[key][p])
+                if p in faces[key]:
+                    out.append(faces[key][p])
     elif typ == 'SURF':
         for k in s['ids']:
             if k <= 0:
@@ -264,7 +274,7 @@ def surface_from_deck(deck, sid, ctx, _depth=0):
         nodes = deck.node_index(np.where(rows[:, 4:5] > 0, rows[:, 1:5], rows[:, [1, 2, 3, 3]]))
         lookup = {}
         for key in ('shell_segs', 'brick_faces'):
-            for p, (sg, th, ks, blk, el) in ctx[key].items():
+            for p, (sg, th, ks, blk, el) in faces[key].items():
                 for i in range(len(sg)):
                     lookup.setdefault(tuple(sorted(set(sg[i].tolist()))), (th[i], ks[i], blk, el[i]))
         th, ks, elems = [], [], []
@@ -284,7 +294,7 @@ def surface_from_deck(deck, sid, ctx, _depth=0):
             if grp['type'].upper() not in ('SHEL', 'SH3N', 'SHELL'):
                 raise NotImplementedError('/%s/%s' % (typ, grp['type']))
             ids = set(int(i) for i in grp['ids'] if i > 0)
-            for p, (sg, th, ks, blk, el) in ctx['shell_segs'].items():
+            for p, (sg, th, ks, blk, el) in faces['shell_segs'].items():
                 eid = ctx['shell_eid'][p]
                 sel = np.array([int(e) in ids for e in eid], bool)
                 if sel.any():
@@ -516,7 +526,7 @@ def _node_shell_surface(nodes, ctx, name):
     sset = set(np.asarray(nodes).tolist())
     segs, th, ks, el = [], [], [], []
     n0 = 0
-    for pid, (sg, t, k, blk, e) in ctx['shell_segs'].items():
+    for pid, (sg, t, k, blk, e) in _gap_segs(ctx).items():
         sel = np.array([any(int(n) in sset for n in row) for row in sg], bool)
         if sel.any():
             segs.append(sg[sel])
@@ -531,7 +541,7 @@ def _node_shell_surface(nodes, ctx, name):
         sel = np.isin(cn, list(sset)).any(1)
         if sel.any():
             segs.append(cn[sel][:, [0, 1, 1, 1]])
-            th.append(np.sqrt(A[sel]))
+            th.append(np.full(int(sel.sum()), ctx['gap_1d'][pid]) if pid in ctx.get('gap_1d', {}) else np.sqrt(A[sel]))
             ks.append(E[sel] * np.sqrt(A[sel]))
             el.append((blk, np.nonzero(sel)[0], n0 + np.arange(sel.sum())))
             n0 += int(sel.sum())
@@ -684,9 +694,15 @@ def _one_d_blocks(deck, X, ctx, blocks, info, issue, mat_of):
     for parts, lines in unknown_blocks(deck, '/PROP'):
         if len(parts) >= 3 and parts[2].isdigit():
             props[int(parts[2])] = (parts[1].upper(), lines)
+    ctx['gap_1d'] = {}
     for kind, pid in elems:
         if pid not in deck.parts:
             raise ValueError('/%s/%d: part not defined' % (kind, pid))
+        thick = deck.parts[pid].get('Thick')
+        if thick:                                # virtual thickness: the gap of the interfaces only
+            ctx['gap_1d'][pid] = float(thick)
+            issue.note('/PART/%d: Thick %g is the size of the %s elements in the gap of the interfaces%s'
+                       % (pid, thick, kind, ' TYPE11 (not of nodes in other interfaces)' if kind == 'SPRING' else ''))
     rot = []
     if any(k == 'SPRING' for k, _ in elems):
         from crashproof.explicit.spring import springs_from_deck
@@ -819,7 +835,7 @@ def _lines_from_deck(deck, lid, ctx):
             if np.any(t <= 0):
                 raise NotImplementedError('/LINE/%s/%d: edges of solid faces' % (typ, lid))
             segs.append(sg)
-            th.append(np.c_[t, k / t])
+            th.append(np.c_[t, k / t])                # k / t: k = E t of the element is kept with Thick of /PART
         segs, th = np.concatenate(segs), np.concatenate(th)
         return Lines.from_shell_edges(segs, th[:, 0], th[:, 1], free_only=typ == 'EDGE',
                                       name=name, node_ids=ids)
@@ -835,6 +851,7 @@ def _lines_from_deck(deck, lid, ctx):
                 raise NotImplementedError('/LINE/PART/%d: springs of part %d (only /PROP/SPRING)'
                                           % (lid, p))
             edges.append(conn)
+            sz = ctx.get('gap_1d', {}).get(int(p), sz)            # Thick of /PART
             size.append(np.sqrt(A) if sz is None else np.full(len(conn), sz))
             kl.append(Lines.beam_stiffness(E, A) if kd != 'spring' else E)
             kind += [kd] * len(conn)
@@ -1610,7 +1627,11 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
     ``iplas = 1``), ``hm = hf = hr = 0.01``, ``dn = 0.015`` (QEPH), shear factor 5/6,
     ``Isolid`` 1, ``Iframe`` 1, ``h`` 0.1, ``qa`` 1.1, ``qb`` 0.05. ``N = 0`` (global
     integration) is replaced by ``n0_points`` points. ``/SHFRA/V4`` selects the ``'v4'`` frame of
-    the 4-node shells. Thickness: element card, else ``/PART`` ``Thick``, else the property.
+    the 4-node shells. Thickness: element card, else the property.
+    ``Thick`` of ``/PART`` is a virtual thickness (Reference Guide, ``/PART``): it replaces that of the property in
+    the gap of the interfaces and in the default search distance of ``/INTER/TYPE2``, where the element card gives
+    none; mass, section and contact stiffness (``E t``) do not see it. On beams, trusses and springs it takes the
+    place of ``sqrt(S)`` in the gap (springs: ``/INTER/TYPE11`` only).
     Materials: ``/MAT/ELAST`` (``LAW1``) and ``/MAT/PLAS_JOHNS`` (``LAW2``, both ``Iflag``
     forms, rate term, ``EPS_p_max`` erosion) through
     :mod:`crashproof.explicit.plane_stress` (shells) and :mod:`crashproof.explicit.solid_materials`
@@ -1933,7 +1954,7 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
 
     # --- element blocks, one per part ---
     blocks = []
-    ctx = {'shell_segs': {}, 'brick_faces': {}, 'shell_eid': {}, 'X0': X}
+    ctx = {'shell_segs': {}, 'brick_faces': {}, 'shell_eid': {}, 'gap_thick': {}, 'X0': X}
     part_nodes = {}
     for pid in sorted(deck.parts):
         part = deck.parts[pid]
@@ -2017,7 +2038,7 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
                         E, nu, rho, iplas=1 if iplas == 1 else 0, return_map=rmap, **f)
                 return mat
 
-            tprop = part.get('Thick') or prop['Thick']
+            tprop = prop['Thick']
             if ptyp in ('SHELL', 'SH_ORTH'):
                 mat, law = _mat(part['mat_ID'], 'shell')
                 if law in _ANISO and ptyp != 'SH_ORTH':
@@ -2130,6 +2151,10 @@ def model_from_radioss(starter_path, engine_path=None, strict=True, hg_energy='r
             rot[np.unique(conn)] = True
             ctx['shell_segs'][pid] = (segs, t.astype(float), mat.E * t, blk, np.arange(len(sel)))
             ctx['shell_eid'][pid] = el['id'][sel]
+            if part.get('Thick'):                # virtual thickness: the gap of the interfaces only
+                ctx['gap_thick'][pid] = np.where(el['thick'][sel] > 0, el['thick'][sel], part['Thick']).astype(float)
+                issue.note('/PART/%d: Thick %g counts for the gap of the interfaces only; the elements have the '
+                           'thickness %g of the property' % (pid, part['Thick'], tprop))
         elif kind in ('tetra4', 'tetra10', 'penta6'):
             blk = _tet_penta_block(kind, pid, part, prop, conn, X, defsol, _mat, _with_failure,
                                    issue, ctx)

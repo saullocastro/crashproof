@@ -1191,6 +1191,11 @@ Constraints, walls, loads and contact
         (``tests/test_tied.py``, ``tests/test_rbe.py``)
       - momentum ``F t`` and ``u = F t^2 / 2M`` to 1e-11 (before 2026-12-24 the first half step
         left these forces out)
+    * - virtual thickness ``Thick`` of ``/PART``
+      - deck with a plate of 1.5 mm and ``Thick`` 0.5: shells, their gap in ``/INTER/TYPE7``, ``TYPE25`` and ``/LINE/SURF``
+        (``tests/test_radioss_part_thick.py``)
+      - nodal masses, thickness and contact stiffness equal to the bit to those without it, gap from 0.5; meaning after the Reference
+        Guide, ``/PART``, not compared with a run of OpenRadioss
     * - chained ties
       - secondary node tied to a segment whose nodes are tied themselves, both orders of the ties,
         torch and compiled; Abaqus ``*TIE`` and OpenRadioss ``/INTER/TYPE2`` decks; free edge as no
