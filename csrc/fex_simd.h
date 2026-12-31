@@ -122,12 +122,12 @@ inline V vexp(V y) {
     return (V)((VI)p + ((VI)big << 52));
 }
 
-// vpow: a^n for a >= 0 (0 for a = 0, n > 0).
+// vpow: a^n for a >= 0 (0 for a = 0, n > 0; 1 for n = 0, as pow).
 // Notes: relative error about |n log a| 2e-16.
 // References: none.
 inline V vpow(V a, double n) {
     const VI pos = a > 1e-300;
-    return sel(pos, vexp(n * vlog(sel(pos, a, V{} + 1.))), V{});
+    return sel(pos, vexp(n * vlog(sel(pos, a, V{} + 1.))), V{} + (n == 0. ? 1. : 0.));
 }
 #endif
 

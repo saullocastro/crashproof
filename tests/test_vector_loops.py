@@ -200,6 +200,22 @@ def test_points_of_shells(kind, N):
         assert float(out[3][..., 0].max()) > 5e-3
 
 
+@pytest.mark.parametrize('kind', ['bt', 'qeph', 'tri', 'hex', 'tet4'])
+def test_constant_hardening(kind):
+    r"""Exponent n = 0, flow stress a + b also at zero plastic strain: the loop for one element and the vector loop agree"""
+    h = hardening(a=.3, b=.2, n=0., c=0.)
+    if kind in ('hex', 'tet4'):
+        X, conn = hexes()
+        mat = J2JohnsonCookSolid(E, NU, RHO, h)
+        blk = (lambda: Hex8R(conn, mat)) if kind == 'hex' else (lambda: Tet4(conn[:, [0, 1, 3, 4]], mat, stress_update='corotational'))
+    else:
+        X, conn = sheet()
+        blk = lambda: dict(bt=Shell4, qeph=ShellQEPH, tri=Shell3)[kind](conn[:, :3] if kind == 'tri' else conn, 1., J2JohnsonCookPlaneStress(E, NU, RHO, h))
+    a, b = run(blk(), X, 'scalar')[2], run(blk(), X, None)[2]
+    assert float(a[3][..., 0].max()) > 1e-3
+    assert float((a[0] - b[0]).abs().max()) < 1e-10 * float(a[0].abs().max())
+
+
 PLIES = {'hashin': lambda: PlyDamage(135., 9., .3, 5., 1.6e-6, HashinCriterion(2., 1.2, .06, .15, .08), (.012, .010, .0006, .0012)),
          'viscous': lambda: PlyDamage(135., 9., .3, 5., 1.6e-6, HashinCriterion(2., 1.2, .06, .15, .08, alpha=1.), (.012, .010, .0006, .0012),
                                       eta=(1e-3, 0., 2e-3, 1e-3), shear='tensor', dmax=.95, erosion='progressive'),
