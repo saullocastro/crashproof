@@ -1189,7 +1189,8 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
     :class:`~crashproof.explicit.tied.TiedType2`; ``*RELEASE`` -> released ends of the beams
     (:func:`crashproof.explicit.abaqus_beams.end_releases`); ``*MPC`` ``BEAM``, ``TIE`` ->
     :class:`~crashproof.explicit.rbe.RBE2`; ``*FASTENER`` with its connector section and
-    behavior -> :class:`~crashproof.explicit.fastener.Fasteners` (``model.abaqus.fasteners``).
+    behavior -> :class:`~crashproof.explicit.fastener.Fasteners` (``model.abaqus.fasteners``); other ``CONN3D2``
+    connectors -> :class:`~crashproof.explicit.connector.Connectors`.
 
     **Contact.** ``*CONTACT`` (general contact) with ``*CONTACT INCLUSIONS, ALL EXTERIOR``
     -> one self-contact :class:`~crashproof.explicit.contact.Type25` over all shell, rigid and
@@ -1438,11 +1439,14 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
             r_ = _coupling_rot_ref(inp, kw, scope)
             if r_ is not None:
                 coupling_rot_refs.add(r_)
+    connector_nodes = {int(n) for e in range(inp.ne) if inp.etype[e] == 'CONN3D2' for n in inp.conn[e]}
     for sec in inp.sections:
         kw = sec['kw']
         if kw.name == 'ROTARY INERTIA':
             if all(n in rigid_by_ref for n in getattr(kw, '_rot_nodes', [])):
                 rep.mapped(kw, 'inertia of the rigid body')
+            elif all(inp.etype[e] == 'ROTARYI' for e in sec['elements']) and set(kw._rot_nodes) <= connector_nodes:
+                _point_inertia(kw, rot_inertia, rep, blocks)
             else:
                 rep.error(kw, 'rotary inertia on a node that is not a rigid-body reference node')
 
@@ -1547,7 +1551,7 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
                 blocks.append(fb)
                 info.fasteners[kw.pname('INTERACTION NAME') or 'FASTENER%d' % len(info.fasteners)] = fb
         elif nm in ('FASTENER PROPERTY', 'CONNECTOR BEHAVIOR'):
-            continue        # read by *FASTENER
+            continue        # read by *FASTENER and *CONNECTOR SECTION
         elif nm == 'MPC':
             from crashproof.explicit.rbe import RBE2
             rep.params(kw, ())
@@ -1590,10 +1594,13 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
 
     for sec in inp.sections:
         if sec['kw'].name == 'CONNECTOR SECTION' and not sec['kw'].actions:
-            rep.error(sec['kw'], 'connector elements outside *FASTENER not supported')
+            blk = _connectors(inp, sec, rep)
+            if blk is not None:
+                blocks.append(blk)
+                info.blocks[blk.abaqus_label] = blk
     for kw, scope, in_step in model_kws:
         if kw.name in ('FASTENER PROPERTY', 'CONNECTOR BEHAVIOR') and not kw.actions:
-            rep.ignored(kw, 'not used by a *FASTENER')
+            rep.ignored(kw, 'not used by a *FASTENER' if kw.name != 'CONNECTOR BEHAVIOR' else 'not used by a connector')
             for o in kw.options:
                 if not o.actions:
                     rep.ignored(o, 'option of an unused *%s' % kw.name)
@@ -2360,6 +2367,17 @@ def _gravity(inp, kw, r, els, amp, rep, blocks, elem_block, rigid, added, dt_min
         return []
     d = d / np.linalg.norm(d)
     bodies = [b for b in rigid if hasattr(b, 'icog')]
+    if els is not None:                                        # point masses of the set
+        points = {int(e) for e in els if inp.etype[int(e)] == 'MASS'}
+        added = np.zeros(inp.nn)
+        for sec in inp.sections:
+            if sec['kw'].name == 'MASS' and points:
+                for e in points.intersection(int(e) for e in sec['elements']):
+                    added[inp.conn[e]] += sec['kw'].floats()[0] if sec['kw'].data else 0.
+        if any(added[b.all_nodes()].any() if hasattr(b, 'all_nodes') else added[np.append(b.slaves, b.master)].any() for b in bodies):
+            rep.error(kw, 'GRAV on point masses of rigid bodies in the set %s' % r[0])
+            return []
+        els = [e for e in els if int(e) not in points]
     if els is not None and any(int(e) not in elem_block for e in els):
         rep.error(kw, 'GRAV on elements of rigid bodies or without mass in the set %s' % r[0])
         return []
@@ -2371,7 +2389,7 @@ def _gravity(inp, kw, r, els, amp, rep, blocks, elem_block, rigid, added, dt_min
             q = _Gravity(np.arange(inp.nn), int(i), g * d[i], amp, bodies)
         else:
             q = ElementGravity(blocks, inp.nn, int(i), g * d[i], amp,
-                               None if els is None else [elem_block[int(e)] for e in els], added if els is None else None)
+                               None if els is None else [elem_block[int(e)] for e in els], added if added.any() or els is None else None)
         blocks.append(q)
         out.append(q)
     return out
@@ -2437,6 +2455,109 @@ def _pressure(inp, kw, scope, rep, loads, default_amp, T, elem_block, blocks, ri
                               name='*%s %s' % (kw.name, r[0])))
     if any(isinstance(q, Pressure) and q.name.startswith('*%s ' % kw.name) for q in loads) or not kw.actions:
         rep.mapped(kw, 'pressure (follower load)')
+
+
+def _point_inertia(kw, rot_inertia, rep, blocks):
+    r"""``*ROTARY INERTIA`` at the nodes of connectors: :class:`~crashproof.explicit.connector.PointInertia`, equal values only"""
+    from crashproof.explicit.connector import PointInertia
+    nodes = kw._rot_nodes
+    v = rot_inertia[nodes[0]] if nodes else [0.] * 6
+    if any(v[3:]) or not v[0] > 0. or v[1] != v[0] or v[2] != v[0]:
+        rep.error(kw, 'rotary inertia %s at a node of a connector: only three equal values without products' % v)
+        return
+    blocks.append(PointInertia(nodes, v[0]))
+    rep.mapped(kw, 'rotary inertia %g at %d nodes' % (v[0], len(nodes)))
+
+
+#: connection types outside ``*FASTENER``: rotational part of :class:`~crashproof.explicit.connector.Connectors`
+_CONNECTIONS = {('CARTESIAN',): 'none', ('CARDAN',): 'cardan', ('ROTATION',): 'rotation', ('CARDAN', 'CARTESIAN'): 'cardan',
+                ('CARTESIAN', 'ROTATION'): 'rotation'}
+
+
+def _connectors(inp, sec, rep):
+    r""":class:`~crashproof.explicit.connector.Connectors` of a ``*CONNECTOR SECTION`` whose elements belong to no ``*FASTENER``
+
+    Connection types ``CARTESIAN``, ``CARDAN``, ``ROTATION``, ``CARTESIAN`` with one of the other two; orientation at the first node;
+    linear uncoupled ``*CONNECTOR ELASTICITY`` and ``*CONNECTOR DAMPING``. ``None`` with an error on the keyword for anything else.
+    """
+    from crashproof.explicit.connector import Connectors
+    kw = sec['kw']
+    rep.params(kw, ('ELSET', 'BEHAVIOR'), harmless=('CONTROLS', 'ELIMINATION'))
+    els = np.asarray(sec['elements'], np.int64)
+    if not len(els) or any(inp.etype[e] != 'CONN3D2' for e in els):
+        rep.error(kw, 'the ELSET must contain CONN3D2 connector elements')
+        return None
+    rows = [_trim(r) for r in kw.data]
+    types = [t.upper() for t in (rows[0] if rows else [])]
+    rot = _CONNECTIONS.get(tuple(sorted(types)))
+    if rot is None:
+        rep.error(kw, 'connection type %s not supported outside *FASTENER (only CARTESIAN, CARDAN, ROTATION, and CARTESIAN with CARDAN or '
+                  'ROTATION)' % (', '.join(types) or '(none)'))
+        return None
+    if any(any(r) for r in rows[2:]):
+        rep.error(kw, 'additional connection data on the third line')
+        return None
+    ori = ((rows[1] if len(rows) > 1 else []) + ['', ''])[:2]
+    Q = [None, None]
+    for i, o in enumerate(ori):
+        if o:
+            Q[i] = inp.orientations.get(o.upper(), inp.orientations.get(sec['prefix'] + o.upper()))
+            if Q[i] is None:
+                rep.error(kw, 'orientation %s not defined' % o)
+                return None
+    if Q[1] is not None and not np.allclose(Q[1], np.eye(3) if Q[0] is None else Q[0], atol=1e-10):
+        rep.error(kw, 'orientation %s at the second node differs from that of the first node: not supported' % ori[1])
+        return None
+    if rot == 'cardan' and Q[0] is None:
+        rep.error(kw, 'connection type CARDAN needs an orientation at the first node (as in Abaqus)')
+        return None
+    if not kw.has('BEHAVIOR'):
+        rep.ignored(kw, 'connector without a behavior: no force in its free components')
+        return None
+    name = kw.pname('BEHAVIOR')
+    beh = next((k for k, _ in inp.model_data if k.name == 'CONNECTOR BEHAVIOR' and k.pname('NAME') == name), None)
+    if beh is None:
+        rep.error(kw, 'connector behavior %s not defined' % name)
+        return None
+    avail = [i for i in range(1, 7) if (i <= 3 and 'CARTESIAN' in types) or (i > 3 and rot != 'none')]
+    v = {'CONNECTOR ELASTICITY': [None] * 6, 'CONNECTOR DAMPING': [None] * 6}
+    rep.params(beh, ('NAME', 'INTEGRATION'), harmless=('EXTRAPOLATION', 'REGULARIZE', 'RTOL'))
+    for o in beh.options:
+        what = o.name[10:].lower()
+        if o.name not in v:
+            rep.error(o, 'not supported in connectors outside *FASTENER (linear uncoupled elasticity and damping only)')
+            continue
+        rep.params(o, ('COMPONENT', 'TYPE') if what == 'damping' else ('COMPONENT',), harmless=('EXTRAPOLATION', 'REGULARIZE', 'RTOL'))
+        if (o.pname('TYPE') or 'VISCOUS') != 'VISCOUS':
+            rep.error(o, 'TYPE=%s (VISCOUS only)' % o.p('TYPE'))
+            continue
+        if not o.has('COMPONENT'):
+            rep.error(o, 'rigid %s' % what if o.has('RIGID') else 'coupled %s (without COMPONENT)' % what)
+            continue
+        i, d = int(_float(o.p('COMPONENT'))), [_trim(r) for r in o.data if any(_trim(r))]
+        if i not in avail:
+            rep.error(o, 'component %d is not available in the connection type %s' % (i, ', '.join(types)))
+        elif len(d) != 1 or any(d[0][1:]) or not d[0][0]:
+            rep.error(o, '%s of component %d: one constant value expected (no tables, no temperature)' % (what, i))
+        elif not _float(d[0][0]) >= 0.:
+            rep.error(o, 'negative %s %s' % (what, d[0][0]))
+        elif v[o.name][i - 1] is not None and v[o.name][i - 1] != _float(d[0][0]):
+            rep.error(o, '%s of component %d given twice with different values' % (what, i))
+        else:
+            v[o.name][i - 1] = _float(d[0][0])
+            rep.mapped(o, '%s of component %d' % (what, i))
+    if any(a[0] == 'error' for k in [kw, beh] + list(beh.options) for a in k.actions):
+        if not kw.actions:
+            rep.error(kw, 'its behavior %s is not supported' % name)
+        return None
+    k, c = (np.array([x or 0. for x in v[q]]) for q in ('CONNECTOR ELASTICITY', 'CONNECTOR DAMPING'))
+    label = '%s%s:CONN3D2' % (sec['prefix'], kw.pname('ELSET'))
+    blk = Connectors([inp.conn[e] for e in els], k[:3], c[:3], k[3:], c[3:], rot, None if Q[0] is None else Q[0].T, name=label)
+    blk.abaqus_label, blk.abaqus_elements = label, els
+    blk.elem_id = np.array([inp.elem_ids[e][1] for e in els])
+    rep.mapped(beh, 'explicit integration of the forces, included in the time step')
+    rep.mapped(kw, '%d connectors %s: axes turn with the first node' % (len(els), ', '.join(types)))
+    return blk
 
 
 def _connector_law(inp, ckw, rep, fkw):

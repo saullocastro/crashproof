@@ -79,4 +79,17 @@ void loop_cc_dt(const CcParams& P, const CcArrays& S) {
 #pragma omp parallel for schedule(static) if (P.ne > NPAR)
     for (int e = 0; e < P.ne; e++) cc_dt(P, S, e);
 }
+// loop_conn: forces of a Connectors block.
+// Notes: connectors, then the node gathers of the forces and of the moments; static OpenMP schedules.
+// References:
+//   connector.py, Connectors.forces (torch reference).
+void loop_conn(const ConnParams& P, const ConnArrays& S, double dt) {
+#pragma omp parallel for schedule(static) if (P.ne > NPAR)
+    for (int e = 0; e < P.ne; e++) connector_element(P, S, e, dt);
+#pragma omp parallel for schedule(static) if (P.ne > NPAR)
+    for (int j = 0; j < S.nb; j++) {
+        gather_joint(S.nlist, S.nptr, S.nadj, S.fe, 1., S.fint, j);
+        gather_joint(S.nlist, S.nptr, S.nadj, S.me, 1., S.mint, j);
+    }
+}
 }  // namespace fexl

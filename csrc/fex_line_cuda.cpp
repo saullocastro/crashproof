@@ -147,6 +147,18 @@ struct CohesiveBlock : fexl::CcBase {
     }
 };
 
+struct ConnectorBlock : fexl::ConnBase {
+    using fexl::ConnBase::ConnBase;
+    void forces(Tensor X0, Tensor u, Tensor w, Tensor fint, Tensor mint, double dt, double) {
+        fexl::launch_conn(P, with_nodes(X0, u, w, fint, mint), dt, nullptr, stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+    void forces_dev(Tensor X0, Tensor u, Tensor w, Tensor fint, Tensor mint, Tensor dtv) {
+        fexl::launch_conn(P, with_nodes(X0, u, w, fint, mint), 0., values(dtv), stream());
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
+};
+
 // def_block: Python class of the block type B.
 // Notes: module_local, so the CPU and CUDA modules can both be loaded in one process.
 // References: none (binding).
@@ -159,8 +171,8 @@ pybind11::class_<B> def_block(pybind11::module_& m, const char* name) {
         .def("dt", &B::dt);
 }
 
-// PYBIND11_MODULE: Python classes TrussBlock, BeamBlock, FibreBlock, SpringBlock, TieBlock, FastenerBlock and
-// CohesiveBlock of the module.
+// PYBIND11_MODULE: Python classes TrussBlock, BeamBlock, FibreBlock, SpringBlock, TieBlock, FastenerBlock,
+// CohesiveBlock and ConnectorBlock of the module.
 // Notes: see def_block.
 // References: none (binding).
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
@@ -171,4 +183,8 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     def_block<TieBlock>(m, "TieBlock");
     def_block<FastenerBlock>(m, "FastenerBlock");
     def_block<CohesiveBlock>(m, "CohesiveBlock").def("rows", &CohesiveBlock::rows);
+    pybind11::class_<ConnectorBlock>(m, "ConnectorBlock", pybind11::module_local())
+        .def(pybind11::init<std::vector<Tensor>, std::vector<double>>())
+        .def("forces", &ConnectorBlock::forces)
+        .def("forces_dev", &ConnectorBlock::forces_dev);
 }

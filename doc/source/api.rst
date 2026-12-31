@@ -82,6 +82,7 @@ Constraints, walls, loads and contact
     crashproof.explicit.tied_rupture
     crashproof.explicit.tie_groups
     crashproof.explicit.fastener
+    crashproof.explicit.connector
     crashproof.explicit.pretension
     crashproof.explicit.rwall
     crashproof.explicit.rwall_shapes

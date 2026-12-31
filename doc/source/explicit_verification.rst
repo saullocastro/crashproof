@@ -1293,6 +1293,16 @@ Constraints, walls, loads and contact
         energy to failure 0.0 %; mesh A vs B within 1.3 % as in Abaqus. Hat: first failure at
         the same displacement, last +0.8 %, peak reaction +4.7 %, energy −3.1 % (Shell4 vs S4R
         in the plastic hat walls)
+    * - connectors between two nodes (:class:`~crashproof.explicit.connector.Connectors`)
+      - ``CARTESIAN``, ``CARDAN``, ``ROTATION``, damping, oblique axes, turning first node, nodes at one place and apart, against
+        Abaqus/Explicit 2021 (21 two-node cases, ``verif/crash/connectors/two_node``) and closed formulas (``tests/test_connector.py``)
+      - increment 2.5e-5 s: elastic cases within 1.4e-5 of the peak displacement and 7e-6 of the peak angular velocity; damped cases within
+        1e-3, falling with the increment; energy balance 2e-7; compiled equal to torch to 1e-15
+    * -
+      - 100 kg on a connector on a distributing coupling of an 8 mm plate that falls on a rigid ground at 3 m/s, against Abaqus/Explicit 2021
+        (S4R, general contact; same directory)
+      - vertical acceleration of the mass: peak +0.1 %, rms difference 0.5 % of the peak; kinetic energy 0.3 %, internal energy 1.2 %, external work 0.08 %; the
+        sideways motion differs by 7 % because the plate slides 0.16 mm farther on the ground. Balance 8e-4 in both codes
     * - bolt pretension (:class:`~crashproof.explicit.pretension.PretensionSection`)
       - beam, solid (surface cut) and fastener sections: preload, lock, adjust mode,
         locked section carrying added load, energy balance ``ALLIE = ALLWK``

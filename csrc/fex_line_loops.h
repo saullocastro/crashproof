@@ -9,6 +9,7 @@
 #include "fex_line.h"
 #include "fex_joint.h"
 #include "fex_cohcon.h"
+#include "fex_connector.h"
 
 namespace fexl {
 
@@ -28,5 +29,6 @@ void loop_fast_dt(const FastParams& P, const FastArrays& S);
 void loop_cc(const CcParams& P, const CcArrays& S, double dt);
 void loop_cc_rows(const CcParams& P, const CcArrays& S);
 void loop_cc_dt(const CcParams& P, const CcArrays& S);
+void loop_conn(const ConnParams& P, const ConnArrays& S, double dt);
 
 }  // namespace fexl

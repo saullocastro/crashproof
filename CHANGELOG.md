@@ -327,6 +327,8 @@ take the section "Unreleased".
 
 ### Added
 
+- **Abaqus connectors outside `*FASTENER`**: `CONN3D2` with `CARTESIAN`, `CARDAN`, `ROTATION` (or the first with one of the others), linear elasticity and damping, also with both
+  nodes at one place, as a new block `crashproof.explicit.connector.Connectors` (torch and compiled). Other connection types are refused by name. `*DLOAD, GRAV` takes point masses in its element set.
 - **A warning for a contact that gives out energy** (`crashproof.explicit.contact_audit.ContactWork`): the energy balance hides this fault. Every history row of `AgentOutput` compares the energy of each contact with that of the model; below -5 %
   there is one warning for each contact, with name, time and size, and the event `contact_energy`. No additional reading from the device. `contact_work_limit` changes the limit, 0 switches it off. `solver.contact_energies` has the energies.
 - `energies.rst` explains why the balance can be wrong by 20 % after a hard impact although no energy is created: vibration near the highest frequency of the mesh.

@@ -1,5 +1,5 @@
 // =======================================================================================
-// fex_joint_k.cu: CUDA kernels of the joints of fex_joint.h and fex_cohcon.h: one thread per tie, coupling or connector, then one thread
+// fex_joint_k.cu: CUDA kernels of the joints of fex_joint.h, fex_cohcon.h and fex_connector.h: one thread per tie, coupling or connector, then one thread
 // per block node for the gather (no atomics, fixed order of the sums). Launched through fex_line_launch.h.
 // =======================================================================================
 #include "fex_line_launch.h"
@@ -122,6 +122,13 @@ __global__ void k_cc_lam_r(fexl::CcParams P, fexl::CcArrays S) {
 __global__ void k_cc_dt(fexl::CcParams P, fexl::CcArrays S) {
     if (item() < P.ne) fexl::cc_dt(P, S, item());
 }
+// k_conn: kernel of connector_element, one thread per connector.
+// Notes: the increment comes from dtv, if given, or from the value.
+// References:
+//   connector.py, Connectors.forces (torch reference).
+__global__ void k_conn(fexl::ConnParams P, fexl::ConnArrays S, double dt, const double* dtv) {
+    if (item() < P.ne) fexl::connector_element(P, S, item(), dtv ? dtv[0] : dt);
+}
 }  // namespace
 
 namespace fexl {
@@ -183,5 +190,15 @@ void launch_cc_rows(const CcParams& P, const CcArrays& S, cudaStream_t st) {
 //   cohesive_contact.py, CohesiveContact._dt_pairs (torch reference).
 void launch_cc_dt(const CcParams& P, const CcArrays& S, cudaStream_t st) {
     if (P.ne) k_cc_dt<<<blocks(P.ne, BE), BE, 0, st>>>(P, S);
+}
+// launch_conn: connector kernel and node gathers of a Connectors block.
+// Notes: three launches on the stream st, no synchronisation.
+// References:
+//   connector.py, Connectors.forces (torch reference).
+void launch_conn(const ConnParams& P, const ConnArrays& S, double dt, const double* dtv, cudaStream_t st) {
+    if (!P.ne) return;
+    k_conn<<<blocks(P.ne, BE), BE, 0, st>>>(P, S, dt, dtv);
+    k_gather3<<<blocks(S.nb, BN), BN, 0, st>>>(S.nlist, S.nptr, S.nadj, S.fe, 1., S.fint, S.nb);
+    k_gather3<<<blocks(S.nb, BN), BN, 0, st>>>(S.nlist, S.nptr, S.nadj, S.me, 1., S.mint, S.nb);
 }
 }  // namespace fexl
