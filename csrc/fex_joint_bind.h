@@ -1,18 +1,19 @@
 // =======================================================================================
-// fex_joint_bind.h: host-side packing of the joints of fex_joint.h and fex_cohcon.h, shared by the CPU and CUDA bindings of the
+// fex_joint_bind.h: host-side packing of the joints of fex_joint.h, fex_cohcon.h and fex_connector.h, shared by the CPU and CUDA bindings of the
 // line extension (fex_line_cpu.cpp, fex_line_cuda.cpp).
 //
-// TieBase, FastBase and CcBase keep the tensors of one block (so that the pointers stay valid) and its settings, written by
+// TieBase, FastBase, CcBase and ConnBase keep the tensors of one block (so that the pointers stay valid) and its settings, written by
 // crashproof/explicit/fused_joint.py. Needs torch: host code only.
 // =======================================================================================
 #pragma once
 #include "fex_line_bind.h"
 #include "fex_joint.h"
 #include "fex_cohcon.h"
+#include "fex_connector.h"
 
 namespace fexl {
 
-constexpr int NTIE = 16, NTIE_T = 25, NFAST = 35, NFAST_T = 33, NCC = 18, NCC_T = 32;
+constexpr int NTIE = 16, NTIE_T = 25, NFAST = 35, NFAST_T = 33, NCC = 18, NCC_T = 32, NCONN = 14, NCONN_T = 16;
 
 // TieBase: tensors and settings of a TiedType2Rupture block.
 //   T   0 sec 1 seg 2 nlist 3 nptr 4 nadj (int32) 5 H 6 A 7 k 8 d0 9 side 10 tab 11 f 12 delta 13 dn 14 dtg 15 sig_n
@@ -159,6 +160,36 @@ struct CcBase {
     CcArrays with_lam(const torch::Tensor& lam) const {
         CcArrays S = A;
         S.lam = lam.numel() ? node(lam) : nullptr;
+        return S;
+    }
+};
+
+// ConnBase: tensors and settings of a Connectors block.
+//   T   0 conn (ne, 2) 1 nlist 2 nptr 3 nadj (int32) 4 s0 5 E 6 Eb (ne, 3, 3) 7 u 8 phi 9 f 10 m 11 mv 12 eint 13 ese
+//       14 fe 15 me (ne, 2, 3)
+//   p   0 ne 1 kind, 2-7 stiffness and 8-13 damping of the six components
+struct ConnBase {
+    std::vector<torch::Tensor> T;
+    ConnParams P;
+    ConnArrays A;
+    ConnBase(std::vector<torch::Tensor> t, std::vector<double> p) : T(t) {
+        TORCH_CHECK((int)T.size() == NCONN_T && (int)p.size() == NCONN, "fex_connector: tensors or settings");
+        const int64_t n = P.ne = (int)p[0];
+        P.kind = (int)p[1];
+        for (int i = 0; i < 6; i++) { P.k[i] = p[2 + i]; P.c[i] = p[8 + i]; }
+        A = ConnArrays{};
+        A.nb = (int)T[1].numel();
+        A.conn = ptr<int32_t>(T[0], 2 * n); A.nlist = ptr<int32_t>(T[1], A.nb); A.nptr = ptr<int32_t>(T[2], A.nb + 1);
+        A.nadj = ptr<int32_t>(T[3], 2 * n); A.s0 = ptr<double>(T[4], 3 * n); A.E = ptr<double>(T[5], 9 * n);
+        A.Eb = ptr<double>(T[6], 9 * n); A.d = ptr<double>(T[7], 3 * n); A.phi = ptr<double>(T[8], 3 * n);
+        A.f = ptr<double>(T[9], 3 * n); A.m = ptr<double>(T[10], 3 * n); A.mv = ptr<double>(T[11], 3 * n);
+        A.eint = ptr<double>(T[12], n); A.ese = ptr<double>(T[13], n); A.fe = ptr<double>(T[14], 6 * n);
+        A.me = ptr<double>(T[15], 6 * n);
+    }
+    ConnArrays with_nodes(const torch::Tensor& X0, const torch::Tensor& u, const torch::Tensor& w, const torch::Tensor& fint,
+                          const torch::Tensor& mint) const {
+        ConnArrays S = A;
+        S.X0 = node(X0); S.u = node(u); S.w = node(w); S.fint = node(fint); S.mint = node(mint);
         return S;
     }
 };

@@ -61,6 +61,7 @@ from ..ext_build import load_ext
 from .beam import Beam
 from .beam_sections import BeamSection
 from .cohesive_contact import CohesiveContact
+from .connector import Connectors
 from .device_loads import Derived, FixedSum
 from .failure import JohnsonCookFailure
 from .fastener import Fasteners
@@ -113,7 +114,7 @@ def why_not(block):
     if T in (Spring4, Spring13):
         laws = [block.law] if T is Spring4 else block.laws
         return next(('spring law %s has no compiled version' % type(q).__name__ for q in laws if type(q) is not SpringLaw), '')
-    if T in (TiedType2Rupture, Fasteners, CohesiveContact):
+    if T in (TiedType2Rupture, Fasteners, CohesiveContact, Connectors):
         return _fj.why_not(block)
     r = _part_reason(getattr(block, 'hardening', None), (JohnsonCookHardening, TabulatedHardening), 'hardening') \
         or _part_reason(getattr(block, 'thermal', None), (AdiabaticHeating,), 'heating') \
@@ -543,11 +544,11 @@ class FusedSpring13(_FusedSpring, Spring13):
 
 _FUSED = {Truss: FusedTruss, Beam: FusedBeam, FibreBeam: FusedFibreBeam, Spring4: FusedSpring4, Spring13: FusedSpring13,
           TiedType2Rupture: _fj.FusedTiedType2Rupture, Fasteners: _fj.FusedFasteners,
-          CohesiveContact: _fj.FusedCohesiveContact}
+          CohesiveContact: _fj.FusedCohesiveContact, Connectors: _fj.FusedConnectors}
 
 
 def fuse_lines(model, strict=False):
-    r"""Switch the trusses, beams, springs, fasteners, ties with rupture and cohesive interfaces of a model to their compiled versions, in place
+    r"""Switch the trusses, beams, springs, connectors, fasteners, ties with rupture and cohesive interfaces of a model to their compiled versions, in place
 
     Parameters
     ----------
@@ -555,7 +556,7 @@ def fuse_lines(model, strict=False):
         Model, before the solver is created.
     strict : bool, optional
         Raise ``NotImplementedError`` for a block of these types (``Truss``, ``Beam``, ``FibreBeam``, ``Spring4``,
-        ``Spring13``, ``Fasteners``, ``TiedType2Rupture``, ``CohesiveContact``) without compiled version. Default ``False``: such blocks stay in torch.
+        ``Spring13``, ``Fasteners``, ``TiedType2Rupture``, ``CohesiveContact``, ``Connectors``) without compiled version. Default ``False``: such blocks stay in torch.
 
     Returns
     -------

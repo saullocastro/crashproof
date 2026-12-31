@@ -5,12 +5,13 @@ Compiled joints (:mod:`crashproof.explicit.fused_joint`)
 :class:`FusedTiedType2Rupture` and :class:`FusedFasteners` are
 :class:`~crashproof.explicit.tied_rupture.TiedType2Rupture` (spot welds and glue with rupture) and
 :class:`~crashproof.explicit.fastener.Fasteners` (point fasteners), :class:`FusedCohesiveContact` is
-:class:`~crashproof.explicit.cohesive_contact.CohesiveContact` (cohesive interface between two layers). Their ``forces`` and
+:class:`~crashproof.explicit.cohesive_contact.CohesiveContact` (cohesive interface between two layers), :class:`FusedConnectors` is
+:class:`~crashproof.explicit.connector.Connectors` (springs and dashpots with axes; only its ``forces``, ``csrc/fex_connector.h``). Their ``forces`` and
 ``stable_dt_current`` run in the extension of the line blocks (``csrc/fex_joint.h``, ``csrc/fex_cohcon.h``, one thread per joint,
 CPU with OpenMP or CUDA) instead of vectorised torch. :func:`~crashproof.explicit.fused_line.fuse_lines` switches the blocks of a model, together
 with the springs, also those without mass. The results equal those of the torch blocks to round-off.
 
-Supported (:func:`why_not` gives the reason when a block is not): every option of the three blocks, and the
+Supported (:func:`why_not` gives the reason when a block is not): every option of the four blocks, and the
 pretension of a cut through a fastener (:class:`~crashproof.explicit.pretension.FastenerCut`). Not supported:
 subclasses of :class:`~crashproof.explicit.fastener.FastenerLaw`; traction-separation laws other than
 :class:`~crashproof.explicit.cohesive.BilinearTractionSeparation`; other precisions than ``float64``.
@@ -41,12 +42,13 @@ import torch
 
 from .cohesive import BilinearTractionSeparation
 from .cohesive_contact import CohesiveContact
+from .connector import ROTATIONS, Connectors
 from .device_loads import Derived
 from .fastener import FastenerLaw, Fasteners
 from .joint_sum import joint_sum
 from .tied_rupture import TiedType2Rupture
 
-__all__ = ['FusedTiedType2Rupture', 'FusedFasteners', 'FusedCohesiveContact', 'NodeBounds', 'why_not']
+__all__ = ['FusedTiedType2Rupture', 'FusedFasteners', 'FusedCohesiveContact', 'FusedConnectors', 'NodeBounds', 'why_not']
 
 
 def why_not(block):
@@ -452,3 +454,42 @@ class FusedCohesiveContact(_FusedJoint, CohesiveContact):
         r"""Time step of each pair (ne,) from the row sums and, if given, the bounds ``lam_e`` of the other elements (nn,)"""
         self._blk.dt(self._none if lam_e is None else lam_e.contiguous())
         return self.dte
+
+
+class FusedConnectors(_FusedJoint, Connectors):
+    r""":class:`~crashproof.explicit.connector.Connectors` with compiled forces
+
+    Notes
+    -----
+    Parameters, state and results are those of the torch block. The time steps are those of the torch block too: they need the
+    constraints and masses that carry the ends.
+    """
+
+    def _tensors(self, f64):
+        r"""Tensors, class name and settings of the compiled block (``ConnBase``, ``csrc/fex_joint_bind.h``)"""
+        ne = self.ne
+        conn = torch.stack((self.n1, self.n2), 1).to(torch.int32).contiguous()
+        self.fe, self.me = torch.zeros(ne, 2, 3, **f64), torch.zeros(ne, 2, 3, **f64)
+        T = [conn] + _gather(self.conn.T.reshape(-1), np.concatenate((2 * np.arange(ne), 2 * np.arange(ne) + 1)), self.dev)
+        T += self._state('s0', 'E', 'Eb', 'u', 'phi', 'f', 'm', 'mv', 'eint', 'ese') + [self.fe, self.me]
+        return T, 'ConnectorBlock', [ne, ROTATIONS.index(self.rotation)] + self.K.tolist() + self.C.tolist()
+
+    def _nodes(self, s):
+        r"""Node arrays of the kernel call"""
+        self._before(s)
+        return s.X0.contiguous(), s.u.contiguous(), s.w.contiguous(), s.fint, s.mint
+
+    def stable_dt_current(self, solver):
+        r"""Time steps of the torch block, in the tensor that the compiled blocks give in every increment
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+
+        Returns
+        -------
+        (ne,) tensor
+            Before the safety factor, in the time unit of the model.
+        """
+        return self.dte.copy_(super().stable_dt_current(solver))
