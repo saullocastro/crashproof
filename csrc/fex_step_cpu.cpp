@@ -15,6 +15,9 @@
 //   overwrite(...)     prescribed accelerations and reactions
 //   sums(...)          kinetic energy and work of the external forces
 //
+// The loops over the prescribed dofs run on several threads too; the work of their overwriting is added in the order of the dofs, as on
+// one thread.
+//
 // Prescribed dofs: pidx, sorted flat numbers 6 n + d; pval(np,) their value; groups in the order of the model, rows
 // gptr[g] .. gptr[g + 1] of gpos (positions in pidx) and gval, kinds 0 fixed, 1 velocity, 2 displacement.
 // =======================================================================================
@@ -61,10 +64,17 @@ struct Presc {
     std::vector<int64_t> pidx, gpos, gptr;
     std::vector<int> kind;
     std::vector<double> gval, acc;
+    mutable std::vector<double> old;         // values before the overwriting, then the terms of its work
+    std::vector<char> once;                  // per group: no dof twice, so its rows may be written in any order
     Presc(std::vector<int64_t> pidx, std::vector<int64_t> gpos, std::vector<double> gval, std::vector<int64_t> gptr, std::vector<int> kind)
-        : pidx(pidx), gpos(gpos), gptr(gptr), kind(kind), gval(gval), acc(pidx.size(), 0.) {
+        : pidx(pidx), gpos(gpos), gptr(gptr), kind(kind), gval(gval), acc(pidx.size(), 0.), old(pidx.size(), 0.) {
         TORCH_CHECK(gpos.size() == gval.size() && gptr.size() == kind.size() + 1, "fex_step: groups of prescribed dofs");
         for (int64_t p : gpos) TORCH_CHECK(p >= 0 && p < (int64_t)pidx.size(), "fex_step: position of a prescribed dof");
+        for (size_t g = 0; g < kind.size(); g++) {
+            bool up = true;
+            for (int64_t j = gptr[g] + 1; j < gptr[g + 1]; j++) up = up && gpos[j] > gpos[j - 1];
+            once.push_back(up);
+        }
     }
 };
 
@@ -85,24 +95,37 @@ double predict(CT v_, CT a_, CT w_, CT wd_, CT rot_, CT mass_, CT Ir_, CT u_, CT
             w1[i] = (w[i] + dtavg * wd[i]) * r;
         }
     }
-    const size_t np = P.pidx.size();
-    std::vector<double> old(np);
+    const int64_t np = (int64_t)P.pidx.size();
+    std::vector<double>& old = P.old;
     auto at = [&](int64_t q) -> double& { return q % 6 < 3 ? v1[3 * (q / 6) + q % 6] : w1[3 * (q / 6) + q % 6 - 3]; };
-    for (size_t k = 0; k < np; k++) old[k] = at(P.pidx[k]);
-    for (size_t g = 0; g < P.kind.size(); g++)
-        for (int64_t j = P.gptr[g]; j < P.gptr[g + 1]; j++) {
-            const int64_t q = P.pidx[P.gpos[j]], i = 3 * (q / 6) + q % 6;
-            if (P.kind[g] == 0) at(q) = 0.;
-            else if (P.kind[g] == 1) at(q) = P.gval[j] * amp[g];
-            else at(q) = (P.gval[j] * amp[g] - (q % 6 < 3 ? u[i] : th[i - 3])) / dt;
+#pragma omp parallel if (np > NPAR)
+    {
+#pragma omp for schedule(static)
+        for (int64_t k = 0; k < np; k++) old[k] = at(P.pidx[k]);
+        for (size_t g = 0; g < P.kind.size(); g++) {
+            auto row = [&](int64_t j) {
+                const int64_t q = P.pidx[P.gpos[j]], i = 3 * (q / 6) + q % 6;
+                if (P.kind[g] == 0) at(q) = 0.;
+                else if (P.kind[g] == 1) at(q) = P.gval[j] * amp[g];
+                else at(q) = (P.gval[j] * amp[g] - (q % 6 < 3 ? u[i] : th[i - 3])) / dt;
+            };
+            if (P.once[g]) {
+#pragma omp for schedule(static)
+                for (int64_t j = P.gptr[g]; j < P.gptr[g + 1]; j++) row(j);
+            } else {
+#pragma omp single
+                for (int64_t j = P.gptr[g]; j < P.gptr[g + 1]; j++) row(j);
+            }
         }
-    double s = 0., r = 0.;
-    for (size_t k = 0; k < np; k++) {
-        const int64_t q = P.pidx[k];
-        const double x = at(q), y = old[k];
-        if (q % 6 < 3) s += 0.5 * m[q / 6] * (x * x - y * y);
-        else r += 0.5 * J[q / 6] * (x * x - y * y);
+#pragma omp for schedule(static)
+        for (int64_t k = 0; k < np; k++) {
+            const int64_t q = P.pidx[k];
+            const double x = at(q), y = old[k];
+            old[k] = 0.5 * (q % 6 < 3 ? m[q / 6] : J[q / 6]) * (x * x - y * y);
+        }
     }
+    double s = 0., r = 0.;
+    for (int64_t k = 0; k < np; k++) (P.pidx[k] % 6 < 3 ? s : r) += old[k];
     return s + r;
 }
 
@@ -159,10 +182,12 @@ void overwrite(CT fe_, CT fc_, CT fi_, CT me_, CT mc_, CT mi_, CT m_, CT J_, CT 
     }
     std::fill(P.acc.begin(), P.acc.end(), 0.);
     for (size_t g = 0; g < P.kind.size(); g++)
-        for (int64_t j = P.gptr[g]; j < P.gptr[g + 1] && P.kind[g] > 0; j++)
+#pragma omp parallel for schedule(static) if (P.once[g] && P.kind[g] > 0 && P.gptr[g + 1] - P.gptr[g] > NPAR)
+        for (int64_t j = P.gptr[g]; j < (P.kind[g] > 0 ? P.gptr[g + 1] : P.gptr[g]); j++)
             P.acc[P.gpos[j]] = P.kind[g] == 1 ? P.gval[j] * (d[g][1] - d[g][0]) / dt
                                               : P.gval[j] * (d[g][2] - 2. * d[g][1] + d[g][0]) / (dt * dt);
-    for (size_t k = 0; k < P.pidx.size(); k++) {
+#pragma omp parallel for schedule(static) if (P.pidx.size() > (size_t)NPAR)
+    for (int64_t k = 0; k < (int64_t)P.pidx.size(); k++) {
         const int64_t q = P.pidx[k], n = q / 6, i = 3 * n + q % 3;
         if (q % 6 < 3) { a[i] = P.acc[k]; rf[i] = m[n] * a[i] - (fe[i] + fc[i] - fi[i]); }
         else { wd[i] = P.acc[k]; rm[i] = J[n] * wd[i] - (me[i] + mc[i] - mi[i]); }
