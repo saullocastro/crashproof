@@ -28,7 +28,8 @@ ENERGIES = ('energy', 'efric', 'wfric', 'edamp', 'eelastic', 'dt_contact')
 def same(s, c, t, d, where):
     r"""Solvers ``s``, ``t`` and their contacts ``c``, ``d``: motion and history bit for bit, energies to round-off"""
     for a, b, k in [(s.u, t.u, 'u'), (s.fcont, t.fcont, 'fcont'), (c.stifn, d.stifn, 'stifn'), (c.f_prev, d.f_prev, 'f_prev')] + \
-            [(getattr(p, k), getattr(q, k), k) for p, q in zip(c.passes, d.passes) for k in HISTORY if hasattr(p, k)]:
+            [(getattr(p, k), getattr(q, k), k) for p, q in zip(c.passes, d.passes) for k in HISTORY if hasattr(p, k)] + \
+            [(getattr(c._penalty, k), getattr(d._penalty, k), k) for k in ('cap', 'mass', 'seen', 'slip') if hasattr(c, '_penalty')]:
         assert torch.equal(a, b), (k, where)
     assert c.npairs == d.npairs and c.inc_build == d.inc_build, where
     scale = max(1e-30, abs(d.energy), d.efric, d.edamp, d.eelastic)
@@ -231,9 +232,9 @@ class Both(edge.Points):
 
 def _lowered(share, low):
     r"""``share`` of the capacities, which counts the pairs of nodes and of edges that it makes softer"""
-    def counted(passes, total=None, edges=()):
+    def counted(passes, solver, dt, total=None, edges=()):
         old = [p.kold.clone() for p in passes], [c.passes[0].state[:, 2].clone() for c in edges]
-        share(passes, total, edges)
+        share(passes, solver, dt, total, edges)
         low[0] += sum(int((p.kold < q).sum()) for p, q in zip(passes, old[0]))
         low[1] += sum(int((c.passes[0].state[:, 2] < q).sum()) for c, q in zip(edges, old[1]))
     return counted
