@@ -97,7 +97,7 @@ class FusedEdgeContact(EdgeContact):
     def _arrays(self, solver):
         r"""Arrays that the sleeping pairs rely on: a change by anybody but the kernels wakes all pairs"""
         p = self.passes[0]
-        return [self.u_prev, self.f_prev, self.stifn, solver.X0, p.state, p.cand[0], p.cand[1], p.gs, p.ks, p.level]
+        return [self.u_prev, self.f_prev, self.stifn, self._at_points(solver).X0, p.state, p.cand[0], p.cand[1], p.gs, p.ks, p.level]
 
     def _state_kept(self, solver):
         q = self.__dict__.get('_motion')
@@ -121,9 +121,8 @@ class FusedEdgeContact(EdgeContact):
             old = self._alive = _Alive([a.contiguous().clone() for a in act], super()._count_alive())
         return old.n
 
-    def forces(self, solver, dt):
-        r"""As :meth:`EdgeContact.forces <crashproof.explicit.edge_contact.EdgeContact.forces>`; on the CPU in one call for the pairs
-        that can touch
+    def _forces(self, solver, dt):
+        r"""As :class:`~crashproof.explicit.edge_contact.EdgeContact`; on the CPU in one call for the pairs that can touch
 
         Parameters
         ----------
@@ -133,7 +132,7 @@ class FusedEdgeContact(EdgeContact):
             Time increment, in the time unit of the model.
         """
         if cpu_loops(self, solver) != 'near' or not self.tstart <= solver.t + dt <= self.tstop:
-            return super().forces(solver, dt)
+            return super()._forces(solver, dt)
         self.inc += 1
         if self.inc == 1:                                   # also a contact added to a run that continues
             self.u_prev = solver.u - solver.v * dt

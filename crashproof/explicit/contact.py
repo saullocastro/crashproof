@@ -632,8 +632,8 @@ class Surface:
     ----------
     nodes : (nnode,) int64 tensor
         Nodes of the surface, increasing (after :meth:`setup`).
-    gs_node : (nnode,) tensor
-        Half of the largest thickness of the segments of each node (secondary gap of shells).
+    gs_node, gs_node_min : (nnode,) tensors
+        Half of the largest and of the smallest thickness of the segments of each node (secondary gap of shells).
     ks_node : (nnode,) tensor
         Largest segment stiffness of each node (secondary stiffness ``Ks``).
     lmin_node : (nnode,) tensor
@@ -801,6 +801,7 @@ class Surface:
         mk = mask.reshape(-1)
         z = torch.zeros(nn, dtype=dt, device=dev)
         self.gs_node = z.clone().scatter_reduce(0, nod[mk], rep(0.5 * self.thick)[mk], 'amax')
+        self.gs_node_min = torch.full_like(z, float('inf')).scatter_reduce(0, nod[mk], rep(0.5 * self.thick)[mk], 'amin')
         self.ks_node = z.clone().scatter_reduce(0, nod[mk], rep(self.kseg)[mk], 'amax')
         self.lmin_node = torch.full((nn,), float('inf'), dtype=dt, device=dev).scatter_reduce(
             0, nod[mk], rep(self.lmin_seg)[mk], 'amin')
@@ -2304,7 +2305,7 @@ class Type25(_Interface):
                  igap=1, gap_scale=1., gap_max_s=0., gap_max_m=0., igap0=1000, iedge=1000,
                  edge_angle=135., fric=0., ifric=0, C=(), ifiltr=0, xfreq=0., inacti=1000,
                  vis_s=None, penetration_jump=True, ishape=1, tstart=0., tstop=0., rebuild_every=20,
-                 margin=None, name='TYPE25', idel=0, one_sided=False, crossing='normal', exclusion='surface', node_erosion=True, border='node'):
+                 margin=None, name='TYPE25', idel=0, one_sided=False, crossing='normal', exclusion='surface', node_erosion=True, border='node', node_thickness='max'):
         self._common(fric, ifric, C, ifiltr, xfreq, 0.05 if vis_s is None else vis_s, stfac, istf,
                      stmin, stmax, rebuild_every, margin, tstart, tstop, name, idel)
         self.node_erosion = bool(node_erosion)
@@ -2345,11 +2346,15 @@ class Type25(_Interface):
             raise ValueError("border = %r ('node' or 'inside')" % (border,))
         if border == 'inside' and (self.istf != 8 or self.iedge):
             raise NotImplementedError("border = 'inside' needs istf = 8 and no iedge")
-        self.border = border
+        if node_thickness not in ('max', 'min'):
+            raise ValueError("node_thickness = %r ('max' or 'min')" % (node_thickness,))
+        self.border, self.node_thickness = border, node_thickness
         self.ishape = int(ishape) if ishape else 1
 
     #: contact point of the nodes on the free border of a shell
     border = 'node'
+    #: thickness of a node between facets of several thicknesses
+    node_thickness = 'max'
 
     #: gaps of the self-contact exclusion
     exclusion = 'surface'
@@ -2389,7 +2394,7 @@ class Type25(_Interface):
                    name=card.get('title', 'TYPE25'), **dict(dict(idel=int(g('Idel', 0))), **kw))
 
     def _node_gap(self, s):
-        gs = self.gap_scale * s.gs_node
+        gs = self.gap_scale * (s.gs_node_min if self.node_thickness == 'min' else s.gs_node)
         if self.igap0 == 1:
             gs = torch.where(s.node_on_free_edge & (s.gs_node > 0), torch.zeros_like(gs), gs)
         return gs.clamp_max(self.gap_max_s)

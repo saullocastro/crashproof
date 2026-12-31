@@ -33,7 +33,9 @@ size of the facet. Observed (``verif/crash/contact_border``): the distance, both
 """
 import torch
 
-__all__ = ['border_weights', 'CAP']
+from .determinism import index_add
+
+__all__ = ['border_weights', 'BorderPoints', 'AtPoints', 'CAP']
 
 #: largest natural coordinate (0 at the node, 1 at the next one) of the centre in its facet
 CAP = 0.5
@@ -149,3 +151,96 @@ def border_weights(X, segs, h, nodes):
     w[r] = torch.where(T[:, None], torch.stack([1. - x - y, x, zero, y], 1), torch.stack([(1. - x) * (1. - y), x * (1. - y), x * y, (1. - x) * y], 1))
     facet[r] = S[j]
     return host, w, facet
+
+
+class BorderPoints:
+    r"""The moved contact points of a surface as a linear map of the nodes, for contacts that work on nodes (:class:`~crashproof.explicit.edge_contact.EdgeContact`)
+
+    A moved node `n` stands for its contact point `\boldsymbol p_n = \sum_a N_a \boldsymbol x_a`; all others stand for themselves. Forces on the points go
+    back with the transposed map, so force, moment and power are those of the points.
+
+    Parameters
+    ----------
+    X : (nn, 3) tensor
+        Undeformed coordinates, length.
+    segs : (ns, 4) int64 tensor
+        Facets; a triangle repeats its third node.
+    h : (n,) tensor
+        Contact half thickness of each node, length.
+    nodes : (n,) int64 tensor
+        Nodes of the surface, increasing.
+
+    Attributes
+    ----------
+    at : (k,) int64 tensor
+        The moved nodes.
+    host, w : (k, 4) tensors
+        Nodes that carry the point, and their weights.
+    facet : (k,) int64 tensor
+        The facet of the point, -1 after its deletion.
+    """
+
+    def __init__(self, X, segs, h, nodes):
+        host, w, facet = border_weights(X, segs, h, nodes)
+        on = facet >= 0
+        self.at, self.host, self.w, self.facet = nodes[on], host[on], w[on], facet[on]
+        self.pos = torch.full((len(X),), -1, dtype=torch.long, device=X.device)
+        self.pos[self.at] = torch.arange(len(self.at), device=X.device)
+
+    def leave(self, alive):
+        r"""Put the points of deleted facets back to their nodes, as :class:`~crashproof.explicit.contact.Type25` does; ``alive`` (ns,) bool. Returns whether one moved"""
+        gone = (self.facet >= 0) & ~alive[self.facet.clamp_min(0)]
+        if not bool(gone.any()):
+            return False
+        self.w[gone] = self.w.new_tensor([1., 0., 0., 0.])
+        self.facet[gone] = -1
+        return True
+
+    def values(self, x, nodes=None):
+        r"""Nodal vectors ``x`` (nn, 3) at the contact points: a copy of all, or the rows ``nodes``"""
+        if nodes is None:
+            y = x.clone()
+            y[self.at] = (self.w[:, :, None] * x[self.host]).sum(1)
+            return y
+        y, k = x[nodes], self.pos[nodes]
+        r = torch.nonzero(k >= 0).reshape(-1)
+        k = k[r]
+        y[r] = (self.w[k][:, :, None] * x[self.host[k]]).sum(1)
+        return y
+
+    def spread(self, f, nodes):
+        r"""Nodes and forces that stand for the forces ``f`` (n, 3) on the points of ``nodes``; a node may occur more than once"""
+        k = self.pos[nodes]
+        stay, r = k < 0, torch.nonzero(k >= 0).reshape(-1)
+        k = k[r]
+        return torch.cat([nodes[stay], self.host[k].reshape(-1)]), torch.cat([f[stay], (self.w[k][:, :, None] * f[r][:, None]).reshape(-1, 3)])
+
+
+class AtPoints:
+    r"""A solver whose nodes stand at the contact points: ``X0``, ``u``, ``v`` of the nodes in use and an ``fcont`` of its own; all else is that of the solver"""
+
+    restart_state = False           # made again after a restart
+
+    def __init__(self, solver, points):
+        self.real, self.points, self.used = solver, points, None
+        self.X0 = points.values(solver.X0)
+        self.u, self.v, self.fcont = (torch.zeros_like(solver.X0) for _ in range(3))
+
+    def __getattr__(self, name):
+        if name == 'real':
+            raise AttributeError(name)
+        return getattr(self.real, name)
+
+    def follow(self, nodes):
+        r"""Take the motion of the solver at the points of ``nodes`` (int64), and of those of earlier calls"""
+        if self.used is None or nodes is not self._last:
+            self._last, self.used = nodes, nodes if self.used is None else torch.unique(torch.cat([self.used, nodes]))
+        n, s = self.used, self.real
+        self.u[n], self.v[n] = self.points.values(s.u, n), self.points.values(s.v, n)
+        return self
+
+    def give(self, nodes):
+        r"""Add the forces collected at the points of ``nodes`` to the contact forces of the solver"""
+        nd, f = self.points.spread(self.fcont[nodes], nodes)
+        index_add(self.real.fcont, nd, f)
+        self.fcont[nodes] = 0.
