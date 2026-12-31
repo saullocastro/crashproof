@@ -64,6 +64,8 @@ take the section "Unreleased".
   a corotational update and the coupon solver no longer meet a slow path of `pow` (`Tet4` 10 times, coupons 1.8 times faster; `precision='mixed'` is no longer faster than `fp64` on the CPU). A comparison with Abaqus/Explicit on the same cores is in `doc/source/performance.rst`.
 - **The device-time mode refuses `Type25(istf=8)` without an edge contact too.** Compiled, it was accepted, on CUDA without being asked, and ran with the stiffness of the set-up instead of the one that follows
   the increment. Abaqus decks have an edge contact unless `contact_edges=False`, and with it the mode was refused as documented.
+- **Decomposed runs with `dt_bound = 'element'` and two contacts took a longer increment than one process.** The stiffnesses of all contacts add up in this step; several processes counted only the stiffest contact. One contact, and
+  the standard step, were right.
 - **The stiffness law of the general contact of Abaqus decks runs in compiled loops on the CPU**: 0.4 in place of 4.5 ms of an increment of 39 ms on the F-28 section in the crush, equal to round-off and
   the same bits for any number of threads. On CUDA it takes 164 torch operations and one transfer to the host per increment in place of 260 and four.
 - **Decomposed runs on the CPU could hang at their end**, mostly when the processes share cores: destroying the gloo process group in `distributed.spawn` could
