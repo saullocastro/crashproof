@@ -31,118 +31,90 @@ Motion, force and energy
 
 .. list-table::
     :header-rows: 1
-    :widths: 26 10 10 10 10 14 10 14
+    :widths: 28 17 17 16 10 12
 
     * - 
-      - crashproof, GPU
-      - crashproof, CPU
-      - Abaqus, double
-      - Abaqus, single
+      - crashproof, GPU / CPU
+      - Abaqus, double / single
       - difference of the means
       - difference / scatter
       - Abaqus, deck of the data set
     * - largest crush, mm
-      - 550.5
-      - 555.1
-      - 547.3
-      - 547.6
-      - +5.3 (+1.0 %)
+      - 550.5 / 555.1
+      - 547.3 / 547.6
+      - +5.3 (+1.0 %)
       - **1.2**
       - 536.2 to 536.3
     * - largest crush, left half, mm
-      - 552.6
-      - 550.4
-      - 539.9
-      - 545.5
-      - +8.9 (+1.6 %)
+      - 552.6 / 550.4
+      - 539.9 / 545.5
+      - +8.9 (+1.6 %)
       - **1.6**
       - 534.1 to 534.8
     * - largest crush, right half, mm
-      - 548.5
-      - 560.5
-      - 556.8
-      - 549.8
-      - +1.2 (+0.2 %)
+      - 548.5 / 560.5
+      - 556.8 / 549.8
+      - +1.2 (+0.2 %)
       - 0.1
       - 537.6 to 538.5
     * - peak acceleration of the heavy plates, g
-      - 23.49
-      - 21.80
-      - 22.47
-      - 22.77
-      - +0.02 (+0.1 %)
+      - 23.49 / 21.80
+      - 22.47 / 22.77
+      - +0.02 (+0.1 %)
       - 0.0
       - 23.03 to 23.25
-    * - peak ground force, contact, kN
-      - 266.3
-      - 248.1
-      - 261.5
-      - 261.8
-      - -4.5 (-1.7 %)
+    * - peak ground force, kN
+      - 266.3 / 248.1
+      - 261.5 / 261.8
+      - -4.5 (-1.7 %)
       - 0.2
-      - -
-    * - peak ground force, balance of momentum, kN
-      - 261.5
-      - 250.5
-      - 256.2
-      - 256.3
-      - -0.3 (-0.1 %)
+      - not in the file
+    * - the same from the balance of momentum, kN
+      - 261.5 / 250.5
+      - 256.2 / 256.3
+      - -0.3 (-0.1 %)
       - 0.0
       - 265.6 to 266.7
-    * - ground force at 48 ms, contact, kN
-      - 145.8
-      - 148.2
-      - 131.6
-      - 128.2
-      - +17.1 (+13.2 %)
+    * - ground force at 48 ms, kN
+      - 145.8 / 148.2
+      - 131.6 / 128.2
+      - +17.1 (+13.2 %)
       - **5.0**
-      - -
-    * - ground force at 58 ms, contact, kN
-      - 126.4
-      - 122.2
-      - 143.1
-      - 143.7
-      - -19.1 (-13.3 %)
+      - not in the file
+    * - ground force at 58 ms, kN
+      - 126.4 / 122.2
+      - 143.1 / 143.7
+      - -19.1 (-13.3 %)
       - **4.5**
-      - -
-    * - largest upward velocity of the centre of mass, m/s
-      - 1.58
-      - 1.66
-      - 1.61
-      - 1.72
-      - -0.05 (-2.7 %)
+      - not in the file
+    * - largest velocity upwards, centre of mass, m/s
+      - 1.58 / 1.66
+      - 1.61 / 1.72
+      - -0.05 (-2.7 %)
       - 0.4
       - 1.45 to 1.48
-    * - rise of the centre of mass from its lowest point to the end, mm
-      - 162
-      - 181
-      - 181
-      - 192
-      - -15 (-7.9 %)
+    * - rise after the lowest point, centre of mass, mm
+      - 162 / 181
+      - 181 / 192
+      - -15 (-7.9 %)
       - 0.7
       - 154 to 157
     * - plastic work at the end, J
-      - 49830
-      - 49854
-      - 50791
-      - 50729
-      - -918 (-1.8 %)
+      - 49830 / 49854
+      - 50791 / 50729
+      - -918 (-1.8 %)
       - **14.9**
       - 50760 to 50779
     * - kinetic energy, mean of the last 50 ms, J
-      - 423
-      - 396
-      - 408
-      - 394
-      - +9 (+2.2 %)
+      - 423 / 396
+      - 408 / 394
+      - +9 (+2.2 %)
       - 0.3
       - 389 to 394
     * - energy created, J
-      - 1
-      - 1
-      - 313
-      - 361
-      - -336 (-99.8 %)
+      - 1 / 1
+      - 313 / 361
+      - -336 (-99.8 %)
       - **6.9**
       - 370 to 426
 
@@ -169,70 +141,54 @@ Plastic work
 
 .. list-table::
     :header-rows: 1
-    :widths: 26 10 10 10 10 14 10 14
+    :widths: 28 17 17 16 10 12
 
     * - 
-      - crashproof, GPU
-      - crashproof, CPU
-      - Abaqus, double
-      - Abaqus, single
+      - crashproof, GPU / CPU
+      - Abaqus, double / single
       - difference of the means
       - difference / scatter
       - Abaqus, deck of the data set
     * - skin, J
-      - 1703
-      - 1663
-      - 1742
-      - 1688
-      - -32 (-1.8 %)
+      - 1703 / 1663
+      - 1742 / 1688
+      - -32 (-1.8 %)
       - 0.6
       - 1388 to 1395
     * - stiffeners, J
-      - 724
-      - 642
-      - 759
-      - 743
-      - -68 (-9.0 %)
+      - 724 / 642
+      - 759 / 743
+      - -68 (-9.0 %)
       - 0.8
       - 439 to 440
     * - clips, J
-      - 14521
-      - 14741
-      - 15093
-      - 14994
-      - -413 (-2.7 %)
+      - 14521 / 14741
+      - 15093 / 14994
+      - -413 (-2.7 %)
       - **1.9**
       - 14866 to 14888
     * - frames, J
-      - 22182
-      - 22235
-      - 22487
-      - 22537
-      - -304 (-1.3 %)
+      - 22182 / 22235
+      - 22487 / 22537
+      - -304 (-1.3 %)
       - **5.8**
       - 22017 to 22032
     * - floor beams, J
-      - 2448
-      - 2308
-      - 2996
-      - 3061
-      - -650 (-21.5 %)
+      - 2448 / 2308
+      - 2996 / 3061
+      - -650 (-21.5 %)
       - **4.7**
       - 3770 to 3780
     * - struts, J
-      - 6232
-      - 6455
-      - 6197
-      - 6046
-      - +221 (+3.6 %)
+      - 6232 / 6455
+      - 6197 / 6046
+      - +221 (+3.6 %)
       - 1.0
       - 6296 to 6331
     * - long beams, J
-      - 2020
-      - 1810
-      - 1516
-      - 1661
-      - +326 (+20.5 %)
+      - 2020 / 1810
+      - 1516 / 1661
+      - +326 (+20.5 %)
       - **1.6**
       - 1930 to 1966
 
@@ -260,43 +216,43 @@ The energy balance shows where the energy is instead:
       - Abaqus, double
       - Abaqus, single
       - difference of the means
-    * - kinetic energy at the start, J
+    * - in: kinetic energy at the start, J
       - 50354
       - 50354
       - 50354
       - 50354
-      - -0
-    * - + work of gravity, J
+      - 0
+    * - in: work of gravity, J
       - 4770
       - 4594
       - 4519
       - 4386
       - +229
-    * - + energy created, J
+    * - in: energy created, J
       - 1
       - 1
       - 313
       - 361
       - -336
-    * - = plastic work, J
+    * - out: plastic work, J
       - 49830
       - 49854
       - 50791
       - 50729
       - -918
-    * - + elastic and artificial energy, J
+    * - out: elastic and artificial energy, J
       - 3757
       - 3636
       - 3432
       - 3579
       - +191
-    * - + viscous forces, contact and ties, J
+    * - out: viscous forces, contact and ties, J
       - 1161
       - 1122
       - 582
       - 501
       - +600
-    * - + kinetic energy at the end, J
+    * - out: kinetic energy at the end, J
       - 377
       - 336
       - 380
@@ -345,7 +301,7 @@ The sum of all energies rises by 313 and 361 J in Abaqus, by less than 1 J in cr
 A small crush model
 -------------------
 
-A plate of 106 kg falls on two columns, which hang on thin clips tied to two sheets: sections, contact and ties are those of the fuselage. A run takes minutes, so each was repeated with nodes
+A plate of 106 kg falls on two columns, which hang on thin clips tied to two sheets: sections, contact and ties are those of the fuselage. A run takes minutes, so most were repeated with nodes
 moved by 1e-6 mm (``verif/crash/fuselage_drop/small_crush.py``). Both programs in double precision:
 
 .. table small_ties

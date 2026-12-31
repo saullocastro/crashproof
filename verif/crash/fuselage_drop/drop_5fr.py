@@ -52,14 +52,14 @@ ROWS = {
     'crush': ('largest crush', 'mm', 1), 'crush_left': ('largest crush, left half', 'mm', 1),
     'crush_right': ('largest crush, right half', 'mm', 1),
     'acc': ('peak acceleration of the heavy plates', 'g', 2),
-    'force': ('peak ground force, contact', 'kN', 1), 'force_balance': ('peak ground force, balance of momentum', 'kN', 1),
-    'force_48': ('ground force at 48 ms, contact', 'kN', 1), 'force_58': ('ground force at 58 ms, contact', 'kN', 1),
-    'rebound': ('largest upward velocity of the centre of mass', 'm/s', 2), 'rise': ('rise of the centre of mass from its lowest point to the end', 'mm', 0),
+    'force': ('peak ground force', 'kN', 1), 'force_balance': ('the same from the balance of momentum', 'kN', 1),
+    'force_48': ('ground force at 48 ms', 'kN', 1), 'force_58': ('ground force at 58 ms', 'kN', 1),
+    'rebound': ('largest velocity upwards, centre of mass', 'm/s', 2), 'rise': ('rise after the lowest point, centre of mass', 'mm', 0),
     'plastic': ('plastic work at the end', 'J', 0), 'kinetic_mean': ('kinetic energy, mean of the last 50 ms', 'J', 0),
     'created': ('energy created', 'J', 0)}
 #: where the energy comes from and where it is at the end
-BUDGET = {'start': 'kinetic energy at the start', 'gravity': '+ work of gravity', 'created': '+ energy created', 'plastic': '= plastic work', 'rest': '+ elastic and artificial energy',
-          'viscous': '+ viscous forces, contact and ties', 'kinetic': '+ kinetic energy at the end'}
+BUDGET = {'start': 'in: kinetic energy at the start', 'gravity': 'in: work of gravity', 'created': 'in: energy created', 'plastic': 'out: plastic work', 'rest': 'out: elastic and artificial energy',
+          'viscous': 'out: viscous forces, contact and ties', 'kinetic': 'out: kinetic energy at the end'}
 START = 0.15
 PARTS = ('skin', 'stiffeners', 'clips', 'frames', 'floor_beams', 'struts', 'long_beams')
 
@@ -211,18 +211,20 @@ def tables(q):
     r"""``{name: lines}`` of the tables of the page"""
     v, s, runs = q['values'], q['summary'], q['runs'] + q['abaqus'][:2]
     name = dict(zip(q['abaqus'], ('Abaqus, double', 'Abaqus, single')))
-    show = lambda x, n: '-' if x is None else ('%.*f' % (n, x)).replace('-0', '0' if abs(x) < 0.5 * 10 ** -n else '-0')
+    show = lambda x, n: 'none' if x is None else ('%.*f' % (n, x)).replace('-0', '0' if abs(x) < 0.5 * 10 ** -n else '-0')
     heads = lambda L: [name.get(n, 'crashproof, %s' % n.upper()) for n in L]
 
     def row(label, unit, n, k):
         r = s['ratio'][k]
         data = [v[x][k] for x in q['abaqus'][2:] if k in v[x]]
-        return ['%s, %s' % (label, unit)] + [show(v[x].get(k), n) for x in runs] + ['%+.*f (%+.1f %%)' % (n, s['difference'][k], s['percent'][k]), ('**%.1f**' if r > 1 else '%.1f') % r,
-                                                                                   ' to '.join(dict.fromkeys(show(f(data), n) for f in (min, max))) if data else '-']
-    head = [''] + heads(runs) + ['difference of the means', 'difference / scatter', 'Abaqus, deck of the data set']
-    wide = [26] + [10] * len(runs) + [14, 10, 14]
+        both = lambda p: ' / '.join(show(v[x][k], n) for x in p)
+        return ['%s, %s' % (label, unit), both(pairs[0]), both(pairs[1])] + [show(v[x].get(k), n) for x in more] + ['%+.*f (%+.1f\u00a0%%)' % (n, s['difference'][k], s['percent'][k]), ('**%.1f**' if r > 1 else '%.1f') % r,
+                                                                                   ' to '.join(dict.fromkeys(show(f(data), n) for f in (min, max))) if data else 'not in the file']
+    pairs, more = ((q['runs'][0], q['twin']), q['abaqus'][:2]), [x for x in q['runs'][1:] if x != q['twin']]
+    head = ['', 'crashproof, %s / %s' % tuple(x.upper() for x in pairs[0]), 'Abaqus, double / single'] + heads(more) + ['difference of the means', 'difference / scatter', 'Abaqus, deck of the data set']
+    wide = [28, 17, 17] + [10] * len(more) + [16, 10, 12]
     out = {'whole': rst(head, [row(*ROWS[k], k) for k in ROWS], wide), 'parts': rst(head, [row(p.replace('_', ' '), 'J', 0, 'plastic_' + p) for p in PARTS], wide)}
-    out['budget'] = rst([''] + heads(runs) + ['difference of the means'], [[w + ', J'] + [show(v[x][k], 0) for x in runs] + ['%+.0f' % s['difference'][k]] for k, w in BUDGET.items()],
+    out['budget'] = rst([''] + heads(runs) + ['difference of the means'], [[w + ', J'] + [show(v[x][k], 0) for x in runs] + [('%+.0f' % s['difference'][k]).replace('-0', '0')] for k, w in BUDGET.items()],
                         [34] + [12] * len(runs) + [14])
     where = dict(gpu='one slice (1g.10gb) of an A100 GPU', cpu='8 threads', double='8 threads', single='8 threads')
     known = [n for n in runs if q['cost'].get(n)]
