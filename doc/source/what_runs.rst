@@ -658,11 +658,18 @@ Contacts (with friction)
       - no (17)
     * - ``increment``
       - yes
-      - no (17)
+      - no (18)
       - yes
-      - no (17)
+      - no (18)
       - yes
-      - no (17)
+      - no (18)
+    * - ``increment-apart``
+      - yes
+      - no (18)
+      - yes
+      - no (18)
+      - yes
+      - no (18)
 
 Loads and prescribed motions
 ----------------------------
@@ -714,12 +721,12 @@ Loads and prescribed motions
       - yes
       - yes
     * - ``gravity``
-      - torch (18)
+      - torch (19)
       - yes
       - yes
       - yes
-      - no (19)
-      - no (19)
+      - no (20)
+      - no (20)
 
 Rigid walls
 -----------
@@ -772,11 +779,11 @@ Rigid walls
       - yes
     * - ``mass-scaling-contact``
       - yes
-      - no (20)
+      - no (21)
       - yes
-      - no (20)
       - no (21)
-      - no (21)
+      - no (22)
+      - no (22)
 
 Damping and pretension
 ----------------------
@@ -816,15 +823,15 @@ Damping and pretension
     * - ``pretension-solid``
       - yes
       - yes
-      - no (22)
-      - no (22)
+      - no (23)
+      - no (23)
       - yes
       - yes
     * - ``pretension-line``
       - yes
       - yes
-      - no (22)
-      - no (22)
+      - no (23)
+      - no (23)
       - yes
       - yes
     * - ``shell-viscosity``
@@ -875,8 +882,8 @@ Deletion
       - yes
       - yes
       - yes
-      - no (23)
-      - no (23)
+      - no (24)
+      - no (24)
 
 Sensors
 -------
@@ -898,14 +905,14 @@ Sensors
       - yes
       - yes
       - yes
-      - no (24)
+      - no (25)
     * - ``gate-load``
       - yes
       - yes
       - yes
       - yes
       - yes
-      - no (25)
+      - no (26)
     * - ``stop``
       - yes
       - yes
@@ -944,11 +951,11 @@ Time step
       - yes
     * - ``ams``
       - yes
-      - no (26)
       - no (27)
-      - no (27)
+      - no (28)
+      - no (28)
       - yes
-      - no (26)
+      - no (27)
     * - ``element-bound``
       - yes
       - yes
@@ -974,17 +981,17 @@ Output
     * - ``section``
       - yes
       - yes
-      - no (28)
-      - no (28)
       - no (29)
       - no (29)
+      - no (30)
+      - no (30)
     * - ``strength``
       - yes
       - yes
       - yes
       - yes
-      - no (30)
-      - no (30)
+      - no (31)
+      - no (31)
     * - ``agent``
       - yes
       - yes
@@ -1020,16 +1027,17 @@ Notes
 15. contact TYPE11: Type11 has no compiled version
 16. contact Type11 is not compiled
 17. contact edge to edge (EdgeContact): its deletions and its search need numbers on the host
-18. ElementGravity: no compiled version of ElementGravity
-19. block 2: ElementGravity, which weighs the elements of the whole model, but the masses of a process are those of its partition
-20. hook NodalContactMassScaling in model.walls has no evaluation on the device
-21. hooks in model.walls (NodalContactMassScaling): they may read or change nodes of other partitions
-22. PretensionSection in model.walls: it repeats the start of the run with the forces of the preload
-23. monitors (Erosion): it would read the nodes and elements of one partition only
-24. a contact is switched by a sensor (GatedContact), which a decomposed run evaluates on the host
-25. a load or prescribed motion is switched by a sensor, which a decomposed run evaluates on the host
-26. selective mass scaling
-27. selective mass scaling (model.ams), whose equations join all nodes
-28. attached sections (sections.attach_sections)
-29. attached sections (sections.attach_sections): a section adds the forces of single elements while a torch block computes them, and its elements would be in several partitions; run in one process, or use the reaction of a support or the force of a rigid wall or body
-30. it would judge one partition only
+18. contact whose stiffness follows the increment (istf = 8): it needs the increment on the host
+19. ElementGravity: no compiled version of ElementGravity
+20. block 2: ElementGravity, which weighs the elements of the whole model, but the masses of a process are those of its partition
+21. hook NodalContactMassScaling in model.walls has no evaluation on the device
+22. hooks in model.walls (NodalContactMassScaling): they may read or change nodes of other partitions
+23. PretensionSection in model.walls: it repeats the start of the run with the forces of the preload
+24. monitors (Erosion): it would read the nodes and elements of one partition only
+25. a contact is switched by a sensor (GatedContact), which a decomposed run evaluates on the host
+26. a load or prescribed motion is switched by a sensor, which a decomposed run evaluates on the host
+27. selective mass scaling
+28. selective mass scaling (model.ams), whose equations join all nodes
+29. attached sections (sections.attach_sections)
+30. attached sections (sections.attach_sections): a section adds the forces of single elements while a torch block computes them, and its elements would be in several partitions; run in one process, or use the reaction of a support or the force of a rigid wall or body
+31. it would judge one partition only

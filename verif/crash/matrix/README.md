@@ -32,7 +32,7 @@ out.
 
 What the reader of Abaqus decks attaches is made by hand as the reader does it: `gravity` (a load of elements), `tie-chain` and
 `tie-twice` (`group_ties`: a patch tied to a tied patch, and to a second surface as well), `tie-penalty` (the same springs alone), `general`
-(one contact of all shells that leaves the tied pairs out), `edges` (the same with an `EdgeContact` of all edges), `increment` (as `edges`, with the stiffness that follows the increment and a tie pinned at the face of its main shell) and `sets` (energies of element sets).
+(one contact of all shells that leaves the tied pairs out), `edges` (the same with an `EdgeContact` of all edges), `increment` (as `edges`, with the stiffness that follows the increment and a tie pinned at the face of its main shell), `increment-apart` (the same without a `partner`: nodes and borders share the capacity each among themselves) and `sets` (energies of element sets).
 
 A hand-over (`handover.state_from_solver`) is not a way of the matrix: `tests/test_matrix.py` checks what it refuses. After a restart
 the outputs (sections, strength, histories) start again and are not compared.

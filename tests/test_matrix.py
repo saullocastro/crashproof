@@ -103,6 +103,8 @@ FOUND = [
     (dict(contact='increment'), 'dist2-compiled'),
     # the stiffnesses of two contacts add up in a step with the closer bound: several processes counted only the stiffer one
     (dict(shell='shell4fi', solid='hex', smat='elastic', contact='edges', load='force', dt='element-bound', end=1.), 'dist2-compiled'),
+    # the same without a partner: the edges share the capacity of the nodes among themselves
+    (dict(contact='increment-apart'), 'restart-compiled'),
 ]
 
 
