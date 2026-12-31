@@ -41,6 +41,34 @@ def _cross(a, b):
     return torch.linalg.cross(a, b)
 
 
+def touch_dt(solver, last=None):
+    r"""Time step that the contacts need when their pairs in reach touch (:meth:`AMS.touch_dt`)
+
+    Parameters
+    ----------
+    solver : CrashSolver
+        The solver, at the end of an increment.
+    last : tuple, optional
+        The last result, returned again as long as no contact has searched its pairs since. Default ``None``.
+
+    Returns
+    -------
+    tuple
+        The numbers of the searches, and the time step before the safety factor (``inf`` without a pair in reach).
+    """
+    cs = [c for c in solver.model.contacts if hasattr(c, 'touch_stiffness')]
+    key = tuple(int(c.inc_build) for c in cs)
+    if last is not None and last[0] == key:
+        return last
+    d = math.inf
+    if cs:
+        k = sum(c.touch_stiffness(solver) for c in cs)
+        on = k > 0.
+        if bool(on.any()):
+            d = float(torch.sqrt(2. * contact_masses(solver)[on] / k[on]).min())
+    return key, d
+
+
 class AMS:
     r"""Selective (advanced) mass scaling with a conjugate-gradient solve per increment
 
@@ -638,16 +666,7 @@ class AMS:
         touched at once had a critical step of 0.4 of the smallest one of a pair. The lumped mass is the right one: the
         nodes of a surface that touch at once move together, and the added mass does not resist a common translation.
         """
-        cs = [c for c in solver.model.contacts if hasattr(c, 'touch_stiffness')]
-        key = tuple(int(c.inc_build) for c in cs)
-        if self._touch is None or self._touch[0] != key:
-            d = math.inf
-            if cs:
-                k = sum(c.touch_stiffness(solver) for c in cs)
-                on = k > 0.
-                if bool(on.any()):
-                    d = float(torch.sqrt(2. * contact_masses(solver)[on] / k[on]).min())
-            self._touch = (key, d)
+        self._touch = touch_dt(solver, self._touch)
         return self._touch[1]
 
     # ---------------------------------------------------------------------------------------

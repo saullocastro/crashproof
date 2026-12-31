@@ -203,3 +203,111 @@ def test_crushed_block(case, fuse):
           % (case, *n, top, E[0][0], E[1][0], E[0][1] / E[0][0], E[1][1] / E[1][0], g.estimates, g.products))
     assert .7 < top <= 1. and n[1] < .8 * n[0]
     assert E[1][0] == pytest.approx(E[0][0], rel=5e-3) and abs(E[1][1]) < 3e-3 * E[1][0]
+
+
+def impact(cls, every=None, tie=False, law='plastic'):
+    r"""A cube that falls on a larger fixed one, contact by penalty; or a skin of shells tied to the top of the fixed one between them"""
+    from crashproof.explicit.contact import Surface, Type25
+    from crashproof.explicit.plane_stress import ElasticPlaneStress
+    from crashproof.explicit.shell4 import Shell4
+    from crashproof.explicit.tied import TiedType2
+    X1, c1 = grid(Hex8R, 3)
+    X2, c2 = grid(cls, 2, size=5.)
+    lift = 15.3
+    X2 = X2 + (2.5, 2.5, lift)
+    top = lambda X, c, z, up: np.array([q for q in quads(c) if np.allclose(X[q, 2], z) and np.cross(X[q[1]] - X[q[0]], X[q[2]] - X[q[0]])[2] * up > 0.])
+    X, blocks, walls = np.vstack((X1, X2)), [], []
+    mat = lambda: J2JohnsonCookSolid(70., .3, RHO, JohnsonCookHardening(.2, .3, .4)) if law == 'plastic' else ElasticSolid(70., .3, RHO)
+    blocks = [Hex8R(c1, mat()), cls(c2 + len(X1), mat())]
+    lower = top(X, c1, 15., 1.)
+    rigid = []
+    if tie:
+        n = np.unique(lower)
+        new = -np.ones(len(X), int)
+        new[n] = len(X) + np.arange(len(n))
+        X = np.vstack((X, X[n]))
+        skin = new[lower]
+        blocks.append(Shell4(skin, .4, ElasticPlaneStress(70., .3, RHO), N=3))
+        rigid.append(TiedType2(new[n], lower))
+        lower = skin
+    upper = top(X, c2 + len(X1), lift, -1.)
+    k = 70. / (3. * .34) * 5.                                                   # bulk modulus times area^2 / volume of a brick
+    v0 = np.zeros_like(X)
+    v0[len(X1):len(X1) + len(X2), 2] = -20.
+    m = CrashModel(X, blocks=blocks, rigid=rigid, contacts=[Type25(Surface(lower, kseg=k), Surface(upper, kseg=k), fric=.2)], v0=v0, T=.25, dt_factor=.9,
+                   prescribed=[Prescribed(np.where(X[:, 2] < 1e-6)[0], (0, 1, 2))])
+    if every:
+        assert set_global_step(m, every=every) == 2
+    return m
+
+
+def quads(c):
+    r"""The six faces of bricks, normals outwards (tetrahedra: not used)"""
+    f = ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7))
+    return np.concatenate([c[:, list(q)] for q in f])
+
+
+@pytest.mark.parametrize('case', ('contact', 'contact-elastic', 'tied-skin'))
+def test_impact(case):
+    r"""Contact, a tied skin of shells and solids in one model: the motion of the run with element steps, and the energy balance"""
+    out = []
+    for every in (None, 100):
+        s = CrashSolver(impact(Hex8R, every, tie=case == 'tied-skin', law='elastic' if 'elastic' in case else 'plastic'))
+        e0, hit = float(.5 * (s.mass[:, None] * s.v ** 2).sum()), 0.
+        off = 0.
+        while s.t < s.model.T * (1. - 1e-9):
+            s.step()
+            hit = max(hit, s.E['ALLCT'])
+            off = max(off, abs(energy(s) - e0) / e0)
+        n = 64 + 27
+        out.append((s.inc, off, s.v[64:n, 2].mean().item(), s.E['ALLIE'] / e0, hit / e0))
+        print('%-16s %-5s increments %d, energy error %.2e, rebound %.3f, internal %.4f, contact %.2e' % (case, every, *out[-1]))
+    a, b = out
+    assert b[0] < .95 * a[0] and b[1] < max(2. * a[1], 5e-3) and b[4] > 1e-4
+    assert b[2] == pytest.approx(a[2], abs=.4) and b[3] == pytest.approx(a[3], abs=.02)
+
+
+def test_settings_and_refusals():
+    from crashproof.explicit.batch_models import why_not
+    m = crush(Hex8R, n=2, every=50)
+    s = CrashSolver(m)
+    from crashproof.explicit.distributed import why_not as decomposed
+    assert any('dt_global' in x for x in why_not([m])) and any('dt_global' in x for x in decomposed(m))
+    assert s.global_step.every == 50 and not s.device_time_support()[0] and 'dt_global' in s.device_time_support()[1]
+    m.dt_nodal = 'interface'
+    with pytest.raises(ValueError, match='dt_global'):
+        CrashSolver(m)
+    with pytest.raises(ValueError, match='mass scaling'):
+        set_global_step(m)
+    with pytest.raises(ValueError, match='no solid block'):
+        set_global_step(CrashModel(m.X0, blocks=[]))
+
+
+def test_layer_without_mass_between_two_blocks():
+    r"""Two blocks joined by stiff cohesive elements without mass, in free vibration at 0.99 of the increment: the energy stays, and it grows if the smaller one of
+    the two steps is taken instead of that of the sum of the stiffnesses"""
+    from crashproof.explicit.cohesive import BilinearTractionSeparation, Cohesive8
+    X1, c1 = grid(Hex8R, 2)
+    n = len(X1)
+    X = np.vstack((X1, X1 + (0., 0., 10.)))
+    low = np.array([[a for a in q if abs(X1[a, 2] - 10.) < 1e-9] for q in c1 if (np.abs(X1[q, 2] - 10.) < 1e-9).any()])
+    top = np.array([[n + a for a in q if abs(X1[a, 2]) < 1e-9] for q in c1 if (np.abs(X1[q, 2]) < 1e-9).any()])
+    grow = {}
+    for what in ('sum', 'smaller'):
+        layer = Cohesive8(np.hstack((low, top)), BilinearTractionSeparation(EN=16., ES=16., TN=1e9, TS=1e9, GIC=1e18, GIIC=1e18))
+        rng = np.random.default_rng(1)
+        m = CrashModel(X, blocks=[Hex8R(np.vstack((c1, c1 + n)), ElasticSolid(70., .3, RHO), hourglass='physical', dn=0., bulk_viscosity=(0., 0.)), layer], T=1., dt_factor=.99,
+                       v0=1e-3 * rng.standard_normal(X.shape))
+        assert set_global_step(m) == 1
+        s = CrashSolver(m)
+        assert s.global_step.massless == [1]
+        if what == 'smaller':
+            s.global_step.massless = []
+        e0 = float(.5 * (s.mass[:, None] * s.v ** 2).sum())
+        for _ in range(800):
+            s.step()
+            if s.E['ALLKE'] > 1e3 * e0:
+                break
+        grow[what] = s.E['ALLKE'] / e0
+        print(what, 'increment %.3e, solids %.3e, layer %.3e, kinetic energy %.3g of the first' % (s.dt, s.global_step.now, float(layer.stable_dt_current(s).min()), grow[what]))
+    assert grow['sum'] < 1.5 and grow['smaller'] > 1e3

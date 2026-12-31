@@ -328,12 +328,12 @@ class CrashSolver:
         # blocks, masses
         m = torch.zeros(nn, dtype=dtype, device=self.dev)
         Ir = torch.zeros(nn, dtype=dtype, device=self.dev)
-        if self._sum_dt and (getattr(model, 'dt_nodal', None) or model.ams is not None):
-            raise ValueError("dt_bound = 'element' cannot be combined with dt_nodal or selective mass scaling, which take the stiffness of the "
-                             "elements from their standard steps")
         self.global_step = None                 # increment from the assembled solid blocks (model.dt_global)
         if getattr(model, 'dt_global', None) and (getattr(model, 'dt_nodal', None) or model.ams is not None or model.dt_min_target):
             raise ValueError('dt_global cannot be combined with dt_nodal or mass scaling to an increment')
+        if self._sum_dt and (getattr(model, 'dt_nodal', None) or model.ams is not None):
+            raise ValueError("dt_bound = 'element' cannot be combined with dt_nodal or selective mass scaling, which take the stiffness of the "
+                             "elements from their standard steps")
         for b in model.blocks:
             b.setup(self)
         warn_shear_factor(model.blocks)
@@ -920,7 +920,7 @@ class CrashSolver:
             return self.dt_const
         start_joints(self)
         d = np.inf
-        nod, glob, rest, worst = self.nodal_dt, self.global_step, np.inf, np.inf
+        nod, glob, rest, worst, soft = self.nodal_dt, self.global_step, math.inf, math.inf, math.inf
         dte = {}
         for i, b in self._dt_order():                              # joints last, as current_dt: they read the steps of the elements
             if hasattr(b, 'stable_dt_current'):
@@ -934,6 +934,8 @@ class CrashSolver:
             if glob is not None:
                 if i in glob.ids:
                     worst = min(worst, y)
+                elif i in glob.massless:
+                    soft = self._join_dt(soft, y)
                 else:
                     rest = min(rest, y)
             if nod is not None and i in nod.blocks:
@@ -942,13 +944,16 @@ class CrashSolver:
         d = self._min_dt(d)
         self.dt_elem = d
         if glob is not None:
-            d = min(rest, glob(self, [self._dt_last[i] for i in glob.ids], worst))
+            d = self._join_dt(min(rest, glob(self, [self._dt_last[i] for i in glob.ids], worst)), soft)
         if nod is not None:
             d = min(d, nod(self, dte))
+        free = d
         for c in self.model.contacts:
             if hasattr(c, 'stable_dt'):                         # the contacts of a decomposed run come as one object: one step each where their stiffnesses add up
                 for x in c.stable_dts() if self._sum_dt and hasattr(c, 'stable_dts') else (c.stable_dt(),):
                     d = self._join_dt(d, float(x))
+        if glob is not None:
+            d = min(d, glob.touch(self, free))
         self.dt = self.model.dt_factor * d
         return self.dt
 
