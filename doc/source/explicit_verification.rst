@@ -354,8 +354,11 @@ Shell elements
       - weights within 1e-3 (1e-2 at a slit of 350 degrees) where one node touches; compiled = torch < 1e-13; restart equal in every bit
     * - transverse shear and rotary inertia of S4 (``shear_field='centre'``, ``rotary='scaled'``), torch and compiled
       - nine deformations and 13 shapes of one element, an elastic and a plastic column (``tests/test_shell4fi_abaqus.py``, ``verif/crash/shell_s4``)
-      - energy within 0.4 %, inertia 2e-5, half periods 0.1 %; plastic work of the column 1.1 % too high (0.3 % before). Not explained: it is 0.9 to 1.7 % with 3 or 9 points in the
-        thickness, constant thickness, no viscosity, no hardening, a tenth or four times the density, and 4 % without Poisson effect (``verif/crash/shell_viscosity/column.py variants``); the column has no contact
+      - energy within 0.4 %, inertia 2e-5, half periods 0.1 %; plastic work of the column 1.1 % too high (0.3 % before): the strains, next row
+    * - strains, axes and transverse shear of S4 (``kinematics='s4'``), torch and compiled; a third of the mass of S3R at each node
+      - 64 given motions of one element (stretch, shear, bending, twist, spin, 0.3 strain, cycles, skew, warped), 46 plane shapes of the in-plane mode, 17 of the shear mode, ten elements with the motion of the folding column, nine variants of the column, five triangles, all
+        against Abaqus/Explicit 2021 (``tests/test_s4_kinematics.py``, ``tests/test_shell4fi_abaqus.py``, ``verif/crash/shell_s4``)
+      - in-plane operator 3e-6; plastic strain of the ten elements below 0.1 % (0.4 to 2.9 % before); plastic work of the column -0.02 %, of its variants 0.0 to -0.2 % (+0.9 to +4.2 % before); thirds 1e-5; compiled = torch < 1e-10. CUDA has not run
     * - contact stiffness from the increment (``istf=8``, ``increment_penalty``), torch and compiled
       - falling plates with twelve moduli against Abaqus/Explicit 2021 (``tests/test_increment_penalty.py``, ``verif/crash/contact_force``); light plate on a stiff ground
         with the increment of the solver (``tests/test_contact_first_touch.py``)

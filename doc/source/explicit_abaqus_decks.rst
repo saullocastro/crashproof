@@ -104,6 +104,7 @@ Supported keywords
       - :class:`~crashproof.explicit.shell4fi.Shell4FI`,
         :class:`~crashproof.explicit.shell3.Shell3` (approximated); ``s4='qeph'`` or ``'shell4'`` of the reader takes a shell with one point
         in the plane for ``S4``, :class:`~crashproof.explicit.shell4.ShellQEPH` or :class:`~crashproof.explicit.shell4.Shell4`: cheaper.
+        S4 has the strains of Abaqus (``kinematics='s4'``, :ref:`shell4fi-s4`), the triangles a third of their mass at each node.
         No shell of an Abaqus deck has the membrane damping ``dn`` of Radioss (:ref:`the damping dn <abaqus-dn>`).
         All have the drill penalty of Abaqus (:ref:`numbers <shell4fi-drill>`);
         ``S4`` has the transverse shear and the rotary inertia of Abaqus (:ref:`numbers <shell4fi-abaqus-shear>`)

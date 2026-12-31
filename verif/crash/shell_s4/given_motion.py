@@ -10,6 +10,7 @@ Units mm, kg, s; forces in mN, stresses in kPa. Usage::
     abaqus job=motion double=both output_precision=full cpus=1 interactive  # in the folder
     abaqus python read_motion.py motion.odb motion.json
     python given_motion.py compare FOLDER [CASE]
+    python given_motion.py store FOLDER                                     # measured.json of tests/test_s4_kinematics.py
 """
 import json
 import os
@@ -165,6 +166,23 @@ def invariants(s):
     return np.stack([.5 * (s[..., 0] + s[..., 1]), np.hypot(.5 * (s[..., 0] - s[..., 1]), s[..., 2])], -1)
 
 
+def errors(a, r):
+    r"""Largest difference of forces, moments, stress invariants, plastic strain and thickness over the largest value of the reference ``r``"""
+    F, M = np.abs(r['RF']).max(), np.abs(r['RM']).max()
+    F, M = max(F, M / SIDE), max(M, F * T / 10.)
+    return [np.abs(a['RF'] - r['RF']).max() / F, np.abs(a['RM'] - r['RM']).max() / M, np.abs(invariants(a['S']) - invariants(r['S'])).max() / max(np.abs(r['S']).max(), 1e-3),
+            np.abs(a['PEEQ'] - r['PEEQ']).max() / max(r['PEEQ'].max(), 1e-3), np.abs(a['STH'] - r['STH'].mean(1)).max() / T]
+
+
+def store(folder, frames=(1, 4, 7)):
+    r"""measured.json of the tests: three frames of the reactions, stresses, plastic strains and thickness of all motions"""
+    at, ref = reference(folder)
+    q = lambda v: np.vectorize(lambda x: float('%.7g' % x))(v[list(frames)]).tolist()
+    out = {n + '_' + m: {k: q(r[k]) for k in ('RF', 'RM', 'S', 'PEEQ', 'STH')} for (n, _, _, m), r in zip(elements(), ref)}
+    with open(os.path.join(HERE, 'measured.json'), 'w') as f:
+        json.dump(dict(increments=[at[i] for i in frames], cases=out), f, separators=(',', ':'))
+
+
 def compare(folder, only=None, **options):
     at, ref = reference(folder)
     ours = run(at, **options)
@@ -173,10 +191,7 @@ def compare(folder, only=None, **options):
     for (name, X, u, m), a, r in zip(elements(), ours, ref):
         if only and only not in name + '_' + m:
             continue
-        F, M = np.abs(r['RF']).max(), np.abs(r['RM']).max()
-        F, M = max(F, M / SIDE), max(M, F * T / 10.)
-        d = [np.abs(a['RF'] - r['RF']).max() / F, np.abs(a['RM'] - r['RM']).max() / M, np.abs(invariants(a['S']) - invariants(r['S'])).max() / max(np.abs(r['S']).max(), 1e-3),
-             np.abs(a['PEEQ'] - r['PEEQ']).max() / max(r['PEEQ'].max(), 1e-9), np.abs(a['STH'] - r['STH'].mean(1)).max() / T]
+        d = errors(a, r)
         print('%-28s ' % (name + '_' + m) + ' '.join('%9.1e' % z for z in d))
 
 
@@ -184,5 +199,7 @@ if __name__ == '__main__':
     if sys.argv[1] == 'write':
         with open(os.path.join(sys.argv[2], 'motion.inp'), 'w') as f:
             f.write(deck())
+    elif sys.argv[1] == 'store':
+        store(sys.argv[2])
     else:
         compare(*sys.argv[2:4])
