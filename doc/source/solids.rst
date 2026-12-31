@@ -277,4 +277,121 @@ enough; it is not used, among others, with material damping, dashpots, thick she
 What a solid element costs
 --------------------------
 
-@@TABLES@@
+Nanoseconds per element for one whole increment, before and after every solid went into the vector loops. Blocks of 46,656 bricks, or about as many other cells (7,986 ten-node
+tetrahedra), stretched by their ends. Two Xeon Gold 5218, double precision, medians of three repetitions on free cores of one socket; most of them within 3 % before
+and within 10 % after, when the node had more load. ``verif/crash/solid_speed/features.py`` repeats the table for these and 20 more combinations.
+
+.. list-table:: 1 thread, before / after
+    :header-rows: 1
+    :widths: 28 18 18 18 18
+
+    * - Element
+      - elastic
+      - Johnson-Cook
+      - tabulated hardening
+      - Johnson-Cook with failure
+    * - ``Hex8R``, Abaqus settings (C3D8R)
+      - 448 / 329
+      - 557 / 409
+      - 2158 / 388
+      - 2470 / 525
+    * - ``Hex8R``, Radioss Isolid 24
+      - 1418 / 341
+      - 1808 / 406
+      - 1633 / 404
+      - 1928 / 552
+    * - ``Tet4``
+      - 103 / 87
+      - 199 / 148
+      - 380 / 129
+      - 667 / 371
+    * - ``Tet10M``
+      - 759 / 757
+      - 1189 / 1040
+      - 3906 / 912
+      - 5309 / 1686
+    * - ``Penta6``
+      - 1813 / 493
+      - 3236 / 769
+      - 2162 / 631
+      - --
+    * - ``TShell8``, 3 points
+      - 2986 / 426
+      - 3753 / 541
+      - 3205 / 495
+      - --
+
+.. list-table:: 8 threads, before / after
+    :header-rows: 1
+    :widths: 28 18 18 18 18
+
+    * - Element
+      - elastic
+      - Johnson-Cook
+      - tabulated hardening
+      - Johnson-Cook with failure
+    * - ``Hex8R``, Abaqus settings (C3D8R)
+      - 68 / 49
+      - 82 / 59
+      - 312 / 56
+      - 356 / 88
+    * - ``Hex8R``, Radioss Isolid 24
+      - 208 / 51
+      - 260 / 60
+      - 237 / 58
+      - 276 / 91
+    * - ``Tet4``
+      - 20 / 15
+      - 32 / 23
+      - 52 / 21
+      - 92 / 52
+    * - ``Tet10M``
+      - 130 / 134
+      - 174 / 164
+      - 518 / 154
+      - 659 / 245
+    * - ``Penta6``
+      - 252 / 68
+      - 436 / 114
+      - 301 / 98
+      - --
+    * - ``TShell8``, 3 points
+      - 423 / 66
+      - 520 / 90
+      - 456 / 81
+      - --
+
+Whole runs of four decks of ``verif/crash/cpu_abaqus`` (elastic bricks; plastic bricks, tetrahedra and ten-node tetrahedra), 8 threads, seconds, medians of three with a spread of up to 14 %. The internal energies agree to 1e-5 or better in the plastic decks, and to 3e-3 in the elastic one, which vibrates:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 24 19 19 19 19
+
+    * - Deck
+      - before
+      - after
+      - with ``set_step_bound``
+      - with ``set_global_step``
+    * - ``hex_el``
+      - 4.15
+      - 2.32
+      - 2.68
+      - 1.91
+    * - ``hex_pl``
+      - 8.32
+      - 5.01
+      - 5.17
+      - 3.75
+    * - ``tet_pl``
+      - 2.86
+      - 1.79
+      - 1.78
+      - 1.31
+    * - ``tet10_pl``
+      - 4.21
+      - 3.36
+      - 2.39
+      - 1.66
+
+Three things made the solids slow. Settings and materials outside the vector loops cost up to seven times as much. The time step built the geometry of the element a second time. And after some of the vector loops
+the upper halves of the registers stayed in use, which slowed the code that follows them, up to five times.

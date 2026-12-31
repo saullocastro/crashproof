@@ -10,8 +10,15 @@
 // Zero for deleted and inverted elements.
 // =======================================================================================
 
+// gs_at: record of the element e in the array a, nd numbers per element.
+// Notes: the numbers of an element lie 8 apart, so that V loads those of its lanes.
+// References: none (array access).
 inline double* gs_at(double* a, int nd, int e) { return a + (long)(e / 8) * 8 * nd + e % 8; }
+// gs_get: number k of the records at a.
+// References: none (array access).
 inline V gs_get(const double* a, int k) { V v; memcpy(&v, a + 8 * k, sizeof v); return v; }
+// gs_put: the same written.
+// References: none (array access).
 inline void gs_put(double* a, int k, V v) { memcpy(a + 8 * k, &v, sizeof v); }
 
 // gs_coef: lam', mu', h' at the increment t.

@@ -57,6 +57,8 @@ typedef Isa<fexv::PtLoop, void (*)(const fexv::PtParams&, const fexv::PtArrays&)
 #else
 #define FEX_GS(f) fexv::hv_base::f
 #endif
+// gs_check: pointer to a record of nd numbers per element, its type and size checked.
+// References: none (binding).
 static double* gs_check(const torch::Tensor& rec, int ne, int nd) {
     TORCH_CHECK(rec.is_contiguous() && rec.dtype() == torch::kFloat64 && rec.numel() == (long)((ne + 7) / 8) * 8 * nd, "fex_solid: record of global_step");
     return rec.data_ptr<double>();

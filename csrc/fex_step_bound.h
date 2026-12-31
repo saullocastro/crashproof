@@ -106,6 +106,7 @@ struct SbHg {
 
 // sb_hourglass: bounds ks and cv of the stiffness and viscosity of the hourglass control (kind 0 to 2) on an hourglass vector and direction.
 // Parameters: qd largest square of gamma_k . v; the others as in sb_hex.
+// Notes: for the physical control the largest row sum of its matrix takes the place of the matrix.
 // References: step_bound.py, hourglass_bounds.
 template <class T>
 FEX_HD inline void sb_hourglass(const SbHg& P, T qd, T V, T V0, const T* a, double mu, double rho, T& ks, T& cv) {
