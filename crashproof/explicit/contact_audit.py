@@ -5,10 +5,15 @@ Energy audit of the penalty contact (:mod:`crashproof.explicit.contact_audit`)
 :class:`ContactAudit` splits the energy that a :class:`~crashproof.explicit.contact.Type25` gives out by cause, by pass and by
 pair of parts, and keeps the largest single events. It reads the pairs of the increment and changes nothing; it works with the
 torch path and with the compiled one (CPU and CUDA).
+
+:class:`ContactWork` is the small check that every run with output makes: a contact that has given out more energy than it took.
 """
+import math
+import warnings
+
 import torch
 
-__all__ = ['ContactAudit', 'CAUSES']
+__all__ = ['ContactAudit', 'ContactWork', 'CAUSES']
 
 #: causes, in the order of the columns of :attr:`ContactAudit.table`
 CAUSES = ('steady', 'touch', 'deep start', 'other segment', 'jump', 'stiffer', 'softer', 'lost')
@@ -211,3 +216,75 @@ class ContactAudit:
             L.append('  inc %(inc)d %(kind)s node %(sec)s segment %(main)d (before %(main_old)d) %(cause)s: created %(created).4g, gap %(gap).4g, '
                      'e %(e_old).4g -> %(e).4g, k %(k_old).4g -> %(k).4g, closing %(closing).4g' % e)
         return '\n'.join(L)
+
+
+class ContactWork:
+    r"""Warning, once for each contact, when it has done net work on the model
+
+    Parameters
+    ----------
+    limit : float, optional
+        Share of the energy of the model that a contact may give out. Default :attr:`LIMIT`; 0: no check.
+
+    Attributes
+    ----------
+    found : list of dict
+        A row for each contact that was named: ``contact`` (its name), ``number``, ``time``, ``increment``, ``energy`` and ``share``.
+
+    Notes
+    -----
+    The energy of a contact, its part of ``ALLCT``, is minus the work of its forces on both sides,
+
+    .. math:: E_c = -\sum_n \tfrac12 (\boldsymbol f^n + \boldsymbol f^{n+1})\cdot\Delta\boldsymbol u .
+
+    A penalty contact holds stored energy `\ge 0` and dissipates in damping and friction, so `E_c \ge 0` in every model. It falls when stored
+    energy goes back, not below zero. A negative value is energy that nobody gave. The balance
+    ``ALLKE + ALLIE + ALLCT - ALLWK`` does not show it, because the forces and their work agree: the kinetic energy grows by what ``ALLCT`` loses.
+
+    The check is `E_c < -c\,\max_t(E_k + E_i)` with the kinetic and internal energy of the whole model at the outputs so far. It looks at numbers
+    that the output has read already. The sum of all contacts takes the place of the single ones where only that is known (batches, decomposed runs).
+    Below the limit a contact may still have created energy that its own damping and friction hide: :class:`ContactAudit` finds that.
+    """
+
+    #: default limit
+    LIMIT = 0.01
+
+    def __init__(self, limit=None):
+        self.limit = self.LIMIT if limit is None else float(limit)
+        self.scale, self.found = 0., []
+
+    def look(self, solver, E, time, increment):
+        r"""Compare the energies of an output
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver, for the contacts and their energies.
+        E : dict
+            Energies of the model at this output (``ALLKE``, ``ALLIE``, ``ALLCT``).
+        time, increment : float, int
+            Time and increment of the output.
+
+        Returns
+        -------
+        list of dict
+            New rows of :attr:`found`; a ``UserWarning`` was issued for each.
+        """
+        e = E['ALLKE'] + E['ALLIE']
+        if not self.limit or not math.isfinite(e):
+            return []
+        self.scale = max(self.scale, e)
+        cts = solver.model.contacts
+        x = list(getattr(solver, 'contact_energies', ()))
+        rows = [('%s' % (getattr(c, 'name', '') or type(c).__name__), i, y) for i, (c, y) in enumerate(zip(cts, x))] if x and len(x) == len(cts) \
+            else [('all contacts', None, E.get('ALLCT', 0.))]
+        new = []
+        for name, i, y in rows:
+            if y < -self.limit * self.scale and not any(q['number'] == i for q in self.found):
+                new.append(dict(contact=name, number=i, time=time, increment=increment, energy=y, share=y / self.scale))
+                warnings.warn('contact %s%s has given %.3g of energy to the model until t = %.6g (increment %d), %.2g %% of its kinetic and internal '
+                              'energy. A contact cannot do that: a law, a time increment too long for the contact or an initial penetration creates '
+                              'energy, and the energy balance does not show it. See "Contact that gives out energy" in the documentation of the contact'
+                              % (name, '' if i is None else ' (number %d)' % i, -y, time, increment, -100. * y / self.scale), stacklevel=2)
+        self.found += new
+        return new

@@ -148,6 +148,73 @@ momentum is kept to round-off; the angular momentum changes by the moment of the
 configuration, by default twice its gap and the largest gap of the whole surface. One thick part then hides contacts between thin ones. ``exclusion='pair'`` of
 :class:`~crashproof.explicit.contact.Type25` (torch and compiled, off by default) takes twice the gap of the pair instead.
 
+**Sheets on both sides.** The nodes of a sheet between two others change their segment from one neighbour to the other. The remembered side is
+"above the sheet below"; until 2027-01 it went along with the product of the normals, the node counted as behind the sheet above, had the penetration gap
+plus distance and was pushed through that sheet. Stacks of three and more sheets gained many times their kinetic energy, and a smaller increment did not help. The
+side now goes to a segment without a common node with the last one only with a node that is behind the plane of its last segment. Contact on one side of each
+sheet has not changed by a bit; a tube crushed by three quarters of its length has not either, crushed further, with folds pressed on folds, it takes 3 % more
+internal energy. The rule holds for both laws of jumps with ``crossing='normal'`` and for TYPE24; ``'passage'`` never had the fault.
+
+A node still touches one sheet at a time. Its own force turns round at the change, so a stack asks more of the time increment than two sheets do.
+``verif/crash/contact_stack/laws.py``: sheets of 24 x 16 shells, 5 mm, 1.6 mm steel, meet with 8 mm/ms. Largest kinetic energy / least contact energy over the
+kinetic energy at the start:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 28 18 18 18 18
+
+    * - Sheets, nodes
+      - default, element step 0.9
+      - default, nodal step 0.9
+      - default, nodal step 0.67
+      - ``'shift'``, ``'passage'``, element step 0.9
+    * - 3, in line
+      - 1.40 / -0.49
+      - 1.00 / 0
+      - 1.00 / 0
+      - 1.00 / 0
+    * - 3, moved in the plane
+      - 1.00 / 0
+      - 1.00 / 0
+      - 1.00 / 0
+      - 1.00 / 0
+    * - 4, in line
+      - 4.67 / -4.42
+      - 1.37 / -0.43
+      - 1.00 / -0.02
+      - 1.37 / -0.40
+    * - 4, moved in the plane
+      - 1.02 / -0.07
+      - 1.00 / 0
+      - 1.00 / 0
+      - 1.00 / 0
+
+Before, the default law had a least contact energy of -0.2 to -45 in these twelve runs and kinetic energies up to 20 times that at the start, where the runs were stopped. *In line* is the worst case: all nodes lie above each other and touch in the same increment. Which law for which
+model:
+
+* Radioss decks: the default, with the nodal step (``model.dt_nodal = 'interface'``) that their reader sets;
+* Abaqus decks: the reader sets ``'shift'`` and ``'passage'`` with a stiffness that follows the increment. The ``ALLCT`` of all stacks of
+  ``verif/crash/contact_stack/stack.py`` stays positive (:doc:`explicit_verification`);
+* models made by hand: for stacks and for folds that are pressed together ``penetration_jump='shift', crossing='passage'``, and ``dt_nodal='interface'`` or a smaller ``dt_factor``.
+
+**Contacts of few increments.** The stiffness `E t` of thin shells gives two sheets with nodes in line `\omega\Delta t = 1.1` at the increment of the elements: the
+contact is stable, but lasts 2.6 increments, and what comes back depends on where in the increment it began. A mass on such a spring keeps 0.70 to 1.44 of its energy, 0.90 to
+1.11 for `\omega\Delta t = 0.8`, 0.97 to 1.03 for 0.4 (``laws.py bounce``). Many nodes average this out, nodes in line do not. ``ALLCT`` has it, the energy balance does not.
+
+The energy balance of two sheets in line is wrong for another reason: it ends up to 21 % too high, depending on the increment (OpenRadioss has a similar error on such sheets). The sheets are not inside each other's gap at the start, and no
+energy is created. The impact leaves the mesh vibrating near its highest frequency, and there the kinetic energy at full increments contains a term of the increment
+(:doc:`energies`). Without this term the total stays within 0.15 %. A factor of 0.67 on the increment brings the error to 2 %.
+
+**Contact that gives out energy.** The energy balance hides a contact that creates energy: its forces and their work agree, the kinetic energy grows by what ``ALLCT``
+loses. A penalty contact holds stored energy and dissipates, so its energy cannot be negative. Every history row of
+:class:`~crashproof.explicit.agent_output.AgentOutput` therefore compares the energy of each contact with the largest kinetic plus internal energy of the model so far. Below
+-1 % it warns once for each contact, with name, time and size, and writes the event ``contact_energy`` (:class:`~crashproof.explicit.contact_audit.ContactWork`,
+``contact_work_limit``). The energies are those that the row reads anyway. The limit comes from the 230 contacts of 32 test files of the
+repository, looked at in every increment: contacts that give their stored energy back stay above -1e-5, the default law with its jumps above -0.5 %, and what lies below -1 % is trouble that is known: a
+penalty too stiff for the increment (-22 % and -99 %) and stacks with nodes in line (-1 to -5 %).
+What to do: a smaller increment first (``dt_factor``, ``dt_nodal='interface'``), then the two energy-keeping laws, then :class:`~crashproof.explicit.contact_audit.ContactAudit` for the cause. Some energy created by
+a contact stays unseen when its friction and damping dissipate more; the audit separates them.
+
 **Where does the contact energy come from?**
 :class:`~crashproof.explicit.contact_audit.ContactAudit` answers this for a run:
 the energy created and given out by cause (false crossings appear as *jump* or

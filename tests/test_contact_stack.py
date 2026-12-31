@@ -5,8 +5,10 @@ sheet below; carried over with the sign of the product of the normals it says th
 the penetration gap + distance and a force through that sheet. The first cases follow one node between two fixed plates,
 the others stacks of elastic-plastic shells that hit each other. A node that is behind its last segment is still pushed back.
 """
+import json
 import os
 import sys
+import warnings
 
 import numpy as np
 import pytest
@@ -16,6 +18,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'tests'))
 
+from crashproof.explicit.agent_output import AgentOutput  # noqa: E402
 from crashproof.explicit.contact import Surface, Type25  # noqa: E402
 from crashproof.explicit.contact_extra import Type24  # noqa: E402
 from crashproof.explicit.fused_contact import fuse_contacts  # noqa: E402
@@ -89,7 +92,7 @@ def test_node_behind_its_last_sheet_is_pushed_back(fused):
 
 
 # ------------------------------------------------------------------------------------------------
-def pile(n, V=8., jitter=0., fused=True, nx=6, ny=4, cls=Type25, **kw):
+def pile(n, V=8., jitter=0., fused=True, nx=6, ny=4, cls=Type25, nodal=True, factor=.9, **kw):
     r"""``n`` sheets of ``nx x ny`` steel shells of 5 mm, 1.6 mm thick and 0.1 mm apart, that meet with ``V`` between the first and the last (mm, ms, kg)"""
     t, h = 1.6, 5.
     g = np.stack(np.meshgrid(np.arange(nx + 1) * h, np.arange(ny + 1) * h, indexing='ij'), -1).reshape(-1, 2)
@@ -102,7 +105,7 @@ def pile(n, V=8., jitter=0., fused=True, nx=6, ny=4, cls=Type25, **kw):
     v0[:, 2] = np.repeat(np.linspace(V / 2, -V / 2, n), len(g))
     mat = J2JohnsonCookPlaneStress(210., .3, 7.85e-6, JohnsonCookHardening(.3, .5, .5))
     ct = cls(Surface(C, thick=t, kseg=210. * t), **kw)
-    m = CrashModel(X0=X, rot=np.ones(len(X), bool), blocks=[ShellQEPH(C, t, mat)], contacts=[ct], v0=v0, T=.3, dt_nodal='interface')
+    m = CrashModel(X0=X, rot=np.ones(len(X), bool), blocks=[ShellQEPH(C, t, mat)], contacts=[ct], v0=v0, T=.3, dt_factor=factor, dt_nodal='interface' if nodal else None)
     if fused:
         fuse_model(m)
         assert fuse_contacts(m) == 1
@@ -139,3 +142,67 @@ def test_compiled_equals_torch():
         hops += int(((h >= 0) & (j >= 0) & (h // 6 != j // 6)).sum())
         assert torch.equal(j, b.passes[0].hseg) and torch.equal(a.passes[0].side, b.passes[0].side)
     assert hops > 0 and float((s.u - t.u).abs().max()) < 1e-10 and abs(a.energy - b.energy) < 1e-10
+
+
+def _output(s, folder, **kw):
+    r"""Run with a history row in every fourth increment; the warnings about the work of a contact and the events of the run folder"""
+    with warnings.catch_warnings(record=True) as rec:
+        warnings.simplefilter('always')
+        AgentOutput(s, str(folder), hist_every=4, arrays=False, **kw).run()
+    ev = [json.loads(q) for q in open(os.path.join(str(folder), 'events.jsonl'))]
+    return [str(w.message) for w in rec if 'has given' in str(w.message)], [q for q in ev if q['type'] == 'contact_energy']
+
+
+def test_output_names_a_contact_that_gives_out_energy(tmp_path):
+    r"""Four sheets in line with the increment of the elements, too long for this contact: one warning with name, time and size
+
+    With half the increment, and with a limit of 0, there is none."""
+    s, ct = pile(4, nodal=False)
+    s.model.T = .1
+    ct.name = 'sheets'
+    text, ev = _output(s, tmp_path / 'a')
+    assert len(text) == 1 and len(ev) == 1 and 'contact sheets (number 0)' in text[0] and 't = %.6g' % ev[0]['time'] in text[0]
+    q = ev[0]['data']
+    assert q['contact'] == 'sheets' and q['share'] < -0.01 and q['energy'] < 0 and ev[0]['level'] == 'warning'
+    for name, factor, kw in (('b', .45, {}), ('c', .9, dict(contact_work_limit=0))):
+        s, ct = pile(4, jitter=0. if kw else .8, nodal=False, factor=factor)
+        s.model.T = .1
+        assert _output(s, tmp_path / name, **kw) == ([], [])
+
+
+@pytest.mark.parametrize('device_time', [False, True])
+def test_energies_of_the_contacts_come_with_the_others(device_time):
+    r"""``solver.contact_energies`` is the energy of each contact at the look at the energies, and its sum is ``ALLCT``"""
+    s, _ = pile(3, jitter=.8, nx=3, ny=2)
+    m = s.model
+    c = m.contacts[0]
+    segs = c.surf1.segs.cpu().numpy() if torch.is_tensor(c.surf1.segs) else c.surf1.segs
+    one, two, three = segs[:6], segs[6:12], segs[12:]
+    cts = [Type25(Surface(a, thick=1.6, kseg=336.), Surface(b, thick=1.6, kseg=336.), name=n) for a, b, n in ((one, two, 'low'), (two, three, 'high'))]
+    m = CrashModel(X0=m.X0, rot=m.rot, blocks=[ShellQEPH(segs, 1.6, J2JohnsonCookPlaneStress(210., .3, 7.85e-6, JohnsonCookHardening(.3, .5, .5)))],
+                   contacts=cts, v0=m.v0 * np.where(m.v0 > 0, 1., .5), T=.3)
+    fuse_model(m)
+    assert fuse_contacts(m) == 2
+    s = CrashSolver(m, device_time=device_time)
+    for _ in range(60):
+        s.step()
+    x = s.contact_energies
+    assert x == [q.energy for q in cts] and x[0] != x[1] and x[0] > 0
+    assert abs(sum(x) - s.E['ALLCT']) <= 1e-15 * abs(x[0])
+
+
+def test_balance_of_two_sheets_is_off_by_the_energy_of_the_vibration():
+    r"""The balance of two sheets in line is wrong by up to a third, and the whole difference is `\tfrac18 \sum m \Delta t^2 a^2`
+
+    The work of the trapezoid rule changes the kinetic energy at full increments by this term too; it is large while the mesh vibrates near its highest
+    frequency. Without it the total stays within 0.3 %."""
+    s, ct = pile(2)
+    e0 = float(0.5 * (s.mass[:, None] * s.v ** 2).sum())
+    raw = net = extra = last = 0.
+    while s.t < .3:
+        s.step()
+        q = float((s.mass[:, None] * s.a ** 2).sum() + (s.Ir[:, None] * s.wdot ** 2).sum()) / 8
+        extra, last = extra + s.dt_prev ** 2 * (q - last), q
+        e = (s.E['ALLKE'] + s.E['ALLIE'] + s.E['ALLCT']) / e0
+        raw, net = max(raw, abs(e - 1)), max(net, abs(e - extra / e0 - 1))
+    assert raw > 0.1 and net < 3e-3, (raw, net)

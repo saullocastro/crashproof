@@ -92,7 +92,7 @@ SCHEMA = {
                 'wall_s': {'type': 'float', 'dimension': 'wall_time'},
                 'at': {'type': 'str', 'description': 'UTC ISO 8601'},
                 'type': {'type': 'str', 'description': 'run_start | run_end | warning | erosion | sensor | stop | '
-                                                        'contact_rebuilds | dt_drop | short_increment | nonfinite | energy_error | '
+                                                        'contact_rebuilds | dt_drop | short_increment | nonfinite | energy_error | contact_energy | '
                                                         'field_frame | error | note'},
                 'level': {'type': 'str', 'description': 'info | warning | error'},
                 'message': {'type': 'str'},
