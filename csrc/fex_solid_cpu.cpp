@@ -54,12 +54,11 @@ typedef Isa<fexv::PtLoop, void (*)(const fexv::PtParams&, const fexv::PtArrays&)
 struct HexBlock : fexv::HexBlockBase {
     Isa<void (*)(const fexv::HexParams&, const fexv::HexArrays&, double, double), void (*)(const fexv::HexParams&, const fexv::HexArrays&)> isa;
     HexBlock(std::vector<torch::Tensor> T, std::vector<double> p)
-        : fexv::HexBlockBase(T, p), isa(fexv::hex_v_ok(P), {fexv::loop_hex, fexv::loop_hex_dt}, FEX_ISA_SETS(loop_hex)) {}
+        : fexv::HexBlockBase(T, p), isa(true, {fexv::loop_hex, fexv::loop_hex_dt}, FEX_ISA_SETS(loop_hex)) {}
     void forces(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, double dt, double alpha) {
         fexv::HexArrays S = with_nodes(X0, u, v, fint);
         const fexv::HexParams& P = this->P;
-        if (P.m.type >= 4) fexv::loop_hex_foam(P, S, dt, alpha);
-        else isa.now.loop(P, S, dt, alpha);
+        isa.now.loop(P, S, dt, alpha);
         fexv::loop_gather3(S.nlist, S.nptr, S.nadj, S.fe, S.fint, S.nb);
     }
     void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, torch::Tensor dtv) {

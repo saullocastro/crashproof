@@ -13,7 +13,8 @@ static void loop_mat(const HexParams& P, const HexArrays& S, double dt, double a
     }
 }
 void loop_hex(const HexParams& P, const HexArrays& S, double dt, double alpha) {
-    if (P.m.type == 0) loop_mat<0>(P, S, dt, alpha);
+    if (!mat_v_ok(P.m, P.nsv)) loop_mat<2>(P, S, dt, alpha);
+    else if (P.m.type == 0) loop_mat<0>(P, S, dt, alpha);
     else loop_mat<1>(P, S, dt, alpha);
 }
 void loop_hex_dt(const HexParams& P, const HexArrays& S) {

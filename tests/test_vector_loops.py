@@ -9,13 +9,18 @@ import pytest
 import torch
 
 from crashproof.explicit.composite import LayeredSection, OrthotropicPlaneStress, Ply
+from crashproof.explicit.ductile import DamageEvolution, DuctileDamage, DuctileInitiation
+from crashproof.explicit.failure import FailureMaterial, JohnsonCookFailure
+from crashproof.explicit.foam import CurveTable, Hex8RAxes, Honeycomb, TabulatedFoam
 from crashproof.explicit.fused_shell import fuse_model
 from crashproof.explicit.hex8r import ElasticSolid, Hex8R
-from crashproof.explicit.plane_stress import J2JohnsonCookPlaneStress, JohnsonCookHardening
+from crashproof.explicit.hyperelastic import Viscoelastic, neo_hooke
+from crashproof.explicit.plane_stress import AdiabaticHeating, J2JohnsonCookPlaneStress, JohnsonCookHardening
 from crashproof.explicit.ply_damage import HashinCriterion, PlyDamage, PuckCriterion
 from crashproof.explicit.shell3 import Shell3
 from crashproof.explicit.shell4 import Shell4, ShellQEPH
 from crashproof.explicit.solid_materials import J2JohnsonCookSolid
+from crashproof.explicit.tabulated import TabulatedHardening, TabulatedJ2Solid
 from crashproof.explicit.tetpenta import Penta6, Tet4, Tet10M, box_mesh
 
 E, NU, RHO = 73., .33, 2.78e-6
@@ -83,7 +88,7 @@ def available(block):
     return out
 
 
-def compare(make, X, tol=1e-10, **k):
+def compare(make, X, tol=1e-10, floor=0., **k):
     _, b, first = run(make(), X, None, **k)
     sets = available(b)
     assert 'base' in sets
@@ -96,7 +101,7 @@ def compare(make, X, tol=1e-10, **k):
         elif x.numel():
             ok = torch.isfinite(y)                    # infinite: time step of a deleted element
             assert torch.equal(torch.isfinite(x), ok) and not torch.isnan(x).any()
-            assert float((x[ok] - y[ok]).abs().max()) <= tol * float(y[ok].abs().max())
+            assert float((x[ok] - y[ok]).abs().max()) <= tol * max(floor, float(y[ok].abs().max()))
     return first
 
 
@@ -106,6 +111,54 @@ HEX = {'elastic': (lambda: ElasticSolid(E, NU, RHO), dict(stress_update='jaumann
        'hypo': (lambda: J2JohnsonCookSolid(E, NU, RHO, hardening(n=1., sig_max=.5), pressure='hypo', return_mapping='linearised'),
                 dict(hourglass='none', length='radioss')),
        'viscous': (lambda: J2JohnsonCookSolid(E, NU, RHO, hardening(c=0.)), dict(hg_plastic='elastic', time_step='current'))}
+
+
+CURVE = ([0., .02, .05, .1, .3], [.42, .46, .50, .55, .70])
+FAST = (CURVE[0], [1.3 * y for y in CURVE[1]])
+FOAM = CurveTable([0., .1, .5, .9], [0., .1, .3, 2.]), CurveTable([0., .1, .5, .9], [0., .05, .2, 2.])
+
+
+def failing(m, *c):
+    return lambda: FailureMaterial(m(), [k() for k in c])
+
+
+def radioss(isolid, **k):
+    r"""Settings of a block of a Radioss deck (gradient = 'centre')"""
+    return lambda conn, mat: (Hex8RAxes if isinstance(mat, Honeycomb) else Hex8R).radioss(conn, mat, isolid=isolid, **k)
+
+
+JCM = lambda: J2JohnsonCookSolid(E, NU, RHO, hardening())
+TABM = lambda: TabulatedJ2Solid(E, NU, RHO, TabulatedHardening([CURVE]))
+#: material, block, whether a plastic strain is the first state variable
+ALL = {'radioss 24 elastic': (lambda: ElasticSolid(E, NU, RHO), radioss(24), 0), 'radioss 24 JC': (JCM, radioss(24, icpre=1), 1),
+       'radioss 1 JC': (JCM, radioss(1), 1), 'radioss 1 corotational': (JCM, radioss(1, iframe=2), 1),
+       'centre stiffness': (JCM, lambda c, m: Hex8R(c, m, gradient='centre', hourglass='stiffness', bv_energy='trapezoid', length='fb'), 1),
+       'centre none': (JCM, lambda c, m: Hex8R(c, m, gradient='centre', hourglass='none', stress_update='jaumann'), 1),
+       'tabulated': (TABM, Hex8R, 1),
+       'tabulated rates': (lambda: TabulatedJ2Solid(E, NU, RHO, TabulatedHardening([CURVE, FAST], rates=[1e-3, 10.])), Hex8R, 1),
+       'tabulated log rates': (lambda: TabulatedJ2Solid(E, NU, RHO, TabulatedHardening([CURVE, FAST], rates=[1e-3, 10.], log_interp=True)), radioss(24), 1),
+       'heating': (lambda: J2JohnsonCookSolid(E, NU, RHO, hardening(m=1., t_melt=900., t_ref=300.), thermal=AdiabaticHeating(300., .9, 9e2)), radioss(24), 1),
+       'failure': (failing(JCM, lambda: JohnsonCookFailure(.006)), radioss(24), 1), 'tabulated failure': (failing(TABM, lambda: JohnsonCookFailure(.004, .004, -1.)), Hex8R, 1),
+       'damage': (failing(JCM, lambda: DuctileDamage([(DuctileInitiation([(.004, 0.)]), DamageEvolution('displacement', .004))])), Hex8R, 1),
+       'neo-Hooke': (lambda: neo_hooke(.5, .2, 1.1e-6), lambda c, m: Hex8R(c, m, stress_update='jaumann'), 0),
+       'neo-Hooke centre': (lambda: neo_hooke(.5, .2, 1.1e-6), radioss(24), 0),
+       'viscoelastic': (lambda: Viscoelastic(neo_hooke(.5, .2, 1.1e-6), [.3], [0.], [.1]), Hex8R, 0),
+       'linear viscoelastic': (lambda: Viscoelastic(ElasticSolid(E, NU, RHO), [.3], [.1], [.1]), lambda c, m: Hex8R(c, m, stress_update='jaumann'), 0),
+       'foam': (lambda: TabulatedFoam(1e-7, 1., 0., FOAM[0], iflag=0, unload=FOAM[1]), radioss(24), 0),
+       'honeycomb': (lambda: Honeycomb(1e-7, (1.,) * 3, (.5,) * 3, [CurveTable([-1., 0., .5, 1.], [.1, .1, .2, 1.])] * 6), radioss(1, iframe=2), 0)}
+
+
+@pytest.mark.parametrize('case', ALL)
+def test_hex8r_settings_of_radioss_and_all_materials(case):
+    r"""Every Hex8R runs in the vector loops: gradients of the centre, tabulated hardening, and the other materials lane by lane inside them"""
+    mat, blk, plastic = ALL[case]
+    X, conn = hexes()
+    out = compare(lambda: blk(conn, mat()), X, floor=1e-6)      # a dissipation may be round-off
+    assert float(out[0].abs().max()) > 0.
+    if plastic:
+        assert float(out[3][..., 0].max()) > 4e-3
+    if 'failure' in case or case == 'damage':
+        assert 0 < int(out[-1].sum()) < len(conn)
 
 
 @pytest.mark.parametrize('case', HEX)
@@ -180,9 +233,7 @@ def test_tetrahedra_time_step_with_the_forces(cls):
 
 def test_settings_that_stay_scalar():
     X, conn = box_mesh(2, 1, 1, kind='penta6')
-    assert run(Penta6(conn, ElasticSolid(E, NU, RHO)), X, None, steps=1)[1].isa == 'scalar'
-    X, conn = hexes()
-    s, b, _ = run(Hex8R(conn, ElasticSolid(E, NU, RHO), gradient='centre'), X, None, steps=1)
+    s, b, _ = run(Penta6(conn, ElasticSolid(E, NU, RHO)), X, None, steps=1)
     assert b.isa == 'scalar'
     with pytest.raises(RuntimeError, match='not available'):
         b.isa = 'base'

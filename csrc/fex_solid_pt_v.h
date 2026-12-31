@@ -139,15 +139,7 @@ inline void tet_frame_v(const PtArrays& S, int e, int nl, const V x[NEN][3], V* 
 // tet_nodes: velocities and current positions of the nodes of the elements e .. e + nl - 1.
 template <int NEN>
 inline void tet_nodes(const PtArrays& S, int e, int nl, V v[NEN][3], V x[NEN][3]) {
-    for (int l = 0; l < FEX_VL; l++) {
-        const int32_t* cn = S.conn + (long)NEN * (e + (l < nl ? l : nl - 1));
-        for (int a = 0; a < NEN; a++)
-            for (int i = 0; i < 3; i++) {
-                const long n = 3L * cn[a] + i;
-                v[a][i][l] = S.v[n];
-                x[a][i][l] = S.X0[n] + S.u[n];
-            }
-    }
+    node_get<NEN>(S, e, nl, v, x);
 }
 
 // tet_put_dt: time steps of the elements, infinite for those that are eroded or inverted.
@@ -296,7 +288,7 @@ inline void tet_batch(const PtParams& P, const PtArrays& S, int e, int nl, doubl
                 V sv[4], sv1[4], dener;
                 double* s = S.sv + (long)P.nsv * r;
                 for (int k = 0; k < 4; k++) sv[k] = vget(s + k, P.nsv * NG, nl);
-                j2_v(M, d, so[g], sv, dt, alpha, sn[g], sv1, dener);
+                j2_v(M, S.tab, d, so[g], sv, dt, alpha, sn[g], sv1, dener);
                 for (int k = 0; k < 4; k++) {
                     sv1[k] = sel(on, sv1[k], sv[k]);
                     vput(s + k, P.nsv * NG, nl, sv1[k]);

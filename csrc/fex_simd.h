@@ -122,6 +122,21 @@ inline V vexp(V y) {
     return (V)((VI)p + ((VI)big << 52));
 }
 
+// vexpm1: exp(y) - 1, |y| < 700, accurate next to zero.
+// Notes: with y = k ln 2 + r as vexp and e = exp(r) - 1 from the same polynomial, 2^k e + (2^k - 1): e itself for |y| < ln(2)/2.
+// References: none (Taylor series).
+inline V vexpm1(V y) {
+    const V big = y * 1.44269504088896338700 + 6755399441055744.;
+    const V k = big - 6755399441055744.;
+    const V r = (y - k * 6.93147180369123816490e-01) - k * 1.90821492927058770002e-10;
+    const V r2 = r * r, r4 = r2 * r2;
+    const V q = ((0.5 + r * (1. / 6.)) + r2 * (1. / 24. + r * (1. / 120.)))
+                + r4 * (((1. / 720. + r * (1. / 5040.)) + r2 * (1. / 40320. + r * (1. / 362880.)))
+                        + r4 * ((1. / 3628800. + r * (1. / 39916800.)) + r2 * (1. / 479001600. + r * (1. / 6227020800.))));
+    const V t = (V)((VI)(V{} + 1.) + ((VI)big << 52));
+    return t * (r2 * q + r) + (t - 1.);
+}
+
 // vpow: a^n for a >= 0 (0 for a = 0, n > 0; 1 for n = 0, as pow).
 // Notes: relative error about |n log a| 2e-16.
 // References: none.

@@ -9,13 +9,12 @@
 
 namespace fexv {
 void loop_hex(const HexParams& P, const HexArrays& S, double dt, double alpha);
-// hex_v_ok: whether the vector loops of fex_solid_v.h (namespaces hv_*: instruction sets) take the block: mean gradients, elastic or
-// Johnson-Cook J2 points without failure model and heating.
+// mat_v_ok: whether the points of the material are vectors in the loops of fex_solid_v.h and fex_solid_pt_v.h (namespaces hv_*: instruction sets):
+// elastic or J2 (Johnson-Cook, tabulated) without failure model and heating. Other materials are updated lane by lane there.
 inline bool mat_v_ok(const SolidMat& M, int nsv) {
-    return !M.x.fm && !M.x.therm && (M.type == 0 || (M.type == 1 && M.htype == 0 && nsv >= 4));
+    return !M.x.fm && !M.x.therm && (M.type == 0 || (M.type == 1 && nsv >= 4));
 }
-inline bool hex_v_ok(const HexParams& P) { return P.grad == 0 && mat_v_ok(P.m, P.nsv); }
-// the same for the vector loops of fex_solid_pt_v.h: Tet4 (kind 0) and Tet10M (kind 1), every setting of the element
+// pt_v_ok: whether the vector loops of fex_solid_pt_v.h take the block (those of fex_solid_v.h take every Hex8R)
 inline bool pt_v_ok(const PtParams& P) { return P.kind <= 1 && mat_v_ok(P.m, P.nsv); }
 inline bool pt_v_ok(const TetParams& P) { return mat_v_ok(P.m, P.nsv); }
 #define FEX_HV_DECL(ns) namespace ns { void loop_hex(const HexParams& P, const HexArrays& S, double dt, double alpha); \
