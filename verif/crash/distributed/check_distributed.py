@@ -16,7 +16,7 @@ Cases (``CASES``): ``<model>/<torch|fused|dev>``, ``dev`` the compiled blocks in
 * ``fixed``: the same with clamped supports only;
 * ``scaled``: ``mixed`` with conventional mass scaling;
 * ``ply``: a layered PlyDamage plate (Shell4) with damage, and time-step deletion with a ratio;
-* ``shells``: Shell3, Shell4FI and Shell4 sheets that share edges;
+* ``shells``: Shell3, Shell4FI and Shell4 sheets that share edges; ``shells_s4``: the same with the kinematics of the S4 of Abaqus;
 * ``solids``: TShell8, Penta6 and Tet4 boxes (not connected to each other);
 * ``hooks``: ``mixed`` with clamped supports, two rigid bodies and three rigid walls (fixed and moving planes with
   friction, a sphere); ``planes``: the same without the sphere, and a prescribed displacement of a body;
@@ -233,7 +233,7 @@ def sandwich(factor='section', scale=1., speed=1e5, damage=True):
     return CrashModel(X0=X, rot=np.ones(len(X), bool), blocks=blocks, v0=v0, T=1e-3, prescribed=[Prescribed(edge, (0, 1, 2, 3, 4, 5))])
 
 
-def shells():
+def shells(**kw):
     rng = np.random.default_rng(7)
     nx, ny, h = 12, 9, 4.
     X = np.array([[h * i, h * j, 0.] for j in range(ny + 1) for i in range(nx + 1)])
@@ -246,7 +246,11 @@ def shells():
     v0[:, 2] = 4e4 * np.sin(np.pi * X[:, 0] / (h * nx)) * np.sin(np.pi * X[:, 1] / (h * ny))
     edge = np.nonzero(X[:, 1] < 0.4 * h)[0]
     return CrashModel(X0=X, rot=np.ones(len(X), bool), v0=v0, T=1e-3, prescribed=[Prescribed(edge, (0, 1, 2, 3))],
-                      blocks=[Shell3(tri, 1., m, N=3), Shell4FI(b, 1., m, N=3), Shell4(d, 1.2, m, N=3)])
+                      blocks=[Shell3(tri, 1., m, N=3), Shell4FI(b, 1., m, N=3, **kw), Shell4(d, 1.2, m, N=3)])
+
+
+def shells_s4():
+    return shells(kinematics='s4', drilling=1., drill_model='nodal', rotary='scaled')
 
 
 def solids(kinds=('hex', 'penta6', 'tet4')):
@@ -682,10 +686,10 @@ MODELS = {'damped25': (damped25, 300), 'kerel25': (kerel25, 300), 'bolted': (bol
           'bars': (bars, 300), 'quads': (quads, 300), 'tiesdt': (tiesdt, 300), 'ties': (ties, 300), 'contact7': (contact7, 300), 'contact11': (contact11, 300), 'contact24': (contact24, 300),
           'contact25': (contact25, 300), 'tied25': (tied25, 300), 'press25': (press25, 300), 'layers': (layers, 300), 'links': (links, 300),
           'hooks': (hooks, 400), 'planes': (planes, 300), 'mixed': (mixed, 400), 'fixed': (lambda: mixed(False), 400), 'scaled': (lambda: mixed(True, 1.2e-6), 200),
-          'ply': (ply, 300), 'sandwich': (sandwich, 300), 'shells': (shells, 300), 'solids': (solids, 200),
+          'ply': (ply, 300), 'sandwich': (sandwich, 300), 'shells': (shells, 300), 'shells_s4': (shells_s4, 300), 'solids': (solids, 200),
           'tet10': (lambda: solids(('tet10',)), 200)}
 CASES = ['hooks/torch', 'hooks/fused', 'mixed/torch', 'mixed/fused', 'fixed/dev', 'scaled/fused', 'ply/torch', 'ply/fused', 'ply/dev',
-         'shells/torch', 'shells/fused', 'solids/torch', 'solids/fused', 'solids/dev', 'tet10/fused']
+         'shells/torch', 'shells/fused', 'shells_s4/torch', 'shells_s4/fused', 'solids/torch', 'solids/fused', 'solids/dev', 'tet10/fused']
 #: ties, contacts and connectors
 CASES2 = ['ties/torch', 'ties/fused', 'ties/all', 'contact7/torch', 'contact7/fused', 'contact7/all', 'contact11/fused', 'contact24/torch',
           'contact24/fused', 'contact24/all', 'contact25/torch', 'contact25/fused', 'contact25/all', 'layers/torch', 'layers/fused',
