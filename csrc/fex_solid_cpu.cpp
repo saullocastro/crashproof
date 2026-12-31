@@ -18,17 +18,15 @@
 #include "fex_solid_loops.h"
 
 // Isa: which loops a block runs. name 'avx512', 'avx2' or 'base': vector loops with this instruction set, the best one of the processor
-// at the start (the same bits for each); 'scalar': one element at a time, the instance that CUDA compiles, which also takes the
-// settings that the vector loops refuse.
+// at the start (the same bits for each); 'scalar': one element at a time, the instance that CUDA compiles.
 template <class Loop, class LoopDt>
 struct Isa {
     struct Set { Loop loop; LoopDt dt; };
     std::string name = "scalar";
-    bool ok;                // the vector loops take the block
     Set scalar, base, avx2, avx512, now;
-    Isa(bool ok, Set scalar, Set base, Set avx2, Set avx512)
-        : ok(ok), scalar(scalar), base(base), avx2(avx2), avx512(avx512), now(scalar) {
-        if (ok) set(has("avx512") ? "avx512" : (has("avx2") ? "avx2" : "base"));
+    Isa(Set scalar, Set base, Set avx2, Set avx512)
+        : scalar(scalar), base(base), avx2(avx2), avx512(avx512), now(scalar) {
+        set(has("avx512") ? "avx512" : (has("avx2") ? "avx2" : "base"));
     }
     static bool has(const std::string& s) {
 #ifdef __x86_64__
@@ -39,7 +37,7 @@ struct Isa {
         return s == "base" || s == "scalar";
     }
     void set(const std::string& s) {
-        TORCH_CHECK(has(s) && (s == "scalar" || ok), "fex_solid: loops not available: ", s);
+        TORCH_CHECK(has(s), "fex_solid: loops not available: ", s);
         name = s;
         now = s == "scalar" ? scalar : (s == "avx512" ? avx512 : (s == "avx2" ? avx2 : base));
     }
@@ -54,7 +52,7 @@ typedef Isa<fexv::PtLoop, void (*)(const fexv::PtParams&, const fexv::PtArrays&)
 struct HexBlock : fexv::HexBlockBase {
     Isa<void (*)(const fexv::HexParams&, const fexv::HexArrays&, double, double), void (*)(const fexv::HexParams&, const fexv::HexArrays&)> isa;
     HexBlock(std::vector<torch::Tensor> T, std::vector<double> p)
-        : fexv::HexBlockBase(T, p), isa(true, {fexv::loop_hex, fexv::loop_hex_dt}, FEX_ISA_SETS(loop_hex)) {}
+        : fexv::HexBlockBase(T, p), isa({fexv::loop_hex, fexv::loop_hex_dt}, FEX_ISA_SETS(loop_hex)) {}
     void forces(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, double dt, double alpha) {
         fexv::HexArrays S = with_nodes(X0, u, v, fint);
         const fexv::HexParams& P = this->P;
@@ -90,11 +88,13 @@ struct CohBlock : fexv::CohBlockBase {
 };
 
 struct TshBlock : fexv::TshBlockBase {
-    using fexv::TshBlockBase::TshBlockBase;
+    Isa<void (*)(const fexv::TshParams&, const fexv::TshArrays&, double, double), void (*)(const fexv::TshParams&, const fexv::TshArrays&)> isa;
+    TshBlock(std::vector<torch::Tensor> T, std::vector<double> p)
+        : fexv::TshBlockBase(T, p), isa({fexv::loop_tsh, fexv::loop_tsh_dt}, FEX_ISA_SETS(loop_tsh)) {}
     void forces(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, double dt, double alpha) {
         fexv::TshArrays S = with_nodes(X0, u, v, fint);
         const fexv::TshParams& P = this->P;
-        fexv::loop_tsh(P, S, dt, alpha);
+        isa.now.loop(P, S, dt, alpha);
         fexv::loop_gather3(S.nlist, S.nptr, S.nadj, S.fe, S.fint, S.nb);
     }
     void forces_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, torch::Tensor dtv) {
@@ -106,14 +106,14 @@ struct TshBlock : fexv::TshBlockBase {
     void dt(torch::Tensor X0, torch::Tensor u) {
         fexv::TshArrays S = with_nodes(X0, u, u, X0);
         const fexv::TshParams& P = this->P;
-        fexv::loop_tsh_dt(P, S);
+        isa.now.dt(P, S);
     }
 };
 
 struct TetBlock : fexv::TetBlockBase {
     PtIsa isa;              // the vector loops are those of the point solids (point)
     TetBlock(std::vector<torch::Tensor> T, std::vector<double> p)
-        : fexv::TetBlockBase(T, p), isa(true, {nullptr, nullptr}, FEX_ISA_SETS(loop_pt)) {}
+        : fexv::TetBlockBase(T, p), isa({nullptr, nullptr}, FEX_ISA_SETS(loop_pt)) {}
     // point: settings and arrays of the block as those of a point solid of kind 0 with the pressure of the element.
     // Notes: no table gt, no work arrays of the nodal pressure.
     // References: none (binding).
@@ -158,7 +158,7 @@ struct TetBlock : fexv::TetBlockBase {
 struct PtBlock : fexv::PtBlockBase {
     PtIsa isa;
     PtBlock(std::vector<torch::Tensor> T, std::vector<double> p)
-        : fexv::PtBlockBase(T, p), isa(true, {fexv::pt_loop(P.kind), fexv::loop_pt_dt}, FEX_ISA_SETS(loop_pt)) {}
+        : fexv::PtBlockBase(T, p), isa({fexv::pt_loop(P.kind), fexv::loop_pt_dt}, FEX_ISA_SETS(loop_pt)) {}
     void forces(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor fint, double dt, double alpha) {
         fexv::PtArrays S = with_nodes(X0, u, v, fint);
         const fexv::PtParams& P = this->P;
@@ -212,7 +212,8 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("forces", &TshBlock::forces)
         .def("forces_dev", &TshBlock::forces_dev)
         .def("set_designs", &TshBlock::set_designs)
-        .def("dt", &TshBlock::dt);
+        .def("dt", &TshBlock::dt)
+        .def_property("isa", [](const TshBlock& b) { return b.isa.name; }, [](TshBlock& b, const std::string& s) { b.isa.set(s); });
     pybind11::class_<TetBlock>(m, "TetBlock", pybind11::module_local())
         .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
         .def("forces", &TetBlock::forces)

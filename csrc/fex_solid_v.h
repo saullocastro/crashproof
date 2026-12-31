@@ -385,6 +385,21 @@ inline void j2_v(const SolidMat& M, const double* tab, const V* d, const V* so0,
     sv1[3] = lv;
 }
 
+// hg_modulus_v: shear modulus of the increment of the hourglass stiffness (hg_modulus), G where the point is elastic or the mask on does not hold.
+// Parameters: d, so, sn strain increment, stresses at its start and end; dener dissipated energy density.
+inline V hg_modulus_v(double G, double hgmin, const V* d, const V* so, const V* sn, V dener, VI on) {
+    const V tr = (d[0] + d[1] + d[2]) * (1. / 3.), dm = ((sn[0] - so[0]) + (sn[1] - so[1]) + (sn[2] - so[2])) * (1. / 3.);
+    V num = V{}, den = V{}, wk = V{};
+    for (int i = 0; i < 6; i++) {
+        const V de = i < 3 ? d[i] - tr : 0.5 * d[i], ds = i < 3 ? (sn[i] - so[i]) - dm : sn[i] - so[i];
+        num += ds * de * (i < 3 ? 1. : 2.);
+        den += de * de * (i < 3 ? 1. : 2.);
+        wk += 0.5 * (so[i] + sn[i]) * d[i];
+    }
+    const VI pl = (dener > 1e-8 * vabs(wk)) & (den > 0.) & on;
+    return sel(pl, vmin(vmax(0.5 * num / sel(pl, den, V{} + 1.), V{} + hgmin * G), V{} + G), V{} + G);
+}
+
 // phys_v: matrix of the physical hourglass stabilisation applied to y (phys_M).
 inline void phys_v(const HexParams& P, const V* a, const V y[3][4], V o[3][4]) {
     const V p = a[0] * a[1] * a[2] * (8. / 3.), ia[3] = {1. / a[0], 1. / a[1], 1. / a[2]};
@@ -653,18 +668,7 @@ inline void hex_batch(const HexParams& P, const HexArrays& S, int e, int nl, dou
     V F[7][3], dEh = V{};                               // forces on the modes
     if (P.hg != 3) {
         V Ghg = V{} + M.G;
-        if (P.hgpl == 1 && MAT) {                       // hg_modulus
-            const V tr = (d[0] + d[1] + d[2]) * (1. / 3.), dm = ((sn[0] - so[0]) + (sn[1] - so[1]) + (sn[2] - so[2])) * (1. / 3.);
-            V num = V{}, den = V{}, wk = V{};
-            for (int i = 0; i < 6; i++) {
-                const V de = i < 3 ? d[i] - tr : 0.5 * d[i], ds = i < 3 ? (sn[i] - so[i]) - dm : sn[i] - so[i];
-                num += ds * de * (i < 3 ? 1. : 2.);
-                den += de * de * (i < 3 ? 1. : 2.);
-                wk += 0.5 * (so[i] + sn[i]) * d[i];
-            }
-            const VI pl = (dener > 1e-8 * vabs(wk)) & (den > 0.) & on;
-            Ghg = sel(pl, vmin(vmax(0.5 * num / sel(pl, den, one), V{} + P.hgmin * M.G), Ghg), Ghg);
-        }
+        if (P.hgpl == 1 && MAT) Ghg = hg_modulus_v(M.G, P.hgmin, d, so, sn, dener, on);
         V qd[12], Q[12], ho[12], hn[12];                // [4 i + k]: axis i of the frame, mode k
         for (int k = 0; k < 4; k++) {
             V g[3], r[3];

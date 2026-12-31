@@ -1,4 +1,4 @@
-r"""Vector loops of the CPU: Hex8R (csrc/fex_solid_v.h), Tet4 and Tet10M (csrc/fex_solid_pt_v.h) and the points of shells with J2 plasticity or PlyDamage plies (csrc/fex_shell_pts.h)
+r"""Vector loops of the CPU: Hex8R (csrc/fex_solid_v.h), Tet4, Tet10M and Penta6 (csrc/fex_solid_pt_v.h), TShell8 (csrc/fex_solid_tsh_v.h) and the points of shells with J2 plasticity or PlyDamage plies (csrc/fex_shell_pts.h)
 
 Every instruction set gives the same bits; the loops for one element at a time, which CUDA compiles, give the same to round-off. The
 comparison with the torch blocks is in test_fused_solid.py, test_fused_shell.py and test_fused_shell3.py, which run these loops."""
@@ -22,6 +22,7 @@ from crashproof.explicit.shell4 import Shell4, ShellQEPH
 from crashproof.explicit.solid_materials import J2JohnsonCookSolid
 from crashproof.explicit.tabulated import TabulatedHardening, TabulatedJ2Solid
 from crashproof.explicit.tetpenta import Penta6, Tet4, Tet10M, box_mesh
+from crashproof.explicit.tshell import TShell8
 
 E, NU, RHO = 73., .33, 2.78e-6
 
@@ -256,6 +257,42 @@ def test_tetrahedra_and_wedges_with_all_materials(cls, case, su):
         assert float(out[3][..., 0].max()) > 4e-3
     if case == 'failure':
         assert 0 < int(out[-1].sum()) < len(conn)
+
+
+SHELLS = {'elastic': (lambda: ElasticSolid(E, NU, RHO), dict(N=2), 0), 'JC': (JCM, dict(N=5), 1), 'elastic modulus': (JCM, dict(N=3, hg_plastic='elastic', gradient='centre'), 1),
+          'tabulated': (TABM, dict(N=3, bv_energy='trapezoid', length='fb', gradient='centre'), 1), 'all points': (lambda: J2JohnsonCookSolid(E, NU, RHO, hardening(eps_max=.0035)), dict(N=3, erosion='all'), 1),
+          'failure volume': (failing(JCM, lambda: JohnsonCookFailure(.006)), dict(N=3), 1), 'failure area': (failing(TABM, lambda: JohnsonCookFailure(.006)), dict(N=3, charlen_source='area'), 1),
+          'failure timestep': (failing(JCM, lambda: JohnsonCookFailure(.006)), dict(N=3, charlen_source='timestep', erosion='all'), 1),
+          'damage': (failing(JCM, lambda: DuctileDamage([(DuctileInitiation([(.004, 0.)]), DamageEvolution('displacement', .02))])), dict(N=2), 1),
+          'linear viscoelastic': (lambda: Viscoelastic(ElasticSolid(E, NU, RHO), [.3], [.1], [.1]), dict(N=2), 0)}
+
+
+@pytest.mark.parametrize('case', SHELLS)
+def test_thick_shells(case):
+    mat, opt, plastic = SHELLS[case]
+    X, conn = hexes()
+
+    def make():
+        m, k = mat(), dict(opt)
+        if isinstance(m, FailureMaterial):
+            m = FailureMaterial(m.material, m.criteria, npts=k['N'])
+            m.charlen_source = k.pop('charlen_source', m.charlen_source)
+        return TShell8(conn, m, **k)
+    out = compare(make, X, floor=1e-6)
+    if plastic:
+        assert float(out[3][..., 0].max()) > 4e-3
+    if 'failure' in case or case == 'all points':
+        assert 0 < int(out[-1].sum()) < len(conn)
+
+
+def test_every_solid_has_the_time_step_with_the_forces():
+    X, conn = hexes()
+    for b in (TShell8(conn, JCM(), N=3), Hex8R.radioss(conn, JCM(), isolid=24), Penta6(conn[:, [0, 1, 2, 4, 5, 6]], TABM())):
+        s, b, out = run(b, X, None)
+        kept = b._dt_of
+        assert kept is not None and torch.equal(b.stable_dt_current(s), out[1]) and b._dt_of == kept
+        b._dt_of = None
+        assert torch.equal(b.stable_dt_current(s), out[1])
 
 
 @pytest.mark.parametrize('kind', ['bt', 'qeph', 'tri'])

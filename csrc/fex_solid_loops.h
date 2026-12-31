@@ -17,7 +17,9 @@ inline bool mat_v_ok(const SolidMat& M, int nsv) {
 #define FEX_HV_DECL(ns) namespace ns { void loop_hex(const HexParams& P, const HexArrays& S, double dt, double alpha); \
                                        void loop_hex_dt(const HexParams& P, const HexArrays& S); \
                                        void loop_pt(const PtParams& P, const PtArrays& S, double dt, double alpha, int phase); \
-                                       void loop_pt_dt(const PtParams& P, const PtArrays& S); }
+                                       void loop_pt_dt(const PtParams& P, const PtArrays& S); \
+                                       void loop_tsh(const TshParams& P, const TshArrays& S, double dt, double alpha); \
+                                       void loop_tsh_dt(const TshParams& P, const TshArrays& S); }
 FEX_HV_DECL(hv_base)
 FEX_HV_DECL(hv_avx2)
 FEX_HV_DECL(hv_avx512)
