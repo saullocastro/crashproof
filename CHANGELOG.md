@@ -62,6 +62,10 @@ take the section "Unreleased".
   reads as a dict of floats, but the energies of elements and contacts are added when they are read, so a caller who changes `block.eint` between two increments sees
   the changed sum. Solids with
   a corotational update and the coupon solver no longer meet a slow path of `pow` (`Tet4` 10 times, coupons 1.8 times faster; `precision='mixed'` is no longer faster than `fp64` on the CPU). A comparison with Abaqus/Explicit on the same cores is in `doc/source/performance.rst`.
+- **The device-time mode refuses `Type25(istf=8)` without an edge contact too.** Compiled, it was accepted, on CUDA without being asked, and ran with the stiffness of the set-up instead of the one that follows
+  the increment. Abaqus decks have an edge contact unless `contact_edges=False`, and with it the mode was refused as documented.
+- **The stiffness law of the general contact of Abaqus decks runs in compiled loops on the CPU**: 0.4 in place of 4.5 ms of an increment of 39 ms on the F-28 section in the crush, equal to round-off and
+  the same bits for any number of threads. On CUDA it takes 164 torch operations and one transfer to the host per increment in place of 260 and four.
 - **Decomposed runs on the CPU could hang at their end**, mostly when the processes share cores: destroying the gloo process group in `distributed.spawn` could
   wait for ever for a thread of gloo that waited for the interpreter lock. The processes now leave that thread time to finish.
 - **Contacts and ties are much faster on the CPU, same results**: on the F-28 fuselage section an increment takes 31 instead of 57 ms with 8 threads (Abaqus/Explicit 43 in single, 66 in double precision), on two sheets in contact 6 instead of 26 ms (10 and 13).
