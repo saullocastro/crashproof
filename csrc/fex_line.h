@@ -177,6 +177,10 @@ FEX_HD inline void j2_uniaxial(const SolidMat& M, const double* tab, double s, d
 //   fibre_beam.py, implicit_rate (torch reference).
 FEX_HD inline bool implicit_rate(const SolidMat& M) { return M.c != 0. && M.vp == 1 && M.rm == 1; }
 
+// LMEET: below this fraction of the last length the nodes of an element count as at one place: it keeps its last length and direction. Without
+// it a removed element pressed to a point would send NaN to its nodes.
+constexpr double LMEET = 1e-12;
+
 // chord: vector d from node 1 to node 2 of element e in the current geometry; returns its length.
 // Notes: d = (X0 + u)_2 - (X0 + u)_1.
 // References:
@@ -211,7 +215,7 @@ FEX_HD inline double truss_step(const TrussParams& P, const TrussArrays& S, int 
 //   truss.py, Truss.forces (torch reference).
 FEX_HD inline void truss_element(const TrussParams& P, const TrussArrays& S, int e, double dt, double alpha) {
     double d[3];
-    const double L = chord(S.X0, S.u, S.conn, e, d), Lo = S.Lold[e], dL = L - Lo;
+    const double Lo = S.Lold[e], Lx = chord(S.X0, S.u, S.conn, e, d), L = Lx < LMEET * Lo ? Lo : Lx, dL = L - Lo;
     double de = 2. * dL / (L + Lo);
     const double Lc = S.L0[e] - S.gap[e];
     const bool has = S.gap[e] > 0, slack = has && L >= Lc;
@@ -321,9 +325,13 @@ FEX_HD inline void rotvec(const double* q, double* r) {
 //   beam.py, _BeamKinematics._kinematics (torch reference); Notes of Beam for the literature.
 FEX_HD inline double beam_rotations(const BeamArrays& S, int e, double dt, double* e1, double* qs, double rl[2][3]) {
     double d[3], k[3];
-    const double L = chord(S.X0, S.u, S.conn, e, d);
-    for (int i = 0; i < 3; i++) e1[i] = d[i] / L;
     const double* Q = S.triad + 9 * e;
+    double L = chord(S.X0, S.u, S.conn, e, d);
+    if (L < LMEET * S.Lold[e]) {                        // the nodes meet
+        L = S.Lold[e];
+        for (int i = 0; i < 3; i++) d[i] = L * Q[i];
+    }
+    for (int i = 0; i < 3; i++) e1[i] = d[i] / L;
     cross(Q, e1, k);
     const double cs = dot3(Q, e1), qw = fexv::dmax(sqrt(0.5 * (1. + cs)), 1e-150);
     qs[0] = qw;
