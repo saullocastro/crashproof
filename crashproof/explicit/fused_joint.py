@@ -6,7 +6,8 @@ Compiled joints (:mod:`crashproof.explicit.fused_joint`)
 :class:`~crashproof.explicit.tied_rupture.TiedType2Rupture` (spot welds and glue with rupture) and
 :class:`~crashproof.explicit.fastener.Fasteners` (point fasteners), :class:`FusedCohesiveContact` is
 :class:`~crashproof.explicit.cohesive_contact.CohesiveContact` (cohesive interface between two layers), :class:`FusedConnectors` is
-:class:`~crashproof.explicit.connector.Connectors` (springs and dashpots with axes; only its ``forces``, ``csrc/fex_connector.h``). Their ``forces`` and
+:class:`~crashproof.explicit.connector.Connectors` (springs and dashpots with axes, ``csrc/fex_connector.h`` and
+``csrc/fex_conn_dt.h``). Their ``forces`` and
 ``stable_dt_current`` run in the extension of the line blocks (``csrc/fex_joint.h``, ``csrc/fex_cohcon.h``, one thread per joint,
 CPU with OpenMP or CUDA) instead of vectorised torch. :func:`~crashproof.explicit.fused_line.fuse_lines` switches the blocks of a model, together
 with the springs, also those without mass. The results equal those of the torch blocks to round-off.
@@ -85,6 +86,8 @@ class NodeBounds:
     clamp : bool, optional
         Count a missing node (``-1``) of an element as node 0, as :class:`~crashproof.explicit.fastener.Fasteners` does.
         Default ``False``: leave it out.
+    compiled : bool, optional
+        Take the maxima in the extension of the line blocks; the same values. Default ``False``: torch.
     names : tuple of str, optional
         Attributes of a block that may hold its connectivity, the first one that is set counts.
 
@@ -98,7 +101,8 @@ class NodeBounds:
 
     restart_state = False
 
-    def __init__(self, nodes, nn, skip, clamp=False, names=('dt_conn', 'c', 'conn')):
+    def __init__(self, nodes, nn, skip, clamp=False, names=('dt_conn', 'c', 'conn'), compiled=False):
+        self.compiled = compiled
         self.nodes, self.skip, self.clamp, self.names = torch.unique(nodes), skip, clamp, names
         self.lam = torch.zeros(nn, dtype=torch.float64, device=nodes.device)
         self.key, self.rows, self.table = None, [], None
@@ -123,6 +127,12 @@ class NodeBounds:
             if len(e):
                 self.rows.append((i, torch.as_tensor(e, device=dev)))
                 at.append(j[j >= 0])
+        if self.compiled:
+            i32 = lambda a: torch.as_tensor(np.ascontiguousarray(a), dtype=torch.int32, device=dev)
+            nodes = i32(self.nodes.cpu().numpy())
+            self.table = [(i, nodes, i32(np.concatenate(([0], np.cumsum(np.bincount(j, minlength=len(nodes)))))),
+                           i32(e.cpu().numpy()[np.argsort(j, kind='stable')])) for (i, e), j in zip(self.rows, at)]
+            return
         at = np.concatenate(at) if at else np.zeros(0, np.int64)
         order, count = np.argsort(at, kind='stable'), np.bincount(at, minlength=len(self.nodes))
         pad = np.full((len(self.nodes), max(int(count.max(initial=0)), 1)), len(at))
@@ -149,7 +159,11 @@ class NodeBounds:
         if key != self.key:
             self.key = key
             self._build(blocks, last)
-        if self.rows:
+        if self.rows and self.compiled:
+            from .fused_line import _ext
+            for k, (i, nodes, ptr, rows) in enumerate(self.table):
+                _ext(self.lam.device).node_bounds(x[i].contiguous(), nodes, ptr, rows, self.lam, k == 0)
+        elif self.rows:
             q = torch.cat([x[i].index_select(0, e) for i, e in self.rows])
             q = torch.where(torch.isfinite(q) & (q > 0), (2. / q.clamp_min(1e-300)) ** 2, torch.zeros_like(q))
             q = torch.cat([q, q.new_zeros(1)]).index_select(0, self.table.reshape(-1)).reshape(self.table.shape)
@@ -457,12 +471,12 @@ class FusedCohesiveContact(_FusedJoint, CohesiveContact):
 
 
 class FusedConnectors(_FusedJoint, Connectors):
-    r""":class:`~crashproof.explicit.connector.Connectors` with compiled forces
+    r""":class:`~crashproof.explicit.connector.Connectors` with compiled forces and time steps
 
     Notes
     -----
-    Parameters, state and results are those of the torch block. The time steps are those of the torch block too: they need the
-    constraints and masses that carry the ends.
+    Parameters, state and results are those of the torch block. The bound of the time step (``csrc/fex_conn_dt.h``) is the same one: the
+    compliance of each coupling, the bounds of each connector, their sums at the nodes that carry them, and the steps.
     """
 
     def _tensors(self, f64):
@@ -472,6 +486,7 @@ class FusedConnectors(_FusedJoint, Connectors):
         self.fe, self.me = torch.zeros(ne, 2, 3, **f64), torch.zeros(ne, 2, 3, **f64)
         T = [conn] + _gather(self.conn.T.reshape(-1), np.concatenate((2 * np.arange(ne), 2 * np.arange(ne) + 1)), self.dev)
         T += self._state('s0', 'E', 'Eb', 'u', 'phi', 'f', 'm', 'mv', 'eint', 'ese') + [self.fe, self.me]
+        self._work = None
         return T, 'ConnectorBlock', [ne, ROTATIONS.index(self.rotation)] + self.K.tolist() + self.C.tolist()
 
     def _nodes(self, s):
@@ -479,8 +494,53 @@ class FusedConnectors(_FusedJoint, Connectors):
         self._before(s)
         return s.X0.contiguous(), s.u.contiguous(), s.w.contiguous(), s.fint, s.mint
 
+    def _tables(self, solver):
+        r"""Tables of the compiled time step (``ConnBase::tables``): what carries the ends. Once, after the set-up of the constraints"""
+        q, ne, dev = self._link, self.ne, self.dev
+        f64 = dict(dtype=torch.float64, device=dev)
+        i32 = lambda a: torch.as_tensor(np.ascontiguousarray(a), dtype=torch.int32, device=dev)
+        t = lambda a, *s: torch.as_tensor(np.ascontiguousarray(a).reshape(-1, *s), **f64)
+        n = lambda a: a.cpu().numpy()
+        kind, idx, body = np.zeros(2 * ne, np.int64), np.zeros(2 * ne, np.int64), np.zeros((2 * ne, 5))
+        rows, centre, im, ij, off = map(n, self._bodies(solver))                # by end: first nodes, then second ones
+        kind[rows], idx[rows], body[rows] = 1, centre, np.concatenate([im[:, None], ij[:, None], off], 1)
+        ends, cl, cn, W = n(q.ends), n(q.cl), n(q.cn), n(q.W)
+        cref, first, which = np.unique(ends[cl], return_index=True, return_inverse=True)       # connectors may share a coupling
+        kind[cl], idx[cl] = 2, which.reshape(-1)
+        on = cn[first] >= 0
+        cnodes, W, cptr = cn[first][on], W[first][on], np.concatenate(([0], np.cumsum(on.sum(1))))
+        Wt, Wr = W[:, :3, :3], W[:, 3:, 3:] * n(solver.rot)[cnodes][:, None, None]
+        S = [np.array([w[a:b].sum(0) for a, b in zip(cptr[:-1], cptr[1:])]).reshape(-1, 3, 3) for w in (Wt, Wr)]
+        side = lambda a: np.stack((a[:ne], a[ne:]), 1)
+        pad, row = n(self.dt_conn), n(q.row)
+        self.lam = self.lam.contiguous()
+        work = self._work = Derived(lam=self.lam, lamn=torch.zeros(self.nn, **f64))      # not state: follows from the model and lam
+        nodes, nptr, nadj = _gather(pad[pad >= 0], row, dev)
+        self._blk.tables([i32(side(kind)), i32(side(idx)), t(side(body), 2, 5), i32(cptr), i32(cnodes), i32(cref), t(Wt, 3, 3), t(Wr, 3, 3),
+                          t(S[0], 3, 3), t(S[1], 3, 3), i32(np.concatenate(([0], np.cumsum((pad >= 0).sum(1))))), i32(pad[pad >= 0]), nodes, nptr,
+                          nadj, torch.zeros(len(cref), 6, 6, **f64), self.lam, torch.zeros(ne, **f64), work.lamn, torch.zeros(self.nn, **f64), self.dte])
+
+    def joint_part(self, solver):
+        r"""As the torch block (:meth:`Connectors.joint_part <crashproof.explicit.connector.Connectors.joint_part>`), compiled
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver (reads ``X0``, ``u``, the nodal masses and inertias, and the constraints of the model).
+
+        Returns
+        -------
+        (nn,) tensor
+            Sum of the bounds of the connectors at each node, 1 / time^2. The same tensor in every call.
+        """
+        if self._work is None or self._work.lam is not self.lam:         # first call, or a restart brought another tensor
+            self._tables(solver)
+        s = solver
+        self._blk.parts(*(x.contiguous() for x in (s.X0, s.u, s.mass, s.Ir, s.presc)))
+        return self._work.lamn
+
     def stable_dt_current(self, solver):
-        r"""Time steps of the torch block, in the tensor that the compiled blocks give in every increment
+        r"""As the torch block (:meth:`Connectors.stable_dt_current <crashproof.explicit.connector.Connectors.stable_dt_current>`), compiled
 
         Parameters
         ----------
@@ -492,4 +552,6 @@ class FusedConnectors(_FusedJoint, Connectors):
         (ne,) tensor
             Before the safety factor, in the time unit of the model.
         """
-        return self.dte.copy_(super().stable_dt_current(solver))
+        J = joint_sum(solver)
+        self._blk.steps(J.elements(solver), J.total)
+        return self.dte

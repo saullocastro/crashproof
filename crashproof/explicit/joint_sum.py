@@ -171,7 +171,8 @@ class JointSum:
         from .fused_joint import NodeBounds
         self.key = [id(b) for g in groups for b in g]
         nodes = torch.unique(torch.cat([(b.dt_conn if hasattr(b, 'dt_conn') else b._dtconn).reshape(-1) for g in groups for b in g]))
-        self._elements = NodeBounds(nodes[nodes >= 0], solver.nn, lambda b: hasattr(b, 'joint_part') and getattr(b, 'massless', True))
+        self._elements = NodeBounds(nodes[nodes >= 0], solver.nn, lambda b: hasattr(b, 'joint_part') and getattr(b, 'massless', True),
+                                    compiled=any(getattr(b, '_blk', None) is not None for g in groups for b in g))
         self.total = self._lam = self._stiff = None
 
     def start(self, solver, groups):
@@ -194,6 +195,23 @@ class JointSum:
                 stiff = total
         self.total, self._stiff = total, stiff
 
+    def elements(self, solver):
+        r"""Bound `\lambda^E_I` of the elements at each node, evaluated once after their time steps
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver, after the time steps of its elements.
+
+        Returns
+        -------
+        (nn,) tensor
+            Zero at the nodes without joints.
+        """
+        if self._lam is None:
+            self._lam = self._elements(solver)
+        return self._lam
+
     def nodal(self, solver, springs=True):
         r"""Bound `\lambda_I` of the elements and joints at each node
 
@@ -209,10 +227,8 @@ class JointSum:
         (nn,) tensor
             Zero at the nodes without joints.
         """
-        if self._lam is None:
-            self._lam = self._elements(solver).clone()
-        x = self.total if springs else self._stiff
-        return self._lam if x is None else self._lam + x
+        lam, x = self.elements(solver), self.total if springs else self._stiff
+        return lam.clone() if x is None else lam + x
 
     def steps(self, solver, nodes, active, more=None):
         r"""Time steps of the joints of a block from the bounds at their nodes

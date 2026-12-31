@@ -10,6 +10,7 @@
 #include "fex_joint.h"
 #include "fex_cohcon.h"
 #include "fex_connector.h"
+#include "fex_conn_dt.h"
 
 namespace fexl {
 
@@ -33,5 +34,8 @@ void launch_cc(const CcParams& P, const CcArrays& S, double dt, const double* dt
 void launch_cc_rows(const CcParams& P, const CcArrays& S, cudaStream_t st);
 void launch_cc_dt(const CcParams& P, const CcArrays& S, cudaStream_t st);
 void launch_conn(const ConnParams& P, const ConnArrays& S, double dt, const double* dtv, cudaStream_t st);
+void launch_conn_parts(const ConnParams& P, const ConnArrays& S, const ConnDt& D, cudaStream_t st);
+void launch_conn_steps(const ConnParams& P, const ConnDt& D, const double* lam, const double* more, cudaStream_t st);
+void launch_node_bounds(const double* dt, const int32_t* nodes, const int32_t* ptr, const int32_t* rows, double* lam, bool first, int n, cudaStream_t st);
 
 }  // namespace fexl
