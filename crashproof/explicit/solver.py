@@ -908,8 +908,9 @@ class CrashSolver:
         if nod is not None:
             d = min(d, nod(self, dte))
         for c in self.model.contacts:
-            if hasattr(c, 'stable_dt'):
-                d = self._join_dt(d, float(c.stable_dt()))
+            if hasattr(c, 'stable_dt'):                         # the contacts of a decomposed run come as one object: one step each where their stiffnesses add up
+                for x in c.stable_dts() if self._sum_dt and hasattr(c, 'stable_dts') else (c.stable_dt(),):
+                    d = self._join_dt(d, float(x))
         self.dt = self.model.dt_factor * d
         return self.dt
 

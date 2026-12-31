@@ -101,6 +101,8 @@ FOUND = [
     (dict(solid='hex', smat='j2', output='sets'), 'dist2-compiled'),
     # contact stiffness from the increment in a decomposed run: frequencies of the elements and loads of the pairs of all processes
     (dict(contact='increment'), 'dist2-compiled'),
+    # the stiffnesses of two contacts add up in a step with the closer bound: several processes counted only the stiffer one
+    (dict(shell='shell4fi', solid='hex', smat='elastic', contact='edges', load='force', dt='element-bound', end=1.), 'dist2-compiled'),
 ]
 
 

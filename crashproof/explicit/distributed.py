@@ -1506,6 +1506,9 @@ class _SharedContacts:
     def stable_dt(self):
         return self.shared.contact.stable_dt()
 
+    def stable_dts(self):
+        return self.shared.contact.stable_dts()
+
     # -- device-time mode; the searches: DistributedSolver._dev_rebuild
     @property
     def inc(self):

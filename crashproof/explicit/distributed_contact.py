@@ -789,10 +789,14 @@ class DividedContacts:
         r"""Contact energy counted by this process (float)"""
         return sum(float(c.energy) for c in self.sh.model.contacts if self.sh.rank == 0 or isinstance(c, _Divided))
 
+    def stable_dts(self):
+        r"""Time step of each contact, in the order of the model: the smallest over the processes (collective)"""
+        d = [float(c.stable_dt()) for c in self.sh.model.contacts if hasattr(c, 'stable_dt')]
+        return self.sh.reduce_host(d) if self.divided else d
+
     def stable_dt(self):
         r"""Smallest contact time step of all processes"""
-        d = min([float(c.stable_dt()) for c in self.sh.model.contacts if hasattr(c, 'stable_dt')] + [float('inf')])
-        return self.sh.reduce_host([d])[0] if self.divided else d
+        return min(self.stable_dts() + [float('inf')])
 
     def history(self):
         r"""``history()`` of each interface for the whole model (collective): list of dict"""
