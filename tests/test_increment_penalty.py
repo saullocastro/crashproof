@@ -139,3 +139,43 @@ def test_device_time_refuses_the_law_of_the_increment():
     assert not ok and 'istf = 8' in why
     with pytest.raises(ValueError, match='istf = 8'):
         CrashSolver(new(), device_time=True)
+
+
+def _pressed(path, factor):
+    r"""A plate that a pressure holds on a clamped plate, general contact, with ``SCALE FACTOR=factor``; units mm, kg, s"""
+    from crashproof.explicit.from_abaqus import model_from_abaqus
+    from crashproof.explicit.fused_contact import fuse_contacts
+    from crashproof.explicit.fused_shell import fuse_model
+    from crashproof.explicit.solver import CrashSolver
+    L = ['*Heading', 'pressed']
+    for name, b, n, w, z in (('A', 1, 4, 10., 0.), ('C', 1001, 3, 8., 1.05)):
+        L += ['*Node, nset=N' + name] + ['%d, %g, %g, %g' % (b + i + (n + 1) * j, w * i + 8. * (b > 1), w * j + 8. * (b > 1), z) for j in range(n + 1) for i in range(n + 1)]
+        L += ['*Element, type=S4, elset=' + name]
+        L += ['%d, %d, %d, %d, %d' % ((b + i + n * j,) + tuple(b + i + p + (n + 1) * (j + q) for p, q in ((0, 0), (1, 0), (1, 1), (0, 1)))) for j in range(n) for i in range(n)]
+        L += ['*Shell Section, elset=%s, material=AL' % name, '1., 5']
+    L += ['*Material, name=AL', '*Density', '2.78e-6,', '*Elastic', '73e6, 0.33', '*Boundary', 'NA, 1, 6', '*Surface Interaction, name=I', '1.,',
+          '*Step, nlgeom=YES', '*Dynamic, Explicit, scale factor=%g' % factor, ', 1.2e-4', '*Dload', 'C, P, 2000.', '*Contact', '*Contact Inclusions, ALL EXTERIOR',
+          '*Contact Property Assignment', ', , I', '*End Step']
+    path.write_text('\n'.join(L) + '\n')
+    m = model_from_abaqus(str(path))
+    fuse_model(m)
+    fuse_contacts(m)
+    return CrashSolver(m)
+
+
+def test_scale_factor_does_not_change_the_stiffness(tmp_path):
+    r"""The stiffness of the pairs is the same at each ``SCALE FACTOR``, as in Abaqus, and the pairs do not cut the increment
+
+    Before the repair it grew with the inverse square of the factor; at 0.2 the pairs cut the increment to less than 1 % and stiffened again, as long as they touched."""
+    k = []
+    for factor in (1., 0.2):
+        s = _pressed(tmp_path / 'a.inp', factor)
+        dt, small, touch = s.dt, s.dt, 0
+        while s.t < s.model.T * (1. - 1e-9) and small > 0.5 * dt:
+            s.step()
+            small, touch = min(small, s.dt), touch + (int(s.model.contacts[0].npairs) > 0)
+        k.append(torch.cat([q for p in s.model.contacts[0].passes for q in (p.ks, p.km)]))
+        assert small > 0.95 * dt
+        assert touch > 20
+    assert float(k[0].min()) > 0.
+    assert float((k[1] / k[0] - 1.).abs().max()) < 1e-9

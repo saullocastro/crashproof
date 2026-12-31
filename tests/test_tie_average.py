@@ -1,6 +1,6 @@
 r"""Ties surface to surface: weights, masses and place of the pin against scenes of Abaqus/Explicit 2021 (``verif/crash/tie_average``), compiled tie against torch"""
+import importlib.util
 import os
-import sys
 import warnings
 
 import numpy as np
@@ -8,8 +8,10 @@ import pytest
 import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'verif', 'crash', 'tie_average'))
-import scenes  # noqa: E402
+# by its path: verif/crash/contact_force has a scenes.py too, and in one run of all tests the first one imported would serve both
+_spec = importlib.util.spec_from_file_location('tie_average_scenes', os.path.join(os.path.dirname(HERE), 'verif', 'crash', 'tie_average', 'scenes.py'))
+scenes = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(scenes)
 
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
 from crashproof.explicit.tied import TiedType2  # noqa: E402
@@ -222,3 +224,108 @@ def test_two_processes_equal_one(tmp_path):
     assert int(r['ranks']) == 2 and abs(r['u']).max() > 0.
     for k in 'uvw':
         assert np.array_equal(r[k], getattr(s, k).numpy()), k
+
+
+def _spin_deck(path, extra):
+    r"""A solid plate on a shell plate of another mesh, tied half a shell thickness above the reference surface, free"""
+    N, E = ['*Node'], ['*Element, type=S4, elset=A']
+    q = lambda n, i, j: [(i + d) + (n + 1) * (j + g) + 1 for d, g in ((0, 0), (1, 0), (1, 1), (0, 1))]
+    N += ['%d, %g, %g, 0.' % (1 + i + 5 * j, 10. * i, 10. * j) for j in range(5) for i in range(5)]
+    E += ['%d, %d, %d, %d, %d' % (1 + i + 4 * j, *q(4, i, j)) for j in range(4) for i in range(4)]
+    E += ['*Element, type=C3D8R, elset=B']
+    N += ['%d, %.12g, %.12g, %g' % (101 + i + 4 * j + 16 * k, 3. + 34. * i / 3., 3. + 34. * j / 3., 1. + 5. * k) for k in range(2) for j in range(4) for i in range(4)]
+    E += ['%d, ' % (101 + i + 3 * j) + ', '.join('%d' % (100 + 16 * k + c) for k in range(2) for c in q(3, i, j)) for j in range(3) for i in range(3)]
+    L = ['*Heading', 'brick on a shell'] + N + E + ['*Shell Section, elset=A, material=AL', '2., 5', '*Solid Section, elset=B, material=AL', '1.,',
+         '*Material, name=AL', '*Density', '2.78e-6,', '*Elastic', '73e6, 0.33', '*Surface, name=M', 'A, SPOS', '*Surface, name=S', 'B, S1',
+         '*Tie, name=T, position tolerance=0.5, adjust=NO' + extra, 'S, M', '*Step, nlgeom=YES', '*Dynamic, Explicit', ', 1.', '*Bulk Viscosity', '0., 0.', '*End Step']
+    with open(path, 'w') as f:
+        f.write('\n'.join(L) + '\n')
+    return str(path)
+
+
+@pytest.mark.parametrize('extra', [', TYPE=SURFACE TO SURFACE, NO ROTATION', ', TYPE=SURFACE TO SURFACE', ', NO ROTATION'], ids=['averaged, pinned', 'averaged', 'node to surface, pinned'])
+def test_solid_on_shell_turns_as_one_body(tmp_path, extra):
+    r"""Two free tied parts, a solid on a shell, that turn as one body by 0.5 rad: the offset of the solid nodes, which have no rotations, turns too
+
+    Before the repair the averaged tie without rotations kept the offset fixed in space: strain energy 1.7e-3 of the kinetic energy, 0.4 mm out of shape."""
+    from crashproof.explicit.fused_shell import fuse_model
+    from crashproof.explicit.fused_tied import fuse_ties
+    m = _model(_spin_deck(tmp_path / 'a.inp', extra))
+    fuse_model(m)
+    fuse_ties(m, strict=True)
+    s = CrashSolver(m)
+    X, om = s.X0 - s.X0.mean(0), torch.tensor([0., 4000., 0.], dtype=s.dtype)
+    s.v[:], s.w[:] = torch.linalg.cross(om.expand_as(X), X), om * s.rot[:, None]
+    while s.t * 4000. < 0.5:
+        s.step()
+    c, z = np.cos(s.t * 4000.), np.sin(s.t * 4000.)
+    e = X + s.u - X @ torch.tensor([[c, 0., -z], [0., 1., 0.], [z, 0., c]], dtype=s.dtype)
+    assert s.E['ALLIE'] < 5e-4 * s.E['ALLKE']
+    assert float((e - e.mean(0)).norm(dim=1).max()) < 0.02
+
+
+def test_arm_counts_in_the_inertia_of_a_chain(tmp_path):
+    r"""Plates A, B, C in a chain, node to surface without rotations: the inertia of the nodes of B is that of their shells, `m_s r^2` of their arms and the share of C
+
+    Before the repair the tie of C set the inertia of these nodes in each increment, without the arms."""
+    m = _model(_deck(tmp_path / 'a.inp', extra=', NO ROTATION', gap=2., push=False))
+    s = CrashSolver(m)
+    hang, tie = [t for t in m.rigid if isinstance(t, TiedType2)]
+    free = _model(_deck(tmp_path / 'b.inp', extra=', NO ROTATION', gap=2., push=False))
+    free.rigid = [t for t in free.rigid if not isinstance(t, TiedType2)]
+    own, arm = CrashSolver(free).Ir[tie.sec], tie.ms * (tie._arm ** 2).sum(1)
+    j = torch.isin(tie.sec, hang.mn)
+    assert bool(j.any()) and float((arm / own)[j].min()) > 0.01
+    for _ in range(2):
+        assert float((s.Ir[tie.sec] / (own + arm + hang._Iadd[tie.sec]) - 1.).abs().max()) < 1e-9
+        s.step(1e-7)
+
+
+@pytest.mark.parametrize('extra', [', TYPE=SURFACE TO SURFACE, NO ROTATION', ', NO ROTATION'], ids=['averaged', 'node to surface'])
+@pytest.mark.parametrize('panel, pad', [(1., 6.), (6., 1.), (3., 3.)])
+def test_main_shells_of_unequal_thickness(tmp_path, extra, panel, pad):
+    r"""A clip on a pad in the middle of a panel, one main surface: all 25 nodes are tied, and those node to surface are pinned at the face of the pad
+
+    Before the repair the median thickness of the main surface counted: no node was tied to a thick pad, and the pin at a thin one was 3 mm deep in place of 0.5 mm."""
+    q = lambda b, n, i, j: ', '.join('%d' % (b + i + d + (n + 1) * (j + g)) for d, g in ((0, 0), (1, 0), (1, 1), (0, 1)))
+    row = lambda k, *x: '%d, ' % k + ', '.join('%.12g' % y for y in x)
+    L = ['*Heading', 'pad', '*Node'] + [row(1 + i + 9 * j, 10. * i, 10. * j, 0.) for j in range(9) for i in range(9)]
+    L += [row(1001 + i + 5 * j, 25. + 7.5 * i, 25. + 7.5 * j, 0.5 * pad + 0.5) for j in range(5) for i in range(5)]
+    for name in ('PANEL', 'PAD'):
+        L += ['*Element, type=S4, elset=%s' % name] + ['%d, ' % (1 + i + 8 * j) + q(1, 8, i, j) for j in range(8) for i in range(8) if (name == 'PAD') == (2 <= min(i, j) and max(i, j) < 6)]
+    L += ['*Element, type=S4, elset=C'] + ['%d, ' % (1001 + i + 4 * j) + q(1001, 4, i, j) for j in range(4) for i in range(4)]
+    for name, t in (('PANEL', panel), ('PAD', pad), ('C', 1.)):
+        L += ['*Shell Section, elset=%s, material=AL' % name, '%g, 5' % t]
+    L += ['*Material, name=AL', '*Density', '2.78e-6,', '*Elastic', '73e6, 0.33', '*Surface, name=M', 'PANEL, SPOS', 'PAD, SPOS', '*Surface, name=S', 'C, SNEG',
+          '*Tie, name=T, position tolerance=0.2, adjust=NO' + extra, 'S, M', '*Step, nlgeom=YES', '*Dynamic, Explicit', ', 1.', '*End Step']
+    p = tmp_path / 'a.inp'
+    p.write_text('\n'.join(L) + '\n')
+    m = _model(str(p))
+    CrashSolver(m)
+    t = next(t for t in m.rigid if isinstance(t, TiedType2))
+    assert len(t.sec) == 25
+    assert t._arm.norm(dim=1).numpy() == pytest.approx(0.5 * pad + 0.5 if t.average is not None else 0.5, abs=1e-9)
+
+
+@pytest.mark.parametrize('extra', [', TYPE=SURFACE TO SURFACE, NO ROTATION', ', NO ROTATION'], ids=['averaged', 'node to surface'])
+def test_secondary_shells_of_unequal_thickness(tmp_path, extra):
+    r"""Secondary surface of a strip of 6 mm, which touches the main plate, and one of 0.5 mm, whose face is 2.75 mm away: with a tolerance of 0.2 mm only the 18 nodes of the thick strip are tied
+
+    Before the repair the largest thickness of the secondary surface counted, and all 45 nodes were."""
+    q = lambda b, n, i, j: ', '.join('%d' % (b + i + d + (n + 1) * (j + g)) for d, g in ((0, 0), (1, 0), (1, 1), (0, 1)))
+    row = lambda k, *x: '%d, ' % k + ', '.join('%.12g' % y for y in x)
+    L = ['*Heading', 'strips', '*Node'] + [row(1 + i + 9 * j, 5. * i, 5. * j, 3.5) for j in range(5) for i in range(9)]
+    L += [row(1001 + i + 3 * j, 25. * i - 5., 15. * j - 5., 0.) for j in range(3) for i in range(3)]
+    for name, rows in (('THICK', (0,)), ('THIN', (1, 2, 3))):
+        L += ['*Element, type=S4, elset=%s' % name] + ['%d, ' % (1 + i + 8 * j) + q(1, 8, i, j) for j in rows for i in range(8)]
+    L += ['*Element, type=S4, elset=M'] + ['%d, ' % (1001 + i + 2 * j) + q(1001, 2, i, j) for j in range(2) for i in range(2)]
+    for name, t in (('THICK', 6.), ('THIN', 0.5), ('M', 1.)):
+        L += ['*Shell Section, elset=%s, material=AL' % name, '%g, 5' % t]
+    L += ['*Material, name=AL', '*Density', '2.78e-6,', '*Elastic', '73e6, 0.33', '*Surface, name=M', 'M, SPOS', '*Surface, name=S', 'THICK, SNEG', 'THIN, SNEG',
+          '*Tie, name=T, position tolerance=0.2, adjust=NO' + extra, 'S, M', '*Step, nlgeom=YES', '*Dynamic, Explicit', ', 1.', '*End Step']
+    p = tmp_path / 'a.inp'
+    p.write_text('\n'.join(L) + '\n')
+    m = _model(str(p))
+    CrashSolver(m)
+    t = next(t for t in m.rigid if isinstance(t, TiedType2))
+    assert t.sec.tolist() == list(range(18))

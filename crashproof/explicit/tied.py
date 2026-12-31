@@ -315,7 +315,7 @@ class TiedType2:
         have rotational degrees of freedom); 4: translations only, the rotations of the secondary
         nodes stay free (``Spotflag`` 4 of OpenRadioss, "rotational DOF are not transmitted").
         Default 0.
-    dsearch : float, optional
+    dsearch : float or (nm,) array_like, optional
         Search distance for the closest main segment, in length units. Default 0: per segment
         ``max(0.05 d, 0.6 (t_main + t_sec))`` with ``d`` the longer diagonal of the segment
         (the OpenRadioss default).
@@ -342,7 +342,7 @@ class TiedType2:
     paired : bool, optional
         ``True``: ``main`` has one segment for each secondary node, already chosen (see
         :mod:`crashproof.explicit.tie_groups`); no search. Default ``False``.
-    face : float, optional
+    face : float or (nm,) array_like, optional
         With ``free_rotation``: distance from the reference surface of the main segments to the point where the two parts are pinned together, half the
         thickness of a main shell. The rest of the offset turns with the secondary node and bends it. Default 0: the pin is at the secondary node.
     average : (nodes, weights), optional
@@ -436,7 +436,8 @@ class TiedType2:
     ``add_mass`` repeats this, within 0.1 % of these curves.
 
     With free rotations Abaqus pins the average at the reference surface of the main segments, not at their face as for ties node to surface (observed, ``verif/crash/tie_average``). Then
-    `v_s = \sum_j H_j v_j + \omega_s \times d`: the rotations of the main nodes do not act and get no moment, the secondary node gets `d \times f_s`, and `m_s d^2` joins its inertia. With tied rotations
+    `v_s = \sum_j H_j v_j + \omega_s \times d`: the rotations of the main nodes do not act and get no moment, the secondary node gets `d \times f_s`, and `m_s d^2` joins its inertia. A secondary node without rotations, as those of solids,
+    cannot turn the offset; there it turns with the main segments, as at the other ties. With tied rotations
     `\omega_s = \sum_j H_j \omega_j`, as in the standard formulation.
 
     **Chains** (``chain``). Let the nodes `s` of a tie U hang on nodes `j` that are secondary nodes
@@ -481,11 +482,11 @@ class TiedType2:
         self.secondary = np.asarray(secondary, np.int64).ravel()
         self.main = quad_segments(main)
         self.spotflag, self.ignore, self.iproj = int(spotflag), int(ignore), int(iproj) or 1
-        self.dsearch, self.t_main, self.t_sec = float(dsearch), t_main, float(t_sec)
+        self.dsearch, self.t_main, self.t_sec = self._of_segments(dsearch), t_main, float(t_sec)
         self.name = name
         self.rupture = rupture
         self.free_rotation, self.chain, self.paired = bool(free_rotation), bool(chain), bool(paired)
-        self.face, self._arm = float(face), None
+        self.face, self._arm = self._of_segments(face), None
         if self.free_rotation and (self.spotflag == 4 or rupture is not None):
             raise ValueError('free_rotation: not with spotflag 4 or rupture')
         if self.chain and rupture is not None:
@@ -500,6 +501,11 @@ class TiedType2:
             if len(w) and np.abs(w.sum(1) - 1.).max() > 1e-9:
                 raise ValueError('average: the weights of a secondary node must sum to 1')
             self.average = n, w
+
+    def _of_segments(self, a):
+        r"""A length of the main segments: a float if it is the same for all, else an array (nm,)"""
+        a = np.asarray(a, float)
+        return float(a) if a.ndim == 0 else float(a[0]) if len(a) and (a == a[0]).all() else np.broadcast_to(a, (len(self.main),)).copy()
 
     def main_nodes(self):
         r"""Nodes that carry the tie, (n,) int array: of the main segments, or of ``average``"""
@@ -524,8 +530,8 @@ class TiedType2:
         (nm,) array
             ``dsearch``, or the OpenRadioss default when it is 0 (see ``dsearch`` of the class).
         """
-        if self.dsearch > 0:
-            return np.full(len(self.main), self.dsearch)
+        if np.all(np.asarray(self.dsearch) > 0):
+            return np.zeros(len(self.main)) + self.dsearch
         P = X0[self.main]
         diag = np.maximum(np.linalg.norm(P[:, 2] - P[:, 0], axis=1),
                           np.linalg.norm(P[:, 3] - P[:, 1], axis=1))
@@ -573,6 +579,7 @@ class TiedType2:
         # triangles: the 4th node repeats the 3rd with weight 0
         self.st, self.dist = st, dist
         self.face_seg = torch.as_tensor(seg, device=dev)
+        face = self.face if isinstance(self.face, float) else torch.as_tensor(self.face[iseg], dtype=dt_, device=dev)      # of each secondary node
         if self.average is not None:
             seg, H = self.average[0][iseg], self.average[1][iseg]
             H2 = np.abs(H)
@@ -597,12 +604,14 @@ class TiedType2:
         self._check_chain(solver, sec, seg, (np.abs(H) > 1e-9) | (np.abs(H2) > 1e-9))
         check_rigid_ties(solver)
         # rotational coupling: standard formulation, at main nodes with rotations
-        # (not for an average with free rotations: its pin is at the reference surface of the main segments, their rotations do not act)
-        self.rotc = self.spotflag != 4 and not (self.free_rotation and self.average is not None) and bool(solver.rot[self.seg].any())
+        # (not for an average with free rotations: its pin is at the reference surface of the main segments, their rotations do not act,
+        # unless a secondary node has no rotations, as those of solids: its offset can only turn with the main segments)
+        pinned = self.free_rotation and self.average is not None and bool(solver.rot[self.sec].all())
+        self.rotc = self.spotflag != 4 and not pinned and bool(solver.rot[self.seg].any())
         self.rmask = (solver.rot[self.seg] & (self.H != 0)).to(dt_) if self.rotc else None
         # mass transfer (constant) and inertia transfer (updated with the offset each increment)
         self._up = self._upstream(solver)      # ties whose main nodes are secondary nodes of this one
-        self._set_arm(solver)
+        self._set_arm(solver, face)
         self.ms = solver.mass[self.sec].clone()
         self.Is = torch.zeros_like(self.ms) if self.free_rotation else solver.Ir[self.sec].clone()
         if not self.free_rotation:
@@ -714,17 +723,21 @@ class TiedType2:
         d = x[self.sec] - xc
         return d if self._arm is None else d - self._arm
 
-    def _set_arm(self, solver):
+    def _set_arm(self, solver, face):
         r"""Arms of the secondary nodes in the undeformed state, see ``face``"""
         self._arm = None
         whole = self.average is not None                          # the pin is at the reference surface of the main segments
-        if self.free_rotation and (whole or self.rotc and self.face > 0.):
+        if self.free_rotation and (whole or self.rotc and np.any(np.asarray(self.face) > 0.)):
             d = solver.X0[self.sec] - (self.H[:, :, None] * solver.X0[self.seg]).sum(1)
             h = d.norm(dim=1)
-            r = (torch.ones_like(h) if whole else torch.where(h > 1e-9 * self.face, 1. - self.face / h.clamp_min(1e-300), 0. * h)) * solver.rot[self.sec]
+            r = (torch.ones_like(h) if whole else torch.where(h > 1e-9 * face, 1. - face / h.clamp_min(1e-300), 0. * h)) * solver.rot[self.sec]
             if bool((r != 0).any()):
                 self._arm = d * r[:, None]
-                solver.Ir[self.sec] += solver.mass[self.sec] * (self._arm ** 2).sum(1)
+                more = solver.mass[self.sec] * (self._arm ** 2).sum(1)
+                solver.Ir[self.sec] += more
+                for t in self._up:                                       # these ties set the inertia of the nodes in each increment
+                    if t.rotc:
+                        t.Ir_base[self.sec] += more
 
     def _turn_arm(self, solver):
         r"""Turn the arms with the secondary nodes over the increment, and add their part of the velocities"""

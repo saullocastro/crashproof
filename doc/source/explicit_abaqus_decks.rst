@@ -196,7 +196,7 @@ Supported keywords
       - :class:`~crashproof.explicit.cohesive.BilinearTractionSeparation`
     * - ``*STEP``, ``*DYNAMIC, EXPLICIT``, ``*BULK VISCOSITY``, ``*FIXED MASS
         SCALING`` / ``*VARIABLE MASS SCALING`` (``DT``, ``BELOW MIN``)
-      - ``T``, ``dt_factor`` (0.9 times ``SCALE FACTOR``), bulk viscosity of
+      - ``T``, ``dt_factor`` (0.9 times ``SCALE FACTOR``, which does not change the stiffness of the general contact), bulk viscosity of
         the solids and, its linear part, of the shells, beams and trusses (0.06 and 1.2 without the keyword or its data line, times the factors of ``*SECTION
         CONTROLS``, which beams do not use; :ref:`shell-bulk-viscosity`, :ref:`line-bulk-viscosity`), ``dt_min_target``; ``DIRECT USER CONTROL`` caps the
         increment
@@ -214,8 +214,8 @@ Supported keywords
         ``TIE``), ``*TIE``
       - :class:`~crashproof.explicit.rbe.RBE2`, :class:`~crashproof.explicit.rbe.RBE3`,
         :class:`~crashproof.explicit.tied.TiedType2`: node to surface (also without ``TYPE``) with the shape functions at the projection, ``TYPE=SURFACE TO SURFACE`` with an average over the secondary faces
-        (:func:`~crashproof.explicit.tie_groups.surface_average`); ``NO ROTATION`` -> ``free_rotation``, pinned at the face of the main shell (node to surface, ``face``) or at its reference surface (surface to surface);
-        with it ``CONSTRAINT RATIO`` is an error; nodes outside the ``POSITION TOLERANCE`` are not tied (their number is in the report), it counts from face to face unless ``NO THICKNESS`` is given; chains of ties, nodes tied twice and
+        (:func:`~crashproof.explicit.tie_groups.surface_average`); ``NO ROTATION`` -> ``free_rotation``, pinned at the face of the main shell (node to surface, ``face``, with the thickness of the face that holds the node) or at its reference surface (surface to surface; the offset of solids turns with the shell);
+        with it ``CONSTRAINT RATIO`` is an error; nodes outside the ``POSITION TOLERANCE`` are not tied (their number is in the report), it counts from face to face, with the thickness of the shells at each place, unless ``NO THICKNESS`` is given; chains of ties, nodes tied twice and
         the pairs that the general contact leaves out: :mod:`~crashproof.explicit.tie_groups`, :doc:`constraints`
     * - ``*BEAM SECTION`` on ``B31``, ``PIPE31`` (``RECT``, ``CIRC``, ``PIPE``,
         ``BOX``, ``I``, ``L``, ``TRAPEZOID``, ``HEX``, ``ARBITRARY``), ``*TRANSVERSE SHEAR STIFFNESS``

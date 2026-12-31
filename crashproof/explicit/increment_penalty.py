@@ -58,6 +58,10 @@ Not followed: squares of the S4 with `\nu = 0`, where three eigenvalues coincide
 with each triangle; and the increment itself: Abaqus takes its estimate before the reduction for the contact and renews it about every ten increments, here it is the increment of the solver.
 Not measured: elements other than shells.
 
+**Scale factor.** The stiffness is that of the increment with ``model.dt_factor`` = 0.9 (:data:`STANDARD`), whatever the factor of the run: 60 of the scenes have the same force over penetration in Abaqus with
+``SCALE FACTOR`` 1 and 0.3. A stiffness that follows a smaller factor would grow by the square of it, and below a factor of about 0.35 the time step of the pairs would cut the increment again, which stiffens them again: the increment would fall
+without end as long as they touch.
+
 **Given increments.** ``solver.step(dt)`` evaluates the nominal increment as well, so a design in a batch and the same design alone with the increments of the
 batch have equal stiffnesses.
 
@@ -78,6 +82,8 @@ SHARE = A / 2.64
 TRIANGLE = 0.94848
 #: damping coefficient ``vis_s`` that gives the fraction 0.03 of the critical damping
 VIS_S = 0.03 * 2. ** 0.5
+#: ``model.dt_factor`` at which the numbers above count: that of a deck without ``SCALE FACTOR``
+STANDARD = 0.9
 #: relative change of the increment after which the capacities are taken again
 TOL = 0.02
 
@@ -229,7 +235,7 @@ class IncrementPenalty:
     r"""Stiffnesses ``ks``, ``km`` of the passes of a contact, kept up to date with the increment
 
     ``ks`` of the nodes or edges and ``km`` of the faces or edges are replaced by the capacities times ``factor``, in place: compiled kernels keep their addresses. The
-    nominal increment counts (:func:`nominal_increment`), not one that is cut to meet an output time or that of another design of a batch.
+    nominal increment counts (:func:`nominal_increment`), at the factor :data:`STANDARD`, not one that is cut to meet an output time or that of another design of a batch.
 
     Parameters
     ----------
@@ -250,7 +256,7 @@ class IncrementPenalty:
 
     def update(self, solver, passes):
         r"""Take the capacities again if the increment or the masses have changed; returns whether they have"""
-        dt = nominal_increment(solver)
+        dt = nominal_increment(solver) * (STANDARD / float(getattr(solver.model, 'dt_factor', STANDARD)))
         m = kept_masses(solver)
         if not len(self.w2):
             self.w2 = node_frequency(solver)

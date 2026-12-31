@@ -2194,8 +2194,12 @@ def _rigid_body(inp, kw, scope, rep, rot_inertia, added, elem_seg_k, X):
                     xe = np.vstack([xe, xe[2:3]])
                 area = 0.5 * np.linalg.norm(np.cross(xe[2] - xe[0], xe[3] - xe[1]))
                 elem_seg_k[int(e)] = (0., ('rigid', area))
-        # mass of deformable elements made rigid
+        # mass of deformable elements made rigid, and their thickness in the contact
         mass_el = _rigid_element_masses(inp, els, X, rep, kw)
+        held = set(int(e) for e in els if inp.etype[e] not in _RIGID_TYPES)
+        for sec in inp.sections:
+            for e in held.intersection(int(e) for e in sec['elements']):
+                elem_seg_k[e] = (_section_thickness(sec) if inp.etype[e] in _SHELL_TYPES else 0., ('rigid', 0.))
         for n, m in mass_el.items():
             added[n] += m
     for key in ('PIN NSET', 'TIE NSET'):
@@ -2232,6 +2236,12 @@ def _rigid_body(inp, kw, scope, rep, rot_inertia, added, elem_seg_k, X):
     return rb
 
 
+def _section_thickness(sec):
+    r"""Thickness of a ``*SHELL SECTION``: its first number, or the sum of the plies"""
+    kw = sec['kw']
+    return sum(_float(r[0]) for r in kw.data if _trim(r)) if kw.has('COMPOSITE') else kw.floats(0)[0]
+
+
 def _rigid_element_masses(inp, els, X, rep, kw):
     r"""Lumped masses of deformable elements made rigid by ``*RIGID BODY, ELSET``"""
     out = {}
@@ -2253,10 +2263,7 @@ def _rigid_element_masses(inp, els, X, rep, kw):
         c = list(inp.conn[e])
         xe = X[c]
         if et in _SHELL_TYPES:
-            if sec['kw'].has('COMPOSITE'):
-                t = sum(_float(r[0]) for r in sec['kw'].data if _trim(r))
-            else:
-                t = sec['kw'].floats(0)[0]
+            t = _section_thickness(sec)
             if len(c) == 3:
                 area = 0.5 * np.linalg.norm(np.cross(xe[1] - xe[0], xe[2] - xe[0]))
             else:
@@ -3016,11 +3023,26 @@ def _contact_pair(inp, kw, scope, rep, contacts, blocks, elem_seg_k, elem_block,
             sec = np.unique(s1segs)
         # Abaqus penalty friction sticks (elastic slip, then Coulomb): the incremental Type7
         # formulation; the viscous one (iform 1) has no force at zero sliding speed
+        if not (s2.kseg_np > 0).any():         # all faces rigid: they have no stiffness of their own, that of the other side counts
+            s2 = _surface(inp, r[1], scope, elem_seg_k, elem_block, rep, kw, X, rigid_k=_side_stiffness(inp, sec, elem_seg_k))
+            if not (s2.kseg_np > 0).any():
+                rep.error(kw, 'no contact stiffness: neither %s nor %s has a deformable element' % (r[0], r[1]))
+                continue
         ct = Type7(sec, s2, secondary_surface=ssurf, igap=1, fric=fric, iform=2 if fric > 0 else 1)
         ct.name = '%s/%s' % (r[0], r[1])
         contacts.append(ct)
         rep.approx(kw, 'contact pair (%s) -> Type7 penalty node-to-surface contact, gap from the '
                    'shell thicknesses%s' % (mc, ', incremental (stick/slip) friction' if fric > 0 else ''))
+
+
+def _side_stiffness(inp, nodes, elem_seg_k):
+    r"""Largest contact stiffness of the deformable elements at the nodes: `E t` of shells, `K V^{1/3}` of solids (that of a cube)"""
+    at, k = set(int(n) for n in nodes), 0.
+    for e, (_, q) in elem_seg_k.items():
+        q = q[1] * q[2] ** (1. / 3.) if isinstance(q, tuple) and q[0] == 'solid' else 0. if isinstance(q, tuple) else q
+        if q > k and at.intersection(int(n) for n in inp.conn[e]):
+            k = q
+    return k
 
 
 def _shell_sided(inp, segs, els):
@@ -3043,7 +3065,7 @@ def _exterior(inp, elem_block, rigid_elems):
         if et in _SHELL_TYPES or et in _RIGID_TYPES:
             if et in _RIGID_TYPES and e not in rigid_elems:
                 continue
-            if e not in elem_block and et not in _RIGID_TYPES:
+            if e not in elem_block and e not in rigid_elems:
                 continue
             segs.append(element_face(et, inp.conn[e], 'SPOS'))
             els.append(e)
@@ -3308,18 +3330,26 @@ def _tie(inp, kw, scope, rep, rigid, elem_seg_k, X, add_mass=False):
         else:
             ssegs, sels = inp.surface_segments(r[0], scope)
             sec = np.unique(ssegs)
-            ts = max(elem_seg_k.get(int(e), (0., 0.))[0] for e in sels)
+            tf = np.array([elem_seg_k.get(int(e), (0., 0.))[0] for e in sels])
+            ts = float(tf.max())
         tm = np.array([elem_seg_k.get(int(e), (0., 0.))[0] for e in mels])
         ds = float(kw.p('POSITION TOLERANCE', 0.) or 0.)
         whole = len(sec)
         paired = ds > 0. and sd['type'] != 'NODE' and kind == 'SURFACE TO SURFACE'
-        face = 0.5 * float(np.median(tm)) if len(tm) else 0.                      # the pin of a tie without rotations: the face of the main shell
-        reach = 0. if kw.has('NO THICKNESS') or not ds > 0. else face + 0.5 * ts                           # the tolerance counts from face to face
+        face = 0.5 * tm                                                           # the pin of a tie without rotations: the face of the main shell
+        thick = ds > 0. and not kw.has('NO THICKNESS')                             # the tolerance counts from face to face
+        reach = face + 0.5 * ts if thick else 0.
         average = None
         if paired:
             from crashproof.explicit.tie_groups import surface_average
-            sec, msegs, average = surface_average(X, ssegs, msegs, ds, reach)
-            tm = 0.
+            sec, msegs, average = surface_average(X, ssegs, msegs, ds, face if thick else 0., secondary_thickness=0.5 * tf if thick else 0.)
+            tm, reach, face = 0., float(np.max(reach, initial=0.)), float(np.median(face)) if len(face) else 0.         # one segment for each node now; its pin is at the reference surface
+        elif thick and sd['type'] != 'NODE' and tf.min() < ts and len(msegs):      # secondary shells of different thickness: the nodes of the thinner ones reach less far
+            from crashproof.explicit.tie_groups import node_thickness
+            from crashproof.explicit.tied import project_nodes, quad_segments
+            own = 0.5 * node_thickness(ssegs, tf, len(X))[sec]
+            near, _, _, dist = project_nodes(X[sec], X, quad_segments(msegs), ds + reach)
+            sec = sec[(near >= 0) & (dist <= (ds + face[near] + own) * (1 + 1e-9))]
         rigid.append(TiedType2(sec, msegs, paired=paired, average=average, add_mass=add_mass, free_rotation=kw.has('NO ROTATION'), dsearch=ds + reach, t_main=tm, t_sec=ts, ignore=1, face=face,
                                name='tie %s' % kw.p('NAME', '')))
         rigid[-1]._whole = whole
