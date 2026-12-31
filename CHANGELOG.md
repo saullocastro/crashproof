@@ -316,7 +316,7 @@ take the section "Unreleased".
 
 ### Added
 
-- **A warning for a contact that gives out energy** (`crashproof.explicit.contact_audit.ContactWork`): the energy balance hides this fault. Every history row of `AgentOutput` compares the energy of each contact with that of the model; below -1 %
+- **A warning for a contact that gives out energy** (`crashproof.explicit.contact_audit.ContactWork`): the energy balance hides this fault. Every history row of `AgentOutput` compares the energy of each contact with that of the model; below -5 %
   there is one warning for each contact, with name, time and size, and the event `contact_energy`. No additional reading from the device. `contact_work_limit` changes the limit, 0 switches it off. `solver.contact_energies` has the energies.
 - `energies.rst` explains why the balance can be wrong by 20 % after a hard impact although no energy is created: vibration near the highest frequency of the mesh.
 - **The fully integrated shell `Shell4FI` (`S4` of Abaqus decks) runs compiled** with elastic and J2 materials, alone or with failure criteria, and 1 to 15

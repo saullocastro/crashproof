@@ -1952,6 +1952,14 @@ class Type7(_Interface):
             p.moff[jm] = True
         elif self.inacti in (5, 6):
             p.p0[isec] = pen
+        else:
+            # energy of the penalty at the start (one pair for each node): ALLCT begins at zero without it, ContactWork allows for it
+            gap = g['gap'][sel]
+            r = (1. - pen / gap).clamp_min(1e-10)
+            self.energy_start = float((0.5 * self._combine(p.km[jm], p.ks[isec], scale_ks=False) * gap ** 2 * (r - 1. - torch.log(r))).sum())
+
+    #: energy stored in initial penetrations that no treatment removes, not counted in :attr:`energy`
+    energy_start = 0.
 
     def _warn_initial_penetrations(self, p, isec, pen, gap):
         r"""Warning for a gap larger than the elements, which pushes the neighbours of a node away at the start, and for initial

@@ -326,7 +326,7 @@ class AgentOutput:
         Magnitude of the energy error that triggers an ``energy_error`` event (0.05).
     contact_work_limit : float, optional
         Share of the energy of the model that a contact may give out before a warning and a ``contact_energy`` event
-        (:class:`~crashproof.explicit.contact_audit.ContactWork`, default 0.01; 0: no check).
+        (:class:`~crashproof.explicit.contact_audit.ContactWork`, default 0.05; 0: no check).
     thresholds : dict, optional
         Quality-check thresholds (:data:`crashproof.results.metrics.DEFAULT_CHECKS`).
     overwrite : bool

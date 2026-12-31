@@ -189,7 +189,7 @@ kinetic energy at the start:
       - 1.00 / 0
       - 1.00 / 0
 
-Before, the default law had a least contact energy of -0.2 to -45 in these twelve runs and kinetic energies up to 20 times that at the start, where the runs were stopped. *In line* is the worst case: all nodes lie above each other and touch in the same increment. Which law for which
+Before, the default law had a least contact energy of -0.2 to -44 in these twelve runs and kinetic energies up to 20 times that at the start, where the runs were stopped. *In line* is the worst case: all nodes lie above each other and touch in the same increment. Which law for which
 model:
 
 * Radioss decks: the default, with the nodal step (``model.dt_nodal = 'interface'``) that their reader sets;
@@ -207,11 +207,13 @@ energy is created. The impact leaves the mesh vibrating near its highest frequen
 
 **Contact that gives out energy.** The energy balance hides a contact that creates energy: its forces and their work agree, the kinetic energy grows by what ``ALLCT``
 loses. A penalty contact holds stored energy and dissipates, so its energy cannot be negative. Every history row of
-:class:`~crashproof.explicit.agent_output.AgentOutput` therefore compares the energy of each contact with the largest kinetic plus internal energy of the model so far. Below
--1 % it warns once for each contact, with name, time and size, and writes the event ``contact_energy`` (:class:`~crashproof.explicit.contact_audit.ContactWork`,
-``contact_work_limit``). The energies are those that the row reads anyway. The limit comes from the 230 contacts of 32 test files of the
-repository, looked at in every increment: contacts that give their stored energy back stay above -1e-5, the default law with its jumps above -0.5 %, and what lies below -1 % is trouble that is known: a
-penalty too stiff for the increment (-22 % and -99 %) and stacks with nodes in line (-1 to -5 %).
+:class:`~crashproof.explicit.agent_output.AgentOutput` therefore compares the energy of each contact with the largest energy of the model so far (kinetic plus internal, or the external work). Below
+-5 % it warns once for each contact, with name, time and size, and writes the event ``contact_energy`` (:class:`~crashproof.explicit.contact_audit.ContactWork`,
+``contact_work_limit``). The energies are those that the row reads anyway. The limit comes from the 395 contacts of 37 test
+files of the repository, looked at in every increment. Contacts that give their stored energy back stay above -1e-5, the default law with its jumps above -0.5 %. Contacts of few increments reach -1 to -4 %: layers of
+sheets that are pressed together at 40 m/s, 0 with a third of the increment, and the stacks above. What is known as trouble lies below: a penalty too stiff for the increment at -22 % and -99 %, the
+stacks before the repair at -0.2 to -44 times the energy at the start. Energy that a TYPE7 holds in nodes that penetrate at the start may come back; the set-up warns about such nodes. In a large model a fault in one place is a small share: the false crossings
+of the fuselage above gave out 1.1 % of its energy. ``contact_work_limit=0.01`` finds such a one.
 What to do: a smaller increment first (``dt_factor``, ``dt_nodal='interface'``), then the two energy-keeping laws, then :class:`~crashproof.explicit.contact_audit.ContactAudit` for the cause. Some energy created by
 a contact stays unseen when its friction and damping dissipate more; the audit separates them.
 

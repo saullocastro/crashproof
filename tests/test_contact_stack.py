@@ -19,7 +19,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'tests'))
 
 from crashproof.explicit.agent_output import AgentOutput  # noqa: E402
-from crashproof.explicit.contact import Surface, Type25  # noqa: E402
+from crashproof.explicit.contact import Surface, Type7, Type25  # noqa: E402
 from crashproof.explicit.contact_extra import Type24  # noqa: E402
 from crashproof.explicit.fused_contact import fuse_contacts  # noqa: E402
 from crashproof.explicit.fused_shell import fuse_model  # noqa: E402
@@ -163,11 +163,25 @@ def test_output_names_a_contact_that_gives_out_energy(tmp_path):
     text, ev = _output(s, tmp_path / 'a')
     assert len(text) == 1 and len(ev) == 1 and 'contact sheets (number 0)' in text[0] and 't = %.6g' % ev[0]['time'] in text[0]
     q = ev[0]['data']
-    assert q['contact'] == 'sheets' and q['share'] < -0.01 and q['energy'] < 0 and ev[0]['level'] == 'warning'
+    assert q['contact'] == 'sheets' and q['share'] < -0.05 and q['energy'] < 0 and ev[0]['level'] == 'warning'
     for name, factor, kw in (('b', .45, {}), ('c', .9, dict(contact_work_limit=0))):
         s, ct = pile(4, jitter=0. if kw else .8, nodal=False, factor=factor)
         s.model.T = .1
         assert _output(s, tmp_path / name, **kw) == ([], [])
+
+
+def test_energy_stored_at_the_start_may_come_back(tmp_path):
+    r"""A plate that starts inside the gap of a TYPE7 is pushed out: the contact gives what it held at the start, no warning about its work
+
+    The kinetic energy of the plate is that energy, `k_0 g^2 (r - 1 - \\ln r)` for each node with `r = 1 - p/g`, less the damping."""
+    X = np.concatenate([SQUARE * 10, SQUARE + [0, 0, .7]])
+    ct = Type7(np.arange(4, 8), Surface(np.arange(4)[None], thick=1., kseg=100.), gap_min=1., vis_s=0.)
+    m = CrashModel(X0=X, blocks=[Masses(1e-6 * np.ones(8), 5e-6)], contacts=[ct], prescribed=[Prescribed(np.arange(4), (0, 1, 2))], T=2e-3)
+    with pytest.warns(UserWarning, match='penetrate at the start'):
+        s = CrashSolver(m)
+    assert _output(s, tmp_path) == ([], [])
+    assert abs(ct.energy_start / (4 * 50. * (.7 - 1 - np.log(.7))) - 1) < 1e-12
+    assert abs(s.E['ALLKE'] / ct.energy_start - 1) < 0.02 and ct.energy < -0.98 * ct.energy_start
 
 
 @pytest.mark.parametrize('device_time', [False, True])

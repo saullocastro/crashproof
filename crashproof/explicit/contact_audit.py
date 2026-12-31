@@ -241,13 +241,14 @@ class ContactWork:
     energy goes back, not below zero. A negative value is energy that nobody gave. The balance
     ``ALLKE + ALLIE + ALLCT - ALLWK`` does not show it, because the forces and their work agree: the kinetic energy grows by what ``ALLCT`` loses.
 
-    The check is `E_c < -c\,\max_t(E_k + E_i)` with the kinetic and internal energy of the whole model at the outputs so far. It looks at numbers
-    that the output has read already. The sum of all contacts takes the place of the single ones where only that is known (batches, decomposed runs).
+    The check is `E_c + E_0 < -c\,\max_t(E_k + E_i, |W|)` with the kinetic and internal energy and the external work of the whole model at the outputs so
+    far. `E_0` is the energy of a TYPE7 whose nodes penetrate at the start (``energy_start``): it may come back although `E_c` begins at zero, and the set-up has
+    its own warning for such nodes. The check looks at numbers that the output has read already. The sum of all contacts takes the place of the single ones where only that is known (batches, decomposed runs).
     Below the limit a contact may still have created energy that its own damping and friction hide: :class:`ContactAudit` finds that.
     """
 
     #: default limit
-    LIMIT = 0.01
+    LIMIT = 0.05
 
     def __init__(self, limit=None):
         self.limit = self.LIMIT if limit is None else float(limit)
@@ -261,7 +262,7 @@ class ContactWork:
         solver : CrashSolver
             The solver, for the contacts and their energies.
         E : dict
-            Energies of the model at this output (``ALLKE``, ``ALLIE``, ``ALLCT``).
+            Energies of the model at this output (``ALLKE``, ``ALLIE``, ``ALLCT``, ``ALLWK``).
         time, increment : float, int
             Time and increment of the output.
 
@@ -273,17 +274,17 @@ class ContactWork:
         e = E['ALLKE'] + E['ALLIE']
         if not self.limit or not math.isfinite(e):
             return []
-        self.scale = max(self.scale, e)
+        self.scale = max(self.scale, e, abs(E.get('ALLWK', 0.)))
         cts = solver.model.contacts
         x = list(getattr(solver, 'contact_energies', ()))
         rows = [('%s' % (getattr(c, 'name', '') or type(c).__name__), i, y) for i, (c, y) in enumerate(zip(cts, x))] if x and len(x) == len(cts) \
             else [('all contacts', None, E.get('ALLCT', 0.))]
-        new = []
+        new, start = [], [getattr(c, 'energy_start', 0.) for c in cts]
         for name, i, y in rows:
-            if y < -self.limit * self.scale and not any(q['number'] == i for q in self.found):
+            if y + (sum(start) if i is None else start[i]) < -self.limit * self.scale and not any(q['number'] == i for q in self.found):
                 new.append(dict(contact=name, number=i, time=time, increment=increment, energy=y, share=y / self.scale))
-                warnings.warn('contact %s%s has given %.3g of energy to the model until t = %.6g (increment %d), %.2g %% of its kinetic and internal '
-                              'energy. A contact cannot do that: a law, a time increment too long for the contact or an initial penetration creates '
+                warnings.warn('contact %s%s has given %.3g of energy to the model until t = %.6g (increment %d), %.2g %% of the energy of the '
+                              'model. A contact cannot do that: a law, a time increment too long for the contact or an initial penetration creates '
                               'energy, and the energy balance does not show it. See "Contact that gives out energy" in the documentation of the contact'
                               % (name, '' if i is None else ' (number %d)' % i, -y, time, increment, -100. * y / self.scale), stacklevel=2)
         self.found += new
