@@ -5,7 +5,7 @@ r"""Time of the parts of an increment of crashproof on 1 to 8 threads, and of Ab
     python bench.py table OUT.jsonl                                         smallest of the repeats
 
 All runs of a case start from the same restart file and time the same increments. One run at a time; each thread is pinned to its own core of
-one socket, the quietest ones just before the run, and the work of others on these cores is recorded (``others``; on the second hardware thread, too).
+one socket, the quietest ones just before the run, its memory bound to that socket (``--spread``: where the system puts it), and the work of others on these cores is recorded (``others``; on the second hardware thread, too).
 ``passive`` runs let the threads sleep at a barrier: their processor time is then their work, and its largest over its mean the imbalance.
 The parts are timed around the calls of the solver from Python; ``rest`` is what remains of the increment.
 """
@@ -19,7 +19,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
-START, COUNT = .7, dict(crush30=300, crush150=80, sheet30=300, sheet150=80, parts30=300)
+START, COUNT = .7, dict(crush30=300, crush150=80, sheet30=120, sheet150=30, parts30=300)
 sys.path[:0] = [HERE, ROOT]
 
 
@@ -76,7 +76,10 @@ class Clock:
     r"""Wall time and processor time by thread of the calls of the solver"""
 
     def __init__(self, s, team, threads=False):
-        self.t, self.cpu, self.team, self.threads, self.n = {}, {}, team, threads, {}
+        self.t, self.cpu, self.team, self.threads, self.n, self.hw = {}, {}, team, threads, {}, {}
+        if threads:
+            import counters
+            self.counters = counters.Counters(team)
         m, ck = s.model, s._compiled_loops()
         self.wrap(s, 'next_dt', 'time step')
         for k in ('start', 'move', 'accelerations', 'overwrite', 'sums') if ck is not None else ():
@@ -97,12 +100,16 @@ class Clock:
 
         def g(*a, **k):
             c = busy_threads() if self.threads else None
+            h = self.counters.read() if self.threads else None
             t = time.perf_counter()
             r = f(*a, **k)
             self.t[key] = self.t.get(key, 0.) + time.perf_counter() - t
             self.n[key] = self.n.get(key, 0) + 1
             if c is not None:
-                e = busy_threads()
+                e, z = busy_threads(), self.counters.read()
+                old = self.hw.setdefault(key, {})
+                for i, v in z.items():
+                    old[i] = [p + y - x for p, x, y in zip(old.get(i, [0] * len(v)), h[i], v)]
                 q = self.cpu.setdefault(key, [0.] * len(self.team))
                 for i, j in enumerate(self.team):
                     q[i] += e[j] - c[j]
@@ -135,11 +142,13 @@ def one(folder, case, cores, passive):
                 if 'anon' in ln:
                     pages[k] = pages.get(k, 0) + int(v)
     import hashlib
+    from counters import summary
+    hw = {k: summary({i: [0] * len(v) for i, v in q.items()}, q) for k, q in c.hw.items()}
     h = hashlib.sha256()
     for q in (s.u, s.v, s.a, s.th, s.w):
         h.update(q.contiguous().numpy().tobytes())
     return dict(ms=1e3 * sec / n, n=n, dt=(s.t - x) / n, parts=parts, cpu={k: [1e3 * i / n for i in v] for k, v in c.cpu.items()}, calls={k: v / n for k, v in c.n.items()},
-                active=active, pages=pages, bits=h.hexdigest()[:16], energy={k: float(s.E[k]) for k in ('ALLIE', 'ALLKE', 'ALLCT', 'ALLWK')})
+                active=active, hw=hw, pages=pages, bits=h.hexdigest()[:16], energy={k: float(s.E[k]) for k in ('ALLIE', 'ALLKE', 'ALLCT', 'ALLWK')})
 
 
 def prepare(folder, cases):
@@ -159,6 +168,11 @@ def prepare(folder, cases):
         print(case, s.inc, '%.4g' % s.t, '%.0f s' % (time.time() - t0), flush=True)
 
 
+def node(c):
+    r"""Number of the memory node of the processor ``c``"""
+    return next(q[4:] for q in os.listdir('/sys/devices/system/cpu/cpu%d' % c) if re.fullmatch(r'node\d+', q))
+
+
 def run(a):
     import models
     B = other('bench')
@@ -168,21 +182,22 @@ def run(a):
                 for code in a.codes:
                     cores = B.quiet(k, .5)
                     cores = [c for _, c in cores]
+                    socket = [] if a.spread else ['numactl', '--membind=' + node(cores[0])]
                     watch = B.Others(cores)
                     if code == 'abaqus':
-                        q = B.abaqus(os.path.join(a.folder, case + '.inp'), k, ','.join(map(str, cores)), True, models.END[case])
+                        q = B.abaqus(os.path.join(a.folder, case + '.inp'), k, ','.join(map(str, cores)), True, models.END[case], start=START, prefix=' '.join(socket))
                     else:
                         env = dict(os.environ, PYTHONPATH=ROOT, OMP_NUM_THREADS=str(k), KMP_AFFINITY='none', OMP_WAIT_POLICY='passive' if a.passive else 'active')
                         if a.passive:
                             env['GOMP_SPINCOUNT'] = '0'
                         else:
                             env.pop('OMP_WAIT_POLICY')                    # as users run it
-                        r = subprocess.run([sys.executable, os.path.abspath(__file__), 'one', a.folder, case, ','.join(map(str, cores)), str(int(a.passive))], env=env,
+                        r = subprocess.run(socket + [sys.executable, os.path.abspath(__file__), 'one', a.folder, case, ','.join(map(str, cores)), str(int(a.passive))], env=env,
                                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
                         if r.returncode:
                             raise RuntimeError(r.stderr[-3000:])
                         q = json.loads(r.stdout.split('RESULT ')[1])
-                    q = dict(case=case, code=code, threads=k, rep=rep, tag=a.tag, passive=a.passive, others=watch.end(), load=B.load(), **q)
+                    q = dict(case=case, code=code, threads=k, rep=rep, tag=a.tag, passive=a.passive, spread=a.spread, others=watch.end(), load=B.load(), **q)
                     with open(a.out, 'a') as f:
                         f.write(json.dumps(q) + '\n')
                     print('%-9s %-10s %d %8.3f ms, others %s, load %.1f %s' % (case, code, k, q['ms'], q['others'], q['load'], q.get('bits', '')), flush=True)
@@ -193,7 +208,7 @@ def table(path):
         Q = [json.loads(ln) for ln in f]
     best = {}
     for q in Q:
-        key = q['case'], q['tag'] + (' passive' if q['passive'] else ''), q['code']
+        key = q['case'], q['tag'] + (' passive' if q['passive'] else '') + (' spread' if q.get('spread') else ''), q['code']
         b = best.setdefault(key, {}).setdefault(q['threads'], {'ms': [], 'parts': {}})
         b['ms'].append(q['ms'])
         for k, v in q.get('parts', {}).items():
@@ -220,7 +235,8 @@ if __name__ == '__main__':
     p.add_argument('--repeat', type=int, default=3)
     p.add_argument('--tag', default='')
     p.add_argument('--codes', nargs='+', default=['crashproof'])
-    p.add_argument('--passive', action='store_true')
+    p.add_argument('--passive', action='store_true', help='threads that sleep at a barrier, and their processor time')
+    p.add_argument('--spread', action='store_true', help='do not bind the memory to the socket')
     a = p.parse_args()
     if a.what == 'prepare':
         prepare(a.folder, a.cases)

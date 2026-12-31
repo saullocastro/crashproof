@@ -89,11 +89,12 @@ class Others:
         return [round(max(0., q) / wall / len(self.c), 3) for q in (same, second)]
 
 
-def abaqus(deck, threads, cores, double, T):
+def abaqus(deck, threads, cores, double, T, start=.66, prefix=''):
+    r"""One run; the clock covers the increments from ``start`` times ``T`` on; ``prefix``: command in front, as ``numactl``"""
     work = tempfile.mkdtemp(prefix='abq_')
     shutil.copy(deck, os.path.join(work, 'job.inp'))
     env = {k: v for k, v in os.environ.items() if not k.startswith(('LD_LIB', 'KMP', 'OMP', 'PYTHON'))}
-    cmd = MODULES + 'exec taskset -c %s abaqus job=job cpus=%d %s interactive' % (cores, threads, 'double=both' if double else '')
+    cmd = MODULES + 'exec %s taskset -c %s abaqus job=job cpus=%d %s interactive' % (prefix, cores, threads, 'double=both' if double else '')
     p = subprocess.Popen(['bash', '-c', cmd], cwd=work, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     seen, text = [], ''
     while p.poll() is None:
@@ -108,7 +109,7 @@ def abaqus(deck, threads, cores, double, T):
         print(p.stdout.read().decode()[-2000:], text[-1000:])
         raise RuntimeError('Abaqus failed: ' + work)
     shutil.rmtree(work)
-    a, b = next(q for q in seen if q[2] >= .66 * T), seen[-2]           # not the last line: it waits for the files
+    a, b = next(q for q in seen if q[2] >= start * T), seen[-2]           # not the last line: it waits for the files
     return dict(ms=1e3 * (b[0] - a[0]) / (b[1] - a[1]), n=b[1] - a[1], dt=(b[2] - a[2]) / (b[1] - a[1]))
 
 
