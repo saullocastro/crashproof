@@ -738,7 +738,32 @@ sums run in another order. No update needs the host, so that models with couplin
       - compiled, 1 thread
       - torch, 4 threads
       - compiled, 4 threads
-@ROWS@
+    * - Couplings
+      - 348.8
+      - 1.6
+      - 155.3
+      - 0.49
+    * - Time step of the connectors
+      - 37.3
+      - 1.4
+      - 14.5
+      - 0.47
+    * - Forces of the connectors
+      - 1.3
+      - 0.04
+      - 1.2
+      - 0.05
+    * - Shells
+      - 114.5
+      - 115.9
+      - 32.4
+      - 29.8
+    * - Share of the seats in the increment
+      - 71 %
+      - 2.2 %
+      - 82 %
+      - 2.8 %
+
 A seat is a mass of 100 kg on a connector whose first node is held by a coupling of 200 to 400 shell nodes.
 
 
