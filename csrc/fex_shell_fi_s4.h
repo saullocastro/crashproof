@@ -11,7 +11,7 @@
 constexpr double S4_LATERAL = 0.29;                            // lateral strain of in-plane bending
 
 // Point of the surface: axes e (bisectors of the diagonals in the tangent plane, normal), g the inverse of e_a . g_b,
-// b the gradient of the hourglass mode along the axes of the centre, c and s of the material axes, j the area Jacobian.
+// b the gradient of the hourglass mode along the axes of the centre, c and s cosine and sine of twice the angle to the material axes, j the area Jacobian.
 template <class T> struct S4Point { T e[3][3], g[2][2], f[2][2], b[2], c, s, j; };
 // What the strains leave for the forces.
 template <class T> struct S4State { S4Point<T> p[5]; T G1[2], G2[2], t1, t2, z, rho, j0; };
@@ -52,11 +52,11 @@ template <class T> FEX_HD inline void s4_membrane(const S4Point<T>& p, const T U
     E[0] = a + (a * a + c * c); E[1] = b + (b * b + c * c); E[2] = c + c * (a + b);
 }
 
-// s4_turn: components 11, 22, 12 of a symmetric tensor in axes turned by the angle with cosine c and sine s.
+// s4_turn: components 11, 22, 12 of a symmetric tensor in axes turned by an angle, c and s the cosine and sine of its double.
 // References: s4_kinematics.py, _turn (torch reference).
 template <class T> FEX_HD inline void s4_turn(T a, T b, T t, T c, T s, T& x, T& y, T& z) {
-    const T cc = c * c, ss = s * s, d = 2. * (c * s) * t;
-    x = cc * a + ss * b + d; y = ss * a + cc * b - d; z = (cc - ss) * t + c * s * (b - a);
+    const T m = 0.5 * (a + b), r = 0.5 * (a - b), d = c * r + s * t;
+    x = m + d; y = m - d; z = c * t - s * r;
 }
 
 // s4_strains: strain and curvature increments of the four points in their material axes (12: twice the tensor).
@@ -96,8 +96,8 @@ template <class T> FEX_HD inline void s4_strains(const T X[4][3], const T U[4][3
         for (int i = 0; i < 4; i++) M[i] = fi_get<T>(s4 + 4 * g + i, 44, nl);
         const T cc = p.f[0][0] * M[0] + p.f[0][1] * M[2] + (p.f[1][0] * M[1] + p.f[1][1] * M[3]);
         const T ss = p.f[1][0] * M[0] + p.f[1][1] * M[2] - (p.f[0][0] * M[1] + p.f[0][1] * M[3]);
-        const T ih = 1. / vsqrt(cc * cc + ss * ss);
-        p.c = cc * ih; p.s = ss * ih;
+        const T c2 = cc * cc, s2 = ss * ss, ih = 1. / (c2 + s2);
+        p.c = (c2 - s2) * ih; p.s = 2. * (cc * ss) * ih;
         s4_turn(e1, e2, Ec[2], p.c, p.s, de[g][0], de[g][1], de[g][2]);
         s4_turn(k11, k22, k12, p.c, p.s, dk[g][0], dk[g][1], dk[g][2]);
         de[g][2] = 2. * de[g][2]; dk[g][2] = 2. * dk[g][2];

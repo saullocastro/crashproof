@@ -199,7 +199,7 @@ def forces(block, s, dt):
         K = torch.stack((K[:, 0, 0], K[:, 1, 1], 0.5 * (K[:, 0, 1] + K[:, 1, 0])), 1)
         f = _tangents(e3, g1, g2) @ S[:, 4 * p:4 * p + 4].reshape(-1, 2, 2)
         cs = torch.stack((f[:, 0, 0] + f[:, 1, 1], f[:, 1, 0] - f[:, 0, 1]), 1)
-        cs = _unit(cs)                                                       # material axes: t1 = c e1 + s e2
+        cs = torch.stack((cs[:, 0] ** 2 - cs[:, 1] ** 2, 2. * cs[:, 0] * cs[:, 1]), 1) / _dot(cs, cs)[:, None]     # of twice the angle from e1 to the material axis
         de.append(_turn(E, cs[:, 0], cs[:, 1]))
         dk.append(_turn(K, cs[:, 0], cs[:, 1]))
         geo.append((e3, up, j, gr, cs))
@@ -273,7 +273,8 @@ def forces(block, s, dt):
 
 
 def _turn(q, c, s):
-    r"""Components 11, 22, 12 of a symmetric tensor in axes turned by the angle with the cosine ``c`` and the sine ``s``"""
+    r"""Components 11, 22, 12 of a symmetric tensor in axes turned by an angle, ``c`` and ``s`` the cosine and sine of its double"""
     a, b, t = q.unbind(1)
-    cc, ss, cs = c * c, s * s, c * s
-    return torch.stack((cc * a + ss * b + 2. * cs * t, ss * a + cc * b - 2. * cs * t, (cc - ss) * t + cs * (b - a)), 1)
+    m, r = 0.5 * (a + b), 0.5 * (a - b)
+    d = c * r + s * t
+    return torch.stack((m + d, m - d, c * t - s * r), 1)

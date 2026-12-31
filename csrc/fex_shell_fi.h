@@ -676,6 +676,7 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
     const T eta = visc ? sel(dt > 0., P.dn / sqrt(2.) * M.rho * P.wave * vsqrt(vabs(A)) * idt, T{}) : T{};
     const double kG = P.kshear * M.G;
     const T tt = t * t;
+    const T it4 = 1. / tnew;
     T d4[4][3], h4[4][3], P4[4], q4[2], dE4 = T{};             // directors, half sides, forces of the sides
     if (s4) {
         dE4 = 0.5 * off * s4_shear(F.s4 + 44L * e, nl, xe, we, Q4.j0, t, dt, fa, d4, h4, P4, q4);
@@ -707,7 +708,7 @@ FEX_HD inline void fi_batch(const ShellParams& P, const ShellArrays& S, const Fi
             Mr[i] = Mr[i] + w * m;
         }
         if (s4) for (int i = 0; i < 2; i++) {
-            fi_put(S.tau + 8L * e + 2 * g + i, r2, nl, q4[i] / tnew);
+            fi_put(S.tau + 8L * e + 2 * g + i, r2, nl, q4[i] * it4);
             fi_put(F.Qg + 8L * e + 2 * g + i, r2, nl, q4[i]);
             Qr[i] = q4[i];
         }
