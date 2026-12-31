@@ -9,8 +9,8 @@ on the same cores of one node (two Xeon Gold 5218), one run at a time, one hardw
 (:doc:`explicit_radioss_decks`), except for the fully integrated shells: its reader refuses ``Ishell = 12``, and it takes the S4 of the Abaqus deck of that mesh.
 
 Both codes are timed over the same model time, a third to nine tenths of the run, without start and output. The time step factor is 0.9, the default of both. crashproof
-computes in double precision only; OpenRadioss has programs for both. Eight OpenMP threads, eight MPI ranks and mixtures took the same time within the scatter of the runs, so OpenRadioss runs with
-OpenMP threads. The threads of both codes are bound to cores. Other jobs ran on the other cores (load of the node 6-17), and when one of them came to a core of ours that run was slower,
+computes in double precision only; OpenRadioss has programs for both. With two runs each on plastic shells, plastic hexahedra and contact, eight MPI ranks and mixtures
+of ranks and threads were at best 7 % faster than eight OpenMP threads (shells) and at worst twice as slow (two ranks with four threads, hexahedra), so OpenRadioss runs with OpenMP threads. The threads of both codes are bound to cores. Other jobs ran on the other cores (load of the node 4-23, median 10), and when one of them came to a core of ours that run was slower,
 so read the medians; a range above 10 % is marked.
 
 What is compared with what: ``Ishell = 24`` with :class:`~crashproof.explicit.shell4.ShellQEPH`; ``Ishell = 12`` with :class:`~crashproof.explicit.shell4fi.Shell4FI`, two different elements with 2 x 2 points;
@@ -137,96 +137,96 @@ points and follow the strain in thickness (``Iplas = 1``, ``Ithick = 1``).
       - Increment, crashproof over OpenRadioss
       - Time for the same model time, crashproof over OpenRadioss single / double
     * - 40,000 shells, elastic
-      - 13.1 (12.2-14) [#s]_
-      - 19.4 (19.1-19.7)
-      - 24.4 (22.8-26) [#s]_
-      - 485 / 611
+      - 13.8 (12.2-14) [#s]_
+      - 19.7 (19.1-20.1)
+      - 23 (22.8-26) [#s]_
+      - 492 / 576
       - 1.00
-      - 1.87 / 1.26
+      - 1.67 / 1.17
     * - 40,000 shells, plastic
-      - 50 (50-50)
-      - 88.8 (88.8-88.8)
-      - 60.7 (60.7-60.7)
-      - 2220 / 1518
+      - 50 (49.6-50.5)
+      - 88.8 (88.4-88.8)
+      - 62 (60.7-62.1)
+      - 2220 / 1549
       - 1.00
-      - 1.21 / 0.68
+      - 1.24 / 0.70
     * - 40,000 shells, fully integrated, elastic
-      - 73.5 (73.5-73.5)
-      - 87.5 (87.5-87.5)
-      - 27.5 (27.5-27.5)
-      - 2188 / 687
+      - 73.5 (67.5-76.3) [#s]_
+      - 85.9 (82.9-87.5)
+      - 27 (25.2-27.5)
+      - 2148 / 675
       - 0.94
-      - 0.40 / 0.33
+      - 0.39 / 0.33
     * - 40,000 shells, fully integrated, plastic
-      - 211 (211-211)
-      - 394 (394-394)
-      - 109 (109-109)
-      - 9845 / 2731
+      - 208 (202-211)
+      - 351 (346-394) [#s]_
+      - 97.9 (96.6-109) [#s]_
+      - 8771 / 2449
       - 0.94
-      - 0.55 / 0.29
+      - 0.50 / 0.30
     * - 46,656 hexahedra, elastic
-      - 28.4 (28.4-28.4)
-      - 42.6 (42.6-42.6)
-      - 71.8 (71.8-71.8)
-      - 913 / 1539
+      - 28.3 (27.8-28.4)
+      - 41.9 (41-42.6)
+      - 63 (62.6-71.8) [#s]_
+      - 898 / 1351
       - 1.00
-      - 2.53 / 1.69
+      - 2.23 / 1.50
     * - 46,656 hexahedra, plastic
-      - 36.3 (36.3-36.3)
-      - 56.2 (56.2-56.2)
-      - 89.4 (89.4-89.4)
-      - 1204 / 1917
+      - 34.3 (33.4-36.3)
+      - 53.4 (50.5-56.2) [#s]_
+      - 89.4 (85.2-90)
+      - 1145 / 1917
       - 1.00
-      - 2.47 / 1.59
+      - 2.61 / 1.68
     * - 46,656 hexahedra, plastic, viscous hourglass
-      - 21.9 (21.9-21.9)
-      - 42.7 (42.7-42.7)
-      - 68.8 (68.8-68.8)
-      - 916 / 1475
+      - 22.6 (21.9-24.5) [#s]_
+      - 41.3 (40.8-42.7)
+      - 68.9 (68.8-71.9)
+      - 885 / 1476
       - 1.00
-      - 3.14 / 1.61
+      - 3.05 / 1.67
     * - 48,000 tetrahedra, plastic
-      - 15 (15-15)
-      - 27 (27-27)
-      - 9.84 (9.84-9.84)
-      - 563 / 205
+      - 15 (14.6-15.2)
+      - 27 (26.1-27.1)
+      - 9.81 (9.26-9.84)
+      - 563 / 204
       - 0.58
-      - 1.13 / 0.62
+      - 1.12 / 0.62
     * - 6,000 tetrahedra of 10 nodes, plastic
-      - 9.91 (9.91-9.91)
-      - 15.4 (15.4-15.4)
-      - 6.86 (6.86-6.86)
+      - 9.91 (9-10.1) [#s]_
+      - 15.4 (14.8-15.4)
+      - 6.86 (6.68-7.05)
       - 2568 / 1144
       - 0.70
       - 0.99 / 0.63
     * - 10,000 shells, 8 plies
-      - 15.8 (15.8-15.8)
-      - 23.1 (23.1-23.1)
-      - 11.6 (11.6-11.6)
-      - 2306 / 1160
+      - 16.3 (15.8-16.8)
+      - 23.9 (23.1-24.1)
+      - 11.6 (10.6-11.6)
+      - 2389 / 1160
       - 1.00
-      - 0.74 / 0.50
+      - 0.71 / 0.49
     * - 40,000 shells, contact TYPE7
-      - 36.1 (36.1-36.1)
-      - 50.3 (50.3-50.3)
-      - 66 (66-66)
-      - 1257 / 1649
+      - 35.9 (35.7-36.1)
+      - 50.2 (50-50.3)
+      - 63.1 (61.9-66)
+      - 1256 / 1577
       - 1.00
-      - 1.81 / 1.31
+      - 1.74 / 1.25
     * - 40,000 shells, contact TYPE25
-      - 48.3 (48.3-48.3)
-      - 72.6 (72.6-72.6)
-      - 55.6 (55.6-55.6)
-      - 1816 / 1390
+      - 51.6 (48.3-52.5)
+      - 69.2 (68.2-72.6)
+      - 55.9 (55.6-56.1)
+      - 1730 / 1398
       - 1.15
-      - 0.94 / 0.66
+      - 0.88 / 0.70
     * - two tied sheets, 40,000 shells
-      - 31.8 (31.8-31.8)
-      - 51.1 (51.1-51.1)
-      - 46.4 (46.4-46.4)
-      - 1278 / 1160
+      - 32 (31.8-49) [#s]_
+      - 51.6 (51.1-51.7)
+      - 47.1 (46.4-47.4)
+      - 1290 / 1177
       - 1.00
-      - 1.46 / 0.91
+      - 1.47 / 0.91
 
 .. end speed1
 
@@ -359,7 +359,7 @@ the elastic hexahedra, which is 7 % higher at strains of 1e-4. Its contact energ
 most of the difference is that iteration. A hardening exponent of one, which spares crashproof its powers (6.6 ms), changes nothing in OpenRadioss (12.1 ms). The fully integrated shell does the return at 20 points
 and shows the same, 48.7 against 14.6 ms. Why it also takes longer in the elastic case was not found from outside.
 
-**Time step factor.** 0.9 is the default of OpenRadioss and of crashproof for Radioss decks; for Abaqus decks crashproof takes 1. With 1 in both codes the increments grow by 10 to 13 %, the time per increment stays, and the energies change by
+**Time step factor.** 0.9 is the default of OpenRadioss and of crashproof for Radioss decks; for Abaqus decks crashproof takes 1. With 1 in both codes the increments grow by 11 to 13 %, the time per increment stays, and the energies change by
 9 % at most in OpenRadioss (contact ``TYPE25``) and 2 % in crashproof. The hexahedra are the exception, in both codes: the elastic block becomes unstable (one run each), and with ``Isolid = 1`` the plastic block of crashproof does too.
 
 **A pile of sheets with** ``TYPE25`` **is not in the table.** Ten sheets thrown at each other, the contact case of the comparison with Abaqus/Explicit, fail in crashproof with the default law of ``TYPE25``, which follows
