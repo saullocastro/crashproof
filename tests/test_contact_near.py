@@ -303,7 +303,7 @@ def test_sleeping_pair_wakes_with_the_new_stiffness(kind):
             first = k
     assert asleep == 9 and first > 30
     k4 = c._penalty.cap[0]
-    assert float(k4) == pytest.approx(0.37879 * 0.02 / 5e-4 ** 2) and float(c.passes[0].ks[0]) == pytest.approx(float(k4) * c._penalty.factor)
+    assert float(k4) == pytest.approx(0.02 / 2.64 / 5e-4 ** 2) and float(c.passes[0].ks[0]) == pytest.approx(float(k4) * c._penalty.factor)
 
 
 def _decomposed(rank, path, inc):

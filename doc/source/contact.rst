@@ -167,14 +167,21 @@ through each other without edges (mean displacement of the upper one 14.4 of 15 
 
 **A stiffness that follows the increment.** The stiffness `E t` of a shell face has no relation to the increment. A light plate with large elements that hits a stiff ground gets
 in its first increment more force than it can carry and flies off with energy that nobody gave. ``Type25(istf=8)`` and ``EdgeContact(increment_penalty=True)`` take the stiffness
-from the nodal masses, the increment and the frequency of the elements at the contact (:mod:`~crashproof.explicit.increment_penalty`): `0.38\,m/\Delta t^2` for soft elements, less for elements close to
-their own limit, and never less than a tenth of `E t`. The lighter side decides, and the damping is 3 % of critical with the mass of that side. The three numbers were measured in
-Abaqus/Explicit 2021, whose manuals give the idea and the damping but not the numbers. The reader of Abaqus decks sets it; everything else keeps `E t`. It needs the increment on the
+from the nodal masses, the increment and the frequency of the elements at the contact (:mod:`~crashproof.explicit.increment_penalty`), in three steps:
+
+* *Allowed eigenvalue.* A pair may raise the highest eigenvalue of its elements by a tenth, or up to `0.76/\Delta t^2` if they are further from the limit.
+* *Capacity of a node.* Half of the stiffness that brings one mass of an element to that eigenvalue: `0.38\,m/\Delta t^2` for soft elements, less for elements close to their own limit.
+  The frequency contains the shape and the Poisson ratio.
+* *Sharing.* A face takes what its nodes carry at the place of the contact, and all pairs at a node, those of its faces and borders included, share its capacity. Many nodes on one light face
+  therefore push it no harder than one node may. The shares follow in every increment when pairs come and go, and the energy of a pair stays when its stiffness changes.
+
+The law was measured in Abaqus/Explicit 2021 with the contact forces of single nodes (``verif/crash/contact_force/pairs.py``). Its manuals give the idea and the damping, 3 % of critical, but not the numbers. The reader of
+Abaqus decks sets it; everything else keeps `E t`. It needs the increment on the
 host, so the device-time mode refuses it. The increment that counts is the one that the model would take by itself. An increment that is cut, given in ``solver.step(dt)``, or shared with other designs of
 a batch does not change the stiffness (:func:`~crashproof.explicit.increment_penalty.nominal_increment`); ``istf=7`` follows the same rule.
 
-The formula fits plates without Poisson effect. With `\nu = 0.3`, with rectangles, and most of all with many nodes under one light face it is not that of Abaqus: single plates get
-0.54 to 1.33 times the stiffness of Abaqus, a mesh of nine nodes under one face less than half. A plate then stays longer on an elastic target and leaves it too fast (:doc:`explicit_verification`).
+With this law a plate that hits an elastic target still leaves it 6 to 11 % faster than in Abaqus (:doc:`explicit_verification`). The stiffness of the pairs is not the reason, since it agrees there;
+the reason is not known.
 
 **Border nodes inside the shell.** A node on a free border acts as a ball around the node, so the shell seems half a thickness wider than it is. ``Type25(istf=8, border='inside')`` puts the
 contact point of such a node `t/2` inwards from its borders (:mod:`~crashproof.explicit.border_points`). The point hangs on the four nodes of its facet with their shape functions: on a flat corner of a facet of 10 mm

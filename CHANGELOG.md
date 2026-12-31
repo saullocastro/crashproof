@@ -8,6 +8,12 @@ take the section "Unreleased".
 
 ### Notes for users of earlier versions of `main`
 
+- **The pair stiffness of the general contact of Abaqus decks follows a law measured on single contact pairs of Abaqus/Explicit 2021** (`crashproof.explicit.increment_penalty`, for `Type25(istf=8)` and `EdgeContact(increment_penalty=True)`).
+  It counts the Poisson ratio, the shape of the elements, the place on the face and all pairs that share a node; the former formula fitted squares with a Poisson ratio of zero. Where the stiffness of a pair changes, its
+  energy stays exactly. Borders without a `partner` now share the capacity of their nodes among themselves. **Results of all Abaqus decks with general contact change**: a plate leaves a fine target with 1487 mm/s (2304 before, Abaqus 1347,
+  no contact damping); a small crush model changes by less than the scatter between equal runs. The time increment does not change. Radioss decks and models made by hand keep their rules.
+- **`POISSON=0` of `*SHELL SECTION` in Abaqus decks keeps the thickness of the shells**, as in Abaqus. It was reported as ignored; a folding column took 3.7 % too much plastic work, now 0.9 %. A number other than zero
+  and `ELASTIC` are reported as approximated, and the thickness follows the material, as before.
 - **The S4 of Abaqus decks now has the transverse shear and the rotary inertia of Abaqus/Explicit** (`Shell4FI(shear_field='centre', rotary='scaled')`). Energies of single elements agree within 0.4 % and free vibrations within 0.1 % (6 to 11 % too fast before). **Results of
   all Abaqus decks with S4 change**; a folding tube by less than 0.2 %, the plastic work of a folding column by +0.8 % (now 1.1 % above Abaqus). To get the old element set `block.shear_field, block.rotary = 'assumed', 'area'` before the solver is made. Radioss decks and models made by hand do not change.
 - **Border nodes of Abaqus decks touch with a point half a thickness inside the shell**, as in Abaqus/Explicit (`Type25(istf=8, border='inside')`, `crashproof.explicit.border_points`), and share the capacity of their nodes with the borders (`EdgeContact(partner=)`). **Results of all Abaqus decks with

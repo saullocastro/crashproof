@@ -2,6 +2,7 @@ r"""Transverse shear and rotary inertia of the S4 of Abaqus/Explicit in Shell4FI
 import json
 import os
 import sys
+import warnings
 
 import numpy as np
 import pytest
@@ -65,9 +66,29 @@ def test_snaps_of_an_elastic_column():
 
 
 def test_plastic_work_of_a_column():
-    r"""The same column with plasticity: 1.1 % too much plastic work, not explained (the former options gave 0.3 %, see ``test_shell_viscosity.py``)"""
+    r"""The same column with plasticity: 1.1 % too much plastic work, not explained (the former options gave 0.3 %, see ``test_shell_viscosity.py``).
+    There is no contact, and points in the thickness, thickness change, viscosity and inertia are not the reason (``column.py variants``)"""
     import column
     with open(os.path.join(VERIF, 'shell_viscosity', 'column.json')) as f:
         r = json.load(f)['plastic']
     q = column.run('plastic')
     assert np.interp(r['time'][15:], q['time'], q['ALLPD']) == pytest.approx(np.array(r['ALLPD'][15:]), rel=0.015)
+
+
+@pytest.mark.parametrize('value, ithick', [('', True), (', POISSON=0.', False), (', POISSON=MATERIAL', True), (', POISSON=0.3', True), (', POISSON=ELASTIC', True)])
+def test_reader_keeps_the_thickness_with_poisson_zero(value, ithick, tmp_path):
+    r"""``POISSON=0`` of ``*SHELL SECTION`` is a constant thickness; a number or ``ELASTIC`` is reported as an approximation"""
+    import column
+    from crashproof.explicit.from_abaqus import model_from_abaqus
+    f = tmp_path / 'column.inp'
+    f.write_text('\n'.join(column.deck('plastic')).replace('*SHELL SECTION', '*SHELL SECTION' + value) + '\n')
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter('always')
+        assert model_from_abaqus(str(f)).blocks[0].ithick is ithick
+    assert any('POISSON=' in str(q.message) for q in w) is (value[-3:] in ('0.3', 'TIC'))
+
+
+def test_plastic_work_with_constant_thickness():
+    r"""The column with ``POISSON=0``: 2.5 % less plastic work in Abaqus, which the reader ignored (then 3.7 % too much, now 0.9 %)"""
+    import column
+    assert column.run('plastic', variant='constant thickness')['ALLPD'][-1] == pytest.approx(column.VARIANTS['constant thickness'][2], rel=0.015)

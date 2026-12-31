@@ -348,17 +348,24 @@ Shell elements
       - nodal moments 4e-7 (17 % after a stretch of 30 %); strain energy at 1.8 ms +1.8 %; time step of the element unchanged
     * - deleted elements in the general contact of Abaqus decks (``node_erosion``, ``new_borders``)
       - six scenes against Abaqus (``tests/test_edge_contact.py``)
-      - velocities after the impact within 4 %, plates that pass do so in both; one rebound from an intact plate 7 % faster (12 % with the contact point at the border node and the former S4)
+      - velocities after the impact within 4 %, plates that pass do so in both; one rebound from an intact plate 8 % faster (12 % with the contact point at the border node and the former S4)
     * - contact points of border nodes inside the shell (``border='inside'``), torch and compiled
       - about 40 borders against Abaqus/Explicit 2021 (``verif/crash/contact_border/probe.py``), seven pairs of overlapping plates (``overlap.py``; ``tests/test_border_points.py``)
       - weights within 1e-3 (1e-2 at a slit of 350 degrees) where one node touches; compiled = torch < 1e-13; restart equal in every bit
     * - transverse shear and rotary inertia of S4 (``shear_field='centre'``, ``rotary='scaled'``), torch and compiled
       - nine deformations and 13 shapes of one element, an elastic and a plastic column (``tests/test_shell4fi_abaqus.py``, ``verif/crash/shell_s4``)
-      - energy within 0.4 %, inertia 2e-5, half periods 0.1 %; plastic work of the column 1.1 % too high (0.3 % before)
+      - energy within 0.4 %, inertia 2e-5, half periods 0.1 %; plastic work of the column 1.1 % too high (0.3 % before). Not explained: it is 0.9 to 1.7 % with 3 or 9 points in the
+        thickness, constant thickness, no viscosity, no hardening, a tenth or four times the density, and 4 % without Poisson effect (``verif/crash/shell_viscosity/column.py variants``); the column has no contact
     * - contact stiffness from the increment (``istf=8``, ``increment_penalty``), torch and compiled
       - falling plates with twelve moduli against Abaqus/Explicit 2021 (``tests/test_increment_penalty.py``, ``verif/crash/contact_force``); light plate on a stiff ground
         with the increment of the solver (``tests/test_contact_first_touch.py``)
-      - stiffness within 2e-3; no energy created (with `E t`: 66 times the energy of the impact)
+      - stiffness within 1e-5; no energy created (with `E t`: 66 times the energy of the impact)
+    * - the same stiffness of single pairs: Poisson ratio, shape, place on the face, several nodes at a face, nodes on faces both ways, borders; torch and compiled
+      - nodal contact forces of 86 scenes in Abaqus/Explicit 2021, stored in ``pairs.json`` (``tests/test_increment_penalty.py``, ``verif/crash/contact_force/pairs.py``)
+      - sum of the forces within 3e-3 (borders 2 %); single nodes that fall within 5 %, those of the target 5 %, because the force is spread over the face in another way
+    * - rebound of a plate from an elastic, a held and a fine target with this stiffness
+      - speed after the contact against Abaqus/Explicit 2021 (``verif/crash/contact_border/rebound.py``, scenes S, H, R, M)
+      - without damping and bulk viscosity +6.8, +7.1, +0.9 and +11 % (with the former formula +19, +19, +0.1 and +106 %); with 3 % damping +6.6, +6.6, +0.1 and +5.6 % (+11, +11, -0.5 and +4.8 %). The rest is not explained
     * - the same stiffness, and ``istf=7``, of a design in a batch
       - two designs with nodal time steps that differ and change, one case with damping, against runs of their own with the increments of the batch (``tests/test_increment_penalty.py``)
       - displacements within 1e-8 (4e-4 to 2e-2 before the repair)
@@ -1980,36 +1987,50 @@ the border nodes set to zero our run ends at -0.52 / -0.68. This is a difference
 Rebound from an intact plate against Abaqus
 -------------------------------------------
 
-``verif/crash/contact_border/rebound.py`` takes the last scene of the next section apart: a plate of one element, 12 x 12 x 1 mm, falls with 5 m/s on a clamped plate of 20 x 20 mm. No contact damping and no bulk viscosity. Speeds after the contact in mm/s:
+``verif/crash/contact_border/rebound.py`` takes the last scene of the next section apart: a plate of one element, 12 x 12 x 1 mm, falls with 5 m/s on a clamped plate of 20 x 20 mm. Speeds after the contact in mm/s, without contact damping and bulk viscosity, and with
+the usual values of both (0.03 and 0.06). "Former" is the formula that was fitted on squares without Poisson effect and shared no capacity of the faces:
 
 .. list-table::
     :header-rows: 1
-    :widths: 46 18 18 18
+    :widths: 30 14 14 14 14 14
 
     * - Target
       - Abaqus
       - crashproof
-      - with the stiffness rule changed
+      - former
+      - Abaqus, damped
+      - crashproof, damped
     * - all nodes held
       - 4950
+      - 4996
       - 4954
-      - 4937
+      - 4477
+      - 4480
     * - 2 x 2 elements
       - 3461
+      - 3708
       - 4132
-      - 3394
+      - 3024
+      - 3223
     * - 2 x 2 elements, stretched by 1 %
       - 3481
+      - 3717
       - 4141
-      - 3404
+      - 3044
+      - 3245
     * - 4 x 4 elements
       - 1422
+      - 1578
       - 2935
-      - 2148; 1373 without load sharing
+      - 1861
+      - 1965
 
-The free vibrations of target and plate agree within 0.1 %, and nothing is lost on the held target, so the elements and the law of a single touch are not the cause. What remains is the stiffness of the pairs: how much a light face takes from a heavy node, and how several pairs share a node. In Abaqus the middle
-node of the target gets 45 % of the first impulse, here 37 %. The last column has all capacities times 1.4 and those of the faces times 3 more, the value without load sharing 1.4 and 1.8. These factors show the cause; they are no law, and the
-code does not have them. A second effect: when many nodes touch at once their stiffness is lowered one increment late, and a plate that falls flat on an equal one loses 7 % of its energy (mean over eight starting heights).
+The free vibrations of target and plate agree within 0.1 %. The stiffness of the pairs does too: at equal penetrations in the scene with 2 x 2 elements the sum of the forces differs from Abaqus by 0.1 % and that of a single node by 2.5 % at most
+(``verif/crash/contact_force/pairs.py`` has the general case). It explains most of the former difference but not all: the targets of 2 x 2 elements still give the plate 7 % more speed than in Abaqus, over eight moments of the first touch as well (3727 against
+3456). An increment 10 or 20 % longer in the law changes nothing there, nor does another rule for the energy of a pair whose stiffness changes. The cause is not known. On the fine target the moment of the touch matters more than the
+difference: over eight moments Abaqus gives 1359 to 1779 mm/s, crashproof 1434 to 1795, the means are 1556 and 1580.
+
+When many nodes touch at once their stiffness is shared one increment late. The pairs get most of that energy back: seven pairs of overlapping plates (``overlap.py``) keep 96 % of the energy of the fall, 90 % before; Abaqus loses nothing there.
 
 Contact of deleted elements against Abaqus
 ------------------------------------------
@@ -2031,7 +2052,7 @@ the plate after 1.6 ms; -8.00 and -5000 mean that it met nothing. The last colum
       - rebound, +4131
     * - on the free node between four deleted faces
       - -2.45 / -1034
-      - -2.51 / -1075
+      - -2.55 / -1101
       - rebound, +3336
     * - the same with ``NODAL EROSION=YES``
       - -8.00 / -5000
@@ -2043,15 +2064,15 @@ the plate after 1.6 ms; -8.00 and -5000 mean that it met nothing. The last colum
       - rebound, +4715
     * - with its edge on a fold (from 20 degrees) that lost one flank
       - 4.41 / 4577
-      - 4.58 / 4719
+      - 4.39 / 4561
       - not run
     * - with its edge on an intact border
       - 3.42 / 4546
-      - 3.41 / 4537
+      - 3.39 / 4524
       - not run
     * - on an intact plate
       - 3.20 / 3012
-      - 3.49 / 3218
+      - 3.54 / 3249
       - not run
 
 Fuselage drop tests: small decks

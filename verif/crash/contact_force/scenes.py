@@ -25,25 +25,28 @@ import small_crush  # noqa: E402
 
 E0, RHO, SPEED, GAP = 210e6, 7.8e-6, 1000., 0.02
 MODULI = (4., 2., 1.4, 1., .7, .5, .35, .25, .125, .0625, .02, .005)
-#: stiffness times increment squared over mass, Abaqus/Explicit 2021, automatic increment 8.393e-7 s
-OBSERVED = (0.29999, 0.15000, 0.10500, 0.07500, 0.14859, 0.23868, 0.29051, 0.31967, 0.35136, 0.36556, 0.37465, 0.37776)
+#: stiffness over mass, 1e12/s^2, Abaqus/Explicit 2021, automatic increment DT, nu = 0.3
+OBSERVED = (0.565588, 0.282794, 0.197956, 0.141397, 0.280140, 0.449997, 0.547702, 0.602673, 0.662434, 0.689183, 0.706330, 0.712193)
+DT = 7.283e-7
+#: the same with nu = 0 times the square of the increment 8.393e-7 s: three frequencies of the square element coincide, and Abaqus takes w2 7.56 % higher
+OBSERVED_NU0 = (0.29999, 0.15000, 0.10500, 0.07500, 0.14859, 0.23868, 0.29051, 0.31967, 0.35136, 0.36556, 0.37465, 0.37776)
 #: plastic work of the clips after 1 ms, J, Abaqus/Explicit 2021
 CLIPS = dict(C=138.9, O=201.0, R=126.6, Y=422.3)
 
 
-def penalty(T=6e-5):
+def penalty(T=6e-5, nu=0.3):
     r"""Lines of the deck of the falling plates, 100 apart; no damping"""
     L, S, V, B = ['*HEADING', 'penalty stiffness'], [], [], []
     for i, f in enumerate(MODULI):
         for n, a, z, e, k in (('g%d' % i, 20., 0., 1., 0), ('p%d' % i, 10., 1. + GAP, f, 4)):
             L += decks.plate(n, (100. * i - a / 2, 100. * i + a / 2), (-a / 2, a / 2), z, (1, 1), 10 * i + 1 + k)[0]
-            S += decks.section(n, 1., n) + ['*MATERIAL, NAME=' + n, '*DENSITY', '%g' % RHO, '*ELASTIC', '%.10g, 0.' % (e * E0)]
+            S += decks.section(n, 1., n) + ['*MATERIAL, NAME=' + n, '*DENSITY', '%g' % RHO, '*ELASTIC', '%.10g, %g' % (e * E0, nu)]
         V.append('p%d, 3, %g' % (i, -SPEED))
         B.append('g%d, 1, 6' % i)
     L += S + ['*SURFACE INTERACTION, NAME=INT', '*CONTACT DAMPING, DEFINITION=CRITICAL DAMPING FRACTION', '0.', '*INITIAL CONDITIONS, TYPE=VELOCITY'] + V
     L += ['*BOUNDARY'] + B + ['*CONTACT', '*CONTACT INCLUSIONS, ALL EXTERIOR', '*CONTACT PROPERTY ASSIGNMENT', ' , , INT']
     L += ['*STEP, NLGEOM=YES', '*DYNAMIC, EXPLICIT', ', %g' % T, '*OUTPUT, HISTORY, FREQUENCY=1']
-    return L + ['*NODE OUTPUT, NSET=p%d\nU3' % i for i in range(len(MODULI))] + ['*END STEP']
+    return L + ['*NODE OUTPUT, NSET=p%d\nU3, A3' % i for i in range(len(MODULI))] + ['*END STEP']
 
 
 def clip(T=1e-3):
@@ -82,8 +85,8 @@ def model(folder, lines, name):
         return model_from_abaqus(path)
 
 
-def stiffness(folder, dt=8.393e-7, compiled=True):
-    r"""Stiffness times increment squared over mass of the twelve plates in crashproof, with the increment of the run in Abaqus"""
+def stiffness(folder, dt=DT, compiled=True):
+    r"""Stiffness over mass, 1e12/s^2, of the twelve plates in crashproof, with the increment of the run in Abaqus"""
     from crashproof.explicit.fused_contact import fuse_contacts
     from crashproof.explicit.solver import CrashSolver
     m = model(folder, penalty(), 'penalty')
@@ -98,7 +101,7 @@ def stiffness(folder, dt=8.393e-7, compiled=True):
         s.step(dt)
     p = 8 * np.arange(len(MODULI)) + 4
     f, u = s.fcont[p, 2].cpu().numpy(), s.u[p, 2].cpu().numpy()
-    return f / (-u - GAP) * dt * dt / (RHO * 25.)
+    return 1e-12 * f / (-u - GAP) / (RHO * 25.)
 
 
 def clips(folder, compiled=True, faces=True):
@@ -133,7 +136,7 @@ def main(folder, what='write'):
         with open(os.path.join(folder, 'clip.json')) as f:
             q = next(iter(json.load(f).values()))
         ref = {n: 1e-6 * next(v for k, v in q.items() if k.split('.')[-1].lower() == 'clip' + n.lower() and 'ALLPD' in v)['ALLPD'][-1][1] for n in CLIPS}
-    print('modulus, k dt^2/m: Abaqus, crashproof')
+    print('modulus, k/m in 1e12/s^2: Abaqus, crashproof')
     for q in zip(MODULI, obs, stiffness(folder)):
         print('  %6g  %.5f  %.5f' % q)
     a, b = clips(folder)[0], clips(folder, faces=False)[0]
