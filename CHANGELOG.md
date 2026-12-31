@@ -268,8 +268,8 @@ take the section "Unreleased".
   `PlyDamage`). With 32 points of 27 states it was wrong from element 2 485 513 on, with 16 points from twice as many; nothing checked it. Smaller blocks are not concerned.
 - **Johnson-Cook hardening with the exponent zero** (`JohnsonCookHardening(n=0)`, flow stress a + b) began to flow at a in the vector loops of the shells on the CPU, and in the compiled `Shell4FI`. A sheet of `ShellQEPH` differed by 4 %
   of its largest nodal force from the torch block. Other exponents are not concerned; decks of Radioss read n = 0 as 1.
-- The page of the fuselage drop test has new numbers of the small crush model, run with the repaired ties and contact law: plate stopped at 47 ms (was 23; Abaqus 44.5), plastic work 4245 J (4039; Abaqus 4215). Its runs now go to 80 ms, as 36 ms
-  no longer hold the whole crush. The numbers of the whole fuselage are still of runs before these repairs, and the page says so.
+- **The page of the fuselage drop test is written anew from runs with the repaired ties and contact law** (`doc/source/fuselage_drop.rst`): two runs of 300 ms in crashproof, on a GPU and on a CPU, beside Abaqus in double and single precision.
+  Crush, peak force and the vibration after the impact agree now; the plastic work is 1.8 % too low, 15 times the scatter between equal runs, and the cause is not known. `drop_5fr.py` compares the means of two pairs of equal runs.
 - **`set_step_bound` failed with an `AttributeError` for a solid whose material has a failure model** (`FailureMaterial`). The wrapped material now decides, as the documentation says.
 - **Decomposed runs with the contact stiffness that follows the increment (`istf=8`, `increment_penalty`: every Abaqus deck with general contact) were wrong.** A process knew only
   its own elements and pairs: the frequency of the elements counted as zero, which made the contact up to three times too stiff, and pairs of other processes at a node were not counted in

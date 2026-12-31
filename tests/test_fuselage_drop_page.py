@@ -33,15 +33,53 @@ def test_tables_of_the_page_are_those_of_the_json(stored, text):
     assert drop_5fr.page(text, stored) == text
 
 
+def sentences(text):
+    r"""The page without tables, code, comments, roles, literals and file names"""
+    text = re.sub(r'\.\. table (\w+)\n.*?\.\. end \1\n', '', text, flags=re.S)
+    text = text[:text.index('.. The numbers of the sentences')]
+    text = re.sub(r'\.\. code-block:: bash\n\n(?:    .*\n)+', '', text)
+    text = re.sub(r'^(?:\.\. .*|    :width: .*)$', '', text, flags=re.M)
+    return re.sub(r'``.*?``|:\w+:`.*?`|doi \S+|CC-BY-4.0|5FR_JOB1|F-28|S4\b|CFC 60|commit \w+|\(c33d94d', '', text)
+
+
 def test_numbers_in_the_sentences_of_the_page(stored, text):
-    r"""Every number listed in the comments of the page, ``.. number VALUE = TABLE RUN KEY``, is that of the JSON"""
+    r"""Every number listed at the end of the page, ``.. number VALUE = TABLE RUN KEY``, is that of the JSON files, and the sentences have no other number"""
     marks = re.findall(r'^\.\. number (\S+) = (\w+) (\w+) (\w+)$', text, re.M)
-    assert len(marks) >= 8
-    body = re.sub(r'^\.\. number .*$', '', text, flags=re.M)
+    assert len(marks) == len(re.findall(r'^\.\. number', text, re.M)) >= 50
+    body = sentences(text)
+    found = set(re.findall(r'(?<![\w.])\d[\d,]*(?:\.\d+)?(?:e-?\d+)?', body))
+    found = {x.rstrip(',') for x in found}
+    data = dict(stored, small=drop_5fr.small()[1])
     for shown, table, run, key in marks:
         n = len(shown.split('.')[1]) if '.' in shown else 0
-        assert '%.*f' % (n, stored[table][run][key]) == shown, (shown, table, run, key)
-        assert re.search(r'(?<![\d.])%s(?![\d]|\.\d)' % re.escape(shown), body), shown
+        x = data[table][run][key]
+        assert '%.*f' % (n, abs(x) if table == 'summary' else x) == shown, (shown, table, run, key)
+        assert shown in found, shown
+    constants = set(re.search(r'^\.\. constant (.*)$', text, re.M).group(1).split())
+    assert found - {m[0] for m in marks} - constants == set() and constants <= found
+
+
+def test_words_within_and_above_the_scatter(stored, text):
+    r"""What the sentences call within or above the scatter is so; no line of the first two tables above it is missing"""
+    lists = {w: re.search(r'^\.\. %s (.*)$' % w, text, re.M).group(1).split() for w in ('within', 'above')}
+    ratio = stored['summary']['ratio']
+    assert all(ratio[k] <= 1 for k in lists['within']) and all(ratio[k] > 1 for k in lists['above'])
+    lines = set(drop_5fr.ROWS) | {'plastic_' + p for p in drop_5fr.PARTS}
+    assert lines - set(lists['within']) - set(lists['above']) == {'crush', 'crush_left'}            # 1.2 and 1.6, named with their number
+
+
+def test_summary_is_that_of_the_values(stored):
+    r"""Means, difference, scatter and ratio again from the four runs"""
+    v, s = stored['values'], stored['summary']
+    for k in list(drop_5fr.ROWS) + ['plastic_' + p for p in drop_5fr.PARTS]:
+        g, c, d, o = (v[n][k] for n in ('gpu', 'cpu', 'double', 'single'))
+        tol = 1e-4 * max(map(abs, (g, c, d, o)))
+        assert s['difference'][k] == pytest.approx((g + c - d - o) / 2, abs=tol)
+        assert s['scatter'][k] == pytest.approx(max(abs(g - c), abs(d - o)), abs=tol)
+        assert s['ratio'][k] == pytest.approx(abs(s['difference'][k]) / s['scatter'][k], rel=1e-3)
+    for n in ('gpu', 'cpu', 'double', 'single', 'no_viscosity'):                                    # the budget of the page is closed
+        x = v[n]
+        assert x['start'] + x['gravity'] + x['created'] == pytest.approx(x['plastic'] + x['rest'] + x['viscous'] + x['kinetic'], abs=3)
 
 
 def curves(v, contact, end=0.3):
@@ -70,20 +108,24 @@ def test_rules_on_a_constant_deceleration():
     assert q['rest'] == pytest.approx(q['plastic'])
 
 
-def test_verdicts():
-    r"""One case of each verdict, with and without the twin of crashproof, and a missing value"""
-    v = drop_5fr.verdict
-    assert v(10.5, 10., 11., [8.]) == 'scatter' and v(8.5, 10., 11., [8.]) == 'open' and v(7., 10., 11., [8.]) == 'above'
-    assert v(7., 10., 11., [8.], twin=-3.) == 'scatter' and v(None, 10., 11., []) is None
+def test_comparison_of_two_pairs():
+    r"""Difference of the means, scatter and ratio by hand, equal runs, and the chance of a ratio above 1 for four draws of one distribution"""
+    q = drop_5fr.compare((9., 11.), (12., 13.))
+    assert q == dict(difference=-2.5, percent=-20., scatter=2., ratio=1.25)
+    assert drop_5fr.compare((1., 1.), (1., 1.))['ratio'] is None
+    # with x = mean difference, y, z = differences of the pairs over the square root of 2, three independent normal numbers: |x| > sqrt(2) max(|y|, |z|)
+    from scipy import integrate, stats
+    p = integrate.quad(lambda x: 2 * stats.norm.pdf(x) * (2 * stats.norm.cdf(x / 2 ** 0.5) - 1) ** 2, 0, 12)[0]
+    assert drop_5fr.chance() == pytest.approx(100 * p, abs=0.2)
 
 
-def test_another_run_gets_its_columns(stored):
+def test_another_run_gets_its_column(stored):
     r"""A later run of crashproof needs its name only"""
     q = json.loads(json.dumps(stored))
     q['runs'].append('edges')
-    q['values']['edges'], q['common']['edges'] = q['values']['gpu'], q['common']['gpu']
+    q['values']['edges'] = q['values']['gpu']
     L = drop_5fr.tables(q)['whole']
-    assert sum('crashproof (edges)' in x for x in L) == 1 and len(L) > len(drop_5fr.tables(stored)['whole'])
+    assert sum('crashproof, EDGES' in x for x in L) == 1 and len(L) == len(drop_5fr.tables(stored)['whole']) + len(drop_5fr.ROWS) + 1
 
 
 def test_bulk_viscosity_of_the_small_model():
