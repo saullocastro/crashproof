@@ -137,6 +137,10 @@ the other two took up 1.2e7. The pairs of the default laws also fed stiff vibrat
 the struts; the elements book such vibrations with a second-order error, so the energy balance drifted too. The two laws cost 1 to 2 ms
 of the 74 ms of an increment (8 threads).
 
+**Smallest gap of a contact pair.** TYPE7 has a smallest gap (``gap_min``): the thickness of the main surface but at most half its shortest edge, or a tenth of that edge where the main
+surface has no thickness. On rigid faces it is often more than the half thicknesses, and a plate of 1 mm touches a rigid ground of 10 mm elements 0.5 mm early. The report of the Abaqus reader names both numbers
+for a ``*CONTACT PAIR``.
+
 **Friction and angular momentum.** The friction forces act on the node and on the segment, a gap apart and without the couple of this distance. Linear
 momentum is kept to round-off; the angular momentum changes by the moment of the friction force over the gap.
 

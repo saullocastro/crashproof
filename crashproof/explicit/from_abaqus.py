@@ -3033,7 +3033,31 @@ def _contact_pair(inp, kw, scope, rep, contacts, blocks, elem_seg_k, elem_block,
         ct.name = '%s/%s' % (r[0], r[1])
         contacts.append(ct)
         rep.approx(kw, 'contact pair (%s) -> Type7 penalty node-to-surface contact, gap from the '
-                   'shell thicknesses%s' % (mc, ', incremental (stick/slip) friction' if fric > 0 else ''))
+                   'shell thicknesses, %s%s' % (mc, _pair_gap_text(ct, inp.surface_segments(r[1], scope)[1], elem_seg_k, X, r[1]),
+                                                ', incremental (stick/slip) friction' if fric > 0 else ''))
+
+
+def _pair_gap_text(ct, els, elem_seg_k, X, name):
+    r"""The smallest gap of a contact pair, and its gap on the rigid faces (elements ``els``) of the main surface, for the report"""
+    import copy
+    X0 = torch.as_tensor(np.asarray(X, float))
+    main = copy.copy(ct.main_surf)
+    main.setup(X0)
+    gmin = ct.gap_min if ct.gap_min > 0. else ct._smallest_gap(main)
+    text = 'at least %.4g (smallest gap of Type7)' % gmin
+    rigid = np.array([isinstance(k, tuple) and k[0] == 'rigid' for _, k in (elem_seg_k.get(int(e), (0., 0.)) for e in els)], bool)
+    if not rigid.any():
+        return text
+    gs = np.zeros(1)
+    if ct.sec_surf is not None:
+        sec = copy.copy(ct.sec_surf)
+        sec.setup(X0)
+        gs = sec.gs_node[sec.nloc[torch.as_tensor(ct.secondary_np)]].numpy()
+    gm = 0.5 * main.thick.numpy()[rigid]
+    lo, hi = gs.min() + gm.min(), gs.max() + gm.max()
+    span = lambda a, b: '%.4g' % a if b - a <= 1e-6 * b else '%.4g to %.4g' % (a, b)
+    text += '; on the rigid faces of %s the gap is %s' % (name, span(max(lo, gmin), max(hi, gmin)))
+    return text + (', the half thicknesses add up to only %s' % span(lo, hi) if lo < gmin else '')
 
 
 def _side_stiffness(inp, nodes, elem_seg_k):

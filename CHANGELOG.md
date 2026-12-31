@@ -258,6 +258,8 @@ take the section "Unreleased".
 - **A run in the device-time mode whose time increment becomes zero or not a number** ends with an error. Before, it did not end.
 
 ### Fixed
+- **The report of the Abaqus reader names the gap of a `*CONTACT PAIR`**: the smallest gap of `Type7` and, where the main surface has rigid faces, the gap there. It said "gap from the shell thicknesses", but a plate of 1 mm touches a rigid
+  ground of 10 mm elements 0.5 mm early. Results do not change.
 - **`Shell3` in a solver with `dtype=torch.float32`** is refused in the set-up, with what is supported. With tabulated hardening it stopped in the first increment with an error of torch.
 - **A run whose energies are not finite ends with an error** (`NotFiniteError`, with time and increment) at the next history row, frame or restart file, or at its end. It went on to the end time and was reported as finished. The run folder has the state
   `failed` and all rows; the last good restart file stays, `save_restart` refuses such a state. In a batch only the design concerned fails, all processes of a decomposed run stop. `StopCriteria` ends a run as before, with its reason.

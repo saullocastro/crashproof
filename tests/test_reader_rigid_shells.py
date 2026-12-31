@@ -2,6 +2,7 @@ r"""Deformable elements made rigid by ``*RIGID BODY`` take part in the contact o
 import warnings
 
 import pytest
+import torch
 
 from crashproof.explicit.from_abaqus import AbaqusWarning, model_from_abaqus
 from crashproof.explicit.fused_contact import fuse_contacts
@@ -49,3 +50,21 @@ def test_plate_bounces_off_rigid_ground(tmp_path, etype, gap, contact):
         low = min(low, float((s.X0 + s.u)[b, 2].min()))
     assert float((s.mass[b] * s.v[b, 2]).sum() / s.mass[b].sum()) > 1500.
     assert gap - 0.1 < low < gap + (0.1 if contact == 'general' else 0.6)        # TYPE7 has a smallest gap of its own
+
+
+@pytest.mark.parametrize('etype, gap, text', [
+    ('R3D4', 1., 'at least 1 (smallest gap of Type7); on the rigid faces of SG the gap is 1, the half thicknesses add up to only 0.5'),
+    ('S4', 2., 'at least 2 (smallest gap of Type7); on the rigid faces of SG the gap is 2, the half thicknesses add up to only 1.5'),
+    ('C3D8R', 1., 'at least 1 (smallest gap of Type7); on the rigid faces of SG the gap is 1, the half thicknesses add up to only 0.5')])
+def test_report_names_the_gap_of_a_pair(tmp_path, etype, gap, text):
+    r"""The report of the reader gives the gap at which the contact pair touches a rigid face, and it is that of the solver"""
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', AbaqusWarning)
+        m = model_from_abaqus(_deck(tmp_path / 'a.inp', etype, 'pair'))
+    said = [r['message'] for r in m.abaqus.report if r['keyword'].upper().endswith('CONTACT PAIR')]
+    assert len(said) == 1 and text in said[0]
+    CrashSolver(m)
+    c, = m.contacts
+    p = c.passes[0]
+    k = torch.arange(len(p.main))
+    assert set(c._pair_gap(p, torch.zeros_like(k), k).tolist()) == {gap}

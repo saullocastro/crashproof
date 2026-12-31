@@ -1892,13 +1892,7 @@ class Type7(_Interface):
         gm = 0.5 * ms.thick
         # default minimum gap
         if self.gap_min <= 0.:
-            lmin = float(ms.lmin_seg.min())
-            sh = ms.thick > 0
-            if bool(sh.any()):
-                tm = float(ms.thick[sh].mean()) if self.igap in (0, 1000) else float(ms.thick[sh].min())
-                self.gap_min = min(tm, 0.5 * lmin)
-            else:
-                self.gap_min = 0.1 * lmin
+            self.gap_min = self._smallest_gap(ms)
         p = _Pass('ns', sec, ms.segs, gs, gm, ks, ms.kseg, False, sec_area=area)
         p.idel_src = (('node', self.sec_surf, loc if self.sec_surf is not None else None),
                       ('seg', ms, None))
@@ -1913,6 +1907,16 @@ class Type7(_Interface):
         self.passes = [p]
         self._setup_common(solver)
         self._initial_penetrations(solver)
+
+    def _smallest_gap(self, ms):
+        r"""Default of ``gap_min`` for the main surface ``ms`` after its set-up: from its thickness, limited by half its shortest edge, or a
+        tenth of that edge without thickness"""
+        lmin = float(ms.lmin_seg.min())
+        sh = ms.thick > 0
+        if not bool(sh.any()):
+            return 0.1 * lmin
+        tm = float(ms.thick[sh].mean()) if self.igap in (0, 1000) else float(ms.thick[sh].min())
+        return min(tm, 0.5 * lmin)
 
     def _pair_gap(self, p, ip, jm):
         gmin = self.gap_min
