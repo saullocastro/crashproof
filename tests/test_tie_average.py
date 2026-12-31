@@ -189,3 +189,36 @@ def test_modes_of_tied_plates(tmp_path, extra):
     k = np.flatnonzero(u[1:] * u[:-1] < 0.)[:2]
     zero = t[k] - u[k] * (t[k + 1] - t[k]) / (u[k + 1] - u[k])
     assert 0.5 / (zero[1] - zero[0]) == pytest.approx(f, rel=1e-3)
+
+
+def _two(rank, path, out):
+    from crashproof.explicit.distributed import DistributedSolver
+    torch.set_num_threads(1)
+    s = DistributedSolver(_model(path), fuse='all')
+    for _ in range(150):
+        s.step(1e-7)
+    q = s.gather_nodal(('u', 'v', 'w'))
+    if rank == 0:
+        np.savez(out, ranks=s.size, **{k: np.asarray(v) for k, v in q.items()})
+
+
+def test_two_processes_equal_one(tmp_path):
+    r"""A chain of averaged ties whose plates are split over two processes: the motion of one process, bit by bit"""
+    from crashproof.explicit import distributed as D
+    from crashproof.explicit.fused_shell import fuse_model
+    from crashproof.explicit.fused_tied import fuse_ties
+    p, out = _deck(tmp_path / 'a.inp'), str(tmp_path / 'two.npz')
+    try:
+        D.spawn(_two, 2, (p, out), threads=1)
+    except OSError:
+        pytest.skip('no processes on this machine')
+    m = _model(p)
+    fuse_model(m)
+    fuse_ties(m, strict=True)
+    s = CrashSolver(m)
+    for _ in range(150):
+        s.step(1e-7)
+    r = np.load(out)
+    assert int(r['ranks']) == 2 and abs(r['u']).max() > 0.
+    for k in 'uvw':
+        assert np.array_equal(r[k], getattr(s, k).numpy()), k
