@@ -19,7 +19,7 @@ from .determinism import index_add
 from .device_loads import Derived, FixedSum
 from .joint_sum import joint_sum
 
-__all__ = ['Connectors', 'ROTATIONS']
+__all__ = ['Connectors', 'PointInertia', 'ROTATIONS']
 
 #: rotational parts: none, Cardan angles, rotation vector
 ROTATIONS = ('none', 'cardan', 'rotation')
@@ -60,6 +60,76 @@ def _log(Q):
     small = s < 1e-8
     f = torch.where(small, 2. / q[:, 3].clamp_min(0.5), 2. * torch.atan2(s, q[:, 3]) / torch.where(small, torch.ones_like(s), s))
     return q[:, :3] * f[:, None]
+
+
+class PointInertia:
+    r"""Rotary inertia at nodes, for the free end of a connector (block without elements or forces; Abaqus ``ROTARYI``)
+
+    Parameters
+    ----------
+    nodes : (n,) int array_like
+        Nodes, 0-based; they get rotations.
+    inertia : float or (n,) array_like
+        Rotary inertia, equal about all axes, mass times length^2.
+
+    Notes
+    -----
+    The solver has one rotary inertia per node, so unequal principal values cannot be given.
+    """
+
+    def __init__(self, nodes, inertia):
+        self.nodes = np.asarray(nodes, np.int64).reshape(-1)
+        self.inertia = np.broadcast_to(np.asarray(inertia, float), self.nodes.shape).copy()
+        if not (self.inertia > 0).all():
+            raise ValueError('PointInertia: the inertia must be positive')
+        self.ne, self.conn = 1, np.zeros((1, 2), np.int64) + self.nodes[:1]
+
+    def setup(self, solver):
+        r"""Activate the rotations of the nodes
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        """
+        f64 = dict(dtype=solver.dtype, device=solver.dev)
+        self.I = torch.zeros(solver.nn, **f64)
+        self.I.index_add_(0, torch.as_tensor(self.nodes, device=solver.dev), torch.as_tensor(self.inertia, **f64))
+        solver.rot[self.I > 0] = True
+        self.eint = torch.zeros(1, **f64)
+        self.ehg = torch.zeros(1, **f64)
+
+    def masses(self, scale):
+        r"""Zero masses and the inertias
+
+        Parameters
+        ----------
+        scale : (1,) tensor
+            Not used.
+
+        Returns
+        -------
+        m, Ir : (nn,) tensors
+            Nodal masses (zero) and rotary inertias.
+        """
+        return torch.zeros_like(self.I), self.I.clone()
+
+    def stable_dt(self):
+        r"""Infinite, (1,) tensor"""
+        return torch.full_like(self.eint, math.inf)
+
+    def forces(self, s, dt):
+        r"""No forces
+
+        Parameters
+        ----------
+        s : CrashSolver
+            Not used.
+        dt : float
+            Not used.
+        """
+
+    forces_dev = forces
 
 
 class Connectors:
@@ -143,6 +213,9 @@ class Connectors:
     for unit forces and moments, `S = C_b + G^T C_a G` that of the relative motion in the axes of the connector (`G` moves the force from
     `b` to `a`) and `K = \mathrm{diag}(k, k^r)`. The largest row sum of `K^{1/2} S K^{1/2}`, plus the stiffness of the force `|F|` and the moment `|M|` when the axes turn, bounds the squared
     frequency `\lambda_j` of connector `j`. It is added at the nodes that carry its ends, over all connectors there; the elements and other joints at the nodes follow.
+    `\lambda_j` is the largest value so far: a bound that swings with the force would swing the increment in step with the fastest
+    motion, which feeds it (seen in a test, below the limit of a constant increment). For equal `k_i` the force `k (d - R_a d_0)` does not depend on the turning when
+    `d_0 = 0`, so `S` is taken at `R_a d_0` and `|F|` counts with the arm `|d_0|` only.
     The damping gives `\mu_j` in the same way and `\Delta t = 2 / (\sqrt{\lambda + \mu^2 / 4} + \mu / 2)`.
 
     The compliance `C` of an end is, for
@@ -216,7 +289,7 @@ class Connectors:
         self.Eb = self.E.clone()
         self.s0 = (self.E @ (solver.X0[self.n2] - solver.X0[self.n1])[:, :, None])[:, :, 0]
         self.u, self.phi, self.f, self.m, self.mv = z(3), z(3), z(3), z(3), z(3)
-        self.eint, self.ese, self.ehg = z(), z(), z()
+        self.eint, self.ese, self.ehg, self.lam = z(), z(), z(), z()
         self.active = torch.ones(self.ne, dtype=torch.bool, device=dev)
         self._link = self._ends(solver.model)
         self._checked = False
@@ -434,10 +507,15 @@ class Connectors:
         C = self._compliance(solver)
         d = (solver.X0 + solver.u)[self.n2] - (solver.X0 + solver.u)[self.n1]
         z = torch.zeros_like(E)
-        G = torch.eye(6, dtype=self.dtype, device=self.dev).repeat(ne, 1, 1)
-        G[:, 3:, :3] = _hat(d)
         T = torch.cat([torch.cat([E, z], 2), torch.cat([z, E], 2)], 1)
-        S = (T @ (C[ne:] + G.transpose(1, 2) @ C[:ne] @ G) @ T.transpose(1, 2)).abs()
+        equal = bool((self.K[:3] == self.K[0]).all())
+        arm = (E.transpose(1, 2) @ self.s0[:, :, None])[:, :, 0] if equal else d
+
+        def relative(d):
+            G = torch.eye(6, dtype=self.dtype, device=self.dev).repeat(ne, 1, 1)
+            G[:, 3:, :3] = _hat(d)
+            return (T @ (C[ne:] + G.transpose(1, 2) @ C[:ne] @ G) @ T.transpose(1, 2)).abs()
+
         grow = torch.ones(ne, dtype=self.dtype, device=self.dev)           # the axes of the rotational components are not orthogonal
         if self.rotation == 'cardan':
             grow = 1. / (1. - torch.sin(self.phi[:, 1]).abs()).clamp_min(1e-12)
@@ -445,7 +523,7 @@ class Connectors:
             h = 0.5 * torch.sqrt((self.phi * self.phi).sum(1))
             grow = torch.where(h > 1e-6, h / torch.sin(h).abs().clamp_min(1e-6), grow) ** 2
 
-        def bound(k):
+        def bound(k, S):
             y = torch.as_tensor(np.concatenate((k[:3], np.full(3, k[3:].max()))), dtype=self.dtype, device=self.dev).repeat(ne, 1)
             y = torch.sqrt(torch.cat([y[:, :3], y[:, 3:] * grow[:, None]], 1))
             return (y[:, :, None] * S * y[:, None, :]).sum(2).max(1).values
@@ -453,8 +531,10 @@ class Connectors:
         top = lambda X, a: X.diagonal(dim1=1, dim2=2)[:, a:a + 3].sum(1)
         nrm = lambda v: torch.sqrt((v * v).sum(1))
         qu, qa, qb = top(C[:ne], 0) + top(C[ne:], 0), top(C[:ne], 3), top(C[ne:], 3)
-        turn = nrm(self.f) * (2. * torch.sqrt(qu * qa) + nrm(d) * qa) + nrm(self.mv) * (qa + qb)
-        return bound(self.K) + turn, bound(self.C)
+        F = nrm(self.f)
+        turn = (F * nrm(arm) * qa if equal else F * (2. * torch.sqrt(qu * qa) + nrm(d) * qa)) + nrm(self.mv) * (qa + qb)
+        self.lam = torch.maximum(self.lam, bound(self.K, relative(arm)) + turn)
+        return self.lam, bound(self.C, relative(d)) if self.C.any() else torch.zeros_like(turn)
 
     def joint_part(self, solver):
         r"""Part of the block in the bound of the frequency at each node, see :mod:`crashproof.explicit.joint_sum`
