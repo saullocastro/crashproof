@@ -2194,8 +2194,12 @@ def _rigid_body(inp, kw, scope, rep, rot_inertia, added, elem_seg_k, X):
                     xe = np.vstack([xe, xe[2:3]])
                 area = 0.5 * np.linalg.norm(np.cross(xe[2] - xe[0], xe[3] - xe[1]))
                 elem_seg_k[int(e)] = (0., ('rigid', area))
-        # mass of deformable elements made rigid
+        # mass of deformable elements made rigid, and their thickness in the contact
         mass_el = _rigid_element_masses(inp, els, X, rep, kw)
+        held = set(int(e) for e in els if inp.etype[e] not in _RIGID_TYPES)
+        for sec in inp.sections:
+            for e in held.intersection(int(e) for e in sec['elements']):
+                elem_seg_k[e] = (_section_thickness(sec) if inp.etype[e] in _SHELL_TYPES else 0., ('rigid', 0.))
         for n, m in mass_el.items():
             added[n] += m
     for key in ('PIN NSET', 'TIE NSET'):
@@ -2232,6 +2236,12 @@ def _rigid_body(inp, kw, scope, rep, rot_inertia, added, elem_seg_k, X):
     return rb
 
 
+def _section_thickness(sec):
+    r"""Thickness of a ``*SHELL SECTION``: its first number, or the sum of the plies"""
+    kw = sec['kw']
+    return sum(_float(r[0]) for r in kw.data if _trim(r)) if kw.has('COMPOSITE') else kw.floats(0)[0]
+
+
 def _rigid_element_masses(inp, els, X, rep, kw):
     r"""Lumped masses of deformable elements made rigid by ``*RIGID BODY, ELSET``"""
     out = {}
@@ -2253,10 +2263,7 @@ def _rigid_element_masses(inp, els, X, rep, kw):
         c = list(inp.conn[e])
         xe = X[c]
         if et in _SHELL_TYPES:
-            if sec['kw'].has('COMPOSITE'):
-                t = sum(_float(r[0]) for r in sec['kw'].data if _trim(r))
-            else:
-                t = sec['kw'].floats(0)[0]
+            t = _section_thickness(sec)
             if len(c) == 3:
                 area = 0.5 * np.linalg.norm(np.cross(xe[1] - xe[0], xe[2] - xe[0]))
             else:
@@ -3043,7 +3050,7 @@ def _exterior(inp, elem_block, rigid_elems):
         if et in _SHELL_TYPES or et in _RIGID_TYPES:
             if et in _RIGID_TYPES and e not in rigid_elems:
                 continue
-            if e not in elem_block and et not in _RIGID_TYPES:
+            if e not in elem_block and e not in rigid_elems:
                 continue
             segs.append(element_face(et, inp.conn[e], 'SPOS'))
             els.append(e)
