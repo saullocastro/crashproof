@@ -52,14 +52,15 @@ def main(threads=1, steps=60):
                     f(*a)
                     t[k] = np.append(t[k], time.perf_counter() - s)
                 q.forces = timed
-            w = []
+            w, touch = [], []
             for _ in range(steps):
                 s = time.perf_counter()
                 c.step()
                 w.append(time.perf_counter() - s)
+                touch.append([q.npairs for q in m.contacts])
             run[name] = 1e3 * np.median(w[10:]), 1e3 * np.median(t[0][10:]), 1e3 * np.median(t[1][10:]), 1e3 * np.mean(w[10:])
-            print('%-13s ms per increment %.2f, nodes on faces %.2f, borders %.2f (medians), mean %.2f; shells %d, borders %d, pairs %d and %d' % (
-                (name,) + run[name] + (sum(b.ne for b in m.blocks), int((m.contacts[1].passes[0].level > 0).sum()), m.contacts[0].npairs, m.contacts[1].npairs)), flush=True)
+            print('%-13s ms per increment %.2f, nodes on faces %.2f, borders %.2f (medians), mean %.2f; shells %d, borders %d, mean pairs that touch %d and %d' % (
+                (name, *run[name], sum(b.ne for b in m.blocks), int((m.contacts[1].passes[0].level > 0).sum()), *np.mean(touch[10:], 0))), flush=True)
     return run
 
 
