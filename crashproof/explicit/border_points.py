@@ -22,14 +22,19 @@ so its centre is at the distance `h` from both border edges, or from the node of
 shell and stay constant. Then the power of the force at the centre is the power of the nodal forces, exactly, and
 force and moment are in balance. The mass and the stiffness of the pair are those of the node itself.
 
-**Nodes that stay.** A node with more than two border edges (two parts of a sheet that meet in a point, the end of a line on which three
-shells meet) keeps its ball at the node. The shares of the far nodes are at most :data:`CAP`.
+**Three borders at a node** (the end of a line on which three shells meet): the ball moves by `h` along the mean of the three inward normals. Abaqus moves it in the same way but
+leaves the whole force at the node; here it has the weights of the point, so that power and moment stay exact. A node with four border edges or more (two parts of a sheet that meet in a
+point) keeps its ball at the node. The shares of the far nodes are at most :data:`CAP`.
+
+**Facets and borders.** A free border is a round bar of radius `h` that joins the contact points of its two nodes (:class:`~crashproof.explicit.edge_contact.EdgeContact` with ``border='inside'``, :class:`BorderPoints`,
+:class:`AtPoints`). A facet still takes nodes up to its true border. A node beyond the border touches the bar, not the border (:func:`pull_back`).
 
 **Deleted elements.** The weights stay as they are, as new borders do not appear in this contact (``new_borders=False`` of
 :class:`~crashproof.explicit.edge_contact.EdgeContact`); a border node whose own facet is deleted goes back to its node.
 
 Documented (Abaqus 2021, Interactions Guide, "Contact controls for general contact in Abaqus/Explicit"): perimeter nodes are moved in the plane of the facet, by at most half of the
-size of the facet. Observed (``verif/crash/contact_border``): the distance, both formulas, the weights, the stiffness, and the nodes that stay.
+size of the facet; edges, nodes and facets do not extend past the border; no new borders after a deletion; a node takes the smallest thickness of its elements. Observed (``verif/crash/contact_border``): the distance, both formulas, the weights, the
+stiffness, the bar of a border and its place, the node beside a facet, the nodes with three and four borders, and that the nodes of a border made by a deletion do not move.
 """
 import torch
 

@@ -336,8 +336,8 @@ edges. A fold that takes part stays as long as one of its flanks. The nodes stay
 Abaqus 2021 Interactions Guide says ("Modeling surface erosion") and what small runs show (:doc:`explicit_verification`). ``EdgeContact(new_borders=True)``, the default of
 the class outside of the reader, does make the new borders. ``ALL EXTERIOR`` takes the outer faces of the undeformed solids only, as in Abaqus; faces that appear inside a solid do not take part.
 
-The contact points of the nodes on free borders lie half a thickness inside the shell, as in Abaqus/Explicit, and share the capacity of the nodes with the borders (:doc:`contact`). The fraction of ``*CONTACT DAMPING, DEFINITION=CRITICAL DAMPING FRACTION`` is read
-where the interaction is the global property of the general contact; 0.03 without it. Two plates that overlap by less than half a thickness pass each other in Abaqus; here their crossing borders still touch.
+The contact points of the nodes on free borders lie half a thickness inside the shell and the borders are round bars between them, as in Abaqus/Explicit. A node between shells of several thicknesses has the smallest one. Nodes and borders share the capacity of the nodes with the borders (:doc:`contact`). The fraction of ``*CONTACT DAMPING, DEFINITION=CRITICAL DAMPING FRACTION`` is read
+where the interaction is the global property of the general contact; 0.03 without it. Two plates that overlap by less than half a thickness pass each other, as in Abaqus. The nodes beside a deleted element are not on a border in this sense: their contact points stay at the nodes, which Abaqus shows too.
 
 A tie whose main shell is thicker than twice the offset (`t/2` of the main shell above the distance of the two surfaces) is pinned outside of the secondary node. Such a tie took 563 J of plastic work in a small run, 164 J in Abaqus, and this is not explained. The nine ties of the F-28 fuselage section
 (DOI 10.5281/zenodo.7724227, CC-BY-4.0) are not of this kind: the offset is larger than `t/2` by 0.05 mm at least.
@@ -353,8 +353,8 @@ viscosity of ``PIPE31`` and that of all line elements and shells in plastic flow
 after a large stretch (it keeps the area and thickness of the start), the contact thickness of shells in general
 contact (Abaqus scales it back where it is large compared with the facet, to
 20-60 % of the facet edge or diagonal lengths depending on the element; the
-reader caps quadrilateral facets at 0.6 times the smallest height of their triangles, the factor
-Abaqus reported on squares and on a rectangle, and leaves triangles alone).
+reader caps a facet at 0.6 times the largest height of the triangles at its corners, which small runs show on squares, triangles, a rectangle
+and, within 5 %, on skewed quadrilaterals).
 
 Ties surface to surface in Abaqus. The small decks of ``verif/crash/fuselage_drop`` push tied plates that then move as one
 body. With ties node to surface Abaqus/Explicit 2021 and crashproof give the velocity of the impulse over the mass (within 1e-3).

@@ -65,6 +65,9 @@ class EdgeContact(_Interface):
         (:mod:`~crashproof.explicit.increment_penalty`), in place of `E t` and ``stfac_mdt``. Default False.
     partner : str
         Name of the :class:`~crashproof.explicit.contact.Type25` with ``istf=8``, before this contact in the model, whose pairs share the capacity of the nodes with the edges. Default none.
+    border : str
+        ``'node'`` (default): a free border lies at its nodes, and its thickness acts along the normal of the shell only. ``'inside'``: it is a round bar half a thickness inside the
+        shell, as in the general contact of Abaqus/Explicit (:mod:`~crashproof.explicit.border_points`); for use with ``Type25(border='inside')``.
     idel : int
         1 (default): edges of deleted elements leave the contact. 0: no.
     new_borders : bool
@@ -85,8 +88,12 @@ class EdgeContact(_Interface):
 
     Notes
     -----
-    **Extent of an edge.** Half the shell thickness `h` acts along the normal of the shell only and does not reach beyond a free border,
-    as in Abaqus/Explicit: along the contact normal `\boldsymbol n` a border with the shell normal `\boldsymbol a` reaches
+    **Extent of an edge.** With ``border='inside'`` a free border is a bar of radius `h` whose axis joins the contact points of its nodes, `h` inside the shell. Positions and
+    velocities of all nodes are taken at these points, `\boldsymbol y = \boldsymbol T\boldsymbol x`, the pairs are evaluated as for any edge, and their forces go back with `\boldsymbol T^T`: force, moment and
+    power are exact. Two borders meet head-on when the shells do, two flat plates touch at the distance of their thickness once they overlap by more than `h` each, and a border that leans by
+    `\alpha` from the normal of the contact reaches `h(1 - \cos\alpha)` beyond its nodes. The radius is that of the thinner node of the border.
+
+    With ``border='node'`` half the shell thickness `h` acts along the normal of the shell only and does not reach beyond a free border: along the contact normal `\boldsymbol n` a border with the shell normal `\boldsymbol a` reaches
     `h\,|\boldsymbol n\cdot\boldsymbol a|`. Folds and lines are round, with half the thickness or the radius; edges of solids have no
     extent. The free end of a line is a ball. The gap `g` of a pair is the sum of both.
 

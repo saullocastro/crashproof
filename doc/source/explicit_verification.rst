@@ -2045,10 +2045,100 @@ strain energy at the end changes by +0.03 % (Abaqus +0.1 %) and the energy balan
 strain energy itself is 2.6 % above that of Abaqus at the end. It was 12 % below, and 20 % below before any contact, as long as the S4 shells of the reader had no
 drill penalty (:ref:`numbers <shell4fi-drill>`). With elements of 6 and 10 mm no edges meet at all.
 
-A border that slides over a border at 45 degrees (``slide45``, scene S) ends at -0.89 / -0.31 mm, in Abaqus at -0.50 / -0.70. The nodes carry it, not
-the edges: ours touch while the borders are still 0.5 mm apart, half the thickness of the upper plate, those of Abaqus when the borders meet. Abaqus 2021
-moves the spheres of border nodes inwards (Interactions Guide, thickness reductions of the general contact). With the thickness of
-the border nodes set to zero our run ends at -0.52 / -0.68. This is a difference of the two contact laws and is not changed; zero thickness would be wrong for a plate that lies on another one.
+A border that slides over a border at 45 degrees (``slide45``, scene S) ends at -0.50 / -0.70 mm and -863 / -153 mm/s, in Abaqus at -0.50 / -0.70 mm and -862 / -153 mm/s. With the contact points at the border nodes
+(``border='node'`` in both contacts) it is -0.89 / -0.31 mm: the nodes touch while the borders are still half a thickness apart. The same on a fold (scene F): -0.55 / -0.11 mm in both programs, -0.40 / -0.39 mm with ``'node'``.
+
+.. _borders-abaqus:
+
+Borders of shells against Abaqus
+--------------------------------
+
+``verif/crash/contact_border/borders.py``, sheets of 1 mm, 5 m/s, Abaqus/Explicit 2021. Two plates that meet with their borders alone, without damping: height at the first force (of the mid-surfaces, mm), and speed of the falling plate
+after the contact (mm/s); "former" has the points of the nodes inside the shell and the borders at the nodes.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 40 20 20 20
+
+    * - Scene
+      - Abaqus
+      - crashproof
+      - former
+    * - both upright, crosswise
+      - 0.002 / -93
+      - 0.000 / -74
+      - 0.000 / -95
+    * - one leans by 45 degrees
+      - 0.149 / -559
+      - 0.143 / -544
+      - 0.353 / -667
+    * - both lean by 45 degrees
+      - no contact
+      - no contact
+      - 0.707 / -1156
+    * - both lean by 80 degrees
+      - 0.830 / -1609
+      - 0.825 / -1616
+      - 0.984 / -1882
+    * - corner 0.4 mm over a border
+      - no contact
+      - no contact
+      - 1.000 / -3077
+    * - corner 0.6 mm over a border
+      - 0.795 / -3481
+      - 0.793 / -3490
+      - 1.000 / -3020
+    * - corner 1.3 mm over a border
+      - 1.002 / -2875
+      - 1.000 / -2875
+      - 1.000 / -2845
+    * - corner 0.3 mm over a corner
+      - no contact
+      - no contact
+      - 1.000 / -3577
+    * - flat strips, crosswise
+      - 1.002 / -135
+      - 1.000 / 6
+      - 1.000 / 10
+
+Borders on a plate of 5 mm elements (damping 0.03, friction 0.2): mean displacement of the sheet after 0.6 ms, mm (``FINE``: 0.3 ms), and lowest height of its border over the mid-surface of the plate:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 40 30 30
+
+    * - Scene
+      - Abaqus
+      - crashproof
+    * - lands with its whole border
+      - 0.456, lowest 0.487
+      - 0.462, lowest 0.487
+    * - lands with one corner
+      - 0.879, lowest 0.262
+      - 0.866, lowest 0.262
+    * - lands leaning by 45 degrees
+      - -0.830, lowest 0.639
+      - -0.797, lowest 0.638
+    * - slides upright, 20 m/s along the plate
+      - 0.354, lowest 0.494
+      - 0.304, lowest 0.494
+    * - slides leaning by 45 degrees
+      - -0.452, lowest 0.643
+      - -0.452, lowest 0.643
+    * - lands with a border made by a deletion
+      - -2.700, lowest 0.985
+      - -2.541, lowest 0.988
+    * - the same, leaning by 45 degrees
+      - -1.982, lowest 0.766
+      - -2.307, lowest 0.785
+    * - elements as large as the thickness
+      - 0.692, lowest 0.497
+      - 0.691, lowest 0.497
+    * - triangles as large as the thickness
+      - 0.662, lowest 0.498
+      - 0.634, lowest 0.498
+
+A border made by a deletion touches at a height of 1 mm, an old one at 0.5 mm: Abaqus does not move the points of its nodes, and neither does crashproof. The speed after this contact differs more (leaning: 2324 against 3169 mm/s in Abaqus, upright -547 against -795); the cause was not looked for.
 
 Rebound from an intact plate against Abaqus
 -------------------------------------------

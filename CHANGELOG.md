@@ -8,6 +8,9 @@ take the section "Unreleased".
 
 ### Notes for users of earlier versions of `main`
 
+- **Free borders of shells in the general contact of Abaqus decks end where the shell ends**, as in Abaqus/Explicit: a border is a round bar half a thickness inside the shell (`EdgeContact(border='inside')`), and a node beside a facet touches this bar.
+  Leaning borders no longer touch up to 0.2 `t` early (0.4 `t` if both lean), and plates that overlap by less than half a thickness pass each other. The contact thickness of a facet is capped at 0.6 times the largest height of its triangles (before the smallest),
+  triangles are capped too, and a node between two thicknesses takes the smaller one (`Type25(node_thickness='min')`). **Results of all Abaqus decks with general contact of shells change.** Radioss decks and models made by hand keep every bit. The CPU and CUDA extensions of the contact have to be built anew.
 - **`*NONSTRUCTURAL MASS` of Abaqus decks is read** for shells and solids: `TOTAL MASS` (in proportion to mass or volume), `MASS PER VOLUME` and `MASS PER AREA`. It was an unsupported keyword, left out with a warning with `strict=False`.
   **Results of decks with it change**; the other forms are refused by name.
 - **The largest increment of `*DYNAMIC, EXPLICIT` (fourth entry of its data line) is an upper bound of the increment**, as in Abaqus. The reader ignored it without a message. **Results of Abaqus decks change where this entry is below the stable increment.**

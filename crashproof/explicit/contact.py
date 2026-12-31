@@ -2187,7 +2187,9 @@ class Type25(_Interface):
     border : str
         ``'node'`` (default): the ball of a node on the free border of a shell sits at the node and reaches half a thickness beyond the border.
         ``'inside'``: it sits half a thickness inside, and its force goes to the nodes of the facet with the weights of this point, as in the general contact of
-        Abaqus/Explicit (:mod:`~crashproof.explicit.border_points`; needs ``istf=8``).
+        Abaqus/Explicit (:mod:`~crashproof.explicit.border_points`; needs ``istf=8``). A node beside a facet then touches the round bar half a thickness inside its border.
+    node_thickness : str
+        Contact thickness of a node between facets of several thicknesses: ``'max'`` (default) the largest, ``'min'`` the smallest, as in the general contact of Abaqus/Explicit.
 
     Notes
     -----
