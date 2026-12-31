@@ -14,13 +14,15 @@ from crashproof.explicit.solver import CrashSolver
 Q = np.array([[.6, .8, 0.], [-.48, .36, .8], [.64, -.48, .6]])
 
 
-def model(kw, T=1e9):
+def model(kw, T=1e9, plain=False):
     r"""Connectors between point masses, two couplings that share nodes (one with rotations and a skew), an RBE2 and a rigid body"""
     rng = np.random.default_rng(3)
     X = rng.random((24, 3)) * [4., 4., 1.]
     m, I = np.r_[.1 + rng.random(16), np.zeros(4), 5., 5., 5., 5.], np.r_[.1 + rng.random(16), np.zeros(4), 2., 2., 2., 2.]
     R = [RBE3(16, [(1., [0, 1, 2, 3, 4]), (2., [5, 6], '111111')]), RBE3(17, [(1.5, [4, 5, 6, 7], '110111', Q), (1., [8, 9, 10])], name='b'),
          RBE2(18, [11, 12]), RigidBody(19, [13, 14, 15])]
+    if plain:                                                   # weights that are multiples of the unit matrix: shorter loops
+        R[:2] = [RBE3(16, [(1., [0, 1, 2, 3, 4]), (2., [5, 6], '111111')]), RBE3(17, [(1.5, [4, 5, 6, 7], '111111'), (1., [8, 9, 10])], name='b')]
     conn = [[16, 20], [16, 21], [17, 21], [17, 16], [18, 22], [19, 23], [22, 23], [20, 17], [23, 19]]
     B = [Connectors(conn, axes=Q, **kw), PointInertia(np.flatnonzero(I), I[I > 0])]
     v, w = rng.random((24, 3)) - .5, 3. * (rng.random((24, 3)) - .5)
@@ -35,10 +37,9 @@ DEVICES = ['cpu'] + (['cuda'] if torch.cuda.is_available() else [])
 
 
 @pytest.mark.parametrize('device', DEVICES)
-@pytest.mark.parametrize('kind', list(KW))
-def test_compiled_bound_equals_torch(kind, device):
-    a, b = CrashSolver(model(KW[kind])), None
-    m = model(KW[kind])
+@pytest.mark.parametrize('kind, plain', [(k, False) for k in KW] + [('cartesian', True), ('rotation', True)])
+def test_compiled_bound_equals_torch(kind, plain, device):
+    a, m = CrashSolver(model(KW[kind], plain=plain)), model(KW[kind], plain=plain)
     fuse_lines(m)
     b = CrashSolver(m, device=device, device_time=False)
     for i in range(80):

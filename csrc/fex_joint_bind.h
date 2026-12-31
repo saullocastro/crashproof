@@ -195,11 +195,12 @@ struct ConnBase {
     }
     // Tables of the time step (ConnDt), once:
     //   0 kind 1 idx (ne, 2) (int32) 2 body (ne, 2, 5) 3 cptr 4 cnodes 5 cref (int32) 6 Wt 7 Wr 8 St 9 Sr (float64) 10 rptr 11 rnodes
-    //   12 nlist 13 nptr 14 nadj (int32) 15 C 16 lam 17 mu 18 lamn 19 mun (nn) 20 dte (float64)
+    //   12 nlist 13 nptr 14 nadj (int32) 15 C 16 lam 17 mu 18 lamn 19 mun (nn) 20 dte 21 wi (float64; empty unless all weights are
+    //   multiples of the unit matrix)
     std::vector<torch::Tensor> Q;
     ConnDt D;
     void tables(std::vector<torch::Tensor> q) {
-        TORCH_CHECK(q.size() == 21, "fex_conn_dt: expected 21 tensors");
+        TORCH_CHECK(q.size() == 22, "fex_conn_dt: expected 22 tensors");
         Q = q;
         const int64_t n = P.ne, nc = D.nc = (int)Q[5].numel(), ne = D.ne = (int)Q[4].numel(), nn = Q[18].numel();
         D.nq = (int)Q[12].numel();
@@ -210,6 +211,7 @@ struct ConnBase {
         D.nlist = ptr<int32_t>(Q[12], D.nq); D.nptr = ptr<int32_t>(Q[13], D.nq + 1); D.nadj = ptr<int32_t>(Q[14], Q[14].numel());
         D.C = ptr<double>(Q[15], 36 * nc); D.lam = ptr<double>(Q[16], n); D.mu = ptr<double>(Q[17], n);
         D.lamn = ptr<double>(Q[18], nn); D.mun = ptr<double>(Q[19], nn); D.dte = ptr<double>(Q[20], n);
+        D.wi = ptr<double>(Q[21], 2 * ne, true);
     }
     ConnArrays with_positions(const torch::Tensor& X0, const torch::Tensor& u) const {
         ConnArrays S = A;
@@ -217,7 +219,7 @@ struct ConnBase {
         return S;
     }
     ConnDt with_masses(const torch::Tensor& mass, const torch::Tensor& Ir, const torch::Tensor& presc) const {
-        TORCH_CHECK(Q.size() == 21, "fex_conn_dt: no tables");
+        TORCH_CHECK(Q.size() == 22, "fex_conn_dt: no tables");
         ConnDt S = D;
         S.mass = node(mass); S.Ir = node(Ir); S.presc = ptr<bool>(presc, 6 * mass.numel());
         return S;

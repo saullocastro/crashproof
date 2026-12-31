@@ -27,6 +27,7 @@ struct ConnDt {
     const int32_t *kind, *idx;                    // (ne, 2)
     const double* body;                           // (ne, 2, 5): 1/M, 1/J, offset of the centre; idx is the node of the centre
     const int32_t *cptr, *cnodes, *cref;          // entries and reference nodes of the couplings
+    const double* wi;                             // (entries, 2) weights if all are multiples of the unit matrix, else null
     const double *Wt, *Wr, *St, *Sr;              // weights (entries, 3, 3) and their sums (couplings, 3, 3)
     const int32_t *rptr, *rnodes;                 // nodes that carry each connector
     const int32_t *nlist, *nptr, *nadj;           // connectors of each of these nodes, increasing
@@ -63,8 +64,21 @@ FEX_HD inline void comp_terms(const ConnDt& D, const ConnArrays& A, int c, int e
     double r[3], dt[3], dr[3], S[9];
     fexk::arm(A.X0, A.u, n, D.cref[c], r);
     for (int i = 0; i < 3; i++) { dt[i] = inverse_mass(D, n, i); dr[i] = inverse_mass(D, n, 3 + i); }
-    fexk::moments(D.Wt + 9 * (int64_t)e, r, s);
     s[15] += sqrt(dot3(r, r));
+    if (D.wi) {                                                // the same sums without their zeros
+        const double w = D.wi[2 * (int64_t)e], v = D.wi[2 * (int64_t)e + 1], x = r[0] * r[0], y = r[1] * r[1], z = r[2] * r[2];
+        const double q[2][3] = {{w, w, w}, {w * dt[0] * w, w * dt[1] * w, w * dt[2] * w}};
+        for (int k = 0; k < 2; k++) {
+            const double* p = q[k];
+            double* t = s + 22 * k;
+            t[1] += r[2] * p[0]; t[2] -= r[1] * p[0]; t[3] -= r[2] * p[1]; t[5] += r[0] * p[1]; t[6] += r[1] * p[2]; t[7] -= r[0] * p[2];
+            t[9] += y * p[2] + z * p[1]; t[10] += z * p[0] + x * p[2]; t[11] += x * p[1] + y * p[0];
+            t[12] -= r[0] * r[1] * p[2]; t[13] -= r[1] * r[2] * p[0]; t[14] -= r[0] * r[2] * p[1];
+        }
+        for (int i = 0; i < 3; i++) { s[16 + i] += q[1][i]; s[37 + i] += v * dr[i] * v; }
+        return;
+    }
+    fexk::moments(D.Wt + 9 * (int64_t)e, r, s);
     weighted(D.Wt + 9 * (int64_t)e, dt, S);
     add_sym(S, s + 16);
     fexk::moments(S, r, s + 22);

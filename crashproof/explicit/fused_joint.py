@@ -46,6 +46,7 @@ from .cohesive_contact import CohesiveContact
 from .connector import ROTATIONS, Connectors
 from .device_loads import Derived
 from .fastener import FastenerLaw, Fasteners
+from .fused_rbe3 import plain_weights
 from .joint_sum import joint_sum
 from .tied_rupture import TiedType2Rupture
 
@@ -518,7 +519,7 @@ class FusedConnectors(_FusedJoint, Connectors):
         nodes, nptr, nadj = _gather(pad[pad >= 0], row, dev)
         self._blk.tables([i32(side(kind)), i32(side(idx)), t(side(body), 2, 5), i32(cptr), i32(cnodes), i32(cref), t(Wt, 3, 3), t(Wr, 3, 3),
                           t(S[0], 3, 3), t(S[1], 3, 3), i32(np.concatenate(([0], np.cumsum((pad >= 0).sum(1))))), i32(pad[pad >= 0]), nodes, nptr,
-                          nadj, torch.zeros(len(cref), 6, 6, **f64), self.lam, torch.zeros(ne, **f64), work.lamn, torch.zeros(self.nn, **f64), self.dte])
+                          nadj, torch.zeros(len(cref), 6, 6, **f64), self.lam, torch.zeros(ne, **f64), work.lamn, torch.zeros(self.nn, **f64), self.dte, plain_weights(t(Wt, 3, 3), t(Wr, 3, 3))])
 
     def joint_part(self, solver):
         r"""As the torch block (:meth:`Connectors.joint_part <crashproof.explicit.connector.Connectors.joint_part>`), compiled

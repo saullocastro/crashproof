@@ -170,7 +170,7 @@ struct ConnectorBlock : fexl::ConnBase {
         C10_CUDA_KERNEL_LAUNCH_CHECK();
     }
     void steps(Tensor lam, Tensor more) {
-        TORCH_CHECK(lam.numel() == more.numel() && lam.numel() == (Q.size() == 21 ? Q[18].numel() : -1), "fex_conn_dt: nodal bounds");
+        TORCH_CHECK(lam.numel() == more.numel() && lam.numel() == (Q.size() == 22 ? Q[18].numel() : -1), "fex_conn_dt: nodal bounds");
         fexl::launch_conn_steps(P, D, fexl::node(lam), fexl::node(more), stream());
         C10_CUDA_KERNEL_LAUNCH_CHECK();
     }
