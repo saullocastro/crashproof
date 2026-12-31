@@ -121,22 +121,25 @@ def place(X, low, inside):
     return X
 
 
-def half(X, Q, t):
-    r"""Contact half thickness of a part: at most 0.3 times the smallest height of the triangles of its facets"""
-    h = .5 * np.min(t)
-    for q in Q:
-        for a in range(len(q)):
-            e = [X[q[(a + b) % len(q)]] - X[q[a]] for b in (1, len(q) - 1)]
-            h = min(h, .3 * np.linalg.norm(np.cross(*e)) / max(np.linalg.norm(e[0]), np.linalg.norm(e[1]), np.linalg.norm(e[0] - e[1])))
+def half(X, Q, t, low):
+    r"""Contact half thickness of the node ``low``: the smallest of its facets, each at most 0.3 times the largest height of the triangles of its corners"""
+    h = np.inf
+    for q, tq in zip(Q, np.broadcast_to(t, len(Q))):
+        if low in q:
+            z = []
+            for a in range(len(q)):
+                e = [X[q[(a + b) % len(q)]] - X[q[a]] for b in (1, len(q) - 1)]
+                z.append(np.linalg.norm(np.cross(*e)) / max(np.linalg.norm(e[0]), np.linalg.norm(e[1]), np.linalg.norm(e[0] - e[1])))
+            h = min(h, .5 * tq, .3 * max(z))
     return h
 
 
-def expected(X, Q, t):
+def expected(X, Q, t, low):
     r"""Contact half thickness, nodes and weights of :mod:`crashproof.explicit.border_points`"""
     import torch
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..'))
     from crashproof.explicit.border_points import border_weights
-    h = half(X, Q, t)
+    h = half(X, Q, t, low)
     host, w, _ = border_weights(torch.as_tensor(np.array(X, float)), torch.as_tensor([list(q) + [q[2]] * (4 - len(q)) for q in Q]),
                                 torch.full((len(X),), h, dtype=torch.float64), torch.arange(len(X)))
     W = np.zeros((len(X), len(X)))
@@ -146,7 +149,7 @@ def expected(X, Q, t):
 
 def height(X, Q, t, low):
     r"""Height of the nodes above the lower side of the lowest contact point"""
-    h, W = expected(X, Q, t)
+    h, W = expected(X, Q, t, low)
     return h - (W @ X[:, 2]).min()
 
 
@@ -209,15 +212,14 @@ def show(folder, job='probe'):
         k = int(np.argmax(hit))
         F = lumped(X, Q, t)[:, None] * A[:, :, k]
         w = F[:, 2] / F[:, 2].sum()
-        key = next(k for k in shapes() if k.replace('.', '_') == name[2:])
-        low, tt = shapes()[key][3], [q[0] for q in node[nn + 1]['A3']]
-        pen = .5 + half(X, Q, t) - (w @ (X[:, 2] + u[:, k]))
+        low, tt = shapes()[next(k for k in shapes() if k.replace('.', '_') == name[2:])][3], [q[0] for q in node[nn + 1]['A3']]
+        pen = .5 + half(X, Q, t, low) - (w @ (X[:, 2] + u[:, k]))
         print('            k dt2/m %.4f of the node, m node %.4g' % (F[:, 2].sum() / max(pen, 1e-12) * (tt[k] - tt[k - 1]) ** 2 / lumped(X, Q, t)[low], lumped(X, Q, t)[low]))
         x = w @ (X - X[0] * 0.)
-        P = X[shapes()[key][3]]
+        P = X[low]
         print('%-10s t %.3g us  F %s  u3 %.5f  point - node %s  height %.4f' % (
             name[2:], 1e6 * time[k], np.round(F.sum(0), 1), w @ u[:, k], np.round(x - P, 4), x[2] + w @ u[:, k] - .5))
-        h, W = expected(X, Q, t)
+        h, W = expected(X, Q, t, low)
         print('            weights: largest difference from border_points.py %.4f, radius %.4f (expected %.4f)' % (abs(w - W[low]).max(), x[2] + w @ u[:, k] - .5, h))
         print('           ', {i: round(float(q), 4) for i, q in enumerate(w) if abs(q) > 1e-4})
 

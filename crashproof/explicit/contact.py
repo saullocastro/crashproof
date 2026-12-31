@@ -26,7 +26,7 @@ import warnings
 import numpy as np
 import torch
 
-from .border_points import border_weights
+from .border_points import BEYOND, border_weights, pull_back
 from .determinism import index_add
 from .increment_penalty import IncrementPenalty, nominal_increment
 from .model import quad_segments
@@ -1200,6 +1200,15 @@ class _Interface:
             if sef is not None and len(ip):
                 # closest point on a free border of the main segment (edge k = nodes k, k+1)
                 border = self._on_edges(B, k, tri, sef[jm])
+                if p.host is not None:          # border='inside': a point beyond a free border touches the bar inside it, as in EdgeContact
+                    on = torch.nonzero(border & ~p.solid[jm] & (d * d - (r * nseg).sum(-1) ** 2 > BEYOND * p.gm[jm] ** 2)).reshape(-1)
+                    xi, moved = pull_back(xs[on], nseg[on], tri[on], sef[jm[on]], p.gm[jm[on]], xc[on])
+                    on, xi = on[moved], xi[moved]
+                    if len(on):
+                        h[on], xc[on], k[on], B[on] = closest_point_segment(xi, xs[on], tri[on], sub=True)
+                        r = xp - xc
+                        d = r.norm(dim=-1)
+                        border[on] = False
             else:
                 border = torch.zeros(len(ip), dtype=torch.bool, device=x.device)
             seb = getattr(p, 'seg_edge_beside', None)
@@ -2439,7 +2448,7 @@ class Type25(_Interface):
             p.gmax = p.gmax_pair = (float(gs.max()) if len(gs) else 0.) + (float(gm.max()) if len(gm) else 0.)
             if self.border == 'inside':
                 host, hw, facet = border_weights(X0, ss.segs, gs, ss.nodes)
-                if bool((facet >= 0).any()):
+                if bool((facet >= 0).any()) or bool((mm.seg_edge_free & (mm.thick > 0)[:, None]).any()):
                     p.host, p.hw, p.hfacet = host, hw, facet
             p.solid = mm.thick <= 0
             # free borders of shell segments (ishape = 1); borders of solid faces (in_front)

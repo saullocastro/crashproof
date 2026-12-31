@@ -35,10 +35,13 @@ import torch
 
 from .determinism import index_add
 
-__all__ = ['border_weights', 'BorderPoints', 'AtPoints', 'CAP']
+__all__ = ['border_weights', 'pull_back', 'BorderPoints', 'AtPoints', 'CAP', 'BEYOND']
 
 #: largest natural coordinate (0 at the node, 1 at the next one) of the centre in its facet
 CAP = 0.5
+
+#: (distance beyond the border / half thickness)^2 above which a point has left the facet, as in csrc/fex_contact.h
+BEYOND = 1e-12
 
 
 def _quad_place(e1, e2, e3, d):
@@ -121,10 +124,10 @@ def border_weights(X, segs, h, nodes):
     e1, e2 = X[na] - X[me], X[nb] - X[me]
     ang = torch.atan2(torch.linalg.cross(e1, e2).norm(dim=1), (e1 * e2).sum(1))
     angle = torch.zeros(n, dtype=X.dtype, device=dev).index_add_(0, loc[me], ang)
-    move = (number == 2) & (h > 0)
+    move = ((number == 2) | (number == 3)) & (h > 0)
     s2 = (total ** 2).sum(1)                                         # 2 (1 + n1 . n2)
     move &= s2 > 1e-12
-    f = torch.where(angle > torch.pi + 1e-6, 1. / s2.clamp_min(1e-300).sqrt(), 2. / s2.clamp_min(1e-300))
+    f = torch.where((angle > torch.pi + 1e-6) | (number == 3), 1. / s2.clamp_min(1e-300).sqrt(), 2. / s2.clamp_min(1e-300))
     d = (h * f)[:, None] * total
     # the facet at the node that holds the point: the one with the smallest natural coordinate least below zero
     on = torch.nonzero(move[loc[me]]).reshape(-1)
@@ -151,6 +154,42 @@ def border_weights(X, segs, h, nodes):
     w[r] = torch.where(T[:, None], torch.stack([1. - x - y, x, zero, y], 1), torch.stack([(1. - x) * (1. - y), x * (1. - y), x * y, (1. - x) * y], 1))
     facet[r] = S[j]
     return host, w, facet
+
+
+def pull_back(xs, normal, tri, free, gm, xc):
+    r"""Closest points of facets that end the half thickness ``gm`` inside their free borders
+
+    Parameters
+    ----------
+    xs : (m, 4, 3) tensor
+        Corners of the facets, length.
+    normal : (m, 3) tensor
+        Their unit normals.
+    tri : (m,) bool tensor
+        Triangles, whose fourth corner is the third one.
+    free : (m, 4) bool tensor
+        Whether the edge from corner `k` to the next one is a free border.
+    gm : (m,) tensor
+        Contact half thickness of the facets, length; 0: nothing moves.
+    xc : (m, 3) tensor
+        Closest points of the whole facets.
+
+    Returns
+    -------
+    xc : (m, 3) tensor
+        The points at the distance ``gm`` or more from the free borders. On a warped facet they need a projection on it.
+    moved : (m,) bool tensor
+        Whether a point is another one.
+    """
+    moved = torch.zeros_like(tri)
+    for k in (0, 1, 2, 3) * 2:                  # twice: at a corner that is not square the second edge moves the point along the first one
+        m = torch.linalg.cross(normal, xs[:, (k + 1) % 4] - xs[:, k])
+        m = m / m.norm(dim=1, keepdim=True).clamp_min(1e-300)
+        need = gm - ((xc - xs[:, k]) * m).sum(1)
+        go = free[:, k] & (need > 0) & (gm > 0) & ~(tri & (k == 2))
+        xc = torch.where(go[:, None], xc + need[:, None] * m, xc)
+        moved = moved | go
+    return xc, moved
 
 
 class BorderPoints:

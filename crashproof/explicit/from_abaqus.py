@@ -3088,23 +3088,23 @@ def _general_contact_thickness(segs, th, X):
     the element thickness is not changed. The verification deck ``impact_steel`` (1 mm square
     S4R facets, thickness 1) reports a scaling factor 0.42426 = 0.3 sqrt(2) in the status
     file, i.e. 0.3 times the diagonal, and the first contact time then matches. For the facets of
-    40 x 38 with the thickness 104.5 of ``verif/crash/fuselage_drop`` it reports 0.15818, which is 0.6 times the smallest
-    height of the triangles that the diagonals cut from the facet; on a square this is 0.3 times the diagonal. The rule used
-    here is that one for quadrilateral facets; triangles are not capped (rule not checked). Returns the capped thicknesses and the smallest
+    40 x 38 with the thickness 104.5 of ``verif/crash/fuselage_drop`` it reports 0.15818, which is 0.6 times the
+    height of the triangles that the diagonals cut from the facet; on a square this is 0.3 times the diagonal. On irregular quadrilaterals it is the largest
+    of the four heights, on triangles their own height (over the longest side), both observed in Abaqus/Explicit 2021 (``verif/crash/contact_border/probe.py``). Returns the capped thicknesses and the smallest
     scale factor applied (1 if none).
     """
     th = th.copy()
-    q = (th > 0) & (segs[:, 2] != segs[:, 3])
+    q = th > 0
     if not q.any():
         return th, 1.
     xs = X[segs[q]]
-    hmin = np.full(len(xs), np.inf)
-    for k in range(4):                              # triangle of the corners k - 1, k, k + 1
-        a, b, c = xs[:, k - 1], xs[:, k], xs[:, (k + 1) % 4]
+    h, tri = np.zeros(len(xs)), segs[q][:, 2] == segs[q][:, 3]
+    for k in range(4):                              # triangle of the corners k - 1, k, k + 1; a triangular facet: itself
+        a, b, c = np.where(tri[:, None], xs[:, 0], xs[:, k - 1]), np.where(tri[:, None], xs[:, 1], xs[:, k]), np.where(tri[:, None], xs[:, 2], xs[:, (k + 1) % 4])
         area2 = np.linalg.norm(np.cross(b - a, c - a), axis=1)
-        hmin = np.minimum(hmin, area2 / np.maximum(np.max([np.linalg.norm(b - a, axis=1), np.linalg.norm(c - b, axis=1),
+        h = np.maximum(h, area2 / np.maximum(np.max([np.linalg.norm(b - a, axis=1), np.linalg.norm(c - b, axis=1),
                                                            np.linalg.norm(a - c, axis=1)], axis=0), 1e-300))
-    cap = 0.6 * hmin
+    cap = 0.6 * h
     tq = th[q]
     fac = np.where(tq > cap, cap / tq, 1.)
     th[q] = tq * fac
@@ -3517,7 +3517,7 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
                                        'all exterior' if nm == '*ALL' else nm, gc_scale=gcs))
             if gcs[0] < 1.:
                 rep.approx(kw, 'contact thickness of the shell facets of %s scaled back as Abaqus '
-                           'does, to 0.6 times the smallest height of the triangles of a facet (smallest factor %.5g)'
+                           'does, to 0.6 times the largest height of the triangles of a facet (smallest factor %.5g)'
                            % (nm, gcs[0]))
         if surfs is None:
             continue

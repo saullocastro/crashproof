@@ -695,6 +695,30 @@ struct PairGeo {
     bool valid;
 };
 
+constexpr double BEYOND = 1e-12;            // (distance beyond the border / half thickness)^2 above which a point has left the facet (border_points.py)
+
+// pull_back: closest point of a shell facet that ends the half thickness gm inside its free borders (border_points.pull_back)
+//   xs corners, nseg normal, sef (4,) free edges, xc closest point of the whole facet (in, out). Returns whether it moved.
+FEX_HD inline bool pull_back(const double xs[4][3], const double* nseg, bool tri, const bool* sef, double gm, double* xc) {
+    bool moved = false;
+    if (!(gm > 0.)) return false;
+    for (int a = 0; a < 8; a++) {               // twice: at a corner that is not square the second edge moves the point along the first one
+        const int k = a & 3, l = (k + 1) & 3;
+        if (!sef[k] || (tri && k == 2)) continue;
+        double t[3], m[3], q[3];
+        sub3(xs[l], xs[k], t);
+        cross3(nseg, t, m);                     // towards the inside: the normal is that of the sense of the corners
+        const double z = dmax(norm3(m), TINY);
+        sub3(xc, xs[k], q);
+        const double need = gm - dot3(q, m) / z;
+        if (need > 0.) {
+            for (int c = 0; c < 3; c++) xc[c] += need * m[c] / z;
+            moved = true;
+        }
+    }
+    return moved;
+}
+
 // square gap along a main free border (Type25._penetration, ishape 1)
 // Parameters:
 //   r    (3,) vector from the closest point to the secondary point [length]
@@ -834,6 +858,16 @@ FEX_HD inline void ns_pair(const T25Params& P, const PassArrays& A, const NodeAr
     seg_normal(xs, nseg);
     // closest point on a free border of the segment (solid: on a border of the surface)
     bool border = on_edges(B, kk, tri, A.sef + 4 * j);
+    // Type25 border='inside': a point beyond a free border touches the bar inside it, as in EdgeContact
+    if (A.host && border && !A.solid[j]) {
+        double xi[3] = {xc[0], xc[1], xc[2]}, z = dot3(r, nseg);
+        if (d * d - z * z > BEYOND * A.gm[j] * A.gm[j] && pull_back(xs, nseg, tri, A.sef + 4 * j, A.gm[j], xi)) {
+            cp_segment(xi, xs, tri, h, xc, kk, B);
+            sub3(xp, xc, r);
+            d = norm3(r);
+            border = false;
+        }
+    }
     double gap = pair_gap(P, A, i, j);
     g.gap = gap;
     g.d = d;
