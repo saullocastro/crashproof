@@ -331,3 +331,53 @@ E1 = '*CONNECTOR ELASTICITY, COMPONENT=1'
 def test_what_is_refused(tmp_path, kw, text):
     with pytest.raises(NotImplementedError, match=text):
         read(tmp_path, **kw)
+
+
+def seats_deck(sections):
+    """Strip of three shells with a seat on each; `sections`: (ELSET, BEHAVIOR, orientation) of each connector"""
+    L = ['*NODE, NSET=NALL'] + ['%d, %g, %g, 0.' % (1 + 2 * i + j, 10. * i, 10. * j) for i in range(4) for j in range(2)]
+    L += ['%d, %g, 5., 0.' % (11 + 10 * i + j, 10. * i + 5.) for i in range(3) for j in range(2)]
+    L += ['*ELEMENT, TYPE=S4R, ELSET=PLATE'] + ['%d, %d, %d, %d, %d' % (i + 1, 2 * i + 1, 2 * i + 3, 2 * i + 4, 2 * i + 2) for i in range(3)]
+    L += ['*ORIENTATION, NAME=OB', '0.6, 0.8, 0., -0.48, 0.36, 0.8']
+    for i, (name, behavior, ori) in enumerate(sections):
+        n = ', '.join(str(2 * i + k) for k in (1, 2, 3, 4))
+        L += ['*ELEMENT, TYPE=MASS, ELSET=M%d' % i, '%d, %d' % (10 + i, 12 + 10 * i), '*MASS, ELSET=M%d' % i, '0.5',
+              '*ELEMENT, TYPE=CONN3D2, ELSET=%s' % name, '%d, %d, %d' % (20 + i, 11 + 10 * i, 12 + 10 * i),
+              '*CONNECTOR SECTION, ELSET=%s, BEHAVIOR=%s' % (name, behavior), 'CARTESIAN,', ori,
+              '*NSET, NSET=P%d' % i, n, '*SURFACE, TYPE=NODE, NAME=P%d' % i, 'P%d, 1.' % i,
+              '*COUPLING, CONSTRAINT NAME=C%d, REF NODE=%d, SURFACE=P%d' % (i, 11 + 10 * i, i), '*DISTRIBUTING']
+    for name in ('SOFT', 'TWIN', 'HARD'):
+        for i in (1, 3):
+            L += (['*CONNECTOR BEHAVIOR, NAME=' + name] if i == 1 else []) + ['*CONNECTOR ELASTICITY, COMPONENT=%d' % i, '9000.' if name == 'HARD' else '%d000.' % (3 + i)]
+    L += ['*MATERIAL, NAME=M', '*DENSITY', '2.7e-6', '*ELASTIC', '7.e7, 0.3', '*SHELL SECTION, ELSET=PLATE, MATERIAL=M', '1., 5',
+          '*BOUNDARY', '1, 1, 3', '*STEP', '*DYNAMIC, EXPLICIT', ', 1e-4', '*DLOAD', ', GRAV, 98100., 0., 0., -1.', '*END STEP', '']
+    return '\n'.join(L)
+
+
+def test_sections_with_the_same_law_are_one_block(tmp_path, monkeypatch):
+    import crashproof.explicit.from_abaqus as fa
+    p = tmp_path / 'seats.inp'
+
+    def run(sections, merge=True):
+        p.write_text(seats_deck(sections))
+        with warnings.catch_warnings(), monkeypatch.context() as q:
+            warnings.simplefilter('ignore')
+            if not merge:
+                q.setattr(fa, '_merge_connectors', lambda blocks: blocks)
+            m = model_from_abaqus(str(p))
+        s = CrashSolver(m)
+        for _ in range(60):
+            s.step()
+        return [b for b in m.blocks if isinstance(b, Connectors)], s, m
+
+    same = [('S0', 'SOFT', ''), ('S1', 'TWIN', ''), ('S2', 'SOFT', '')]
+    (b,), s, m = run(same)
+    assert b.ne == 3 and b.elem_id.tolist() == [20, 21, 22] and len(b.abaqus_elements) == 3
+    assert m.abaqus.blocks['S0 and 2 more:CONN3D2'] is b
+    apart, r, _ = run(same, merge=False)
+    assert len(apart) == 3 and s.t == pytest.approx(r.t, rel=1e-12)
+    np.testing.assert_allclose(s.u.numpy(), r.u.numpy(), atol=1e-12 * float(r.u.abs().max()))
+    np.testing.assert_allclose(b.f.numpy(), torch.cat([x.f for x in apart]).numpy(), atol=1e-9 * float(b.f.abs().max()))
+    # another stiffness or other axes: blocks of their own
+    blocks, _, _ = run([('S0', 'SOFT', ''), ('S1', 'HARD', ''), ('S2', 'SOFT', 'OB,')])
+    assert [x.ne for x in blocks] == [1, 1, 1]

@@ -1592,12 +1592,15 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
         elif not kw.actions:
             rep.error(kw, 'keyword not supported')
 
+    joints = []
     for sec in inp.sections:
         if sec['kw'].name == 'CONNECTOR SECTION' and not sec['kw'].actions:
             blk = _connectors(inp, sec, rep)
             if blk is not None:
-                blocks.append(blk)
-                info.blocks[blk.abaqus_label] = blk
+                joints.append(blk)
+    for blk in _merge_connectors(joints):
+        blocks.append(blk)
+        info.blocks[blk.abaqus_label] = blk
     for kw, scope, in_step in model_kws:
         if kw.name in ('FASTENER PROPERTY', 'CONNECTOR BEHAVIOR') and not kw.actions:
             rep.ignored(kw, 'not used by a *FASTENER' if kw.name != 'CONNECTOR BEHAVIOR' else 'not used by a connector')
@@ -2560,6 +2563,25 @@ def _connectors(inp, sec, rep):
     return blk
 
 
+def _merge_connectors(blocks):
+    r"""Connector sections with the same connection, constants and axes as one block: a deck has one section per seat, and each block costs a call per increment"""
+    from crashproof.explicit.connector import Connectors
+    groups = {}
+    for b in blocks:
+        groups.setdefault((b.rotation, b.K.tobytes(), b.C.tobytes(), b.axes.tobytes()), []).append(b)
+    out = []
+    for q in groups.values():
+        b = q[0]
+        if len(q) > 1:
+            label = '%s and %d more:CONN3D2' % (b.name.rsplit(':', 1)[0], len(q) - 1)
+            m = Connectors(np.concatenate([x.conn for x in q]), b.K[:3], b.C[:3], b.K[3:], b.C[3:], b.rotation, b.axes, name=label)
+            m.abaqus_label, m.abaqus_elements = label, np.concatenate([x.abaqus_elements for x in q])
+            m.elem_id = np.concatenate([x.elem_id for x in q])
+            b = m
+        out.append(b)
+    return out
+
+
 def _connector_law(inp, ckw, rep, fkw):
     r""":class:`~crashproof.explicit.fastener.FastenerLaw` of a ``*CONNECTOR SECTION`` (``None``
     if not mappable; errors reported on the keywords)"""
@@ -2860,6 +2882,7 @@ def _fastener(inp, kw, scope, rep):
             return None
         pts = inp.nodes[[c[0] for c in conn[::nl]]]
     csec = None
+    joints = []
     for sec in inp.sections:
         if sec['kw'].name == 'CONNECTOR SECTION' and (not len(els) or np.isin(els, sec['elements']).all()):
             csec = sec['kw']
