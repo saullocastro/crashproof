@@ -15,6 +15,40 @@ vibration that is left after the impact, more than Abaqus has, the plastic work 
     contact stiffness and damping of Abaqus/Explicit: :ref:`the small model <small-crush>` shows how much that changes), and before the shells had bulk viscosity and drill stiffness and
     the contact had edges. Their numbers will be replaced by those of new runs. The numbers of the small model are of the present code.
 
+    The first run of 300 ms with the repaired ties and contact law, on 8 threads of a CPU (3.8 h, 379,498 increments, from 9 ms on the energy balance is kept to 0.0015 % of the internal energy), against Abaqus/Explicit
+    2021 in double precision with the same deck:
+
+    .. list-table::
+        :header-rows: 1
+
+        * - Time, ms
+          - 150
+          - 200
+          - 250
+          - 300
+        * - Kinetic energy, crashproof, J
+          - 1962
+          - 1045
+          - 519
+          - 397
+        * - Kinetic energy, Abaqus, J
+          - 2113
+          - 1039
+          - 513
+          - 380
+        * - Plastic work, crashproof, J
+          - 49,431
+          - 49,668
+          - 49,746
+          - 49,765
+        * - Plastic work, Abaqus, J
+          - 50,355
+          - 50,643
+          - 50,747
+          - 50,791
+
+    The plastic work is 2.0 % less than that of Abaqus. The two runs of Abaqus, in double and in single precision, differ by 0.1 % in it, so this difference is not round-off.
+
 
 How to repeat it
 ----------------
