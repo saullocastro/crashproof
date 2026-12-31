@@ -576,3 +576,14 @@ def test_drill_penalty_does_not_govern_the_time_step():
             w2 = np.linalg.eigvalsh((B.T * k) @ B / np.sqrt(np.outer(q := np.concatenate((m, m, Ir)), q)))[-1]
             worst = max(worst, w2 * float(blk.stable_dt()[0]) ** 2 / 4.)
     assert worst < 0.6
+
+
+def test_float32_is_refused():
+    r"""Shell3 in a solver with float32: an error in the set-up that names what works (tabulated hardening failed in the first increment)"""
+    from crashproof.explicit.model import CrashModel
+    from crashproof.explicit.plane_stress import ElasticPlaneStress
+    from crashproof.explicit.solver import CrashSolver
+    m = CrashModel(X0=np.eye(3), rot=np.ones(3, bool), blocks=[Shell3([[0, 1, 2]], 0.1, ElasticPlaneStress(7e4, 0.3, 2.7e-9))], T=1e-6)
+    with pytest.raises(NotImplementedError, match=r'Shell3 works in float64 only.*dtype=torch\.float64'):
+        CrashSolver(m, dtype=torch.float32)
+    CrashSolver(m).step()

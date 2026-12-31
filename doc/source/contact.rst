@@ -137,6 +137,9 @@ the other two took up 1.2e7. The pairs of the default laws also fed stiff vibrat
 the struts; the elements book such vibrations with a second-order error, so the energy balance drifted too. The two laws cost 1 to 2 ms
 of the 74 ms of an increment (8 threads).
 
+**Friction and angular momentum.** The friction forces act on the node and on the segment, a gap apart and without the couple of this distance. Linear
+momentum is kept to round-off; the angular momentum changes by the moment of the friction force over the gap.
+
 **Which segments of its own surface a node ignores.** In self-contact a node ignores the segments of its connected mesh that are nearer than a limit in the initial
 configuration, by default twice its gap and the largest gap of the whole surface. One thick part then hides contacts between thin ones. ``exclusion='pair'`` of
 :class:`~crashproof.explicit.contact.Type25` (torch and compiled, off by default) takes twice the gap of the pair instead.

@@ -258,6 +258,7 @@ take the section "Unreleased".
 - **A run in the device-time mode whose time increment becomes zero or not a number** ends with an error. Before, it did not end.
 
 ### Fixed
+- **`Shell3` in a solver with `dtype=torch.float32`** is refused in the set-up, with what is supported. With tabulated hardening it stopped in the first increment with an error of torch.
 - **A run whose energies are not finite ends with an error** (`NotFiniteError`, with time and increment) at the next history row, frame or restart file, or at its end. It went on to the end time and was reported as finished. The run folder has the state
   `failed` and all rows; the last good restart file stays, `save_restart` refuses such a state. In a batch only the design concerned fails, all processes of a decomposed run stop. `StopCriteria` ends a run as before, with its reason.
 - **Input that is not finite is refused in the set-up**, with the name of the array and the first index (`crashproof.explicit.finite`): coordinates, initial velocities, masses, loads, amplitudes, motions, thicknesses, constants of materials,
@@ -380,6 +381,9 @@ Documentation
 
 ### Known limits
 
+- `PlyDamage`: matrix tension that starts by the Poisson effect alone (no transverse strain, no shear) does not soften with its fracture energy ([composites](doc/source/composites.rst)).
+- Shells tied on solids: the offset of the shell nodes turns with the solid only in ties surface to surface without rotations.
+- Contact friction acts at both surfaces, a gap apart, without the couple: the angular momentum is not kept exactly.
 - A batch has no restart files, and its device-time mode refuses models with TYPE11 contact, which is not compiled.
 - Decomposition saves memory, not time: one GPU is faster for every model that fits on it.
 - `ROTARY INERTIA` of Abaqus beams: a node has one inertia for all axes, which lowers bending frequencies of short thick beams by up to 5 %.

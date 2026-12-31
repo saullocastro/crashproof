@@ -170,7 +170,8 @@ class CrashSolver:
         ``'cpu'``, ``'cuda'`` or ``'cuda:1'``. A device with a number becomes the current CUDA device
         of the process, on which the compiled kernels start.
     dtype : torch.dtype
-        Floating-point type (``torch.float64``).
+        Floating-point type. Default ``torch.float64``, which the compiled parts and ``Shell3`` need; the other shells can lose a run in
+        ``float32``.
     device_time : bool or None
         Device-time mode: the time, the increment and the energies stay on the device and the
         increment runs without host synchronisation (see Notes). Default ``None``: on for CUDA
