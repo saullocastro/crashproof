@@ -148,6 +148,10 @@ composites (Lapczyk and Hurtado, 2007; Matzenmiller, Lubliner and Taylor,
   and the solver energy ``ALLDMD`` (the sum of ``edis`` over the blocks; it is
   part of ``ALLIE``, so the balance ``ALLWK = ALLIE + ALLKE`` is unchanged).
 
+**Known limit: matrix tension by the Poisson effect alone.** Fibre tension in a ply that cannot contract gives a transverse stress without transverse strain.
+If this starts matrix tension (`\varepsilon_{22} \le 0`, no shear, `\varepsilon_{11} > Y_T / (\nu_{12} E_2)` before the fibres fail: glass rather than carbon), the
+equivalent displacement at the start is zero, so the ply keeps its transverse stress while `\varepsilon_{22} \le 0` and loses it at once afterwards, whatever the fracture energy is.
+
 **Crushed composite shells and the time step.** With the defaults
 (``dmax = 1``, point failure on the fibre modes only) a live shell can lose
 all in-plane stiffness in one direction: in the [0/45/-45/90]s composite

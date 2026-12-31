@@ -258,7 +258,16 @@ take the section "Unreleased".
 - **A run in the device-time mode whose time increment becomes zero or not a number** ends with an error. Before, it did not end.
 
 ### Fixed
-
+- **The report of the Abaqus reader names the gap of a `*CONTACT PAIR`**: the smallest gap of `Type7` and, where the main surface has rigid faces, the gap there. It said "gap from the shell thicknesses", but a plate of 1 mm touches a rigid
+  ground of 10 mm elements 0.5 mm early. Results do not change.
+- **`Shell3` in a solver with `dtype=torch.float32`** is refused in the set-up, with what is supported. With tabulated hardening it stopped in the first increment with an error of torch.
+- **A run whose energies are not finite ends with an error** (`NotFiniteError`, with time and increment) at the next history row, frame or restart file, or at its end. It went on to the end time and was reported as finished. The run folder has the state
+  `failed` and all rows; the last good restart file stays, `save_restart` refuses such a state. In a batch only the design concerned fails, all processes of a decomposed run stop. `StopCriteria` ends a run as before, with its reason.
+- **Input that is not finite is refused in the set-up**, with the name of the array and the first index (`crashproof.explicit.finite`): coordinates, initial velocities, masses, loads, amplitudes, motions, thicknesses, constants of materials,
+  contacts and hooks; in Abaqus decks with the keyword, its line and the item. A nan in one load gave a run that reached its end after a few increments, or looked healthy. Limits that are infinite on purpose (no failure strain, a tie that does not
+  break) stay allowed.
+- **The contact search in torch** (set-up of `Type25` and `Type24`, every search of `EdgeContact`) took more than 100 GB when one node was far away or one segment or edge very large. The few large ones are now in a list beside the grid. The pairs
+  and their order are the same.
 - **A deleted solid that was pressed flat made the forces of its nodes NaN**, and with them the whole model (`Hex8R`, `Tet4`, `Tet10M`, `Penta6`, `TShell8`; in the torch, CPU and CUDA versions). An eroded element goes on moving
   with its nodes; when it had no volume left, the rotation of its axes could not be found and zero stress times NaN was added to nodes that living elements share. Deleted elements now keep the unit rotation. Results of runs that did not
   end in NaN keep every bit, and the step costs the same.
@@ -374,6 +383,9 @@ Documentation
 
 ### Known limits
 
+- `PlyDamage`: matrix tension that starts by the Poisson effect alone (no transverse strain, no shear) does not soften with its fracture energy ([composites](doc/source/composites.rst)).
+- Shells tied on solids: the offset of the shell nodes turns with the solid only in ties surface to surface without rotations.
+- Contact friction acts at both surfaces, a gap apart, without the couple: the angular momentum is not kept exactly.
 - A batch has no restart files, and its device-time mode refuses models with TYPE11 contact, which is not compiled.
 - Decomposition saves memory, not time: one GPU is faster for every model that fits on it.
 - `ROTARY INERTIA` of Abaqus beams: a node has one inertia for all axes, which lowers bending frequencies of short thick beams by up to 5 %.

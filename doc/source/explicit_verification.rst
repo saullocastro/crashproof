@@ -1227,6 +1227,15 @@ Constraints, walls, loads and contact
       - time step of springs without mass and fasteners or cohesive contacts at common nodes against the largest frequency of the
         assembled system, in both orders of the blocks; 40 increments at rest (``tests/test_short_increment.py``)
       - not above the critical step, not below a fifth of it; constant to 1e-12
+    * - input that is not finite
+      - nan and both infinities in 17 places of a model (coordinates, velocities, masses, loads, amplitudes, motions, thickness, laws, contact, damping)
+        and 6 of an Abaqus deck; infinite limits (``tests/test_finite_input.py``)
+      - refused in the set-up with the array and the first index, or keyword, line and item; the limits are accepted
+    * - energies that are not finite
+      - load that grows beyond all numbers half way: torch, compiled, device-time mode, batch of three, two processes; history, frame, restart file, end of
+        the run (``tests/test_finite_energies.py``)
+      - error with time and increment at the next output; rows and the last good restart file stay; the other designs of the batch finish; both
+        processes stop; no further reading of the energies from the device
     * -
       - time step of crushed three-node shells: strip pressed to a tenth of its height in torch, compiled and device-time blocks, the step
         against its definition (``tests/test_shell3.py``); QA tube ``crashtriangles`` with 1, 0.4 and 0.15 times the increment
@@ -1373,6 +1382,9 @@ Constraints, walls, loads and contact
         times the penalty, state of a TYPE24 or a TYPE25 (``tests/test_handover_type24.py``)
       - nodal contact forces at t = 0 to 2e-6 of the clamping force, then at rest (KE below 1e-6 of the
         strain energy)
+    * - broad phase of the torch contacts with a far node, a very large segment, a very long edge
+      - 11 scenes in fp64 and fp32 against all pairs, size of the largest tensor (``tests/test_box_candidates.py``)
+      - the same pairs in the same order; at most 200 entries per point (before: all pairs)
     * - repeated secondary nodes (TYPE7)
       - list with and without copies (``tests/test_contact.py``)
       - bitwise equal after the removal

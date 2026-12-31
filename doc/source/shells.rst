@@ -75,7 +75,7 @@ a spurious strain of the order of the square of the rotation increment; the
 removes it exactly (``'full'``, the incremental Almansi strain) or as
 OpenRadioss does (``'radioss'``), see :ref:`explicit-conventions`.
 
-:class:`~crashproof.explicit.shell3.Shell3` is the three-node C0 triangle of
+:class:`~crashproof.explicit.shell3.Shell3`, which needs the default ``dtype=torch.float64`` of the solver and refuses ``float32`` in the set-up, is the three-node C0 triangle of
 ``/SH3N`` (``Ish3n`` 1, and 2 with the large-rotation correction): constant
 membrane strain and curvature, the transverse shear of the linked
 interpolation of Tessler and Hughes (1985). Use it only where triangles

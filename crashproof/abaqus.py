@@ -27,6 +27,8 @@ the given angle, in degrees, about the axis through the points `a` and `b`, righ
 sets and surfaces; part-level sets, surfaces and orientations are seen through each instance
 as ``INSTANCE.NAME``; ``INSTANCE.label`` refers to a node or element of an instance.
 """
+import functools
+import math
 import os
 import re
 from collections import OrderedDict
@@ -235,14 +237,52 @@ class Keyword:
         return '*%s %s (%s)' % (self.name, self.params, self.where())
 
 
+class NotFiniteNumber(ValueError):
+    r"""A number of a deck is nan or infinite; ``args[0]`` is its text"""
+
+
 def _float(s):
     s = s.strip()
     if s == '':
         return 0.
     try:
-        return float(s)
+        x = float(s)
     except ValueError:
-        return float(s.replace('D', 'E').replace('d', 'e'))
+        x = float(s.replace('D', 'E').replace('d', 'e'))
+    if not math.isfinite(x):
+        raise NotFiniteNumber(s)
+    return x
+
+
+def names_the_place(read):
+    r"""Decorator of a function that reads the deck ``path``: a number that is not finite is refused with the places of its text
+
+    Parameters
+    ----------
+    read : callable
+        ``read(path, ...)``, which raises :class:`NotFiniteNumber`.
+
+    Returns
+    -------
+    callable
+        The same function; the error is a ``ValueError`` with the keyword, its file and line, and the data line and item (from 1) of
+        every field with this text.
+    """
+    @functools.wraps(read)
+    def wrapped(path, *args, **kwargs):
+        try:
+            return read(path, *args, **kwargs)
+        except NotFiniteNumber as e:
+            bad = str(e).strip().upper()
+        at = []
+        for kw in read_keywords(path):
+            at += ['*%s (%s), parameter %s' % (kw.name, kw.where(), k) for k, v in kw.params.items()
+                   if isinstance(v, str) and v.strip().upper() == bad]
+            at += ['*%s (%s), data line %d, item %d' % (kw.name, kw.where(), i + 1, j + 1) for i, row in enumerate(kw.data)
+                   for j, x in enumerate(row) if x.strip().upper() == bad]
+        raise ValueError('a number of the deck is not finite: %r, found in %s' % (
+            bad, '; '.join(at[:10]) + ('; and %d more' % (len(at) - 10) if len(at) > 10 else '')))
+    return wrapped
 
 
 def _trim(row):

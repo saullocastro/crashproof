@@ -501,6 +501,13 @@ Loads, mass scaling, state and output
       - yes; at the regular looks of the host
       - yes
       - ``test_short_increment``
+    * - Input that is not finite is refused
+      - yes
+      - yes; keyword, line and item
+      - :mod:`crashproof.explicit.finite`
+      - yes
+      - yes
+      - ``test_finite_input``
     * - Rayleigh damping
       - ``/DAMP`` (helper function)
       - --

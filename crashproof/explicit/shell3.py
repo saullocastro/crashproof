@@ -282,7 +282,15 @@ class Shell3:
         ----------
         solver : CrashSolver
             The solver; read: ``dev``, ``dtype``, ``nn``, ``X0``.
+
+        Raises
+        ------
+        NotImplementedError
+            The solver has another ``dtype`` than ``torch.float64``.
         """
+        if solver.dtype != torch.float64:
+            raise NotImplementedError('Shell3 works in float64 only (the solver has %s): make the solver with dtype=torch.float64, the default; '
+                                      'the compiled blocks need it too' % solver.dtype)
         dev, dt = solver.dev, solver.dtype
         self.dev, self.dtype, self.nn = dev, dt, solver.nn
         ne, N = self.ne, self.N

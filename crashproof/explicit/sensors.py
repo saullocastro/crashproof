@@ -1327,10 +1327,17 @@ class Controls:
         -------
         str
             Reason of the stop, or ``'end'``.
+
+        Raises
+        ------
+        NotFiniteError
+            The energies are not finite at the end (not looked at in the device-time mode, where this would be one more reading).
         """
         s = self.s
         T = s.model.T if T is None else T
         while s.t < T * (1 - 1e-12):
             if not self.step():
                 break
+        if not self.stop and not s.device_time:
+            s._check_end()
         return self.reason if self.stop else 'end'

@@ -40,6 +40,10 @@ node is a scatter minimum and the nodal forces are summed by sorting the
 contributions and a segmented sum, so the result does not depend on the
 order of the operations (:func:`~crashproof.explicit.contact.box_candidates`,
 :func:`~crashproof.explicit.contact.segmented_sum`).
+A node far away from the rest or a few very large segments and long edges do not
+make the search expensive: the few large ones are kept in a list beside the
+grid, and long edges are searched apart
+(:func:`~crashproof.explicit.contact.edge_candidates`).
 The node-to-segment projections of the candidate pairs (about 1.6 kB of
 temporaries per pair) are evaluated in chunks of ``contact.CHUNK`` pairs
 (262,144), which bounds the memory of large models without changing a bit of
@@ -132,6 +136,13 @@ the same state at 42 ms, when the frames begin to fold. To 57 ms the default law
 the other two took up 1.2e7. The pairs of the default laws also fed stiff vibrations of single nodes at the joints of
 the struts; the elements book such vibrations with a second-order error, so the energy balance drifted too. The two laws cost 1 to 2 ms
 of the 74 ms of an increment (8 threads).
+
+**Smallest gap of a contact pair.** TYPE7 has a smallest gap (``gap_min``): the thickness of the main surface but at most half its shortest edge, or a tenth of that edge where the main
+surface has no thickness. On rigid faces it is often more than the half thicknesses, and a plate of 1 mm touches a rigid ground of 10 mm elements 0.5 mm early. The report of the Abaqus reader names both numbers
+for a ``*CONTACT PAIR``.
+
+**Friction and angular momentum.** The friction forces act on the node and on the segment, a gap apart and without the couple of this distance. Linear
+momentum is kept to round-off; the angular momentum changes by the moment of the friction force over the gap.
 
 **Which segments of its own surface a node ignores.** In self-contact a node ignores the segments of its connected mesh that are nearer than a limit in the initial
 configuration, by default twice its gap and the largest gap of the whole surface. One thick part then hides contacts between thin ones. ``exclusion='pair'`` of

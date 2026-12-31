@@ -53,6 +53,7 @@ import warnings
 import numpy as np
 import torch
 
+from crashproof.explicit.finite import NotFiniteError, check_energies
 from crashproof.results.units import radioss_units, unit_system
 from crashproof.results.writer import ELEMENT_TYPES, RunWriter
 
@@ -714,6 +715,11 @@ class AgentOutput:
         ----------
         extra : dict, optional
             Additional scalars of the row, ``{name: value}``.
+
+        Raises
+        ------
+        NotFiniteError
+            The energies are not finite. The row is written; the exception ends the run (:meth:`fail`).
         """
         s, w = self.s, self.w
         E = dict(s.E)
@@ -742,6 +748,7 @@ class AgentOutput:
         self._last_err = err
         self._check_erosion(n_er)
         self._check_quality(t, inc, dts, E, err)
+        check_energies(E, t, inc)                  # the row and an event are written; the run ends here
         return row
 
     def _check_quality(self, t, inc, dt, E, err):
@@ -777,6 +784,8 @@ class AgentOutput:
         el = {k: (cd[k].astype(np.uint8) if k == 'active' else cd[k]) for k in keys}
         if self.strength is not None:
             el.update(self.strength.fields())
+        if not all(np.isfinite(np.vdot(x, x)) for x in node.values()):
+            check_energies(s.E, float(s.t), int(s.inc))        # read only now; before the frame, whose float32 have no use
         F.write_frame(float(s.t), int(s.inc), node, el)
         self._last_frame_inc = int(s.inc)
         n_er = int((cd['active'] == 0).sum())
@@ -880,6 +889,10 @@ class AgentOutput:
             self._status_extra()
             return self.w.finish(state=state, stop_reason=stop_reason, status=self._last_status_args,
                                  **self._summary_kw())
+        except NotFiniteError as e:
+            self.closed = False
+            self.fail(e)
+            raise
         finally:
             self._detach()
 
@@ -917,6 +930,8 @@ class AgentOutput:
                 st = self._status_dict()
                 if (self.hist_dt or self.hist_every) and self._last_hist_inc != self.s.inc:
                     self.record_history()
+            except NotFiniteError:                 # the row is written
+                pass
             except Exception:       # noqa: BLE001 - the state may be broken
                 st = getattr(self, '_last_status_args', {})
             try:

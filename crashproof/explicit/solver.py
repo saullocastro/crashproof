@@ -38,6 +38,7 @@ import torch
 
 from crashproof.explicit.determinism import set_deterministic
 from crashproof.explicit.device_loads import DeviceLoads, hook_why_not, hostprop, load_why_not
+from crashproof.explicit.finite import check_input, check_solver
 from crashproof.explicit.fused_step import LAZY, LazyEnergies
 from crashproof.explicit.joint_sum import start_joints
 from crashproof.explicit.rbe import link_ties
@@ -169,7 +170,8 @@ class CrashSolver:
         ``'cpu'``, ``'cuda'`` or ``'cuda:1'``. A device with a number becomes the current CUDA device
         of the process, on which the compiled kernels start.
     dtype : torch.dtype
-        Floating-point type (``torch.float64``).
+        Floating-point type. Default ``torch.float64``, which the compiled parts and ``Shell3`` need; the other shells can lose a run in
+        ``float32``.
     device_time : bool or None
         Device-time mode: the time, the increment and the energies stay on the device and the
         increment runs without host synchronisation (see Notes). Default ``None``: on for CUDA
@@ -303,6 +305,7 @@ class CrashSolver:
             self.__dict__['_E'] = value
 
     def __init__(self, model, device='cpu', dtype=torch.float64, device_time=None, cuda_graph=None):
+        self._check_input(model)
         self.model = model
         self.dev = torch.device(device)
         if self.dev.type == 'cuda' and self.dev.index is not None:
@@ -484,6 +487,10 @@ class CrashSolver:
 
     # ---------------------------------------------------------------------------------------
     # hooks of the domain decomposition (crashproof.explicit.distributed); one process: no effect
+    def _check_input(self, model):
+        r"""Refuse numbers that are not finite (a batch and a decomposed run have looked at the whole models before)"""
+        check_input(model)
+
     def _share_masses(self, m, Ir):
         r"""Complete the nodal masses and inertias of the element blocks over the partitions, in place"""
 
@@ -925,6 +932,11 @@ class CrashSolver:
             Number of increments between two calls of ``callback``. Default ``None``: no calls.
         callback : callable, optional
             Called as ``callback(solver)`` at the end of every ``every``-th increment.
+
+        Raises
+        ------
+        NotFiniteError
+            The energies are not finite at the end (:mod:`crashproof.explicit.finite`), unless a monitor has stopped the run.
         """
         T = self.model.T if T is None else T
         if self.device_time:
@@ -939,6 +951,7 @@ class CrashSolver:
                     if callback is not None and every and self.inc % every == 0:
                         callback(self)
                 self._last_look()
+                self._check_end()
             finally:
                 self._T_run = None
             return
@@ -946,6 +959,12 @@ class CrashSolver:
             self.step()
             if callback is not None and every and self.inc % every == 0:
                 callback(self)
+        self._check_end()
+
+    def _check_end(self):
+        r"""Refuse a result that is not finite at the end of :meth:`run`; a monitor that stopped the run has its own reason"""
+        if not self.stop:
+            check_solver(self)
 
     # ---------------------------------------------------------------------------------------
     # device-time mode
@@ -1009,7 +1028,10 @@ class CrashSolver:
         D = self.__dict__
         g = D.get('_rigid_group')
         err = g.err.any() if g is not None and g.built else torch.zeros((), dtype=torch.bool, device=self.dev)
-        t, dt, bad, e = torch.stack([D['_t'], D['_dt'], self._bad.to(self.dtype), err.to(self.dtype)]).tolist()
+        # with the energies, so that they need no reading of their own at the end of the run
+        E = [torch.as_tensor(D['_E_t'][k], dtype=self.dtype, device=self.dev) for k in _EKEYS]
+        t, dt, bad, e, *E = torch.stack([D['_t'], D['_dt'], self._bad.to(self.dtype), err.to(self.dtype)] + E).tolist()
+        D['_E_cache'] = (self.inc, dict(zip(_EKEYS, E)))
         if bad:
             raise RuntimeError('device-time mode: an increment started at the end time (the time increment grew '
                                'more than DT_GROWTH = %g times between two host checks)' % DT_GROWTH)

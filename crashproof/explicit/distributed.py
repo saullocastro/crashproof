@@ -152,6 +152,7 @@ from .distributed_hooks import (DAMPING, MONITORS, NODAL_DAMPING, Monitors, Noda
                                 local_damping, restrict_damping, sensors_of, ungate)
 from .fastener import Fasteners
 from .fibre_beam import FibreBeam
+from .finite import check_energies, check_input
 from .fused_rigid import FusedRigidBody
 from .fused_tied import FusedTiedType2
 from .handover import StateHook
@@ -758,6 +759,9 @@ class SharedNodes(CrashSolver):
         self.contact = None
 
     # -- exchange ------------------------------------------------------------------------------
+    def _check_input(self, model):
+        r"""Nothing: the whole models were looked at before"""
+
     def reduce(self, T, op=dist.ReduceOp.SUM):
         r"""``all_reduce`` of a tensor in place
 
@@ -1742,6 +1746,7 @@ class DistributedSolver(CrashSolver):
         bad = why_not(model)
         if bad:
             raise NotImplementedError('domain decomposition does not cover: ' + '; '.join(bad))
+        check_input(model)
         self.rank, self.size = dist.get_rank(), dist.get_world_size()
         self.backend = dist.get_backend()
         if cuda_graph and self.backend != 'nccl':
@@ -1807,6 +1812,9 @@ class DistributedSolver(CrashSolver):
             self._start_again()
         if gm.monitors:
             self.model.monitors.append(Monitors(self, gm.monitors, {id(b): i for bs in (gm._blocks0, gm.blocks) for i, b in enumerate(bs)}))
+
+    def _check_input(self, model):
+        r"""Nothing: the whole models were looked at before"""
 
     def _part_frequency(self):
         r"""Highest element frequency at each node over the blocks of all processes, for contacts whose stiffness follows the increment: their
@@ -2162,6 +2170,9 @@ class _View(CrashSolver):
     r"""The whole model on the host of process 0, filled with gathered results and never stepped;
     what :class:`~crashproof.explicit.agent_output.AgentOutput` and the probes read"""
 
+    def _check_input(self, model):
+        r"""Nothing: the whole models were looked at before"""
+
     def __init__(self, s):
         m = copy.copy(s.global_model)
         mats = copy.deepcopy([getattr(b, 'material', None) for b in m.blocks])
@@ -2258,7 +2269,7 @@ class DistributedOutput:
     def _sync(self, full):
         r"""Fill the view of process 0 (collective)"""
         s, v = self.s, self.view
-        E = s.energies()
+        E = self._E = s.energies()                             # the same in every process
         nd = s.gather_nodal(_NODAL) if full else None
         el = s.gather_elements(None if full else ('active',))
         if v is None:
@@ -2325,13 +2336,22 @@ class DistributedOutput:
             self.view.inc = inc
         if self.out is not None:
             self.out.after_step(self.view)
+        if hist or frame:
+            self._check()
+
+    def _check(self):
+        r"""Stop all processes when the energies of the model, which every process has, are not finite"""
+        if not all(np.isfinite(v) for v in self._E.values()):
+            check_energies(self._E, float(self.s.t), self.s.inc)
 
     def close(self):
         r"""Last history row and frame, ``summary.json`` (collective); the summary in process 0"""
         self._sync(True)
         if self in self.s.model.monitors:
             self.s.model.monitors.remove(self)
-        return self.out.close() if self.out is not None else None
+        out = self.out.close() if self.out is not None else None
+        self._check()
+        return out
 
     def run(self, T=None):
         r"""Run the solver with the output

@@ -93,6 +93,10 @@ that turn together are strained. In built-up structures the ties also meet: a fr
 without it), holds a node that is tied twice by :class:`~crashproof.explicit.tie_groups.TiePenalty` at its second main surface, and
 :class:`~crashproof.explicit.tie_groups.TiedPairs` leaves the joined nodes and segments out of a general contact. The Abaqus reader uses all three.
 
+**Shells tied on solids.** Solid nodes have no rotations, and the offset of the shell nodes turns with the solid only in ties surface to surface without rotations (``average`` with
+``free_rotation=True``; ``TYPE=SURFACE TO SURFACE, NO ROTATION``). In the other three types (node to surface with and without rotations, surface to surface with them) it stays fixed in
+space: after a rigid turn of 0.5 rad with an offset of 1 mm the shell nodes are 0.28 mm out of place.
+
 **Where a tie without rotations is pinned.** Two shells whose rotations are free are joined by a pin. Its place on the offset between them divides the moment of the force: at the
 secondary node all of it goes to the main shell, at the face of the main shell the secondary shell gets the rest. Abaqus takes the face by default for ties node to surface, and so does the reader
 (``face`` of :class:`~crashproof.explicit.tied.TiedType2`, half the thickness of the main shell). It decides how a thin clip folds beside its rivet line: with the pin at the node a clip
