@@ -32,6 +32,8 @@ sys.path.insert(0, HERE)
 import rad_decks  # noqa: E402
 
 END = dict(qeph_el=.9, qeph_pl=.9, qbat_el=.6, qbat_pl=.6, hex_el=.4, hex_pl=.4, hex1_pl=.4, tet_pl=.5, tet10_pl=.15, laminate=.5, contact7=.5, contact25=.5, ties=.6)
+CAUSES = dict(qeph_lin=.9, qbat_lin=.6, qeph_radial=.9)                    # only when they are named
+END.update(CAUSES)
 WINDOW = (1 / 3, .9)
 S4 = {'qbat_el': 's4_el', 'qbat_pl': 's4_pl'}                       # Abaqus deck of the cases that the reader of Radioss decks refuses
 TWIN = dict(S4, hex_el='hex_el', hex_pl='hex_pl', qeph_el='s4r_el', qeph_pl='s4r_pl', tet_pl='tet_pl', tet10_pl='tet10_pl')      # for crashproof+abaqus
@@ -183,10 +185,10 @@ def main(argv=None):
     p.add_argument('--radioss', help='folder of the OpenRadioss release')
     p.add_argument('--prefix', default='', help='command in front of its programs')
     p.add_argument('--mpirun', default='')
-    p.add_argument('--free', action='store_true', help='do not bind the OpenMP threads of OpenRadioss to their cores')
+    p.add_argument('--free', action='store_true', help='do not bind the OpenMP threads to their cores')
     p.add_argument('--work', default=None, help='folder of the runs, kept (default: a new temporary one)')
     p.add_argument('--prepare', action='store_true', help='write the decks and run the starter only; several of these may run side by side, before the timings')
-    p.add_argument('--cases', nargs='+', default=list(END))
+    p.add_argument('--cases', nargs='+', default=[c for c in END if c not in CAUSES])
     p.add_argument('--threads', nargs='+', type=int, default=[8, 1])
     p.add_argument('--repeat', type=int, default=3)
     p.add_argument('--codes', nargs='+', default=['or-dp', 'or-sp', 'crashproof'])
@@ -215,7 +217,7 @@ def main(argv=None):
                                 rad_decks.abq.write(folder, twin, END[case]) if twin else rad_decks.write(folder, case, END[case])
                             if a.prepare:
                                 continue
-                            env = dict(os.environ, PYTHONPATH=ROOT, OMP_NUM_THREADS=str(k), KMP_AFFINITY='none')
+                            env = dict(os.environ, PYTHONPATH=ROOT, OMP_NUM_THREADS=str(k), **({} if a.free else dict(OMP_PROC_BIND='close', OMP_PLACES='threads')))
                             cmd = ['taskset', '-c', cores, sys.executable, os.path.abspath(__file__), a.out, '--one', case, '--deck', deck, '--threads', str(k)]
                             cmd += ['--scale', code.split('@')[1]] if '@' in code else []
                             r = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
@@ -226,7 +228,7 @@ def main(argv=None):
                     except Exception as e:
                         print('%-9s %-12s %d FAILED %s' % (case, code, k, e), flush=True)
                         continue
-                    q = dict(case=case, code=code + ('+free' if a.free and code.startswith('or') else ''), threads=k, rep=rep, load=load, busy=round(others, 2), socket=round(socket, 2), **q)
+                    q = dict(case=case, code=code + ('+free' if a.free else ''), threads=k, rep=rep, load=load, busy=round(others, 2), socket=round(socket, 2), **q)
                     with open(a.out, 'a') as f:
                         f.write(json.dumps(q) + '\n')
                     print('%-9s %-12s %d threads %8.3f ms %5d increments of %.4g, busy %.2f load %.1f' % (case, q['code'], k, q['ms'], q['n'], q['dt'], others, load), flush=True)

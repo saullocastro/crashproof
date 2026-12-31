@@ -10,6 +10,7 @@ Abaqus decks. Formulations (``PAIRS`` names what is compared with what):
 - ``laminate``: 10,000 shells of eight plies, ``/MAT/COMPSH`` (law 25), ``/PROP/SH_COMP``
 - ``contact7``, ``contact25``: five pairs of sheets of 4,000 shells, pressed together by constant forces, self-contact of all with ``TYPE7`` or ``TYPE25``
   (not the pile of ten sheets of the Abaqus case: there crashproof creates energy with ``TYPE25``, see ``pile.py``)
+- ``qeph_lin``, ``qbat_lin``, ``qeph_radial``: the plastic shells with a hardening exponent of 1, or with ``Iplas = 2`` (causes, not in the tables)
 - ``ties``: two sheets of 20,000 shells, one tied on the other with its whole face (``TYPE2``, ``Spotflag = 4``)
 
 The start velocity differs from node to node (``/INIVEL/NODE``), a keyword that the reader of crashproof does not map: it stands in
@@ -73,10 +74,10 @@ class RadDeck:
         return '\n'.join(L + ['#include %s_vel.inc' % self.name, '/END']) + '\n'
 
 
-def alu(plastic):
+def alu(plastic, n=JC[2]):
     if not plastic:
         return ['/MAT/ELAST/1', 'alu', f20(RHO), f20(E, NU)]
-    return ['/MAT/PLAS_JOHNS/1', 'alu', f20(RHO), f20(E, NU) + i10(0, 0), f20(*JC, 0., 0.), f20(0., 0.) + i10(0, 0) + f20(0., 0.), f20(0., 0., 0., 0., 0.)]
+    return ['/MAT/PLAS_JOHNS/1', 'alu', f20(RHO), f20(E, NU) + i10(0, 0), f20(*JC[:2], n, 0., 0.), f20(0., 0.) + i10(0, 0) + f20(0., 0.), f20(0., 0., 0., 0., 0.)]
 
 
 def compsh():
@@ -85,10 +86,10 @@ def compsh():
             f20(0., 0.) + i10(0) + ' ' * 10 + f20(0.), f20(0., 1., 0.), f20(2., .06, 1.2, .2, 0.), f20(.09, .09, 0., 0.) + i10(0), f20(0., 0., 0.), i10(0) + f20(0.)]
 
 
-def shell_prop(ishell, t=1.6):
-    # 5 points, Ithick 1, Iplas 1: the thickness follows the strain, iterative return
+def shell_prop(ishell, t=1.6, iplas=1):
+    # 5 points, Ithick 1, Iplas 1: the thickness follows the strain, return with three Newton iterations
     return lambda k: ['/PROP/SHELL/%d' % k, 'shell', i10(ishell, 0, 0, 0, 0) + ' ' * 10 + f20(0.), f20(0., 0., 0., 0., 0.),
-                      i10(5) + ' ' * 10 + f20(t, 0.) + ' ' * 10 + i10(1, 1, 0)]
+                      i10(5) + ' ' * 10 + f20(t, 0.) + ' ' * 10 + i10(1, iplas, 0)]
 
 
 def comp_prop(k):
@@ -101,10 +102,10 @@ def solid_prop(isolid):
     return lambda k: ['/PROP/SOLID/%d' % k, 'solid', i10(isolid, 0, 0, 0, 1000, 0, 1000, 0) + f20(0.), f20(0., 0., 0., 0., 0.), f20(0., 0., 0., 0., 0.), i10(0, 0, 0)]
 
 
-def shells(name, ishell, plastic, nx=200, ny=200, rate=.03):
-    d = RadDeck(name, alu(plastic))
+def shells(name, ishell, plastic, nx=200, ny=200, rate=.03, n=JC[2], iplas=1):
+    d = RadDeck(name, alu(plastic, n))
     X, conn = abq.sheet(nx, ny, 5.)
-    d.add('SHELL', X, conn, shell_prop(ishell), abq.stretch(X, rate if plastic else rate / 100, .5 if plastic else .2), plastic)
+    d.add('SHELL', X, conn, shell_prop(ishell, iplas=iplas), abq.stretch(X, rate if plastic else rate / 100, .5 if plastic else .2), plastic)
     return d, ()
 
 
@@ -167,6 +168,7 @@ def laminate(name):
 CASES = {'qeph_el': lambda n: shells(n, 24, False), 'qeph_pl': lambda n: shells(n, 24, True), 'qbat_el': lambda n: shells(n, 12, False), 'qbat_pl': lambda n: shells(n, 12, True),
          'hex_el': lambda n: solids(n, 'BRICK', 24, 36, False), 'hex_pl': lambda n: solids(n, 'BRICK', 24, 36, True), 'hex1_pl': lambda n: solids(n, 'BRICK', 1, 36, True),
          'tet_pl': lambda n: solids(n, 'TETRA4', 0, 20, True), 'tet10_pl': lambda n: solids(n, 'TETRA10', 0, 10, True),
+         'qeph_lin': lambda n: shells(n, 24, True, n=1.), 'qbat_lin': lambda n: shells(n, 12, True, n=1.), 'qeph_radial': lambda n: shells(n, 24, True, iplas=2),
          'laminate': laminate, 'contact7': lambda n: contact(n, 7), 'contact25': lambda n: contact(n, 25), 'ties': ties}
 
 
