@@ -366,6 +366,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../worked_examples.html">
     Worked examples
   </a>
@@ -713,6 +720,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../worked_examples.html">
     Worked examples
   </a>
@@ -807,6 +821,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.short_increment.html">crashproof.explicit.short_increment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.finite.html">crashproof.explicit.finite</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.joint_sum.html">crashproof.explicit.joint_sum</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
@@ -887,6 +902,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.s4_kinematics.html">crashproof.explicit.s4_kinematics</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
@@ -1038,7 +1054,8 @@ the increment: <a class="reference internal" href="crashproof.explicit.step_grap
 <dt><strong>device</strong><span class="classifier">str or torch.device</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">'cpu'</span></code>, <code class="docutils literal notranslate"><span class="pre">'cuda'</span></code> or <code class="docutils literal notranslate"><span class="pre">'cuda:1'</span></code>. A device with a number becomes the current CUDA device
 of the process, on which the compiled kernels start.</p>
 </dd>
-<dt><strong>dtype</strong><span class="classifier">torch.dtype</span></dt><dd><p>Floating-point type (<code class="docutils literal notranslate"><span class="pre">torch.float64</span></code>).</p>
+<dt><strong>dtype</strong><span class="classifier">torch.dtype</span></dt><dd><p>Floating-point type. Default <code class="docutils literal notranslate"><span class="pre">torch.float64</span></code>, which the compiled parts and <code class="docutils literal notranslate"><span class="pre">Shell3</span></code> need; the other shells can lose a run in
+<code class="docutils literal notranslate"><span class="pre">float32</span></code>.</p>
 </dd>
 <dt><strong>device_time</strong><span class="classifier">bool or None</span></dt><dd><p>Device-time mode: the time, the increment and the energies stay on the device and the
 increment runs without host synchronisation (see Notes). Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: on for CUDA
@@ -1133,6 +1150,13 @@ synchronisation per increment)</p>
 <dd><p>nodal loops compiled (fused_step.py): True or False, None: decided at the first increment. On the class: for all solvers</p>
 </dd></dl>
 
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.solver.CrashSolver.contact_energies">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">contact_energies</span></span><a class="headerlink" href="#crashproof.explicit.solver.CrashSolver.contact_energies" title="Link to this definition">#</a></dt>
+<dd><p>Energy of each contact of the model (list of floats; empty where only their sum is known: a design of a batch, a gathered model)</p>
+<p>They are read together with <a class="reference internal" href="#crashproof.explicit.solver.CrashSolver.E" title="crashproof.explicit.solver.CrashSolver.E"><code class="xref py py-attr docutils literal notranslate"><span class="pre">E</span></code></a>, in the device-time mode in the same synchronisation.</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.solver.CrashSolver.current_dt">
 <span class="sig-name descname"><span class="pre">current_dt</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.solver.CrashSolver.current_dt" title="Link to this definition">#</a></dt>
@@ -1212,6 +1236,12 @@ increment from the value without them. Sets and returns <a class="reference inte
 <dt><strong>every</strong><span class="classifier">int, optional</span></dt><dd><p>Number of increments between two calls of <code class="docutils literal notranslate"><span class="pre">callback</span></code>. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: no calls.</p>
 </dd>
 <dt><strong>callback</strong><span class="classifier">callable, optional</span></dt><dd><p>Called as <code class="docutils literal notranslate"><span class="pre">callback(solver)</span></code> at the end of every <code class="docutils literal notranslate"><span class="pre">every</span></code>-th increment.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>NotFiniteError</dt><dd><p>The energies are not finite at the end (<a class="reference internal" href="crashproof.explicit.finite.html#module-crashproof.explicit.finite" title="crashproof.explicit.finite"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.finite</span></code></a>), unless a monitor has stopped the run.</p>
 </dd>
 </dl>
 </dd>
@@ -1386,6 +1416,7 @@ written here, a torch block evaluates them; with another value the two would tak
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.CrashSolver"><code class="docutils literal notranslate"><span class="pre">CrashSolver</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.CrashSolver.E"><code class="docutils literal notranslate"><span class="pre">CrashSolver.E</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.CrashSolver.compiled_step"><code class="docutils literal notranslate"><span class="pre">CrashSolver.compiled_step</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.CrashSolver.contact_energies"><code class="docutils literal notranslate"><span class="pre">CrashSolver.contact_energies</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.CrashSolver.current_dt"><code class="docutils literal notranslate"><span class="pre">CrashSolver.current_dt()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.CrashSolver.device_time_support"><code class="docutils literal notranslate"><span class="pre">CrashSolver.device_time_support()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.solver.CrashSolver.drop_dt"><code class="docutils literal notranslate"><span class="pre">CrashSolver.drop_dt()</span></code></a></li>

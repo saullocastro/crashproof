@@ -365,6 +365,13 @@
 </li>
 
 
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
 <li class=" current active">
   <a class="nav-link dropdown-item nav-internal" href="../worked_examples.html">
     Worked examples
@@ -712,6 +719,13 @@
 </li>
 
 
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="../performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
 <li class="nav-item current active">
   <a class="nav-link nav-internal" href="../worked_examples.html">
     Worked examples
@@ -805,6 +819,7 @@
 <li class="toctree-l1"><a class="reference internal" href="ex_single_hex_tension.html">One hexahedron in tension: Johnson-Cook plasticity against the closed form</a></li>
 <li class="toctree-l1"><a class="reference internal" href="ex_taylor_bar.html">Taylor bar: impact of an OFHC copper cylinder</a></li>
 <li class="toctree-l1"><a class="reference internal" href="ex_cantilever_shell_dynamic.html">Shell cantilever under a suddenly applied tip load</a></li>
+<li class="toctree-l1"><a class="reference internal" href="ex_s4_given_motion.html">One S4 shell on a given motion, against Abaqus/Explicit</a></li>
 <li class="toctree-l1"><a class="reference internal" href="ex_radioss_deck_tube_crush.html">A crash tube from an OpenRadioss deck, with output for agents</a></li>
 <li class="toctree-l1"><a class="reference internal" href="ex_abaqus_deck.html">An Abaqus/Explicit deck: rigid cap on a steel plate</a></li>
 <li class="toctree-l1"><a class="reference internal" href="ex_design_checks.html">Design checks of a composite cantilever panel</a></li>
@@ -1177,6 +1192,60 @@ run time of the notebook: 376 s, 4 threads
 </div>
 </div>
 </section>
+<section id="node-to-surface-surface-to-surface">
+<h2>Node to surface, surface to surface<a class="headerlink" href="#node-to-surface-surface-to-surface" title="Link to this heading">#</a></h2>
+<p>The tie above is node to surface: each tied node follows the point of the plate below it. <code class="docutils literal notranslate"><span class="pre">*TIE,</span> <span class="pre">TYPE=SURFACE</span> <span class="pre">TO</span> <span class="pre">SURFACE</span></code> of an Abaqus deck becomes
+an average over the faces around the node (<a class="reference internal" href="../constraints.html"><span class="std std-doc">constraints</span></a>). <code class="docutils literal notranslate"><span class="pre">surface_average</span></code> gives its weights. Here a strip of 14 mm elements lies over a strip
+of 10 mm elements, and the main surface moves with a kink: node to surface copies the kink only where a node lies on it, the average spreads it. Both follow a linear motion exactly.</p>
+<div class="cell docutils container">
+<div class="cell_input docutils container">
+<div class="highlight-ipython3 notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.tie_groups</span><span class="w"> </span><span class="kn">import</span> <span class="n">surface_average</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.tied</span><span class="w"> </span><span class="kn">import</span> <span class="n">project_nodes</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">strip</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">z</span><span class="p">,</span> <span class="n">first</span><span class="p">):</span>
+    <span class="n">X</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([(</span><span class="n">a</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">z</span><span class="p">)</span> <span class="k">for</span> <span class="n">y</span> <span class="ow">in</span> <span class="p">(</span><span class="mf">0.</span><span class="p">,</span> <span class="mf">20.</span><span class="p">)</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">x</span><span class="p">])</span>
+    <span class="n">n</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">x</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">X</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([[</span><span class="n">i</span><span class="p">,</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">i</span> <span class="o">+</span> <span class="mi">1</span> <span class="o">+</span> <span class="n">n</span><span class="p">,</span> <span class="n">i</span> <span class="o">+</span> <span class="n">n</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)])</span> <span class="o">+</span> <span class="n">first</span>
+
+
+<span class="n">Xm</span><span class="p">,</span> <span class="n">main</span> <span class="o">=</span> <span class="n">strip</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mf">0.</span><span class="p">,</span> <span class="mf">91.</span><span class="p">,</span> <span class="mf">10.</span><span class="p">),</span> <span class="mf">0.</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+<span class="n">Xs</span><span class="p">,</span> <span class="n">secondary</span> <span class="o">=</span> <span class="n">strip</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mf">10.</span><span class="p">,</span> <span class="mf">81.</span><span class="p">,</span> <span class="mf">14.</span><span class="p">),</span> <span class="mf">1.5</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">Xm</span><span class="p">))</span>
+<span class="n">nodes</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="p">(</span><span class="n">j</span><span class="p">,</span> <span class="n">H</span><span class="p">)</span> <span class="o">=</span> <span class="n">surface_average</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">vstack</span><span class="p">([</span><span class="n">Xm</span><span class="p">,</span> <span class="n">Xs</span><span class="p">]),</span> <span class="n">secondary</span><span class="p">,</span> <span class="n">main</span><span class="p">,</span> <span class="n">tolerance</span><span class="o">=</span><span class="mf">2.</span><span class="p">)</span>
+<span class="n">seg</span><span class="p">,</span> <span class="n">N</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">project_nodes</span><span class="p">(</span><span class="n">Xs</span><span class="p">,</span> <span class="n">Xm</span><span class="p">,</span> <span class="n">main</span><span class="p">,</span> <span class="mf">2.</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'sum of the weights 1 within </span><span class="si">%.0e</span><span class="s1">; smallest weight </span><span class="si">%.2f</span><span class="s1">'</span> <span class="o">%</span> <span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">H</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">(),</span> <span class="n">H</span><span class="o">.</span><span class="n">min</span><span class="p">()))</span>
+<span class="nb">print</span><span class="p">(</span><span class="s1">'    x   motion below  node to surface  surface to surface'</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">u</span> <span class="ow">in</span> <span class="p">((</span><span class="s1">'linear'</span><span class="p">,</span> <span class="mf">0.01</span> <span class="o">*</span> <span class="n">Xm</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]),</span> <span class="p">(</span><span class="s1">'kink at x = 40'</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">maximum</span><span class="p">(</span><span class="mf">0.</span><span class="p">,</span> <span class="mf">0.01</span> <span class="o">*</span> <span class="p">(</span><span class="n">Xm</span><span class="p">[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="mf">40.</span><span class="p">)))):</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">Xs</span><span class="p">)</span> <span class="o">//</span> <span class="mi">2</span><span class="p">):</span>
+        <span class="n">x</span> <span class="o">=</span> <span class="n">Xs</span><span class="p">[</span><span class="n">a</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span>
+        <span class="n">exact</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">interp</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">Xm</span><span class="p">[:</span><span class="mi">10</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">u</span><span class="p">[:</span><span class="mi">10</span><span class="p">])</span>
+        <span class="nb">print</span><span class="p">(</span><span class="s1">'</span><span class="si">%5.0f</span><span class="s1"> </span><span class="si">%12.4f</span><span class="s1"> </span><span class="si">%16.4f</span><span class="s1"> </span><span class="si">%19.4f</span><span class="s1">'</span> <span class="o">%</span> <span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">exact</span><span class="p">,</span> <span class="n">N</span><span class="p">[</span><span class="n">a</span><span class="p">]</span> <span class="o">@</span> <span class="n">u</span><span class="p">[</span><span class="n">main</span><span class="p">[</span><span class="n">seg</span><span class="p">[</span><span class="n">a</span><span class="p">]]],</span> <span class="n">H</span><span class="p">[</span><span class="n">a</span><span class="p">]</span> <span class="o">@</span> <span class="n">u</span><span class="p">[</span><span class="n">j</span><span class="p">[</span><span class="n">a</span><span class="p">]]))</span>
+</pre></div>
+</div>
+</div>
+<div class="cell_output docutils container">
+<div class="output stream highlight-myst-ansi notranslate"><div class="highlight"><pre><span></span>sum of the weights 1 within 2e-16; smallest weight -0.10
+    x   motion below  node to surface  surface to surface
+linear
+   10       0.1000           0.1000              0.1000
+   24       0.2400           0.2400              0.2400
+   38       0.3800           0.3800              0.3800
+   52       0.5200           0.5200              0.5200
+   66       0.6600           0.6600              0.6600
+   80       0.8000           0.8000              0.8000
+kink at x = 40
+   10       0.0000           0.0000              0.0000
+   24       0.0000           0.0000              0.0000
+   38       0.0000           0.0000             -0.0073
+   52       0.1200           0.1200              0.1188
+   66       0.2600           0.2600              0.2600
+   80       0.4000           0.4000              0.4000
+</pre></div>
+</div>
+</div>
+</div>
+</section>
 <section id="reading-the-energy-balance">
 <h2>Reading the energy balance<a class="headerlink" href="#reading-the-energy-balance" title="Link to this heading">#</a></h2>
 <ul class="simple">
@@ -1249,6 +1318,7 @@ plate with a concentrated load at the centre (coefficient 0.00560 for the square
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#part-1-elastic-impact">Part 1: elastic impact</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#part-2-plastic-impact-with-a-tied-doubler">Part 2: plastic impact with a tied doubler</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#checks-of-the-tie">Checks of the tie</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#node-to-surface-surface-to-surface">Node to surface, surface to surface</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#reading-the-energy-balance">Reading the energy balance</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#reference">Reference</a></li>
 </ul>

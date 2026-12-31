@@ -366,6 +366,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="worked_examples.html">
     Worked examples
   </a>
@@ -713,6 +720,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="worked_examples.html">
     Worked examples
   </a>
@@ -948,10 +962,19 @@ that turn together are strained. In built-up structures the ties also meet: a fr
 <a class="reference internal" href="_autosummary/crashproof.explicit.tie_groups.html#crashproof.explicit.tie_groups.group_ties" title="crashproof.explicit.tie_groups.group_ties"><code class="xref py py-func docutils literal notranslate"><span class="pre">group_ties()</span></code></a> orders such ties in levels (<code class="docutils literal notranslate"><span class="pre">chain=True</span></code>: the refusal above is for ties that stand in the model
 without it), holds a node that is tied twice by <a class="reference internal" href="_autosummary/crashproof.explicit.tie_groups.html#crashproof.explicit.tie_groups.TiePenalty" title="crashproof.explicit.tie_groups.TiePenalty"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiePenalty</span></code></a> at its second main surface, and
 <a class="reference internal" href="_autosummary/crashproof.explicit.tie_groups.html#crashproof.explicit.tie_groups.TiedPairs" title="crashproof.explicit.tie_groups.TiedPairs"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedPairs</span></code></a> leaves the joined nodes and segments out of a general contact. The Abaqus reader uses all three.</p>
+<p><strong>Shells tied on solids.</strong> Solid nodes have no rotations, and the offset of the shell nodes turns with the solid only in ties surface to surface without rotations (<code class="docutils literal notranslate"><span class="pre">average</span></code> with
+<code class="docutils literal notranslate"><span class="pre">free_rotation=True</span></code>; <code class="docutils literal notranslate"><span class="pre">TYPE=SURFACE</span> <span class="pre">TO</span> <span class="pre">SURFACE,</span> <span class="pre">NO</span> <span class="pre">ROTATION</span></code>). In the other three types (node to surface with and without rotations, surface to surface with them) it stays fixed in
+space: after a rigid turn of 0.5 rad with an offset of 1 mm the shell nodes are 0.28 mm out of place.</p>
 <p><strong>Where a tie without rotations is pinned.</strong> Two shells whose rotations are free are joined by a pin. Its place on the offset between them divides the moment of the force: at the
-secondary node all of it goes to the main shell, at the face of the main shell the secondary shell gets the rest. Abaqus takes the face by default, and so does the reader
+secondary node all of it goes to the main shell, at the face of the main shell the secondary shell gets the rest. Abaqus takes the face by default for ties node to surface, and so does the reader
 (<code class="docutils literal notranslate"><span class="pre">face</span></code> of <a class="reference internal" href="_autosummary/crashproof.explicit.tied.html#crashproof.explicit.tied.TiedType2" title="crashproof.explicit.tied.TiedType2"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedType2</span></code></a>, half the thickness of the main shell). It decides how a thin clip folds beside its rivet line: with the pin at the node a clip
 0.5 thick took 91 J in 1 ms, at the face 137 J, in Abaqus 139 J.</p>
+<p><strong>Ties surface to surface.</strong> With <code class="docutils literal notranslate"><span class="pre">average</span></code> of <a class="reference internal" href="_autosummary/crashproof.explicit.tied.html#crashproof.explicit.tied.TiedType2" title="crashproof.explicit.tied.TiedType2"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedType2</span></code></a> a secondary node follows many main nodes, <span class="math notranslate nohighlight">\(v_s = \sum_j H_j v_j\)</span>, with the weights of
+<a class="reference internal" href="_autosummary/crashproof.explicit.tie_groups.html#crashproof.explicit.tie_groups.surface_average" title="crashproof.explicit.tie_groups.surface_average"><code class="xref py py-func docutils literal notranslate"><span class="pre">surface_average()</span></code></a>: on each secondary face the motion of the main surface is projected on the shape functions of that face (dual functions, so each node
+gets its own average, without a system of equations), and the faces around a node are weighted with their areas. The weights sum to 1 and give a linear field exactly. Some of them are negative, so the masses are shared by
+<span class="math notranslate nohighlight">\(|H_j|\)</span>, scaled to the mass of the node; <code class="docutils literal notranslate"><span class="pre">add_mass</span></code> leaves out the scaling, as Abaqus does. With free rotations the pin is at the reference surface of the main shell: <span class="math notranslate nohighlight">\(v_s = \sum_j H_j v_j + \omega_s \times d\)</span>.
+The Abaqus 2021 Constraints Guide (“Mesh tie constraints”) describes an average over a region around the node, and that it can add a little mass. It does not give the weights. They, the mass and the pin are observed: 31 stored scenes
+within 1e-6 (<code class="docutils literal notranslate"><span class="pre">verif/crash/tie_average</span></code>).</p>
 <p><strong>TYPE2 with rupture</strong> (<code class="docutils literal notranslate"><span class="pre">Spotflag</span></code> 20-22, glue and spot welds with
 failure): <a class="reference internal" href="_autosummary/crashproof.explicit.tied_rupture.html#crashproof.explicit.tied_rupture.TiedType2Rupture" title="crashproof.explicit.tied_rupture.TiedType2Rupture"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedType2Rupture</span></code></a>, a block
 of penalty ties between each secondary node and its projection, with the law

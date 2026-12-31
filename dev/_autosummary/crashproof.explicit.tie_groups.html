@@ -366,6 +366,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../worked_examples.html">
     Worked examples
   </a>
@@ -713,6 +720,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../worked_examples.html">
     Worked examples
   </a>
@@ -807,6 +821,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.short_increment.html">crashproof.explicit.short_increment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.finite.html">crashproof.explicit.finite</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.joint_sum.html">crashproof.explicit.joint_sum</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
@@ -887,6 +902,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.s4_kinematics.html">crashproof.explicit.s4_kinematics</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
@@ -1004,7 +1020,7 @@ and further ties of a node, and <a class="reference internal" href="#crashproof.
 </section>
 <dl class="py class">
 <dt class="sig sig-object py" id="crashproof.explicit.tie_groups.TiePenalty">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.tie_groups.</span></span><span class="sig-name descname"><span class="pre">TiePenalty</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">secondary</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">main</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">k</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'tie</span> <span class="pre">penalty'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tie_groups.TiePenalty" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.tie_groups.</span></span><span class="sig-name descname"><span class="pre">TiePenalty</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">secondary</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">main</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">k</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'tie</span> <span class="pre">penalty'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">average</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tie_groups.TiePenalty" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
 <p>Penalty tie of nodes to given segments, for nodes that a kinematic tie holds already</p>
 <p>A block of <code class="docutils literal notranslate"><span class="pre">model.blocks</span></code> with springs between each secondary node and the point that moves with its segment.</p>
@@ -1018,6 +1034,8 @@ and further ties of a node, and <a class="reference internal" href="#crashproof.
 <dt><strong>k</strong><span class="classifier">float</span></dt><dd><p>Stiffness of one tie, force per length.</p>
 </dd>
 <dt><strong>name</strong><span class="classifier">str, optional</span></dt><dd><p>Label.</p>
+</dd>
+<dt><strong>average</strong><span class="classifier">(nodes, weights), optional</span></dt><dd><p>Main nodes (ns, k) and weights (ns, k) in place of the shape functions of <code class="docutils literal notranslate"><span class="pre">main</span></code>, see <a class="reference internal" href="#crashproof.explicit.tie_groups.surface_average" title="crashproof.explicit.tie_groups.surface_average"><code class="xref py py-func docutils literal notranslate"><span class="pre">surface_average()</span></code></a>.</p>
 </dd>
 </dl>
 </dd>
@@ -1179,6 +1197,55 @@ corrections for the moments and inertias of the others.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.tie_groups.surface_average">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.tie_groups.</span></span><span class="sig-name descname"><span class="pre">surface_average</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">X</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">secondary</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">main</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tolerance</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">thickness</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">angle</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">30.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">secondary_thickness</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tie_groups.surface_average" title="Link to this definition">#</a></dt>
+<dd><p>Tie surface to surface of Abaqus/Explicit: the tied nodes, and their main nodes with weights</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>X</strong><span class="classifier">(nn, 3) array</span></dt><dd><p>Initial coordinates of all nodes.</p>
+</dd>
+<dt><strong>secondary, main</strong><span class="classifier">(n, 4) int arrays</span></dt><dd><p>Segments of the two surfaces; a triangle repeats its third node.</p>
+</dd>
+<dt><strong>tolerance</strong><span class="classifier">float</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">POSITION</span> <span class="pre">TOLERANCE</span></code>, length.</p>
+</dd>
+<dt><strong>thickness</strong><span class="classifier">float or (n,) array, optional</span></dt><dd><p>Half the sum of the shell thicknesses of the two surfaces, one number or one for each main segment: the tolerance counts between their outer sides. Default 0.</p>
+</dd>
+<dt><strong>angle</strong><span class="classifier">float, optional</span></dt><dd><p>Largest angle between a secondary face and the main face, degrees. Default 30.</p>
+</dd>
+<dt><strong>secondary_thickness</strong><span class="classifier">float or (n,) array, optional</span></dt><dd><p>More of the same for each secondary segment, where that side has shells of different thickness: added to <code class="docutils literal notranslate"><span class="pre">thickness</span></code>. Default 0.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>nodes</strong><span class="classifier">(ns,) int array</span></dt><dd><p>Tied nodes.</p>
+</dd>
+<dt><strong>segments</strong><span class="classifier">(ns, 4) int array</span></dt><dd><p>The closest main segment of each.</p>
+</dd>
+<dt><strong>average</strong><span class="classifier">(main nodes, weights), (ns, k) arrays</span></dt><dd><p>For <code class="docutils literal notranslate"><span class="pre">average</span></code> of <a class="reference internal" href="crashproof.explicit.tied.html#crashproof.explicit.tied.TiedType2" title="crashproof.explicit.tied.TiedType2"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedType2</span></code></a>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>Each secondary face <span class="math notranslate nohighlight">\(e\)</span> has points <span class="math notranslate nohighlight">\(q\)</span> of equal weight in its parametric square or triangle (7 x 7, or 28; <span class="math notranslate nohighlight">\(w_q\)</span> is that weight times the Jacobian). A point is projected
+along the normal of the face on the main surface; it is left out if it finds no main face within tolerance and angle. With the shape functions <span class="math notranslate nohighlight">\(N_i\)</span> of the face and the points that are left,</p>
+<div class="math notranslate nohighlight">
+\[D_i^e = \sum_q w_q N_i(q), \quad M_{ij}^e = \sum_q w_q N_i N_j, \quad \psi_i = D_i^e \sum_j (M^e)^{-1}_{ij} N_j, \quad
+u_i = \frac{\sum_e \sum_q w_q \psi_i(q)\, u_{main}(q)}{\sum_e D_i^e} .\]</div>
+<p><span class="math notranslate nohighlight">\(\psi_i\)</span> are the dual shape functions of the mortar method (Wohlmuth 2000): <span class="math notranslate nohighlight">\(\sum_q w_q \psi_i N_j = \delta_{ij} D_i\)</span>. So every condition has one secondary node only, a motion that is linear over
+the faces is transferred exactly, and some weights are negative. A face counts for a node if a point in the quarter of the node finds the main surface and the points that are left
+determine the dual functions (at least two rows in both directions). A node without such a face is tied by the shape functions at its own projection if it lies over the main surface within the
+tolerance, else not at all.</p>
+<p>Abaqus gives neither the points nor the functions. The Constraints Guide 2021 (“Mesh tie constraints”) says that the condition is an average over a finite region around one
+secondary node, that distances are measured along the secondary normal between the outer sides, and names the 30 degrees. The rest was found from small runs of Abaqus/Explicit 2021, and predicts others within
+1e-6 (<code class="docutils literal notranslate"><span class="pre">verif/crash/tie_average</span></code>).</p>
+<p class="rubric">References</p>
+<p>Wohlmuth, B.I. (2000). A mortar finite element method using dual spaces for the Lagrange multiplier. SIAM Journal on Numerical Analysis 38, 989-1012.</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="crashproof.explicit.tie_groups.surface_pairs">
 <span class="sig-prename descclassname"><span class="pre">crashproof.explicit.tie_groups.</span></span><span class="sig-name descname"><span class="pre">surface_pairs</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">X</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">secondary</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">main</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tolerance</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tie_groups.surface_pairs" title="Link to this definition">#</a></dt>
 <dd><p>Nodes that a tie surface to surface of Abaqus/Explicit holds, and their main segments</p>
@@ -1273,6 +1340,7 @@ nine ties, 56,455 nodes: it gives seven of the lists exactly, and misses 25 node
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tie_groups.group_ties"><code class="docutils literal notranslate"><span class="pre">group_ties()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tie_groups.surface_average"><code class="docutils literal notranslate"><span class="pre">surface_average()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tie_groups.surface_pairs"><code class="docutils literal notranslate"><span class="pre">surface_pairs()</span></code></a></li>
 </ul>
   </nav></div>

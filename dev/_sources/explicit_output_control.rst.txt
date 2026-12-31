@@ -89,7 +89,7 @@ by the solver, the model and their objects, so a new feature is saved
 without changes of the restart code. A continued run equals the
 uninterrupted one bit for bit on the same device and build.
 :class:`~crashproof.explicit.restart.RestartWriter` writes restart files at
-intervals during a run.
+intervals during a run. A state whose energies are not finite is not written: the run ends with an error, and the last good file stays.
 
 The kernels of the compiled blocks and contacts keep the addresses of their
 state, so :func:`~crashproof.explicit.restart.load_restart` copies the restored

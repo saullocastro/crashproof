@@ -330,7 +330,7 @@ to between 6e-7 and 2e-5 in the default mode alone, with or without damping.
 Vector loops and nodal loops of the CPU
 ---------------------------------------
 
-On the CPU five parts of the increment have loops of their own besides the kernels that are shared with CUDA. They need no switch.
+On the CPU six parts of the increment have loops of their own besides the kernels that are shared with CUDA. They need no switch.
 
 - **Nodes** (:mod:`~crashproof.explicit.fused_step`, ``csrc/fex_step_cpu.cpp``). A model with compiled parts moves its nodes, applies the prescribed
   motions and adds the energies of the nodes in five compiled loops in place of some forty torch operations. The motion is the
@@ -350,6 +350,10 @@ On the CPU five parts of the increment have loops of their own besides the kerne
   not started are left out. The other ply materials run one ply at a time.
 
 - **Contacts** (:mod:`~crashproof.explicit.near_contact`). TYPE25, TYPE24 and the contact between edges look only at the pairs that can touch: :ref:`compiled-near-pairs`.
+- **Shared capacity of the nodes** (``csrc/fex_contact_share.h``). The contact whose stiffness follows the increment
+  (:mod:`~crashproof.explicit.increment_penalty`) evaluates its pairs in contact and their energy balance in two loops over these pairs. The loads are added at the nodes by one
+  thread in the order of the pairs, so the number of threads changes no bit. The torch path is the reference and what CUDA runs. On the F-28 section with 500 pairs in contact the loops take 0.4 ms of an increment,
+  the torch operations before them took 4.5 ms (8 threads).
 
 The instruction set is chosen at run time, the best of AVX-512, AVX2 and the basic one of the processor; the attribute ``isa`` of a block shows and sets it. All give
 the same bits, and the loops for one element (``isa = 'scalar'``, what CUDA compiles) the same to round-off (``tests/test_vector_loops.py``).
@@ -498,7 +502,7 @@ damaged moduli (``set_dt_delete(damaged=True)``) stays in torch. Both are checke
 .. _compiled-shell4fi:
 
 The fully integrated shell :class:`~crashproof.explicit.shell4fi.Shell4FI` (``S4`` of Abaqus decks) has a kernel of its own,
-``csrc/fex_shell_fi.h``, for the elastic and the J2 materials (Johnson-Cook, tabulated, heated, alone or in a FailureMaterial) with 1
+``csrc/fex_shell_fi.h`` (with ``kinematics='s4'`` the strains and forces of ``csrc/fex_shell_fi_s4.h``), for the elastic and the J2 materials (Johnson-Cook, tabulated, heated, alone or in a FailureMaterial) with 1
 to 15 points through the thickness. Layered sections and anisotropic sheets on it stay in torch with the reason. On the CPU each thread
 works on 2, 4 or 8 elements at a time, as the vector registers of the processor allow; the choice is made at run time and changes
 no bit of the result. Time per element, increment and thread, in microseconds, 5 points through the thickness, Johnson-Cook

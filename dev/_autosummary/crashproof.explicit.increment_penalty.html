@@ -366,6 +366,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../worked_examples.html">
     Worked examples
   </a>
@@ -713,6 +720,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../worked_examples.html">
     Worked examples
   </a>
@@ -807,6 +821,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.short_increment.html">crashproof.explicit.short_increment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.finite.html">crashproof.explicit.finite</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.joint_sum.html">crashproof.explicit.joint_sum</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
@@ -887,6 +902,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.s4_kinematics.html">crashproof.explicit.s4_kinematics</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
@@ -1000,38 +1016,65 @@
 <code class="docutils literal notranslate"><span class="pre">increment_penalty=True</span></code>; the reader of Abaqus decks sets both. Decks of Radioss and models made by hand keep their own rules.</p>
 <section id="notes">
 <h2>Notes<a class="headerlink" href="#notes" title="Link to this heading">#</a></h2>
-<p><strong>Capacity of a node.</strong> A node of mass <span class="math notranslate nohighlight">\(m\)</span>, whose stiffest element has the highest frequency <span class="math notranslate nohighlight">\(\omega\)</span>, takes in the increment <span class="math notranslate nohighlight">\(\Delta t\)</span> at most</p>
+<p><strong>Allowed eigenvalue.</strong> A pair may raise the highest eigenvalue <span class="math notranslate nohighlight">\(\omega^2\)</span> at its nodes up to</p>
 <div class="math notranslate nohighlight">
-\[c = \frac{m}{\Delta t^2} \max\left(\kappa_0 \frac{1 - a\beta}{1 - a\beta/2},\; \varphi\beta\right), \qquad \beta = \omega^2 \Delta t^2,\]</div>
-<p>with <span class="math notranslate nohighlight">\(\kappa_0 = 0.3788\)</span>, <span class="math notranslate nohighlight">\(a = 1.4235\)</span>, <span class="math notranslate nohighlight">\(\varphi = 0.0989\)</span>; the first term counts up to <span class="math notranslate nohighlight">\(a\beta = 1\)</span>. A node far from the limit of its elements gets <span class="math notranslate nohighlight">\(0.38\,m/\Delta t^2\)</span>
-(a rebound takes five increments), a node of the element that sets the increment about <span class="math notranslate nohighlight">\(0.3\,m/\Delta t^2\)</span>, and the least is a tenth of the membrane stiffness.</p>
-<p><strong>Pair.</strong> The smaller of the capacity of the secondary node and that of the main face (harmonic mean over its nodes); for two edges the smaller of the
-two. The place on the face or the edge does not matter.</p>
-<p><strong>Several pairs at a node</strong> share its capacity: with the load <span class="math notranslate nohighlight">\(S_j = \sum_i w_{ij} k_i / c_j\)</span> of each node, a pair takes <span class="math notranslate nohighlight">\(k_i / \max(1, S)\)</span>, <span class="math notranslate nohighlight">\(S\)</span> the larger of the load
-of its secondary node and the mean load of its main nodes with the weights <span class="math notranslate nohighlight">\(w\)</span>. The loads are those of the increment before. The stiffness of a pair changes
-downwards only, and its penetration grows so that the stored energy stays.</p>
-<p><strong>Borders and folds</strong> (<a class="reference internal" href="crashproof.explicit.edge_contact.html#crashproof.explicit.edge_contact.EdgeContact" title="crashproof.explicit.edge_contact.EdgeContact"><code class="xref py py-class docutils literal notranslate"><span class="pre">EdgeContact</span></code></a> with <code class="docutils literal notranslate"><span class="pre">partner</span></code>) share the capacity of a node with the pairs of nodes and faces: the load
-counts both, and <span class="math notranslate nohighlight">\(S\)</span> of a pair of edges is the larger of the mean loads of its two edges at the closest points. Where two shells overlap, a border node on a face and the two borders
-beside it are the same touch, and without this it counts twice. Observed in Abaqus: with the contact of edges switched off six of seven pairs of overlapping
-plates leave each other as before (<code class="docutils literal notranslate"><span class="pre">verif/crash/contact_border/overlap.py</span></code>), and more touching nodes at a face do not make the sum stiffer.</p>
+\[\lambda = \max\left(\frac{1}{a\,\Delta t^2},\; 1.1\,\omega_{max}^2\right), \qquad a = 1.3235,\]</div>
+<p>with the increment <span class="math notranslate nohighlight">\(\Delta t\)</span> and the highest frequency <span class="math notranslate nohighlight">\(\omega_{max}\)</span> of the elements at the nodes of both sides. The first term lies far from the limit of the central differences
+(<span class="math notranslate nohighlight">\(\lambda\Delta t^2 = 4\)</span>), the second lets the element that sets the increment lose about 4.7 %.</p>
+<p><strong>Capacity of a node.</strong> An element with the frequency <span class="math notranslate nohighlight">\(\omega\)</span> acts as two masses <span class="math notranslate nohighlight">\(m\)</span> with the spring <span class="math notranslate nohighlight">\(\omega^2 m/2\)</span> between them. A second spring <span class="math notranslate nohighlight">\(k\)</span> at one of the masses gives the pair the
+eigenvalue <span class="math notranslate nohighlight">\(\lambda\)</span> if <span class="math notranslate nohighlight">\(k = m\lambda\,(1 - z)/(1 - z/2)\)</span>, <span class="math notranslate nohighlight">\(z = \omega^2/\lambda\)</span>. Half of that is the capacity,</p>
+<div class="math notranslate nohighlight">
+\[c(m, \omega, \lambda) = 0.5013\, m\,\lambda\, \frac{1 - z}{1 - z/2} .\]</div>
+<p>A node far from the limit of its elements gets <span class="math notranslate nohighlight">\(0.379\,m/\Delta t^2\)</span> (a rebound takes five increments), and a node of the stiffer side <span class="math notranslate nohighlight">\(0.0919\,m\,\omega^2\)</span> at least. The softer side of such a pair
+gets more: <span class="math notranslate nohighlight">\(\lambda\)</span> belongs to the pair.</p>
+<p><strong>Place on the face.</strong> The diagonal from the first to the third node divides a quadrilateral in two triangles. With the area coordinates <span class="math notranslate nohighlight">\(\tau_j\)</span> of the contact point in its triangle
+(on an edge the two weights) the face takes <span class="math notranslate nohighlight">\(1/\sum_j (\tau_j/c_j)\)</span>, and a pair alone has <span class="math notranslate nohighlight">\(k_0\)</span>, the smaller of this and the capacity of the secondary node; for two edges
+the smaller of the two edges.</p>
+<p><strong>Several pairs at a node</strong> share its capacity. The load of a node is the sum <span class="math notranslate nohighlight">\(L_j = \sum_i \tau_{ij} k_{0,i}/c_j\)</span> over all pairs in which it takes part, as secondary node (<span class="math notranslate nohighlight">\(\tau = 1\)</span>)
+as well as in a face or an edge, and</p>
+<div class="math notranslate nohighlight">
+\[k_i = \min\left(\frac{c_s}{\max(1, L_s)},\; \frac{1}{\sum_j \tau_{ij} \max(1, L_j)/c_j}\right) .\]</div>
+<p>The nodal forces keep the bilinear weights. The loads follow every increment, down and up when other pairs leave.</p>
+<p><strong>Change of a stiffness.</strong> A pair that goes from <span class="math notranslate nohighlight">\(k\)</span> to <span class="math notranslate nohighlight">\(k'\)</span> gets the penetration <span class="math notranslate nohighlight">\(e'\)</span> with <span class="math notranslate nohighlight">\(k' e'(e' + c_0) = k\,e\,(e + c_0)\)</span>, <span class="math notranslate nohighlight">\(c_0\)</span> the closing displacement of this increment: the energy that is stored and the
+work that the old force does in this increment stay, so the balance of the pair is exact (<a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.Type25" title="crashproof.explicit.contact.Type25"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type25</span></code></a>, <code class="docutils literal notranslate"><span class="pre">penetration_jump='shift'</span></code>).</p>
+<p><strong>First increment of a pair.</strong> A new pair starts with <span class="math notranslate nohighlight">\(k_0\)</span>; its load counts from the next increment on. A node that comes into the gap in the middle of an increment has a penetration <span class="math notranslate nohighlight">\(e\)</span> below its closing displacement
+<span class="math notranslate nohighlight">\(c\)</span>, stores <span class="math notranslate nohighlight">\(\tfrac12 k e^2\)</span> and takes <span class="math notranslate nohighlight">\(\tfrac12 k e c\)</span>. The difference is lost, on average as much as a pair gives out too much when it opens in the middle of an increment. With <span class="math notranslate nohighlight">\(k_0\)</span> in place of the shared <span class="math notranslate nohighlight">\(k\)</span> more is lost
+(8 % of the energy of two plates that fall flat on each other); the share of the difference, <span class="math notranslate nohighlight">\(\tfrac12 (k_0 - k)\,e\,(c - e)\)</span>, comes back with the change of the stiffness.</p>
+<p><strong>Borders and folds</strong> (<a class="reference internal" href="crashproof.explicit.edge_contact.html#crashproof.explicit.edge_contact.EdgeContact" title="crashproof.explicit.edge_contact.EdgeContact"><code class="xref py py-class docutils literal notranslate"><span class="pre">EdgeContact</span></code></a> with <code class="docutils literal notranslate"><span class="pre">partner</span></code>) share the capacity of a node with the pairs of nodes and faces: where two shells overlap, a border node on a face and
+the two borders beside it are the same touch, and without this it counts twice.</p>
 <p><strong>Damping.</strong> <span class="math notranslate nohighlight">\(2 \xi \sqrt{k \min(m_s, m_m)}\)</span> with <span class="math notranslate nohighlight">\(\xi = 0.03\)</span>, the default that the manual gives.</p>
 <p>What is documented and what is observed. Documented (Abaqus 2021, Interactions Guide, “Contact constraint enforcement methods in Abaqus/Explicit” and “Contact damping”):
 penalty enforcement, a stiffness scaled from that of the elements beside the contact and chosen so that their increment falls by about 4 %, equal weights of
 both sides, the form and the fraction of the damping with “the nodal mass”. Observed in runs of Abaqus/Explicit 2021 with the automatic increment
-(<code class="docutils literal notranslate"><span class="pre">verif/crash/contact_force</span></code>): the formula and its three numbers (twelve moduli and two increments, within 2e-5), the smaller of the two sides, the smaller of the two masses in the
-damping (within 1e-4), the same law for two borders. Our own approximations: the harmonic mean (observed for equal masses only), the rule for the loads (within
-30 % of the observed total for two offset plates, 50 % too stiff for four nodes on one light face), and no floor for a stiff light node on a much lighter face, where Abaqus is stiffer.</p>
+(<code class="docutils literal notranslate"><span class="pre">verif/crash/contact_force/pairs.py</span></code>: contact forces of single nodes in about 300 scenes): everything else above. The three numbers were fitted on 38 scenes; the rest of the scenes,
+with Poisson ratios from 0.02 to 0.45, rectangles to 1:4, skew elements, one to sixteen nodes at a face, unequal masses, and nodes on faces both ways, agrees within 3e-6, borders within 3 %. The picture of
+the two masses is our reading of the formula. <span class="math notranslate nohighlight">\(\omega^2\)</span> is that of the membrane with one point and lumped mass (<a class="reference internal" href="#crashproof.explicit.increment_penalty.node_frequency" title="crashproof.explicit.increment_penalty.node_frequency"><code class="xref py py-func docutils literal notranslate"><span class="pre">node_frequency()</span></code></a>), for triangles times 0.9485; the time increment that Abaqus reports for
+each element (<code class="docutils literal notranslate"><span class="pre">EDT</span></code>) has the same ratio to it in all shapes.</p>
+<p>Not followed: squares of the S4 with <span class="math notranslate nohighlight">\(\nu = 0\)</span>, where three eigenvalues coincide and Abaqus takes 3 to 8 % more; a node exactly on the diagonal of a face, which Abaqus gives one pair
+with each triangle; and the increment itself: Abaqus takes its estimate before the reduction for the contact and renews it about every ten increments, here it is the increment of the solver.
+Not measured: elements other than shells.</p>
+<p><strong>Scale factor.</strong> The stiffness is that of the increment with <code class="docutils literal notranslate"><span class="pre">model.dt_factor</span></code> = 0.9 (<a class="reference internal" href="#crashproof.explicit.increment_penalty.STANDARD" title="crashproof.explicit.increment_penalty.STANDARD"><code class="xref py py-data docutils literal notranslate"><span class="pre">STANDARD</span></code></a>), whatever the factor of the run: 60 of the scenes have the same force over penetration in Abaqus with
+<code class="docutils literal notranslate"><span class="pre">SCALE</span> <span class="pre">FACTOR</span></code> 1 and 0.3. A stiffness that follows a smaller factor would grow by the square of it, and below a factor of about 0.35 the time step of the pairs would cut the increment again, which stiffens them again: the increment would fall
+without end as long as they touch.</p>
 <p><strong>Given increments.</strong> <code class="docutils literal notranslate"><span class="pre">solver.step(dt)</span></code> evaluates the nominal increment as well, so a design in a batch and the same design alone with the increments of the
 batch have equal stiffnesses.</p>
+<p><strong>Compiled.</strong> The compiled contacts run <a class="reference internal" href="#crashproof.explicit.increment_penalty.IncrementPenalty.share" title="crashproof.explicit.increment_penalty.IncrementPenalty.share"><code class="xref py py-meth docutils literal notranslate"><span class="pre">IncrementPenalty.share()</span></code></a> on the CPU in the loops of <code class="docutils literal notranslate"><span class="pre">csrc/fex_contact_share.h</span></code>. CUDA runs the torch operations, with one transfer to the host per
+increment for the numbers of pairs, and none for the masses as long as nobody writes to them.</p>
 <p>With a fixed increment of the user Abaqus has other numbers (0.55 in place of 0.38); they are not used.</p>
 </section>
+<dl class="py data">
+<dt class="sig sig-object py" id="crashproof.explicit.increment_penalty.A">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.increment_penalty.</span></span><span class="sig-name descname"><span class="pre">A</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1.323488</span></span><a class="headerlink" href="#crashproof.explicit.increment_penalty.A" title="Link to this definition">#</a></dt>
+<dd><p>share of the stiffness that brings a node to the allowed eigenvalue; that eigenvalue is 1/(A dt^2) or TOP times that of the elements</p>
+</dd></dl>
+
 <dl class="py class">
 <dt class="sig sig-object py" id="crashproof.explicit.increment_penalty.IncrementPenalty">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.increment_penalty.</span></span><span class="sig-name descname"><span class="pre">IncrementPenalty</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">factor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.increment_penalty.IncrementPenalty" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
 <p>Stiffnesses <code class="docutils literal notranslate"><span class="pre">ks</span></code>, <code class="docutils literal notranslate"><span class="pre">km</span></code> of the passes of a contact, kept up to date with the increment</p>
 <p><code class="docutils literal notranslate"><span class="pre">ks</span></code> of the nodes or edges and <code class="docutils literal notranslate"><span class="pre">km</span></code> of the faces or edges are replaced by the capacities times <code class="docutils literal notranslate"><span class="pre">factor</span></code>, in place: compiled kernels keep their addresses. The
-nominal increment counts (<a class="reference internal" href="#crashproof.explicit.increment_penalty.nominal_increment" title="crashproof.explicit.increment_penalty.nominal_increment"><code class="xref py py-func docutils literal notranslate"><span class="pre">nominal_increment()</span></code></a>), not one that is cut to meet an output time or that of another design of a batch.</p>
+nominal increment counts (<a class="reference internal" href="#crashproof.explicit.increment_penalty.nominal_increment" title="crashproof.explicit.increment_penalty.nominal_increment"><code class="xref py py-func docutils literal notranslate"><span class="pre">nominal_increment()</span></code></a>), at the factor <a class="reference internal" href="#crashproof.explicit.increment_penalty.STANDARD" title="crashproof.explicit.increment_penalty.STANDARD"><code class="xref py py-data docutils literal notranslate"><span class="pre">STANDARD</span></code></a>, not one that is cut to meet an output time or that of another design of a batch.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
@@ -1039,13 +1082,33 @@ nominal increment counts (<a class="reference internal" href="#crashproof.explic
 </dd>
 </dl>
 </dd>
+<dt class="field-even">Attributes<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>compiled</strong><span class="classifier">bool</span></dt><dd><p><a class="reference internal" href="#crashproof.explicit.increment_penalty.IncrementPenalty.share" title="crashproof.explicit.increment_penalty.IncrementPenalty.share"><code class="xref py py-meth docutils literal notranslate"><span class="pre">share()</span></code></a> in compiled loops, on the CPU only. The compiled contacts set it. Default False: torch.</p>
+</dd>
+</dl>
+</dd>
 </dl>
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.increment_penalty.IncrementPenalty.share">
-<span class="sig-name descname"><span class="pre">share</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">passes</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">total</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">edges</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.increment_penalty.IncrementPenalty.share" title="Link to this definition">#</a></dt>
-<dd><p>Lower the stiffness of the pairs of overloaded nodes; the stored energy of each pair stays</p>
-<p><code class="docutils literal notranslate"><span class="pre">total</span></code>: function that adds the nodal loads of all processes, for a contact whose pairs are divided among them; every process calls it.
-<code class="docutils literal notranslate"><span class="pre">edges</span></code>: the edge contacts that share the capacity of the nodes; every process has all their pairs.</p>
+<span class="sig-name descname"><span class="pre">share</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">passes</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">total</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">edges</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">()</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.increment_penalty.IncrementPenalty.share" title="Link to this definition">#</a></dt>
+<dd><p>Stiffness of the pairs in contact for this increment, after the loads of their nodes; the energy balance of each pair stays</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>passes</strong><span class="classifier">list</span></dt><dd><p>Passes of the contact of nodes and faces.</p>
+</dd>
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>Its half-step velocities <code class="docutils literal notranslate"><span class="pre">v</span></code> close the gaps in this increment.</p>
+</dd>
+<dt><strong>dt</strong><span class="classifier">float</span></dt><dd><p>Increment.</p>
+</dd>
+<dt><strong>total</strong><span class="classifier">callable, optional</span></dt><dd><p>Adds the nodal loads of all processes, for a contact whose pairs are divided among them; every process calls it.</p>
+</dd>
+<dt><strong>edges</strong><span class="classifier">sequence</span></dt><dd><p>The edge contacts that share the capacity of the nodes; every process has all their pairs.</p>
+</dd>
+</dl>
+</dd>
+</dl>
 </dd></dl>
 
 <dl class="py method">
@@ -1057,6 +1120,12 @@ nominal increment counts (<a class="reference internal" href="#crashproof.explic
 </dd></dl>
 
 <dl class="py data">
+<dt class="sig sig-object py" id="crashproof.explicit.increment_penalty.STANDARD">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.increment_penalty.</span></span><span class="sig-name descname"><span class="pre">STANDARD</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0.9</span></span><a class="headerlink" href="#crashproof.explicit.increment_penalty.STANDARD" title="Link to this definition">#</a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">model.dt_factor</span></code> at which the numbers above count: that of a deck without <code class="docutils literal notranslate"><span class="pre">SCALE</span> <span class="pre">FACTOR</span></code></p>
+</dd></dl>
+
+<dl class="py data">
 <dt class="sig sig-object py" id="crashproof.explicit.increment_penalty.S_E">
 <span class="sig-prename descclassname"><span class="pre">crashproof.explicit.increment_penalty.</span></span><span class="sig-name descname"><span class="pre">S_E</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1</span></span><a class="headerlink" href="#crashproof.explicit.increment_penalty.S_E" title="Link to this definition">#</a></dt>
 <dd><p>columns of the state of a pair of edges (<a class="reference internal" href="crashproof.explicit.edge_contact.html#module-crashproof.explicit.edge_contact" title="crashproof.explicit.edge_contact"><code class="xref py py-mod docutils literal notranslate"><span class="pre">edge_contact</span></code></a>)</p>
@@ -1065,6 +1134,12 @@ nominal increment counts (<a class="reference internal" href="#crashproof.explic
 <dl class="py data">
 <dt class="sig sig-object py" id="crashproof.explicit.increment_penalty.S_K">
 <span class="sig-prename descclassname"><span class="pre">crashproof.explicit.increment_penalty.</span></span><span class="sig-name descname"><span class="pre">S_K</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">2</span></span><a class="headerlink" href="#crashproof.explicit.increment_penalty.S_K" title="Link to this definition">#</a></dt>
+<dd><p>columns of the state of a pair of edges (<a class="reference internal" href="crashproof.explicit.edge_contact.html#module-crashproof.explicit.edge_contact" title="crashproof.explicit.edge_contact"><code class="xref py py-mod docutils literal notranslate"><span class="pre">edge_contact</span></code></a>)</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="crashproof.explicit.increment_penalty.S_N">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.increment_penalty.</span></span><span class="sig-name descname"><span class="pre">S_N</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">4</span></span><a class="headerlink" href="#crashproof.explicit.increment_penalty.S_N" title="Link to this definition">#</a></dt>
 <dd><p>columns of the state of a pair of edges (<a class="reference internal" href="crashproof.explicit.edge_contact.html#module-crashproof.explicit.edge_contact" title="crashproof.explicit.edge_contact"><code class="xref py py-mod docutils literal notranslate"><span class="pre">edge_contact</span></code></a>)</p>
 </dd></dl>
 
@@ -1087,6 +1162,18 @@ nominal increment counts (<a class="reference internal" href="#crashproof.explic
 </dd></dl>
 
 <dl class="py data">
+<dt class="sig sig-object py" id="crashproof.explicit.increment_penalty.TOP">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.increment_penalty.</span></span><span class="sig-name descname"><span class="pre">TOP</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1.1</span></span><a class="headerlink" href="#crashproof.explicit.increment_penalty.TOP" title="Link to this definition">#</a></dt>
+<dd><p>share of the stiffness that brings a node to the allowed eigenvalue; that eigenvalue is 1/(A dt^2) or TOP times that of the elements</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="crashproof.explicit.increment_penalty.TRIANGLE">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.increment_penalty.</span></span><span class="sig-name descname"><span class="pre">TRIANGLE</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0.94848</span></span><a class="headerlink" href="#crashproof.explicit.increment_penalty.TRIANGLE" title="Link to this definition">#</a></dt>
+<dd><p>square of the frequency of a triangle over that of its membrane with lumped mass</p>
+</dd></dl>
+
+<dl class="py data">
 <dt class="sig sig-object py" id="crashproof.explicit.increment_penalty.VIS_S">
 <span class="sig-prename descclassname"><span class="pre">crashproof.explicit.increment_penalty.</span></span><span class="sig-name descname"><span class="pre">VIS_S</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0.042426406871192854</span></span><a class="headerlink" href="#crashproof.explicit.increment_penalty.VIS_S" title="Link to this definition">#</a></dt>
 <dd><p>damping coefficient <code class="docutils literal notranslate"><span class="pre">vis_s</span></code> that gives the fraction 0.03 of the critical damping</p>
@@ -1094,20 +1181,22 @@ nominal increment counts (<a class="reference internal" href="#crashproof.explic
 
 <dl class="py function">
 <dt class="sig sig-object py" id="crashproof.explicit.increment_penalty.capacity">
-<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.increment_penalty.</span></span><span class="sig-name descname"><span class="pre">capacity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">m</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">w2</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.increment_penalty.capacity" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.increment_penalty.</span></span><span class="sig-name descname"><span class="pre">capacity</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">m</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">w2</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lam</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.increment_penalty.capacity" title="Link to this definition">#</a></dt>
 <dd><p>Largest penalty stiffness that a node takes, see the module Notes</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>m, w2</strong><span class="classifier">(n,) tensors</span></dt><dd><p>Mass and square of the highest frequency of the elements.</p>
+<dt><strong>m, w2</strong><span class="classifier">tensors</span></dt><dd><p>Mass and square of the highest frequency of the elements.</p>
 </dd>
 <dt><strong>dt</strong><span class="classifier">float</span></dt><dd><p>Increment.</p>
+</dd>
+<dt><strong>lam</strong><span class="classifier">tensor, optional</span></dt><dd><p>Allowed eigenvalue of the pair (<a class="reference internal" href="#crashproof.explicit.increment_penalty.eigenvalue" title="crashproof.explicit.increment_penalty.eigenvalue"><code class="xref py py-func docutils literal notranslate"><span class="pre">eigenvalue()</span></code></a>), at least 1.1 <code class="docutils literal notranslate"><span class="pre">w2</span></code>. Default: that of the node alone.</p>
 </dd>
 </dl>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
-<dt>(n,) tensor</dt><dd><p>Force per length.</p>
+<dt>tensor</dt><dd><p>Force per length.</p>
 </dd>
 </dl>
 </dd>
@@ -1115,10 +1204,16 @@ nominal increment counts (<a class="reference internal" href="#crashproof.explic
 <p class="rubric">Examples</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">one</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="p">[</span><span class="nb">round</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">capacity</span><span class="p">(</span><span class="n">one</span><span class="p">,</span> <span class="n">q</span> <span class="o">*</span> <span class="n">one</span><span class="p">,</span> <span class="mf">1.</span><span class="p">)),</span> <span class="mi">4</span><span class="p">)</span> <span class="k">for</span> <span class="n">q</span> <span class="ow">in</span> <span class="p">(</span><span class="mf">0.</span><span class="p">,</span> <span class="mf">0.19</span><span class="p">,</span> <span class="mf">0.7587</span><span class="p">,</span> <span class="mf">3.0348</span><span class="p">)]</span>
-<span class="go">[0.3788, 0.3196, 0.075, 0.3]</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="p">[</span><span class="nb">round</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">capacity</span><span class="p">(</span><span class="n">one</span><span class="p">,</span> <span class="n">q</span> <span class="o">*</span> <span class="n">one</span><span class="p">,</span> <span class="mf">1.</span><span class="p">)),</span> <span class="mi">4</span><span class="p">)</span> <span class="k">for</span> <span class="n">q</span> <span class="ow">in</span> <span class="p">(</span><span class="mf">0.</span><span class="p">,</span> <span class="mf">0.2</span><span class="p">,</span> <span class="mf">0.7</span><span class="p">,</span> <span class="mf">3.</span><span class="p">)]</span>
+<span class="go">[0.3788, 0.321, 0.0643, 0.2757]</span>
 </pre></div>
 </div>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.increment_penalty.eigenvalue">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.increment_penalty.</span></span><span class="sig-name descname"><span class="pre">eigenvalue</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">w2</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.increment_penalty.eigenvalue" title="Link to this definition">#</a></dt>
+<dd><p>Allowed eigenvalue <span class="math notranslate nohighlight">\(\lambda\)</span> (1/s^2) of a pair whose highest square of a frequency is <code class="docutils literal notranslate"><span class="pre">w2</span></code>, (n,) tensor, with the increment <code class="docutils literal notranslate"><span class="pre">dt</span></code></p>
 </dd></dl>
 
 <dl class="py function">
@@ -1160,6 +1255,35 @@ one-point membrane frequency. In a decomposed run the largest over all processes
 </dl>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.increment_penalty.triangle_weights">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.increment_penalty.</span></span><span class="sig-name descname"><span class="pre">triangle_weights</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">w</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">main</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.increment_penalty.triangle_weights" title="Link to this definition">#</a></dt>
+<dd><p>Area coordinates of the contact points in the triangles 1-2-3 and 1-3-4 of quadrilateral faces</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>w</strong><span class="classifier">(n, 4) tensor</span></dt><dd><p>Weights of the points at the nodes of the faces, sum 1.</p>
+</dd>
+<dt><strong>main</strong><span class="classifier">(n, 4) int64 tensor</span></dt><dd><p>Nodes of the faces; a triangle repeats its last node and keeps its weights.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(n, 4) tensor</dt><dd><p>Not negative, sum 1.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">w</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">([[</span><span class="mf">.2</span><span class="p">,</span> <span class="mf">.05</span><span class="p">,</span> <span class="mf">.15</span><span class="p">,</span> <span class="mf">.6</span><span class="p">]],</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>          <span class="c1"># xi = -0.6, eta = 0.5</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="p">[</span><span class="nb">round</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span> <span class="k">for</span> <span class="n">q</span> <span class="ow">in</span> <span class="n">triangle_weights</span><span class="p">(</span><span class="n">w</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">4</span><span class="p">)[</span><span class="kc">None</span><span class="p">])[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">tolist</span><span class="p">()]</span>
+<span class="go">[0.25, 0.0, 0.2, 0.55]</span>
+</pre></div>
+</div>
 </dd></dl>
 
 </section>
@@ -1212,20 +1336,27 @@ one-point membrane frequency. In a decomposed run the largest over all processes
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#notes">Notes</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.increment_penalty.A"><code class="docutils literal notranslate"><span class="pre">A</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.increment_penalty.IncrementPenalty"><code class="docutils literal notranslate"><span class="pre">IncrementPenalty</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.increment_penalty.IncrementPenalty.share"><code class="docutils literal notranslate"><span class="pre">IncrementPenalty.share()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.increment_penalty.IncrementPenalty.update"><code class="docutils literal notranslate"><span class="pre">IncrementPenalty.update()</span></code></a></li>
 </ul>
 </li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.increment_penalty.STANDARD"><code class="docutils literal notranslate"><span class="pre">STANDARD</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.increment_penalty.S_E"><code class="docutils literal notranslate"><span class="pre">S_E</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.increment_penalty.S_K"><code class="docutils literal notranslate"><span class="pre">S_K</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.increment_penalty.S_N"><code class="docutils literal notranslate"><span class="pre">S_N</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.increment_penalty.S_S"><code class="docutils literal notranslate"><span class="pre">S_S</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.increment_penalty.S_T"><code class="docutils literal notranslate"><span class="pre">S_T</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.increment_penalty.TOL"><code class="docutils literal notranslate"><span class="pre">TOL</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.increment_penalty.TOP"><code class="docutils literal notranslate"><span class="pre">TOP</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.increment_penalty.TRIANGLE"><code class="docutils literal notranslate"><span class="pre">TRIANGLE</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.increment_penalty.VIS_S"><code class="docutils literal notranslate"><span class="pre">VIS_S</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.increment_penalty.capacity"><code class="docutils literal notranslate"><span class="pre">capacity()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.increment_penalty.eigenvalue"><code class="docutils literal notranslate"><span class="pre">eigenvalue()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.increment_penalty.node_frequency"><code class="docutils literal notranslate"><span class="pre">node_frequency()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.increment_penalty.nominal_increment"><code class="docutils literal notranslate"><span class="pre">nominal_increment()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.increment_penalty.triangle_weights"><code class="docutils literal notranslate"><span class="pre">triangle_weights()</span></code></a></li>
 </ul>
   </nav></div>
 

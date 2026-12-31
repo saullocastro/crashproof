@@ -366,6 +366,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="worked_examples.html">
     Worked examples
   </a>
@@ -713,6 +720,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="worked_examples.html">
     Worked examples
   </a>
@@ -942,7 +956,8 @@ deck has errors (2 if it cannot be read).</p>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">*SHELL</span> <span class="pre">SECTION</span></code> on <code class="docutils literal notranslate"><span class="pre">S4R</span></code>, <code class="docutils literal notranslate"><span class="pre">S4RS</span></code></p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.Shell4" title="crashproof.explicit.shell4.Shell4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4</span></code></a> (Belytschko-Tsay), drill
-penalty 1 (S4R), thickness update (<code class="docutils literal notranslate"><span class="pre">ithick</span></code>), booking of the
+penalty 1 (S4R), thickness update (<code class="docutils literal notranslate"><span class="pre">ithick</span></code>; <code class="docutils literal notranslate"><span class="pre">POISSON=0</span></code>: constant
+thickness, another number or <code class="docutils literal notranslate"><span class="pre">ELASTIC</span></code>: approximated), booking of the
 viscous hourglass work by <code class="docutils literal notranslate"><span class="pre">hg_visc_energy</span></code> of the reader; homogeneous: <code class="docutils literal notranslate"><span class="pre">n</span></code>
 (odd, at most 15) equally spaced points with Simpson weights, as
 Abaqus (<code class="docutils literal notranslate"><span class="pre">thickness_rule='simpson'</span></code>; <code class="docutils literal notranslate"><span class="pre">'trapezoid'</span></code> of the reader
@@ -958,6 +973,7 @@ values of <code class="docutils literal notranslate"><span class="pre">*TRANSVER
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.shell4fi.html#crashproof.explicit.shell4fi.Shell4FI" title="crashproof.explicit.shell4fi.Shell4FI"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4FI</span></code></a>,
 <a class="reference internal" href="_autosummary/crashproof.explicit.shell3.html#crashproof.explicit.shell3.Shell3" title="crashproof.explicit.shell3.Shell3"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell3</span></code></a> (approximated); <code class="docutils literal notranslate"><span class="pre">s4='qeph'</span></code> or <code class="docutils literal notranslate"><span class="pre">'shell4'</span></code> of the reader takes a shell with one point
 in the plane for <code class="docutils literal notranslate"><span class="pre">S4</span></code>, <a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.ShellQEPH" title="crashproof.explicit.shell4.ShellQEPH"><code class="xref py py-class docutils literal notranslate"><span class="pre">ShellQEPH</span></code></a> or <a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.Shell4" title="crashproof.explicit.shell4.Shell4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4</span></code></a>: cheaper.
+S4 has the strains of Abaqus (<code class="docutils literal notranslate"><span class="pre">kinematics='s4'</span></code>, <a class="reference internal" href="shells.html#shell4fi-s4"><span class="std std-ref">Kinematics of S4</span></a>), the triangles a third of their mass at each node.
 No shell of an Abaqus deck has the membrane damping <code class="docutils literal notranslate"><span class="pre">dn</span></code> of Radioss (<a class="reference internal" href="shells.html#abaqus-dn"><span class="std std-ref">the damping dn</span></a>).
 All have the drill penalty of Abaqus (<a class="reference internal" href="shells.html#shell4fi-drill"><span class="std std-ref">numbers</span></a>);
 <code class="docutils literal notranslate"><span class="pre">S4</span></code> has the transverse shear and the rotary inertia of Abaqus (<a class="reference internal" href="shells.html#shell4fi-abaqus-shear"><span class="std std-ref">numbers</span></a>)</p></td>
@@ -1069,7 +1085,7 @@ the same history with and without it)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">*STEP</span></code>, <code class="docutils literal notranslate"><span class="pre">*DYNAMIC,</span> <span class="pre">EXPLICIT</span></code>, <code class="docutils literal notranslate"><span class="pre">*BULK</span> <span class="pre">VISCOSITY</span></code>, <code class="docutils literal notranslate"><span class="pre">*FIXED</span> <span class="pre">MASS</span>
 <span class="pre">SCALING</span></code> / <code class="docutils literal notranslate"><span class="pre">*VARIABLE</span> <span class="pre">MASS</span> <span class="pre">SCALING</span></code> (<code class="docutils literal notranslate"><span class="pre">DT</span></code>, <code class="docutils literal notranslate"><span class="pre">BELOW</span> <span class="pre">MIN</span></code>)</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">T</span></code>, <code class="docutils literal notranslate"><span class="pre">dt_factor</span></code> (0.9 times <code class="docutils literal notranslate"><span class="pre">SCALE</span> <span class="pre">FACTOR</span></code>), bulk viscosity of
+<td><p><code class="docutils literal notranslate"><span class="pre">T</span></code>, <code class="docutils literal notranslate"><span class="pre">dt_factor</span></code> (0.9 times <code class="docutils literal notranslate"><span class="pre">SCALE</span> <span class="pre">FACTOR</span></code>, which does not change the stiffness of the general contact), bulk viscosity of
 the solids and, its linear part, of the shells, beams and trusses (0.06 and 1.2 without the keyword or its data line, times the factors of <code class="docutils literal notranslate"><span class="pre">*SECTION</span>
 <span class="pre">CONTROLS</span></code>, which beams do not use; <a class="reference internal" href="shells.html#shell-bulk-viscosity"><span class="std std-ref">Linear bulk viscosity</span></a>, <a class="reference internal" href="beams_springs.html#line-bulk-viscosity"><span class="std std-ref">Linear bulk viscosity</span></a>), <code class="docutils literal notranslate"><span class="pre">dt_min_target</span></code>; <code class="docutils literal notranslate"><span class="pre">DIRECT</span> <span class="pre">USER</span> <span class="pre">CONTROL</span></code> caps the
 increment</p></td>
@@ -1089,9 +1105,9 @@ warning; checked)</p></td>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">*COUPLING</span></code> + <code class="docutils literal notranslate"><span class="pre">*KINEMATIC</span></code> / <code class="docutils literal notranslate"><span class="pre">*DISTRIBUTING</span></code>, <code class="docutils literal notranslate"><span class="pre">*MPC</span></code> (<code class="docutils literal notranslate"><span class="pre">BEAM</span></code>,
 <code class="docutils literal notranslate"><span class="pre">TIE</span></code>), <code class="docutils literal notranslate"><span class="pre">*TIE</span></code></p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.rbe.html#crashproof.explicit.rbe.RBE2" title="crashproof.explicit.rbe.RBE2"><code class="xref py py-class docutils literal notranslate"><span class="pre">RBE2</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.rbe.html#crashproof.explicit.rbe.RBE3" title="crashproof.explicit.rbe.RBE3"><code class="xref py py-class docutils literal notranslate"><span class="pre">RBE3</span></code></a>,
-<a class="reference internal" href="_autosummary/crashproof.explicit.tied.html#crashproof.explicit.tied.TiedType2" title="crashproof.explicit.tied.TiedType2"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedType2</span></code></a>: node to surface also for <code class="docutils literal notranslate"><span class="pre">TYPE=SURFACE</span> <span class="pre">TO</span> <span class="pre">SURFACE</span></code>; <code class="docutils literal notranslate"><span class="pre">NO</span> <span class="pre">ROTATION</span></code> -&gt;
-<code class="docutils literal notranslate"><span class="pre">free_rotation</span></code>, pinned at the face of the main shell (<code class="docutils literal notranslate"><span class="pre">face</span></code>; <code class="docutils literal notranslate"><span class="pre">CONSTRAINT</span> <span class="pre">RATIO</span></code> is an error); nodes outside the <code class="docutils literal notranslate"><span class="pre">POSITION</span> <span class="pre">TOLERANCE</span></code> are not tied (their number is in the report), nodes up to half an element beside the main surface
-are (<a class="reference internal" href="_autosummary/crashproof.explicit.tie_groups.html#crashproof.explicit.tie_groups.surface_pairs" title="crashproof.explicit.tie_groups.surface_pairs"><code class="xref py py-func docutils literal notranslate"><span class="pre">surface_pairs()</span></code></a>); chains of ties, nodes tied twice and
+<a class="reference internal" href="_autosummary/crashproof.explicit.tied.html#crashproof.explicit.tied.TiedType2" title="crashproof.explicit.tied.TiedType2"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedType2</span></code></a>: node to surface (also without <code class="docutils literal notranslate"><span class="pre">TYPE</span></code>) with the shape functions at the projection, <code class="docutils literal notranslate"><span class="pre">TYPE=SURFACE</span> <span class="pre">TO</span> <span class="pre">SURFACE</span></code> with an average over the secondary faces
+(<a class="reference internal" href="_autosummary/crashproof.explicit.tie_groups.html#crashproof.explicit.tie_groups.surface_average" title="crashproof.explicit.tie_groups.surface_average"><code class="xref py py-func docutils literal notranslate"><span class="pre">surface_average()</span></code></a>); <code class="docutils literal notranslate"><span class="pre">NO</span> <span class="pre">ROTATION</span></code> -&gt; <code class="docutils literal notranslate"><span class="pre">free_rotation</span></code>, pinned at the face of the main shell (node to surface, <code class="docutils literal notranslate"><span class="pre">face</span></code>, with the thickness of the face that holds the node) or at its reference surface (surface to surface; the offset of solids turns with the shell);
+with it <code class="docutils literal notranslate"><span class="pre">CONSTRAINT</span> <span class="pre">RATIO</span></code> is an error; nodes outside the <code class="docutils literal notranslate"><span class="pre">POSITION</span> <span class="pre">TOLERANCE</span></code> are not tied (their number is in the report), it counts from face to face, with the thickness of the shells at each place, unless <code class="docutils literal notranslate"><span class="pre">NO</span> <span class="pre">THICKNESS</span></code> is given; chains of ties, nodes tied twice and
 the pairs that the general contact leaves out: <a class="reference internal" href="_autosummary/crashproof.explicit.tie_groups.html#module-crashproof.explicit.tie_groups" title="crashproof.explicit.tie_groups"><code class="xref py py-mod docutils literal notranslate"><span class="pre">tie_groups</span></code></a>, <a class="reference internal" href="constraints.html"><span class="doc">Rigid bodies, constraints, ties and rigid walls</span></a></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">*BEAM</span> <span class="pre">SECTION</span></code> on <code class="docutils literal notranslate"><span class="pre">B31</span></code>, <code class="docutils literal notranslate"><span class="pre">PIPE31</span></code> (<code class="docutils literal notranslate"><span class="pre">RECT</span></code>, <code class="docutils literal notranslate"><span class="pre">CIRC</span></code>, <code class="docutils literal notranslate"><span class="pre">PIPE</span></code>,
@@ -1219,9 +1235,14 @@ reader caps quadrilateral facets at 0.6 times the smallest height of their trian
 Abaqus reported on squares and on a rectangle, and leaves triangles alone).</p>
 <p>Ties surface to surface in Abaqus. The small decks of <code class="docutils literal notranslate"><span class="pre">verif/crash/fuselage_drop</span></code> push tied plates that then move as one
 body. With ties node to surface Abaqus/Explicit 2021 and crashproof give the velocity of the impulse over the mass (within 1e-3).
-With <code class="docutils literal notranslate"><span class="pre">TYPE=SURFACE</span> <span class="pre">TO</span> <span class="pre">SURFACE</span></code>, the default of Abaqus, the plates of Abaqus are 3 % too slow for one tie 5 mm apart, 26 % for a chain of two ties and
+With <code class="docutils literal notranslate"><span class="pre">TYPE=SURFACE</span> <span class="pre">TO</span> <span class="pre">SURFACE</span></code> (Abaqus/Explicit takes node to surface without <code class="docutils literal notranslate"><span class="pre">TYPE</span></code>) the plates of Abaqus are 3 % too slow for one tie 5 mm apart, 26 % for a chain of two ties and
 70 % if a node is tied twice, and the total energy <code class="docutils literal notranslate"><span class="pre">ETOTAL</span></code> drifts. The crashproof ties keep momentum and energy in
-all these cases, so a comparison with an Abaqus run that has such ties cannot be closer than that error.</p>
+all these cases. The first two numbers come from mass that Abaqus adds to the main nodes: each gets the absolute value of its weight times the secondary mass, and with negative weights
+these are more than the secondary mass. <code class="docutils literal notranslate"><span class="pre">model_from_abaqus(tie_added_mass=True)</span></code> repeats it and gives both curves within 0.1 %. Nodes tied twice
+get more than this rule in Abaqus, and an inertia that it books as constraint work (<code class="docutils literal notranslate"><span class="pre">ALLCW</span></code>, <a class="reference internal" href="fuselage_drop.html"><span class="doc">Fuselage drop test against Abaqus/Explicit</span></a>); its size is not explained.</p>
+<p>How the two types differ was measured with the small scenes of <code class="docutils literal notranslate"><span class="pre">verif/crash/tie_average</span></code> (<a class="reference internal" href="constraints.html"><span class="doc">Rigid bodies, constraints, ties and rigid walls</span></a>). Surface to surface, each secondary node follows an average of the main surface under its
+faces, and the whole offset turns with it where rotations are free; node to surface, it follows the point below it, and the pin is at the face of the main shell. The thin clips of a small crush model take 10 % less plastic work with the first
+(<a class="reference internal" href="fuselage_drop.html#small-ties"><span class="std std-ref">the small model</span></a>). One difference is left: a node to surface tie of a node beside the border of the main surface takes the weights of the border in Abaqus, crashproof extrapolates.</p>
 <p>Large decks. <code class="docutils literal notranslate"><span class="pre">verif/crash/fuselage_drop/run_drop.py</span></code> runs a drop-test deck with the compiled kernels, restart files, a status line and the curves
 for a comparison. It searches the contact by distance (<code class="docutils literal notranslate"><span class="pre">rebuild_every=0</span></code> of <a class="reference internal" href="_autosummary/crashproof.explicit.contact.html#crashproof.explicit.contact.Type25" title="crashproof.explicit.contact.Type25"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type25</span></code></a>), since a search in a model of
 150,000 shells takes as long as 20 increments. The comparison of such a run with Abaqus is on the page <a class="reference internal" href="fuselage_drop.html"><span class="doc">Fuselage drop test against Abaqus/Explicit</span></a>.</p>

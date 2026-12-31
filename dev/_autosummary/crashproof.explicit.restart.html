@@ -364,6 +364,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../worked_examples.html">
     Worked examples
   </a>
@@ -711,6 +718,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../worked_examples.html">
     Worked examples
   </a>
@@ -805,6 +819,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.short_increment.html">crashproof.explicit.short_increment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.finite.html">crashproof.explicit.finite</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.joint_sum.html">crashproof.explicit.joint_sum</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
@@ -885,6 +900,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.s4_kinematics.html">crashproof.explicit.s4_kinematics</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
@@ -1035,7 +1051,7 @@ and all load, before the next one.</p>
 
 <dl class="py data">
 <dt class="sig sig-object py" id="crashproof.explicit.restart.KERNEL_KEEP">
-<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.restart.</span></span><span class="sig-name descname"><span class="pre">KERNEL_KEEP</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">frozenset({'_T',</span> <span class="pre">'_alive_idx',</span> <span class="pre">'_bufs',</span> <span class="pre">'_ck',</span> <span class="pre">'_contact_mass_tied',</span> <span class="pre">'_dt_of',</span> <span class="pre">'_envelopes',</span> <span class="pre">'_ftensors',</span> <span class="pre">'_gather',</span> <span class="pre">'_gbufs',</span> <span class="pre">'_graph',</span> <span class="pre">'_kidx',</span> <span class="pre">'_lists',</span> <span class="pre">'_u_ver',</span> <span class="pre">'buf_gen',</span> <span class="pre">'compiled_step',</span> <span class="pre">'solver_id'})</span></span><a class="headerlink" href="#crashproof.explicit.restart.KERNEL_KEEP" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.restart.</span></span><span class="sig-name descname"><span class="pre">KERNEL_KEEP</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">frozenset({'_T',</span> <span class="pre">'_alive_idx',</span> <span class="pre">'_bufs',</span> <span class="pre">'_ck',</span> <span class="pre">'_contact_mass_tied',</span> <span class="pre">'_dt_of',</span> <span class="pre">'_ect',</span> <span class="pre">'_envelopes',</span> <span class="pre">'_ftensors',</span> <span class="pre">'_gather',</span> <span class="pre">'_gbufs',</span> <span class="pre">'_graph',</span> <span class="pre">'_kidx',</span> <span class="pre">'_lists',</span> <span class="pre">'_u_ver',</span> <span class="pre">'buf_gen',</span> <span class="pre">'compiled_step',</span> <span class="pre">'energy_start',</span> <span class="pre">'solver_id'})</span></span><a class="headerlink" href="#crashproof.explicit.restart.KERNEL_KEEP" title="Link to this definition">#</a></dt>
 <dd><p>attributes tied to the kernels or graphs of one solver, neither written nor read: lists of the
 bound tensors, candidate and gather buffers (rebuilt) and their counter, cached references to
 blocks and ties, CUDA graphs</p>
@@ -1179,6 +1195,12 @@ from the restored state (see the module docstring).</p>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
 <dt>dict</dt><dd><p><code class="docutils literal notranslate"><span class="pre">{'t',</span> <span class="pre">'inc',</span> <span class="pre">'n'}</span></code>: time, increment counter and number of entries written.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt>NotFiniteError</dt><dd><p>The energies are not finite; nothing is written, so an earlier file of this name stays.</p>
 </dd>
 </dl>
 </dd>

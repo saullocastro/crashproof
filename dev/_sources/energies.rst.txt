@@ -3,8 +3,10 @@ Energies
 
 Both solvers accumulate whole-model energies with the names of
 Abaqus/Explicit, so that the histories can be compared. The energy balance is
-the first check of a run: its error shows an unstable increment, an inverted
-element or a wrong contact before the force history does.
+the first check of a run: its error shows an unstable increment or an inverted
+element before the force history does. It does not show a contact that creates
+energy; for that look at the sign of ``ALLCT`` (:doc:`contact`, "Contact that
+gives out energy").
 
 
 General solver
@@ -38,6 +40,20 @@ The energies are in ``solver.E`` of
 For a conservative model `ALLKE + ALLIE + ALLCT - ALLWK` stays at its
 initial value, which is the initial kinetic energy. Its drift is the error of
 the run.
+
+**What the balance adds for vibration.** With central differences and a constant
+increment the work of the trapezoidal rule and the kinetic energy at full
+increments differ exactly by a term of the accelerations,
+
+.. math::
+    \Delta E_k = \Delta W + \tfrac18\,\Delta t^2\,\Delta\Big(\sum_n m_n\,|\boldsymbol a_n|^2\Big) ,
+
+with the same term of the rotary inertias. It follows from
+`v^{n+1} - v^n = \tfrac12\Delta t\,(a^n + a^{n+1})` and `v^{n+1} + v^n = 2 v^{n+1/2} + \tfrac12\Delta t\,(a^{n+1} - a^n)`. For a vibration with the frequency
+`\omega` it is up to `(\omega\Delta t)^2/4` of its energy: nothing in smooth motion, most of it near
+the stability limit. After a hard impact of a coarse mesh the balance can be 20 % off and
+come back, although no energy is created (two sheets that collide, ``tests/test_contact_stack.py``). An error that goes away with
+a smaller increment and does not grow is of this kind.
 
 **Comparison with OpenRadioss.** Three conventions differ. OpenRadioss books
 the hourglass energy outside its internal energy, the damping of a TYPE7

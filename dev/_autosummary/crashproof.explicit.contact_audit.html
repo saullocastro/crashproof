@@ -366,6 +366,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../worked_examples.html">
     Worked examples
   </a>
@@ -713,6 +720,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../worked_examples.html">
     Worked examples
   </a>
@@ -807,6 +821,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.short_increment.html">crashproof.explicit.short_increment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.finite.html">crashproof.explicit.finite</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.joint_sum.html">crashproof.explicit.joint_sum</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
@@ -887,6 +902,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.s4_kinematics.html">crashproof.explicit.s4_kinematics</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
@@ -1000,6 +1016,7 @@
 <p><a class="reference internal" href="#crashproof.explicit.contact_audit.ContactAudit" title="crashproof.explicit.contact_audit.ContactAudit"><code class="xref py py-class docutils literal notranslate"><span class="pre">ContactAudit</span></code></a> splits the energy that a <a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.Type25" title="crashproof.explicit.contact.Type25"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type25</span></code></a> gives out by cause, by pass and by
 pair of parts, and keeps the largest single events. It reads the pairs of the increment and changes nothing; it works with the
 torch path and with the compiled one (CPU and CUDA).</p>
+<p><a class="reference internal" href="#crashproof.explicit.contact_audit.ContactWork" title="crashproof.explicit.contact_audit.ContactWork"><code class="xref py py-class docutils literal notranslate"><span class="pre">ContactWork</span></code></a> is the small check that every run with output makes: a contact that has given out more energy than it took.</p>
 </section>
 <dl class="py data">
 <dt class="sig sig-object py" id="crashproof.explicit.contact_audit.CAUSES">
@@ -1090,6 +1107,68 @@ main entity, but the penetration grew faster than the closing displacement by mo
 
 </dd></dl>
 
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.contact_audit.ContactWork">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.contact_audit.</span></span><span class="sig-name descname"><span class="pre">ContactWork</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">limit</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.contact_audit.ContactWork" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Warning, once for each contact, when it has done net work on the model</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>limit</strong><span class="classifier">float, optional</span></dt><dd><p>Share of the energy of the model that a contact may give out. Default <a class="reference internal" href="#crashproof.explicit.contact_audit.ContactWork.LIMIT" title="crashproof.explicit.contact_audit.ContactWork.LIMIT"><code class="xref py py-attr docutils literal notranslate"><span class="pre">LIMIT</span></code></a>; 0: no check.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Attributes<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>found</strong><span class="classifier">list of dict</span></dt><dd><p>A row for each contact that was named: <code class="docutils literal notranslate"><span class="pre">contact</span></code> (its name), <code class="docutils literal notranslate"><span class="pre">number</span></code>, <code class="docutils literal notranslate"><span class="pre">time</span></code>, <code class="docutils literal notranslate"><span class="pre">increment</span></code>, <code class="docutils literal notranslate"><span class="pre">energy</span></code> and <code class="docutils literal notranslate"><span class="pre">share</span></code>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>The energy of a contact, its part of <code class="docutils literal notranslate"><span class="pre">ALLCT</span></code>, is minus the work of its forces on both sides,</p>
+<div class="math notranslate nohighlight">
+\[E_c = -\sum_n \tfrac12 (\boldsymbol f^n + \boldsymbol f^{n+1})\cdot\Delta\boldsymbol u .\]</div>
+<p>A penalty contact holds stored energy <span class="math notranslate nohighlight">\(\ge 0\)</span> and dissipates in damping and friction, so <span class="math notranslate nohighlight">\(E_c \ge 0\)</span> in every model. It falls when stored
+energy goes back, not below zero. A negative value is energy that nobody gave. The balance
+<code class="docutils literal notranslate"><span class="pre">ALLKE</span> <span class="pre">+</span> <span class="pre">ALLIE</span> <span class="pre">+</span> <span class="pre">ALLCT</span> <span class="pre">-</span> <span class="pre">ALLWK</span></code> does not show it, because the forces and their work agree: the kinetic energy grows by what <code class="docutils literal notranslate"><span class="pre">ALLCT</span></code> loses.</p>
+<p>The check is <span class="math notranslate nohighlight">\(E_c + E_0 &lt; -c\,\max_t(E_k + E_i, |W|)\)</span> with the kinetic and internal energy and the external work of the whole model at the outputs so
+far. <span class="math notranslate nohighlight">\(E_0\)</span> is the energy of a TYPE7 whose nodes penetrate at the start (<code class="docutils literal notranslate"><span class="pre">energy_start</span></code>): it may come back although <span class="math notranslate nohighlight">\(E_c\)</span> begins at zero, and the set-up has
+its own warning for such nodes. The check looks at numbers that the output has read already. The sum of all contacts takes the place of the single ones where only that is known (batches, decomposed runs).
+Below the limit a contact may still have created energy that its own damping and friction hide: <a class="reference internal" href="#crashproof.explicit.contact_audit.ContactAudit" title="crashproof.explicit.contact_audit.ContactAudit"><code class="xref py py-class docutils literal notranslate"><span class="pre">ContactAudit</span></code></a> finds that.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="crashproof.explicit.contact_audit.ContactWork.LIMIT">
+<span class="sig-name descname"><span class="pre">LIMIT</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0.05</span></span><a class="headerlink" href="#crashproof.explicit.contact_audit.ContactWork.LIMIT" title="Link to this definition">#</a></dt>
+<dd><p>default limit</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.contact_audit.ContactWork.look">
+<span class="sig-name descname"><span class="pre">look</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">E</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">time</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">increment</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.contact_audit.ContactWork.look" title="Link to this definition">#</a></dt>
+<dd><p>Compare the energies of an output</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver, for the contacts and their energies.</p>
+</dd>
+<dt><strong>E</strong><span class="classifier">dict</span></dt><dd><p>Energies of the model at this output (<code class="docutils literal notranslate"><span class="pre">ALLKE</span></code>, <code class="docutils literal notranslate"><span class="pre">ALLIE</span></code>, <code class="docutils literal notranslate"><span class="pre">ALLCT</span></code>, <code class="docutils literal notranslate"><span class="pre">ALLWK</span></code>).</p>
+</dd>
+<dt><strong>time, increment</strong><span class="classifier">float, int</span></dt><dd><p>Time and increment of the output.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>list of dict</dt><dd><p>New rows of <code class="xref py py-attr docutils literal notranslate"><span class="pre">found</span></code>; a <code class="docutils literal notranslate"><span class="pre">UserWarning</span></code> was issued for each.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
 </section>
 
 
@@ -1145,6 +1224,11 @@ main entity, but the penetration grew faster than the closing displacement by mo
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact_audit.ContactAudit.report"><code class="docutils literal notranslate"><span class="pre">ContactAudit.report()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact_audit.ContactAudit.summary"><code class="docutils literal notranslate"><span class="pre">ContactAudit.summary()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact_audit.ContactAudit.update"><code class="docutils literal notranslate"><span class="pre">ContactAudit.update()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact_audit.ContactWork"><code class="docutils literal notranslate"><span class="pre">ContactWork</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact_audit.ContactWork.LIMIT"><code class="docutils literal notranslate"><span class="pre">ContactWork.LIMIT</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact_audit.ContactWork.look"><code class="docutils literal notranslate"><span class="pre">ContactWork.look()</span></code></a></li>
 </ul>
 </li>
 </ul>

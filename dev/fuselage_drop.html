@@ -41,8 +41,6 @@
     <script src="_static/documentation_options.js?v=965fac30"></script>
     <script src="_static/doctools.js?v=fd6eb6e6"></script>
     <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
-    <script>window.MathJax = {"options": {"processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
-    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'fuselage_drop';</script>
     <script>
         DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
@@ -361,6 +359,13 @@
 <li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="performance.html">
     Performance
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="performance_openradioss.html">
+    CPU against OpenRadioss
   </a>
 </li>
 
@@ -713,6 +718,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="worked_examples.html">
     Worked examples
   </a>
@@ -859,1102 +871,580 @@
                   
   <section id="fuselage-drop-test-against-abaqus-explicit">
 <h1>Fuselage drop test against Abaqus/Explicit<a class="headerlink" href="#fuselage-drop-test-against-abaqus-explicit" title="Link to this heading">#</a></h1>
-<p>A section of the fuselage of the Fokker F-28 falls with 9.14 m/s on a rigid ground: skin, stiffeners, frames, clips, floor beams,
-struts, and heavy plates in place of the occupants. The model is 5FR_JOB1 of the public data set (doi 10.5281/zenodo.7724227, CC-BY-4.0). All runs of this page are of <em>our deck
-of the model 5FR_JOB1</em>: 152,161 S4 shells, nine ties, general contact without friction, gravity, 300 ms. Two runs of
-Abaqus are of the deck of the data set itself, and two of our deck with another mesh of the floor beams and other ties; they only widen the range.</p>
-<p>In short: crush, acceleration, ground force at its peak, rebound and total plastic work agree with Abaqus within what round-off alone changes. Not within it are the
-vibration that is left after the impact, more than Abaqus has, the plastic work of three of the seven parts, the ground force around 50 ms, and the energy that Abaqus creates.</p>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p><strong>All runs of the whole fuselage on this page were made before the ties and the contact law of the reader were repaired</strong> (ties without rotation pinned at the face of the main shell,
-contact stiffness and damping of Abaqus/Explicit: <a class="reference internal" href="#small-crush"><span class="std std-ref">the small model</span></a> shows how much that changes), and before the shells had bulk viscosity and drill stiffness and
-the contact had edges. Their numbers will be replaced by those of new runs. The numbers of the small model are of the present code.</p>
-<p>The first run of 300 ms with the repaired ties and contact law, on 8 threads of a CPU (3.8 h, 379,498 increments, from 9 ms on the energy balance is kept to 0.0015 % of the internal energy), against Abaqus/Explicit
-2021 in double precision with the same deck:</p>
-<div class="pst-scrollable-table-container"><table class="table">
-<thead>
-<tr class="row-odd"><th class="head"><p>Time, ms</p></th>
-<th class="head"><p>150</p></th>
-<th class="head"><p>200</p></th>
-<th class="head"><p>250</p></th>
-<th class="head"><p>300</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p>Kinetic energy, crashproof, J</p></td>
-<td><p>1962</p></td>
-<td><p>1045</p></td>
-<td><p>519</p></td>
-<td><p>397</p></td>
-</tr>
-<tr class="row-odd"><td><p>Kinetic energy, Abaqus, J</p></td>
-<td><p>2113</p></td>
-<td><p>1039</p></td>
-<td><p>513</p></td>
-<td><p>380</p></td>
-</tr>
-<tr class="row-even"><td><p>Plastic work, crashproof, J</p></td>
-<td><p>49,431</p></td>
-<td><p>49,668</p></td>
-<td><p>49,746</p></td>
-<td><p>49,765</p></td>
-</tr>
-<tr class="row-odd"><td><p>Plastic work, Abaqus, J</p></td>
-<td><p>50,355</p></td>
-<td><p>50,643</p></td>
-<td><p>50,747</p></td>
-<td><p>50,791</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>The plastic work is 2.0 % less than that of Abaqus. The two runs of Abaqus, in double and in single precision, differ by 0.1 % in it, so this difference is not round-off.</p>
-</div>
-<section id="how-to-repeat-it">
-<h2>How to repeat it<a class="headerlink" href="#how-to-repeat-it" title="Link to this heading">#</a></h2>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>verif/crash/fuselage_drop
-python<span class="w"> </span>run_drop.py<span class="w"> </span>DECK.inp<span class="w"> </span>OUT<span class="w"> </span>--shell<span class="w"> </span>shell4fi<span class="w"> </span>--device<span class="w"> </span>cuda<span class="w">     </span><span class="c1"># curves.json and status.txt in OUT</span>
-python<span class="w"> </span>drop_5fr.py<span class="w"> </span>derive<span class="w"> </span>--abaqus<span class="w"> </span><span class="nv">double</span><span class="o">=</span>A.json<span class="w"> </span><span class="nv">single</span><span class="o">=</span>B.json<span class="w"> </span>--run<span class="w"> </span><span class="nv">gpu</span><span class="o">=</span>OUT/curves.json,OUT/status.txt<span class="w"> </span><span class="nv">cpu</span><span class="o">=</span>OUT2/curves.json<span class="w"> </span>--twin<span class="w"> </span>cpu
-python<span class="w"> </span>drop_5fr.py<span class="w"> </span>page<span class="w">                                           </span><span class="c1"># the tables of this page</span>
-python<span class="w"> </span>drop_5fr.py<span class="w"> </span>figures<span class="w"> </span>../../../doc/source/figures
-</pre></div>
-</div>
-<p><code class="docutils literal notranslate"><span class="pre">derive</span></code> keeps the numbers of all runs in <code class="docutils literal notranslate"><span class="pre">drop_5fr.json</span></code>; tables and figures come from this file only, and <code class="docutils literal notranslate"><span class="pre">tests/test_fuselage_drop_page.py</span></code> compares it with the
-page. A later run gets columns of its own: <code class="docutils literal notranslate"><span class="pre">--run</span> <span class="pre">gpu=...</span> <span class="pre">edges=...</span></code>. The decks and the outputs of Abaqus are not in the repository.</p>
+<p>A section of the fuselage of the Fokker F-28 falls with 9.14 m/s on a rigid ground: skin, stiffeners, frames, clips, floor beams, struts, and heavy plates in place of the
+occupants. The model is 5FR_JOB1 of a public data set (doi 10.5281/zenodo.7724227, CC-BY-4.0), here in <em>our deck</em> of it: 152,161 S4 shells, nine ties surface to surface, general contact
+without friction, gravity, 300 ms. The reference is Abaqus/Explicit 2021 with the same deck. It is another program, not a test: nothing here says which of the two is closer to a real fuselage.</p>
+<p><strong>What agrees:</strong> crush within 1.0 %, peak acceleration, peak ground force, rebound, and the vibration that is left after the impact.</p>
+<p><strong>What does not:</strong> crashproof takes 1.8 % less plastic work, and shares it differently between the parts, most of all the floor beams (21 % less) and the long beams (21 % more). Between its first
+plateau and its peak the ground force falls to 98 kN, in Abaqus to 139 kN; the largest difference of the curves is 42 kN (30 %), at 61 ms. Abaqus creates 313 J of energy and crashproof 1 J. That energy belongs to mass that Abaqus adds at the ties;
+the causes of the rest are not known.</p>
+<section id="the-measure-equal-runs">
+<h2>The measure: equal runs<a class="headerlink" href="#the-measure-equal-runs" title="Link to this heading">#</a></h2>
+<p>The folding of thin parts amplifies rounding. The same model was therefore run twice in each program: crashproof on a GPU and on a CPU, both in double precision, Abaqus in double and in single precision.
+The internal energies of the two runs of a program differ by up to 785 J in crashproof (at 69 ms) and 756 J in Abaqus (at 68 ms), and by much less at the end.</p>
+<p>The tables compare the mean of the two runs of crashproof with the mean of the two of Abaqus. The <em>scatter</em> is the larger of the two differences between equal runs. A difference
+is worth a thought where it is larger than the scatter; the last but one column gives how many times, in bold above 1. Two runs are few: if both programs were the same, this number would still be above 1 in 22 % of the lines.
+So a value of 1.2 or 1.6 says little, one of 5 or more does.</p>
+<p>The last column has two runs of Abaqus (double and single precision) with the deck of the data set itself, which differs from ours. It shows what another version of the model changes.</p>
 </section>
-<section id="the-table">
-<h2>The table<a class="headerlink" href="#the-table" title="Link to this heading">#</a></h2>
+<section id="motion-force-and-energy">
+<h2>Motion, force and energy<a class="headerlink" href="#motion-force-and-energy" title="Link to this heading">#</a></h2>
 <div class="pst-scrollable-table-container"><table class="table">
 <colgroup>
-<col style="width: 25.0%" />
-<col style="width: 9.8%" />
-<col style="width: 9.8%" />
-<col style="width: 9.8%" />
-<col style="width: 11.6%" />
-<col style="width: 9.8%" />
-<col style="width: 9.8%" />
-<col style="width: 14.3%" />
+<col style="width: 28.0%" />
+<col style="width: 17.0%" />
+<col style="width: 17.0%" />
+<col style="width: 16.0%" />
+<col style="width: 10.0%" />
+<col style="width: 12.0%" />
 </colgroup>
 <thead>
 <tr class="row-odd"><th class="head"></th>
-<th class="head"><p>crashproof (gpu)</p></th>
-<th class="head"><p>Abaqus, double</p></th>
-<th class="head"><p>difference</p></th>
-<th class="head"><p>verdict</p></th>
-<th class="head"><p>round-off: Abaqus, single less double</p></th>
-<th class="head"><p>round-off: crashproof, cpu less gpu</p></th>
-<th class="head"><p>range of Abaqus</p></th>
+<th class="head"><p>crashproof, GPU / CPU</p></th>
+<th class="head"><p>Abaqus, double / single</p></th>
+<th class="head"><p>difference of the means</p></th>
+<th class="head"><p>difference / scatter</p></th>
+<th class="head"><p>Abaqus, deck of the data set</p></th>
 </tr>
 </thead>
 <tbody>
 <tr class="row-even"><td><p>largest crush, mm</p></td>
-<td><p>546.4</p></td>
-<td><p>547.3</p></td>
-<td><p>-1.0</p></td>
-<td><p>within the scatter</p></td>
-<td><p>+0.3</p></td>
-<td><p>+3.1</p></td>
-<td><p>536.2 to 552.7</p></td>
+<td><p>550.5 / 555.1</p></td>
+<td><p>547.3 / 547.6</p></td>
+<td><p>+5.3 (+1.0 %)</p></td>
+<td><p><strong>1.2</strong></p></td>
+<td><p>536.2 to 536.3</p></td>
 </tr>
-<tr class="row-odd"><td><p>time of it, ms</p></td>
-<td><p>96</p></td>
-<td><p>95</p></td>
-<td><p>+1</p></td>
-<td><p>within the scatter</p></td>
-<td><p>+1</p></td>
-<td><ul class="simple">
-<li></li>
-</ul>
-</td>
-<td><p>95 to 98</p></td>
+<tr class="row-odd"><td><p>largest crush, left half, mm</p></td>
+<td><p>552.6 / 550.4</p></td>
+<td><p>539.9 / 545.5</p></td>
+<td><p>+8.9 (+1.6 %)</p></td>
+<td><p><strong>1.6</strong></p></td>
+<td><p>534.1 to 534.8</p></td>
 </tr>
-<tr class="row-even"><td><p>largest crush, left half, mm</p></td>
-<td><p>548.0</p></td>
-<td><p>539.9</p></td>
-<td><p>+8.2</p></td>
-<td><p>within the scatter</p></td>
-<td><p>+5.6</p></td>
-<td><p>+8.3</p></td>
-<td><p>534.1 to 551.1</p></td>
-</tr>
-<tr class="row-odd"><td><p>largest crush, right half, mm</p></td>
-<td><p>544.7</p></td>
-<td><p>556.8</p></td>
-<td><p>-12.0</p></td>
-<td><p>open</p></td>
-<td><p>-7.0</p></td>
-<td><p>-2.2</p></td>
-<td><p>537.6 to 560.7</p></td>
-</tr>
-<tr class="row-even"><td><p>largest fall of the centre of mass, mm</p></td>
-<td><p>561.1</p></td>
-<td><p>562.8</p></td>
-<td><p>-1.7</p></td>
-<td><p>within the scatter</p></td>
-<td><p>-0.0</p></td>
-<td><p>+2.7</p></td>
-<td><p>552.3 to 568.4</p></td>
+<tr class="row-even"><td><p>largest crush, right half, mm</p></td>
+<td><p>548.5 / 560.5</p></td>
+<td><p>556.8 / 549.8</p></td>
+<td><p>+1.2 (+0.2 %)</p></td>
+<td><p>0.1</p></td>
+<td><p>537.6 to 538.5</p></td>
 </tr>
 <tr class="row-odd"><td><p>peak acceleration of the heavy plates, g</p></td>
-<td><p>21.52</p></td>
-<td><p>22.47</p></td>
-<td><p>-0.96</p></td>
-<td><p>within the scatter</p></td>
-<td><p>+0.30</p></td>
-<td><p>-1.04</p></td>
-<td><p>21.80 to 23.25</p></td>
+<td><p>23.49 / 21.80</p></td>
+<td><p>22.47 / 22.77</p></td>
+<td><p>+0.02 (+0.1 %)</p></td>
+<td><p>0.0</p></td>
+<td><p>23.03 to 23.25</p></td>
 </tr>
-<tr class="row-even"><td><p>the same, left half, g</p></td>
-<td><p>22.12</p></td>
-<td><p>23.88</p></td>
-<td><p>-1.76</p></td>
-<td><p><strong>above</strong></p></td>
-<td><p>-0.99</p></td>
-<td><p>-1.34</p></td>
-<td><p>22.37 to 23.88</p></td>
+<tr class="row-even"><td><p>peak ground force, kN</p></td>
+<td><p>266.3 / 248.1</p></td>
+<td><p>261.5 / 261.8</p></td>
+<td><p>-4.5 (-1.7 %)</p></td>
+<td><p>0.2</p></td>
+<td><p>not in the file</p></td>
 </tr>
-<tr class="row-odd"><td><p>the same, right half, g</p></td>
-<td><p>20.93</p></td>
-<td><p>21.10</p></td>
-<td><p>-0.17</p></td>
-<td><p>within the scatter</p></td>
-<td><p>+1.78</p></td>
-<td><p>-0.45</p></td>
-<td><p>21.10 to 23.38</p></td>
+<tr class="row-odd"><td><p>the same from the balance of momentum, kN</p></td>
+<td><p>261.5 / 250.5</p></td>
+<td><p>256.2 / 256.3</p></td>
+<td><p>-0.3 (-0.1 %)</p></td>
+<td><p>0.0</p></td>
+<td><p>265.6 to 266.7</p></td>
 </tr>
-<tr class="row-even"><td><p>peak ground force, contact, kN</p></td>
-<td><p>273.6</p></td>
-<td><p>261.5</p></td>
-<td><p>+12.1</p></td>
-<td><p>within the scatter</p></td>
-<td><p>+0.3</p></td>
-<td><p>-20.2</p></td>
-<td><p>254.6 to 270.1</p></td>
+<tr class="row-even"><td><p>ground force, top of the first plateau, kN</p></td>
+<td><p>156.5 / 160.3</p></td>
+<td><p>146.2 / 150.7</p></td>
+<td><p>+10.0 (+6.7 %)</p></td>
+<td><p><strong>2.2</strong></p></td>
+<td><p>not in the file</p></td>
 </tr>
-<tr class="row-odd"><td><p>peak ground force, balance of momentum, kN</p></td>
-<td><p>269.9</p></td>
-<td><p>256.2</p></td>
-<td><p>+13.6</p></td>
-<td><p>within the scatter</p></td>
-<td><p>+0.1</p></td>
-<td><p>-19.0</p></td>
-<td><p>253.7 to 272.0</p></td>
+<tr class="row-odd"><td><p>ground force, minimum between plateau and peak, kN</p></td>
+<td><p>99.7 / 96.6</p></td>
+<td><p>137.6 / 140.2</p></td>
+<td><p>-40.8 (-29.4 %)</p></td>
+<td><p><strong>13.3</strong></p></td>
+<td><p>not in the file</p></td>
 </tr>
-<tr class="row-even"><td><p>ground force at 48 ms, contact, kN</p></td>
-<td><p>162.3</p></td>
-<td><p>131.6</p></td>
-<td><p>+30.7</p></td>
-<td><p><strong>above</strong></p></td>
-<td><p>-3.4</p></td>
-<td><p>-11.4</p></td>
-<td><p>128.2 to 138.3</p></td>
+<tr class="row-even"><td><p>largest velocity upwards, centre of mass, m/s</p></td>
+<td><p>1.58 / 1.66</p></td>
+<td><p>1.61 / 1.72</p></td>
+<td><p>-0.05 (-2.7 %)</p></td>
+<td><p>0.4</p></td>
+<td><p>1.45 to 1.48</p></td>
 </tr>
-<tr class="row-odd"><td><p>ground force at 58 ms, contact, kN</p></td>
-<td><p>107.9</p></td>
-<td><p>143.1</p></td>
-<td><p>-35.2</p></td>
-<td><p><strong>above</strong></p></td>
-<td><p>+0.6</p></td>
-<td><p>+5.4</p></td>
-<td><p>124.9 to 143.7</p></td>
+<tr class="row-odd"><td><p>rise after the lowest point, centre of mass, mm</p></td>
+<td><p>162 / 181</p></td>
+<td><p>181 / 192</p></td>
+<td><p>-15 (-7.9 %)</p></td>
+<td><p>0.7</p></td>
+<td><p>154 to 157</p></td>
 </tr>
-<tr class="row-even"><td><p>largest upward velocity of the centre of mass, m/s</p></td>
-<td><p>1.556</p></td>
-<td><p>1.607</p></td>
-<td><p>-0.052</p></td>
-<td><p>within the scatter</p></td>
-<td><p>+0.112</p></td>
-<td><ul class="simple">
-<li></li>
-</ul>
-</td>
-<td><p>1.451 to 1.798</p></td>
+<tr class="row-even"><td><p>plastic work at the end, J</p></td>
+<td><p>49830 / 49854</p></td>
+<td><p>50791 / 50729</p></td>
+<td><p>-918 (-1.8 %)</p></td>
+<td><p><strong>14.9</strong></p></td>
+<td><p>50760 to 50779</p></td>
 </tr>
-<tr class="row-odd"><td><p>rise of the centre of mass from its lowest point to the end, mm</p></td>
-<td><p>161.4</p></td>
-<td><p>180.7</p></td>
-<td><p>-19.3</p></td>
-<td><p>open</p></td>
-<td><p>+11.2</p></td>
-<td><ul class="simple">
-<li></li>
-</ul>
-</td>
-<td><p>154.1 to 215.7</p></td>
-</tr>
-<tr class="row-even"><td><p>largest internal energy, J</p></td>
-<td><p>55454</p></td>
-<td><p>55924</p></td>
-<td><p>-470</p></td>
-<td><p><strong>above</strong></p></td>
-<td><p>+388</p></td>
-<td><p>-106</p></td>
-<td><p>55797 to 56312</p></td>
-</tr>
-<tr class="row-odd"><td><p>plastic work at the end, J</p></td>
-<td><p>50780</p></td>
-<td><p>50791</p></td>
-<td><p>-11</p></td>
-<td><p>within the scatter</p></td>
-<td><p>-62</p></td>
-<td><p>+148</p></td>
-<td><p>49918 to 50791</p></td>
-</tr>
-<tr class="row-even"><td><p>internal energy less plastic work at the end, J</p></td>
-<td><p>3431</p></td>
-<td><p>3432</p></td>
-<td><p>-1</p></td>
-<td><p>within the scatter</p></td>
-<td><p>+146</p></td>
-<td><ul class="simple">
-<li></li>
-</ul>
-</td>
-<td><p>3424 to 3656</p></td>
-</tr>
-<tr class="row-odd"><td><p>kinetic energy at the end, J</p></td>
-<td><p>721</p></td>
-<td><p>380</p></td>
-<td><p>+341</p></td>
-<td><p><strong>above</strong></p></td>
-<td><p>-88</p></td>
-<td><ul class="simple">
-<li></li>
-</ul>
-</td>
-<td><p>292 to 388</p></td>
-</tr>
-<tr class="row-even"><td><p>kinetic energy, mean of the last 50 ms, J</p></td>
-<td><p>643</p></td>
-<td><p>408</p></td>
-<td><p>+235</p></td>
-<td><p><strong>above</strong></p></td>
-<td><p>-15</p></td>
-<td><ul class="simple">
-<li></li>
-</ul>
-</td>
-<td><p>389 to 452</p></td>
-</tr>
-<tr class="row-odd"><td><p>kinetic energy of the centre of mass at the end, J</p></td>
-<td><p>10.9</p></td>
-<td><p>0.6</p></td>
-<td><p>+10.3</p></td>
-<td><p>open</p></td>
-<td><p>-0.0</p></td>
-<td><ul class="simple">
-<li></li>
-</ul>
-</td>
-<td><p>0.5 to 12.7</p></td>
+<tr class="row-odd"><td><p>kinetic energy, mean of the last 50 ms, J</p></td>
+<td><p>423 / 396</p></td>
+<td><p>408 / 394</p></td>
+<td><p>+9 (+2.2 %)</p></td>
+<td><p>0.3</p></td>
+<td><p>389 to 394</p></td>
 </tr>
 <tr class="row-even"><td><p>energy created, J</p></td>
-<td><p>6</p></td>
+<td><p>1 / 1</p></td>
+<td><p>313 / 361</p></td>
+<td><p>-336 (-99.8 %)</p></td>
+<td><p><strong>6.9</strong></p></td>
+<td><p>370 to 426</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Force and acceleration are filtered with CFC 60; the rules are in the notes of <code class="docutils literal notranslate"><span class="pre">verif/crash/fuselage_drop/drop_5fr.py</span></code>.</p>
+<figure class="align-default" id="id1">
+<a class="reference internal image-reference" href="_images/fuselage_drop_motion.png"><img alt="_images/fuselage_drop_motion.png" src="_images/fuselage_drop_motion.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Crush, acceleration and ground force follow Abaqus; the ground force falls much further before the peak. Points: first plateau and minimum of each run.</span><a class="headerlink" href="#id1" title="Link to this image">#</a></p>
+</figcaption>
+</figure>
+<p><strong>Crush and acceleration agree.</strong> The largest crush is 5 mm larger than in Abaqus, 1.2 times the scatter. The deck of the data set gives 11 mm less than ours.</p>
+<p><strong>The ground force falls too far before its peak.</strong> Two values are compared by a rule that names no time: from the time when the filtered force first exceeds half of its peak to the peak, the two
+between which it falls most, each run at its own times. The first, the top of the plateau, is 7 % higher than in Abaqus, 2.2 times the scatter. The second, the minimum, is 98 kN against 139 kN, 29 % lower and 13 times the scatter. All runs have it
+within 60 to 60.5 ms. The rule was written when the curves were known.</p>
+<p>The largest difference of the mean curves at any time is 42 kN, 30 % of the force in Abaqus, at 61 ms. The two runs of a program differ by 4 kN or less at that time, and by up to 26 kN in crashproof (at 67 ms) and 28 kN in Abaqus (at 81 ms).</p>
+<p>Two earlier versions of crashproof (below) show the same: their minima are 92 and 108 kN. The struts also fold earlier: at 60 ms they have taken 2504 and 2727 J of plastic work in crashproof, 1543 and 1418 J in Abaqus, and 2085 and 2047 J in Abaqus
+with the deck of the data set. At the end they agree. They reach 500 J 0.3 ms and 1500 J 1.9 ms before Abaqus.
+Why is not explained; <a class="reference internal" href="#strut-bay"><span class="std std-ref">One strut and one frame bay</span></a> tells what is excluded.</p>
+</section>
+<section id="plastic-work">
+<h2>Plastic work<a class="headerlink" href="#plastic-work" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 28.0%" />
+<col style="width: 17.0%" />
+<col style="width: 17.0%" />
+<col style="width: 16.0%" />
+<col style="width: 10.0%" />
+<col style="width: 12.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"></th>
+<th class="head"><p>crashproof, GPU / CPU</p></th>
+<th class="head"><p>Abaqus, double / single</p></th>
+<th class="head"><p>difference of the means</p></th>
+<th class="head"><p>difference / scatter</p></th>
+<th class="head"><p>Abaqus, deck of the data set</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>skin, J</p></td>
+<td><p>1703 / 1663</p></td>
+<td><p>1742 / 1688</p></td>
+<td><p>-32 (-1.8 %)</p></td>
+<td><p>0.6</p></td>
+<td><p>1388 to 1395</p></td>
+</tr>
+<tr class="row-odd"><td><p>stiffeners, J</p></td>
+<td><p>724 / 642</p></td>
+<td><p>759 / 743</p></td>
+<td><p>-68 (-9.0 %)</p></td>
+<td><p>0.8</p></td>
+<td><p>439 to 440</p></td>
+</tr>
+<tr class="row-even"><td><p>clips, J</p></td>
+<td><p>14521 / 14741</p></td>
+<td><p>15093 / 14994</p></td>
+<td><p>-413 (-2.7 %)</p></td>
+<td><p><strong>1.9</strong></p></td>
+<td><p>14866 to 14888</p></td>
+</tr>
+<tr class="row-odd"><td><p>frames, J</p></td>
+<td><p>22182 / 22235</p></td>
+<td><p>22487 / 22537</p></td>
+<td><p>-304 (-1.3 %)</p></td>
+<td><p><strong>5.8</strong></p></td>
+<td><p>22017 to 22032</p></td>
+</tr>
+<tr class="row-even"><td><p>floor beams, J</p></td>
+<td><p>2448 / 2308</p></td>
+<td><p>2996 / 3061</p></td>
+<td><p>-650 (-21.5 %)</p></td>
+<td><p><strong>4.7</strong></p></td>
+<td><p>3770 to 3780</p></td>
+</tr>
+<tr class="row-odd"><td><p>struts, J</p></td>
+<td><p>6232 / 6455</p></td>
+<td><p>6197 / 6046</p></td>
+<td><p>+221 (+3.6 %)</p></td>
+<td><p>1.0</p></td>
+<td><p>6296 to 6331</p></td>
+</tr>
+<tr class="row-even"><td><p>long beams, J</p></td>
+<td><p>2020 / 1810</p></td>
+<td><p>1516 / 1661</p></td>
+<td><p>+326 (+20.5 %)</p></td>
+<td><p><strong>1.6</strong></p></td>
+<td><p>1930 to 1966</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<figure class="align-default" id="id2">
+<a class="reference internal image-reference" href="_images/fuselage_drop_plastic.png"><img alt="_images/fuselage_drop_plastic.png" src="_images/fuselage_drop_plastic.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">The plastic work that is missing is there from 90 ms on (left); by parts, differences of both signs add up to it (right).</span><a class="headerlink" href="#id2" title="Link to this image">#</a></p>
+</figcaption>
+</figure>
+<p><strong>The total is 918 J too low, 15 times the scatter.</strong> Before 80 ms the difference changes its sign; at 100 ms it is 955 J and changes little after that. It belongs to the impact, not to the vibration after it.
+Floor beams, clips and frames take less than in Abaqus, the long beams more. Skin, stiffeners and struts are within the scatter.</p>
+<p>The energy balance shows where the energy is instead:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 35.4%" />
+<col style="width: 12.5%" />
+<col style="width: 12.5%" />
+<col style="width: 12.5%" />
+<col style="width: 12.5%" />
+<col style="width: 14.6%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"></th>
+<th class="head"><p>crashproof, GPU</p></th>
+<th class="head"><p>crashproof, CPU</p></th>
+<th class="head"><p>Abaqus, double</p></th>
+<th class="head"><p>Abaqus, single</p></th>
+<th class="head"><p>difference of the means</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>in: kinetic energy at the start, J</p></td>
+<td><p>50354</p></td>
+<td><p>50354</p></td>
+<td><p>50354</p></td>
+<td><p>50354</p></td>
+<td><p>0</p></td>
+</tr>
+<tr class="row-odd"><td><p>in: work of gravity, J</p></td>
+<td><p>4770</p></td>
+<td><p>4594</p></td>
+<td><p>4519</p></td>
+<td><p>4386</p></td>
+<td><p>+229</p></td>
+</tr>
+<tr class="row-even"><td><p>in: energy created, J</p></td>
+<td><p>1</p></td>
+<td><p>1</p></td>
 <td><p>313</p></td>
-<td><p>-307</p></td>
-<td><p><strong>above</strong></p></td>
-<td><p>+48</p></td>
-<td><ul class="simple">
-<li></li>
-</ul>
-</td>
-<td><p>44 to 426</p></td>
+<td><p>361</p></td>
+<td><p>-336</p></td>
 </tr>
-</tbody>
-</table>
-</div>
-<p>The rules are in the notes of <code class="docutils literal notranslate"><span class="pre">drop_5fr.py</span></code>. How to read the verdict: <em>within the scatter</em>: the difference is not larger than one that round-off makes, in Abaqus (single
-against double precision) or in crashproof (the same run on a GPU and on a CPU, up to 115 ms). <em>Open</em>: larger, but inside the range of the six runs of Abaqus. <em>Above</em>: larger, and
-outside this range.</p>
-<p><strong>One run each is not a statistic.</strong> The scatter is taken from two pairs of runs. If the six runs of Abaqus and the one of crashproof were seven draws of the same
-distribution, crashproof would still be outside the range of the others in 2 of 7 cases. With 35 lines in both tables, some <em>above</em> are therefore expected by chance; those of the kinetic energy,
-all seven parts on the same side, are not.</p>
-<p><strong>What round-off does.</strong> The runs on GPU and CPU have the same internal energy, up to 1e-7, until the skin meets the ground at 4 ms. Then the difference
-grows, to 2e-3 at 10 ms, and stays below 1e-2. The peak of the ground force differs by 20 kN between the two: a difference of 12 kN to Abaqus has no meaning.</p>
-<figure class="align-default" id="id3">
-<a class="reference internal image-reference" href="_images/fuselage_drop_curves.png"><img alt="_images/fuselage_drop_curves.png" src="_images/fuselage_drop_curves.png" style="width: 100%;" />
-</a>
-<figcaption>
-<p><span class="caption-text">Our deck in crashproof and Abaqus.</span><a class="headerlink" href="#id3" title="Link to this image">#</a></p>
-</figcaption>
-</figure>
-<div class="pst-scrollable-table-container"><table class="table">
-<colgroup>
-<col style="width: 25.0%" />
-<col style="width: 9.8%" />
-<col style="width: 9.8%" />
-<col style="width: 9.8%" />
-<col style="width: 11.6%" />
-<col style="width: 9.8%" />
-<col style="width: 9.8%" />
-<col style="width: 14.3%" />
-</colgroup>
-<thead>
-<tr class="row-odd"><th class="head"></th>
-<th class="head"><p>crashproof (gpu)</p></th>
-<th class="head"><p>Abaqus, double</p></th>
-<th class="head"><p>difference</p></th>
-<th class="head"><p>verdict</p></th>
-<th class="head"><p>round-off: Abaqus, single less double</p></th>
-<th class="head"><p>round-off: crashproof, cpu less gpu</p></th>
-<th class="head"><p>range of Abaqus</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p>plastic work, skin, J</p></td>
-<td><p>1643</p></td>
-<td><p>1742</p></td>
-<td><p>-98</p></td>
-<td><p>open</p></td>
-<td><p>-54</p></td>
-<td><p>+33</p></td>
-<td><p>1388 to 1775</p></td>
-</tr>
-<tr class="row-odd"><td><p>plastic work, stiffeners, J</p></td>
-<td><p>1061</p></td>
-<td><p>759</p></td>
-<td><p>+302</p></td>
-<td><p><strong>above</strong></p></td>
-<td><p>-16</p></td>
-<td><p>+66</p></td>
-<td><p>439 to 781</p></td>
-</tr>
-<tr class="row-even"><td><p>plastic work, clips, J</p></td>
-<td><p>14222</p></td>
-<td><p>15093</p></td>
-<td><p>-871</p></td>
-<td><p><strong>above</strong></p></td>
-<td><p>-99</p></td>
-<td><p>-85</p></td>
-<td><p>14469 to 15093</p></td>
-</tr>
-<tr class="row-odd"><td><p>plastic work, frames, J</p></td>
-<td><p>22104</p></td>
-<td><p>22487</p></td>
-<td><p>-383</p></td>
-<td><p>open</p></td>
-<td><p>+50</p></td>
-<td><p>+110</p></td>
-<td><p>21523 to 22537</p></td>
-</tr>
-<tr class="row-even"><td><p>plastic work, floor beams, J</p></td>
-<td><p>3402</p></td>
-<td><p>2996</p></td>
-<td><p>+406</p></td>
-<td><p>within the scatter</p></td>
-<td><p>+65</p></td>
-<td><p>-454</p></td>
-<td><p>2996 to 3780</p></td>
-</tr>
-<tr class="row-odd"><td><p>plastic work, struts, J</p></td>
-<td><p>6033</p></td>
-<td><p>6197</p></td>
-<td><p>-164</p></td>
-<td><p>within the scatter</p></td>
-<td><p>-151</p></td>
-<td><p>+195</p></td>
-<td><p>6046 to 6700</p></td>
-</tr>
-<tr class="row-even"><td><p>plastic work, long beams, J</p></td>
-<td><p>2314</p></td>
-<td><p>1516</p></td>
-<td><p>+798</p></td>
-<td><p><strong>above</strong></p></td>
-<td><p>+145</p></td>
-<td><p>+282</p></td>
-<td><p>1516 to 1966</p></td>
-</tr>
-<tr class="row-odd"><td><p>kinetic energy, skin, J</p></td>
-<td><p>177.1</p></td>
-<td><p>128.8</p></td>
-<td><p>+48.3</p></td>
-<td><p><strong>above</strong></p></td>
-<td><p>-17.0</p></td>
-<td><ul class="simple">
-<li></li>
-</ul>
-</td>
-<td><p>102.4 to 130.4</p></td>
-</tr>
-<tr class="row-even"><td><p>kinetic energy, stiffeners, J</p></td>
-<td><p>83.6</p></td>
-<td><p>57.5</p></td>
-<td><p>+26.1</p></td>
-<td><p><strong>above</strong></p></td>
-<td><p>-9.3</p></td>
-<td><ul class="simple">
-<li></li>
-</ul>
-</td>
-<td><p>42.5 to 57.8</p></td>
-</tr>
-<tr class="row-odd"><td><p>kinetic energy, clips, J</p></td>
-<td><p>66.3</p></td>
-<td><p>20.6</p></td>
-<td><p>+45.7</p></td>
-<td><p><strong>above</strong></p></td>
-<td><p>-1.5</p></td>
-<td><ul class="simple">
-<li></li>
-</ul>
-</td>
-<td><p>16.5 to 24.8</p></td>
-</tr>
-<tr class="row-even"><td><p>kinetic energy, frames, J</p></td>
-<td><p>82.3</p></td>
-<td><p>50.4</p></td>
-<td><p>+32.0</p></td>
-<td><p><strong>above</strong></p></td>
-<td><p>-2.7</p></td>
-<td><ul class="simple">
-<li></li>
-</ul>
-</td>
-<td><p>43.0 to 54.1</p></td>
-</tr>
-<tr class="row-odd"><td><p>kinetic energy, floor beams, J</p></td>
-<td><p>32.9</p></td>
-<td><p>11.2</p></td>
-<td><p>+21.7</p></td>
-<td><p><strong>above</strong></p></td>
-<td><p>+1.1</p></td>
-<td><ul class="simple">
-<li></li>
-</ul>
-</td>
-<td><p>10.5 to 12.4</p></td>
-</tr>
-<tr class="row-even"><td><p>kinetic energy, struts, J</p></td>
-<td><p>8.5</p></td>
-<td><p>2.9</p></td>
-<td><p>+5.6</p></td>
-<td><p><strong>above</strong></p></td>
-<td><p>+0.8</p></td>
-<td><ul class="simple">
-<li></li>
-</ul>
-</td>
-<td><p>2.9 to 6.8</p></td>
-</tr>
-<tr class="row-odd"><td><p>kinetic energy, long beams, J</p></td>
-<td><p>41.0</p></td>
-<td><p>15.0</p></td>
-<td><p>+26.1</p></td>
-<td><p><strong>above</strong></p></td>
-<td><p>+2.0</p></td>
-<td><ul class="simple">
-<li></li>
-</ul>
-</td>
-<td><p>13.1 to 16.9</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<figure class="align-default" id="id4">
-<a class="reference internal image-reference" href="_images/fuselage_drop_parts.png"><img alt="_images/fuselage_drop_parts.png" src="_images/fuselage_drop_parts.png" style="width: 100%;" />
-</a>
-<figcaption>
-<p><span class="caption-text">The same numbers: where crashproof lies in the range of all runs of Abaqus.</span><a class="headerlink" href="#id4" title="Link to this image">#</a></p>
-</figcaption>
-</figure>
-<p>The two runs of crashproof up to the end of the shorter one, 115 ms:</p>
-<div class="pst-scrollable-table-container"><table class="table">
-<colgroup>
-<col style="width: 40.0%" />
-<col style="width: 15.0%" />
-<col style="width: 15.0%" />
-<col style="width: 15.0%" />
-<col style="width: 15.0%" />
-</colgroup>
-<thead>
-<tr class="row-odd"><th class="head"></th>
-<th class="head"><p>crashproof (gpu)</p></th>
-<th class="head"><p>crashproof (cpu)</p></th>
-<th class="head"><p>Abaqus, double</p></th>
-<th class="head"><p>Abaqus, single</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p>largest crush, mm</p></td>
-<td><p>546.4</p></td>
-<td><p>549.4</p></td>
-<td><p>547.3</p></td>
-<td><p>547.6</p></td>
-</tr>
-<tr class="row-odd"><td><p>largest fall of the centre of mass, mm</p></td>
-<td><p>561.1</p></td>
-<td><p>563.9</p></td>
-<td><p>562.8</p></td>
-<td><p>562.8</p></td>
-</tr>
-<tr class="row-even"><td><p>peak acceleration of the heavy plates, g</p></td>
-<td><p>21.52</p></td>
-<td><p>20.48</p></td>
-<td><p>22.47</p></td>
-<td><p>22.77</p></td>
-</tr>
-<tr class="row-odd"><td><p>peak ground force, contact, kN</p></td>
-<td><p>273.6</p></td>
-<td><p>253.4</p></td>
-<td><p>261.5</p></td>
-<td><p>261.8</p></td>
-</tr>
-<tr class="row-even"><td><p>largest internal energy, J</p></td>
-<td><p>55454</p></td>
-<td><p>55348</p></td>
-<td><p>55924</p></td>
-<td><p>56312</p></td>
-</tr>
-<tr class="row-odd"><td><p>plastic work at the end, J</p></td>
-<td><p>49754</p></td>
-<td><p>49902</p></td>
-<td><p>49760</p></td>
+<tr class="row-odd"><td><p>out: plastic work, J</p></td>
 <td><p>49830</p></td>
+<td><p>49854</p></td>
+<td><p>50791</p></td>
+<td><p>50729</p></td>
+<td><p>-918</p></td>
 </tr>
-<tr class="row-even"><td><p>kinetic energy, mean of the last 50 ms, J</p></td>
-<td><p>4887</p></td>
-<td><p>5069</p></td>
-<td><p>5017</p></td>
-<td><p>4762</p></td>
+<tr class="row-even"><td><p>out: elastic and artificial energy, J</p></td>
+<td><p>3757</p></td>
+<td><p>3636</p></td>
+<td><p>3432</p></td>
+<td><p>3579</p></td>
+<td><p>+191</p></td>
 </tr>
-<tr class="row-odd"><td><p>energy created, J</p></td>
-<td><p>5</p></td>
-<td><p>4</p></td>
-<td><p>297</p></td>
-<td><p>316</p></td>
+<tr class="row-odd"><td><p>out: viscous forces, contact and ties, J</p></td>
+<td><p>1161</p></td>
+<td><p>1122</p></td>
+<td><p>582</p></td>
+<td><p>501</p></td>
+<td><p>+600</p></td>
 </tr>
-<tr class="row-even"><td><p>plastic work, skin, J</p></td>
-<td><p>1643</p></td>
-<td><p>1676</p></td>
-<td><p>1742</p></td>
-<td><p>1687</p></td>
-</tr>
-<tr class="row-odd"><td><p>plastic work, stiffeners, J</p></td>
-<td><p>1059</p></td>
-<td><p>1125</p></td>
-<td><p>758</p></td>
-<td><p>742</p></td>
-</tr>
-<tr class="row-even"><td><p>plastic work, clips, J</p></td>
-<td><p>13879</p></td>
-<td><p>13794</p></td>
-<td><p>14809</p></td>
-<td><p>14703</p></td>
-</tr>
-<tr class="row-odd"><td><p>plastic work, frames, J</p></td>
-<td><p>22056</p></td>
-<td><p>22166</p></td>
-<td><p>22405</p></td>
-<td><p>22480</p></td>
-</tr>
-<tr class="row-even"><td><p>plastic work, floor beams, J</p></td>
-<td><p>3171</p></td>
-<td><p>2718</p></td>
-<td><p>2814</p></td>
-<td><p>2899</p></td>
-</tr>
-<tr class="row-odd"><td><p>plastic work, struts, J</p></td>
-<td><p>5980</p></td>
-<td><p>6175</p></td>
-<td><p>6087</p></td>
-<td><p>5942</p></td>
-</tr>
-<tr class="row-even"><td><p>plastic work, long beams, J</p></td>
-<td><p>1965</p></td>
-<td><p>2247</p></td>
-<td><p>1146</p></td>
-<td><p>1376</p></td>
-</tr>
-<tr class="row-odd"><td><p>kinetic energy, skin, J</p></td>
-<td><p>602.2</p></td>
-<td><p>610.9</p></td>
-<td><p>639.9</p></td>
-<td><p>573.3</p></td>
-</tr>
-<tr class="row-even"><td><p>kinetic energy, stiffeners, J</p></td>
-<td><p>338.1</p></td>
-<td><p>341.3</p></td>
-<td><p>345.0</p></td>
-<td><p>310.8</p></td>
-</tr>
-<tr class="row-odd"><td><p>kinetic energy, clips, J</p></td>
-<td><p>75.2</p></td>
-<td><p>79.4</p></td>
-<td><p>66.6</p></td>
-<td><p>61.2</p></td>
-</tr>
-<tr class="row-even"><td><p>kinetic energy, frames, J</p></td>
-<td><p>243.8</p></td>
-<td><p>257.5</p></td>
-<td><p>236.5</p></td>
-<td><p>219.3</p></td>
-</tr>
-<tr class="row-odd"><td><p>kinetic energy, floor beams, J</p></td>
-<td><p>85.2</p></td>
-<td><p>101.6</p></td>
-<td><p>76.6</p></td>
-<td><p>71.8</p></td>
-</tr>
-<tr class="row-even"><td><p>kinetic energy, struts, J</p></td>
-<td><p>17.7</p></td>
-<td><p>20.3</p></td>
-<td><p>16.3</p></td>
-<td><p>16.0</p></td>
-</tr>
-<tr class="row-odd"><td><p>kinetic energy, long beams, J</p></td>
-<td><p>116.5</p></td>
-<td><p>142.2</p></td>
-<td><p>100.6</p></td>
-<td><p>93.2</p></td>
+<tr class="row-even"><td><p>out: kinetic energy at the end, J</p></td>
+<td><p>377</p></td>
+<td><p>336</p></td>
+<td><p>380</p></td>
+<td><p>292</p></td>
+<td><p>+20</p></td>
 </tr>
 </tbody>
 </table>
 </div>
-</section>
-<section id="what-is-not-the-same-in-both-codes">
-<h2>What is not the same in both codes<a class="headerlink" href="#what-is-not-the-same-in-both-codes" title="Link to this heading">#</a></h2>
+<p>In crashproof 600 J more go to viscous forces, contact and ties, and Abaqus has 336 J more to spend, the energy that it creates. This is bookkeeping, not a cause: a structure that folds
+in another way changes all lines together.</p>
+<p>What is known about the cause:</p>
 <ul class="simple">
-<li><p><em>Internal energy.</em> <code class="docutils literal notranslate"><span class="pre">ALLIE</span></code> of Abaqus has the artificial energy <code class="docutils literal notranslate"><span class="pre">ALLAE</span></code> in it (775 J at the end), and not the viscous one (1750 J). <code class="docutils literal notranslate"><span class="pre">ALLIE</span></code> of crashproof
-has the work of the small membrane damping <code class="docutils literal notranslate"><span class="pre">dn</span></code> in it that its shells had in these runs, and no artificial energy, as <a class="reference internal" href="_autosummary/crashproof.explicit.shell4fi.html#crashproof.explicit.shell4fi.Shell4FI" title="crashproof.explicit.shell4fi.Shell4FI"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4FI</span></code></a> needs none. The table compares
-the total and the total less the plastic work, not the parts of it.</p></li>
-<li><p><em>Viscous energy.</em> <code class="docutils literal notranslate"><span class="pre">ALLVD</span></code> has no counterpart in the output of crashproof. Only the sum of all energies can be compared.</p></li>
-<li><p><em>Contact energy.</em> <code class="docutils literal notranslate"><span class="pre">ALLPW</span></code> is the work of the penalties, in crashproof with the contact damping, which Abaqus counts elsewhere. Compared only in the budget below.</p></li>
-<li><p><em>Contact force.</em> In both codes the sum of the contact forces on the ground, every 0.5 ms, with the same filter; the balance of momentum of all parts gives the same peak
-within 3 %.</p></li>
-<li><p><em>Largest plastic strain.</em> A value of one point, with other points in the two shells: not compared.</p></li>
+<li><p>It is not rounding (table), and no version of crashproof so far closes the gap. Two earlier versions of crashproof took 49765 J (commit 32ade45, ties as node to surface) and 49492 J (c33d94d, new shell and contact stiffness), the present one with
+the averaging ties of Abaqus 49830 and 49854 J. The floor beams took 2507 and 3122 J in them: they depend on the model far more than the two equal runs show.</p></li>
+<li><p>The kind of tie matters in Abaqus. On another mesh of the floor beams it takes 50520 J with ties surface to surface and 49918 J with ties node to surface, one run each. The second kind creates
+little energy (below), and its plastic work is near that of crashproof. This is a hint, not a proof.</p></li>
+<li><p>The small model below has more plastic work in its clips than Abaqus, not less. It does not explain the fuselage.</p></li>
 </ul>
 </section>
-<section id="findings">
-<h2>Findings<a class="headerlink" href="#findings" title="Link to this heading">#</a></h2>
-<p><strong>The kinetic energy that is left is vibration, not motion of the section.</strong> At 300 ms the centre of mass has 11 J in crashproof and 1 J in Abaqus; the rest, 710 J against 380 J, is
-vibration, in all parts. It is not put in by the impact: until 80 ms the clips have the same kinetic energy in both. Then it falls to 21 J in Abaqus, and stays
-between 58 and 73 J in crashproof for 190 ms.</p>
-<p><strong>Abaqus dissipates it, crashproof does not.</strong> Budget from 150 to 300 ms, when the section has left the ground:</p>
+<section id="vibration-after-the-impact">
+<h2>Vibration after the impact<a class="headerlink" href="#vibration-after-the-impact" title="Link to this heading">#</a></h2>
+<p><strong>It agrees with Abaqus.</strong> From 150 ms on the section is in the air. The kinetic energy of the last 50 ms is 423 and 396 J in crashproof, 408 and 394 J in Abaqus, and in each part the difference is within the scatter.
+Only 22 to 60 J of it are motion of the centre of mass. From 150 to 300 ms viscous forces, contact and ties take 250 and 222 J in crashproof, 243 and 215 J in Abaqus.</p>
+<figure class="align-default" id="id3">
+<a class="reference internal image-reference" href="_images/fuselage_drop_vibration.png"><img alt="_images/fuselage_drop_vibration.png" src="_images/fuselage_drop_vibration.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">The kinetic energy falls as in Abaqus; without bulk viscosity Abaqus keeps more.</span><a class="headerlink" href="#id3" title="Link to this image">#</a></p>
+</figcaption>
+</figure>
+<p>The bulk viscosity of the shells (<a class="reference internal" href="shells.html#shell-bulk-viscosity"><span class="std std-ref">Linear bulk viscosity</span></a>) matters here: Abaqus without it keeps 659 J. That run also creates 1094 J, most of it in the air, and has 1686 J of plastic work after 150 ms where
+the normal run has 436 J.</p>
+</section>
+<section id="energy-that-abaqus-creates">
+<h2>Energy that Abaqus creates<a class="headerlink" href="#energy-that-abaqus-creates" title="Link to this heading">#</a></h2>
+<p>The sum of all energies rises by 313 and 361 J in Abaqus, by less than 1 J in crashproof. <strong>It is kinetic energy of mass that Abaqus adds at the ties.</strong> The Constraints Guide 2021 (“Mesh tie constraints”) says that ties surface to surface
+may get a small artificial mass. <code class="docutils literal notranslate"><span class="pre">ALLKE</span></code> does not count it, so its kinetic energy appears from nowhere when the section stops.</p>
+<p>In one frame bay (<a class="reference internal" href="#strut-bay"><span class="std std-ref">One strut and one frame bay</span></a>) that mass was measured: all nodes that are not tied go from rest to 9.14 m/s together, and the sum of the energies falls by the missing kinetic energy. For the tie of frames and clips it is 8.350 J, by the rule
+of crashproof (<a class="reference internal" href="constraints.html"><span class="doc">Rigid bodies, constraints, ties and rigid walls</span></a>) 8.347 J. Nodes that are tied twice, floor beam to frame and to clip, get more: 3.367 J where the rule gives 0.887 J.</p>
+<p>For the whole fuselage the rule gives 6.6 kg, of which 5.1 kg on the clips, which weigh 5.2 kg themselves, and 274 J. With 55 J for the ten joints of the floor beams the sum is 329 J, as large as what Abaqus creates. On another mesh
+of the floor beams it creates 380 J, and 44 J with ties node to surface, which get no such mass. Between 20 and 60 ms the sum of the energies falls again; this was not looked into.</p>
+<p>The nodes tied twice also have an inertia of 0.45 kg at each joint, booked as constraint work (<code class="docutils literal notranslate"><span class="pre">ALLCW</span></code>): 189 J for ten joints at 9.14 m/s. In the drop <code class="docutils literal notranslate"><span class="pre">ALLCW</span></code> is 185 and 186 J at the end.</p>
+<p>crashproof adds no mass. <code class="docutils literal notranslate"><span class="pre">run_drop.py</span> <span class="pre">--tie-mass</span> <span class="pre">1</span></code> repeats that of Abaqus, but not the part of the nodes tied twice. The whole drop has not been run with it.</p>
+</section>
+<section id="one-strut-and-one-frame-bay">
+<span id="strut-bay"></span><h2>One strut and one frame bay<a class="headerlink" href="#one-strut-and-one-frame-bay" title="Link to this heading">#</a></h2>
+<p>Two small models are cut out of the deck to find why the struts fold earlier (<code class="docutils literal notranslate"><span class="pre">verif/crash/fuselage_drop/strut.py</span></code>). <strong>Neither shows it.</strong></p>
+<p><em>One strut</em> with the ends of its floor beam, frame and clips; its foot moves along the strut with 5 m/s. In 13 variants (ties, contact, material, thickness, S4R, slow, nodes moved) it has taken 50 J within 0.06 ms of the time in Abaqus. At 1 m/s the largest
+force is 21.3 kN, in Abaqus 21.4 kN. So the strut, its ends and their ties are not the cause.</p>
+<p><em>Half a frame bay</em>, 500 mm wide, falls with its share of the heavy plates. The strut starts to fold when it has taken 50 J:</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <colgroup>
-<col style="width: 30.0%" />
-<col style="width: 10.0%" />
-<col style="width: 10.0%" />
-<col style="width: 10.0%" />
-<col style="width: 10.0%" />
-<col style="width: 10.0%" />
-<col style="width: 10.0%" />
-<col style="width: 10.0%" />
+<col style="width: 28.0%" />
+<col style="width: 12.0%" />
+<col style="width: 12.0%" />
+<col style="width: 12.0%" />
+<col style="width: 12.0%" />
+<col style="width: 12.0%" />
+<col style="width: 12.0%" />
 </colgroup>
 <thead>
 <tr class="row-odd"><th class="head"></th>
-<th class="head"><p>crashproof (gpu)</p></th>
-<th class="head"><p>Abaqus, double</p></th>
-<th class="head"><p>Abaqus, single</p></th>
-<th class="head"><p>Abaqus, nearest</p></th>
-<th class="head"><p>Abaqus, nodes</p></th>
-<th class="head"><p>Abaqus, dataset</p></th>
-<th class="head"><p>Abaqus, dataset, double</p></th>
+<th class="head"><p>strut starts to fold, ms: Abaqus</p></th>
+<th class="head"><p>crashproof</p></th>
+<th class="head"><p>with added mass</p></th>
+<th class="head"><p>plastic work at 26 ms, J: Abaqus</p></th>
+<th class="head"><p>crashproof</p></th>
+<th class="head"><p>with added mass</p></th>
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p>work of gravity, J</p></td>
-<td><p>-1067</p></td>
-<td><p>-1238</p></td>
-<td><p>-1343</p></td>
-<td><p>-1379</p></td>
-<td><p>-1563</p></td>
-<td><p>-1063</p></td>
-<td><p>-1041</p></td>
+<tr class="row-even"><td><p>as the deck</p></td>
+<td><p>54.2</p></td>
+<td><p>56.4</p></td>
+<td><p>54.0</p></td>
+<td><p>1105</p></td>
+<td><p>1044</p></td>
+<td><p>1051</p></td>
 </tr>
-<tr class="row-odd"><td><p>kinetic energy, J</p></td>
-<td><p>-1276</p></td>
-<td><p>-1733</p></td>
-<td><p>-1765</p></td>
-<td><p>-1620</p></td>
-<td><p>-1902</p></td>
-<td><p>-1344</p></td>
-<td><p>-1305</p></td>
+<tr class="row-odd"><td><p>nodes moved by 1e-6 mm</p></td>
+<td><p>54.4</p></td>
+<td><p>56.4</p></td>
+<td><p>54.0</p></td>
+<td><p>1074</p></td>
+<td><p>1043</p></td>
+<td><p>1053</p></td>
 </tr>
-<tr class="row-even"><td><p>internal energy, J</p></td>
-<td><p>+199</p></td>
-<td><p>+255</p></td>
-<td><p>+236</p></td>
-<td><p>+1</p></td>
-<td><p>+189</p></td>
-<td><p>+94</p></td>
-<td><p>+62</p></td>
+<tr class="row-even"><td><p>nodes moved by 0.01 mm, 1</p></td>
+<td><p>54.4</p></td>
+<td><p>55.9</p></td>
+<td><p>56.3</p></td>
+<td><p>941</p></td>
+<td><p>971</p></td>
+<td><p>978</p></td>
 </tr>
-<tr class="row-odd"><td><p>viscous dissipation, less the work of the penalties of contact and ties, J</p></td>
-<td><p>+12</p></td>
-<td><p>+243</p></td>
-<td><p>+215</p></td>
-<td><p>+255</p></td>
-<td><p>+173</p></td>
-<td><p>+224</p></td>
-<td><p>+216</p></td>
+<tr class="row-odd"><td><p>the same, 2</p></td>
+<td><p>54.2</p></td>
+<td><p>53.7</p></td>
+<td><p>55.1</p></td>
+<td><p>924</p></td>
+<td><p>957</p></td>
+<td><p>966</p></td>
+</tr>
+<tr class="row-even"><td><p>the same, 3</p></td>
+<td><p>54.3</p></td>
+<td><p>55.4</p></td>
+<td><p>56.0</p></td>
+<td><p>974</p></td>
+<td><p>963</p></td>
+<td><p>971</p></td>
+</tr>
+<tr class="row-odd"><td><p>ties node to surface</p></td>
+<td><p>55.0</p></td>
+<td><p>55.5</p></td>
+<td><ul class="simple">
+<li></li>
+</ul>
+</td>
+<td><p>1110</p></td>
+<td><p>1108</p></td>
+<td><ul class="simple">
+<li></li>
+</ul>
+</td>
+</tr>
+<tr class="row-even"><td><p>no node tied twice</p></td>
+<td><p>54.1</p></td>
+<td><p>56.5</p></td>
+<td><p>after 57</p></td>
+<td><p>1063</p></td>
+<td><p>1043</p></td>
+<td><p>1058</p></td>
+</tr>
+<tr class="row-odd"><td><p>the same, nodes moved by 0.01 mm</p></td>
+<td><p>55.6</p></td>
+<td><p>56.0</p></td>
+<td><p>56.5</p></td>
+<td><p>975</p></td>
+<td><p>969</p></td>
+<td><p>972</p></td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>All six runs of Abaqus lose 173 to 255 J to viscous forces, crashproof 12 J in its contact. The rest of the difference in kinetic energy is work of gravity, since the section of Abaqus rose higher.</p>
-<p><strong>Two things that kept vibration alive in crashproof were found in small models.</strong> The runs of this page were made before both were repaired. The first is the missing bulk viscosity of
-shells. Abaqus gives every shell a linear bulk viscosity in the membrane and in bending, on by default (coefficient 0.06) and asked for in our deck; crashproof had none, only the damping
-<code class="docutils literal notranslate"><span class="pre">dn</span></code> of the Radioss shells, 0.001 and in the membrane only. The reader now gives the viscosity to the shells and leaves <code class="docutils literal notranslate"><span class="pre">dn</span></code> out (<a class="reference internal" href="shells.html#shell-bulk-viscosity"><span class="std std-ref">Linear bulk viscosity</span></a>). The bending part is a moment
-<span class="math notranslate nohighlight">\(m h\)</span> with <span class="math notranslate nohighlight">\(m = b_1 (h_0^2/12)\, \rho c_d L\, \dot\kappa\)</span> <a class="footnote-reference brackets" href="#id2" id="id1" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a>: a bending mode of the angular frequency <span class="math notranslate nohighlight">\(\omega\)</span> loses its energy at a rate of about <span class="math notranslate nohighlight">\(\omega^2 b_1 L / c_d\)</span>, for the elements
-of the clips (12 mm) in 8 ms at 5 kHz and in 0.2 s at 1 kHz. <code class="docutils literal notranslate"><span class="pre">small_crush.py</span> <span class="pre">ring</span></code> lets one free clip vibrate and gives the energy that is left, over the kinetic energy of the start:</p>
+<ul class="simple">
+<li><p><strong>The clips.</strong> As in the drop they take less plastic work from the start, 3.3 % after 10 ms. With the mass of Abaqus at the ties, and no node tied twice, 0.2 % are left. So this difference is one of formulation: Abaqus doubles the mass of the clips, crashproof does not.</p></li>
+<li><p><strong>All plastic work.</strong> On the exact mesh 5.5 % are missing at 26 ms, 0.2 % with ties node to surface, and less than 0.1 % if only the tie of frames and clips is node to surface. With all nodes moved by random numbers of 0.01 mm both programs take less, and differ in both directions.</p></li>
+<li><p><strong>The strut.</strong> In crashproof it folds 2.2 ms later than in Abaqus, not earlier, and 0.5 ms later with ties node to surface. The added mass closes the gap on the exact mesh, but not on the moved ones: that match is chance. In the variants with ties surface to surface the
+start lies between 53.7 and 56.5 ms in crashproof without the mass, and between 54.1 and 55.6 ms in Abaqus.</p></li>
+</ul>
+<p>So changes far below the tolerance of a real part move the folding of the strut by as much as the two programs differ in the drop. Equal runs do not show this: rounding is a much smaller disturbance, and all frames of the exact mesh fold alike.
+Whether the drop itself is as sensitive has not been tested; that needs whole runs with moved nodes.</p>
+</section>
+<section id="a-small-crush-model">
+<span id="small-ties"></span><span id="small-crush"></span><h2>A small crush model<a class="headerlink" href="#a-small-crush-model" title="Link to this heading">#</a></h2>
+<p>A plate of 106 kg falls on two columns, which hang on thin clips tied to two sheets: sections, contact and ties are those of the fuselage. A run takes minutes, so most were repeated with nodes
+moved by 1e-6 mm (<code class="docutils literal notranslate"><span class="pre">verif/crash/fuselage_drop/small_crush.py</span></code>). Both programs in double precision:</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <colgroup>
-<col style="width: 25.0%" />
-<col style="width: 8.3%" />
-<col style="width: 8.3%" />
-<col style="width: 8.3%" />
-<col style="width: 8.3%" />
-<col style="width: 8.3%" />
-<col style="width: 8.3%" />
-<col style="width: 8.3%" />
-<col style="width: 8.3%" />
-<col style="width: 8.3%" />
-</colgroup>
-<thead>
-<tr class="row-odd"><th class="head"><p>time, ms</p></th>
-<th class="head"><p>0</p></th>
-<th class="head"><p>6.00155</p></th>
-<th class="head"><p>12.0014</p></th>
-<th class="head"><p>18.0008</p></th>
-<th class="head"><p>24.0015</p></th>
-<th class="head"><p>30.0013</p></th>
-<th class="head"><p>36.002</p></th>
-<th class="head"><p>42.0013</p></th>
-<th class="head"><p>48</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p>as the reader</p></td>
-<td><p>1.00</p></td>
-<td><p>0.33</p></td>
-<td><p>0.27</p></td>
-<td><p>0.23</p></td>
-<td><p>0.21</p></td>
-<td><p>0.19</p></td>
-<td><p>0.17</p></td>
-<td><p>0.15</p></td>
-<td><p>0.14</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">bending=0.06</span></code></p></td>
-<td><p>1.00</p></td>
-<td><p>0.93</p></td>
-<td><p>0.86</p></td>
-<td><p>0.80</p></td>
-<td><p>0.75</p></td>
-<td><p>0.70</p></td>
-<td><p>0.66</p></td>
-<td><p>0.63</p></td>
-<td><p>0.60</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">viscosity=0</span></code></p></td>
-<td><p>1.00</p></td>
-<td><p>1.02</p></td>
-<td><p>1.03</p></td>
-<td><p>1.02</p></td>
-<td><p>1.02</p></td>
-<td><p>1.02</p></td>
-<td><p>1.02</p></td>
-<td><p>1.03</p></td>
-<td><p>1.02</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">viscosity=0</span> <span class="pre">dn=0.001</span></code></p></td>
-<td><p>1.00</p></td>
-<td><p>0.65</p></td>
-<td><p>0.53</p></td>
-<td><p>0.47</p></td>
-<td><p>0.45</p></td>
-<td><p>0.43</p></td>
-<td><p>0.42</p></td>
-<td><p>0.42</p></td>
-<td><p>0.41</p></td>
-</tr>
-<tr class="row-even"><td><p>Abaqus, <code class="docutils literal notranslate"><span class="pre">viscosity=0</span></code></p></td>
-<td><p>1.00</p></td>
-<td><p>1.08</p></td>
-<td><p>1.08</p></td>
-<td><p>1.08</p></td>
-<td><p>1.09</p></td>
-<td><p>1.09</p></td>
-<td><p>1.08</p></td>
-<td><p>1.09</p></td>
-<td><p>1.09</p></td>
-</tr>
-<tr class="row-odd"><td><p>Abaqus, <code class="docutils literal notranslate"><span class="pre">viscosity=0.06</span></code></p></td>
-<td><p>1.00</p></td>
-<td><p>0.28</p></td>
-<td><p>0.24</p></td>
-<td><p>0.22</p></td>
-<td><p>0.20</p></td>
-<td><p>0.18</p></td>
-<td><p>0.17</p></td>
-<td><p>0.16</p></td>
-<td><p>0.15</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>With the viscosity the clip in crashproof keeps 0.14 of the energy after 48 ms, that in Abaqus 0.15; the viscosity has taken 0.86 and 0.84. Without it Abaqus loses nothing, and
-neither does crashproof as the reader builds the model now. With <code class="docutils literal notranslate"><span class="pre">dn</span></code>, as in the runs of this page, it loses its fast membrane waves and then keeps 0.41 of the energy, the plateau of
-the fuselage (<a class="reference internal" href="shells.html#abaqus-dn"><span class="std std-ref">the damping dn</span></a>).</p>
-<p>The second is the rotation about the normal of the shell (drilling). It has inertia but no stiffness in the shell of this run, so once a node spins, nothing
-stops it. The free clip does not show this, as nothing makes its nodes spin; folding does. The small crush model of <code class="docutils literal notranslate"><span class="pre">small_crush.py</span> <span class="pre">run</span></code> (two columns on clips between sheets, a plate of 106 kg, contact and ties as
-in the fuselage) shows both. Kinetic energy of its clips and columns in J, without the motion as a whole, one run each. At 35 ms the columns still fold (the plate stops at 40 to 47 ms), after that the model flies:</p>
-<div class="pst-scrollable-table-container"><table class="table">
-<colgroup>
-<col style="width: 37.5%" />
-<col style="width: 12.5%" />
-<col style="width: 12.5%" />
-<col style="width: 12.5%" />
-<col style="width: 12.5%" />
-<col style="width: 12.5%" />
-</colgroup>
-<thead>
-<tr class="row-odd"><th class="head"><p>time, ms</p></th>
-<th class="head"><p>35</p></th>
-<th class="head"><p>55</p></th>
-<th class="head"><p>75</p></th>
-<th class="head"><p>95</p></th>
-<th class="head"><p>115</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p>as the reader, all other vibration</p></td>
-<td><p>0.904</p></td>
-<td><p>0.418</p></td>
-<td><p>0.156</p></td>
-<td><p>0.140</p></td>
-<td><p>0.079</p></td>
-</tr>
-<tr class="row-odd"><td><p>as the reader, spin about the normal</p></td>
-<td><p>0.175</p></td>
-<td><p>0.405</p></td>
-<td><p>0.311</p></td>
-<td><p>0.235</p></td>
-<td><p>0.183</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">viscosity=0</span> <span class="pre">drilling=0</span></code>, all other vibration</p></td>
-<td><p>1.025</p></td>
-<td><p>0.755</p></td>
-<td><p>0.829</p></td>
-<td><p>0.947</p></td>
-<td><p>1.004</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">viscosity=0</span> <span class="pre">drilling=0</span></code>, spin about the normal</p></td>
-<td><p>1.954</p></td>
-<td><p>1.500</p></td>
-<td><p>1.539</p></td>
-<td><p>1.458</p></td>
-<td><p>1.410</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">viscosity=0</span></code>, all other vibration</p></td>
-<td><p>0.721</p></td>
-<td><p>0.606</p></td>
-<td><p>0.494</p></td>
-<td><p>0.541</p></td>
-<td><p>0.514</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">viscosity=0</span></code>, spin about the normal</p></td>
-<td><p>0.099</p></td>
-<td><p>0.554</p></td>
-<td><p>0.657</p></td>
-<td><p>0.639</p></td>
-<td><p>0.626</p></td>
-</tr>
-<tr class="row-even"><td><p>Abaqus, <code class="docutils literal notranslate"><span class="pre">viscosity=0</span></code>, all vibration</p></td>
-<td><p>2.945</p></td>
-<td><p>2.917</p></td>
-<td><p>2.974</p></td>
-<td><p>3.037</p></td>
-<td><p>3.073</p></td>
-</tr>
-<tr class="row-odd"><td><p>Abaqus, <code class="docutils literal notranslate"><span class="pre">viscosity=0.06</span></code>, all vibration</p></td>
-<td><p>3.173</p></td>
-<td><p>2.581</p></td>
-<td><p>1.968</p></td>
-<td><p>1.612</p></td>
-<td><p>1.300</p></td>
-</tr>
-</tbody>
-</table>
-</div>
-<p>Without viscosity the vibration of the flight does not fall, in crashproof as in Abaqus; much like the energy of the clips in the fuselage. The drill constraint more than halves the spin, but
-it does not take it away: from 55 to 115 ms the spin stays at 0.55 to 0.66 J with it and at 1.4 to 1.5 J without it. The viscosity takes both: as the reader builds the model now, vibration and spin fall from 0.82 J at 55 ms to
-0.26 J at 115 ms, where 2.4 J are left without viscosity and drill stiffness. In Abaqus the vibration halves in the same time with the viscosity, from 2.6 to 1.3 J. Its level is two to five times
-higher there; why is not known.</p>
-<p>Two more results of the small crush. The viscosity takes 17 to 18 J in crashproof and about 13 J in Abaqus (difference of <code class="docutils literal notranslate"><span class="pre">ALLVD</span></code> of the two runs; with the coefficient zero 24 J are
-left, of the damping of the contact). One column alone, folded without contact, loses the same in both programs (1.70 and 1.63 J, <code class="docutils literal notranslate"><span class="pre">verif/crash/shell_viscosity/column.py</span></code>). The contact takes 28 to 31 J in crashproof, damping included.
-In Abaqus the penalties take 4 J without viscosity, and with those 24 J of damping it is 28 J.</p>
-<p><strong>What the repair of ties and contact changed in this model.</strong> Before it, the columns folded another way: the plate stopped at 23 ms, half the time of Abaqus, the contact took 68 to 72 J and the viscosity
-53 to 55 J, and two seeds differed by 50 J in the plastic work of columns and clips. Now the plate stops at 47 ms (Abaqus 44.5 ms), the total plastic work is 4245 J (Abaqus 4215 J), the rebound 1.49 m/s
-(1.54 m/s), and the seeds differ by 3 J. The clips take 7 % more plastic work than in Abaqus, the columns 1 % less.</p>
-<p>What this does not show: how much of the 235 J of the fuselage belongs to each. The files of the run do not split the kinetic energy. That needs a run of the fuselage with
-the viscosity and one with the drilling stiffness, or one of Abaqus with <code class="docutils literal notranslate"><span class="pre">*BULK</span> <span class="pre">VISCOSITY</span></code> 0, 0.</p>
-<p><strong>Abaqus creates energy at its ties.</strong> The sum of all energies rises by 313 J in Abaqus and by 6 J in crashproof. In small decks, ties surface to surface lose this balance in Abaqus and ties node
-to surface keep it (<a class="reference internal" href="explicit_abaqus_decks.html"><span class="doc">Reading Abaqus/Explicit decks</span></a>). The runs agree with this: with the same mesh, the energy created is 380 J with the one kind of tie and 44 J with the other.</p>
-<p id="small-crush"><strong>The drilling rotation matters for the plastic work too.</strong> Abaqus controls this rotation in S4; the reader gives a stiffness (<code class="docutils literal notranslate"><span class="pre">drilling</span> <span class="pre">=</span> <span class="pre">1</span></code>) to
-<a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.Shell4" title="crashproof.explicit.shell4.Shell4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4</span></code></a> and <a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.ShellQEPH" title="crashproof.explicit.shell4.ShellQEPH"><code class="xref py py-class docutils literal notranslate"><span class="pre">ShellQEPH</span></code></a>, but gave none to <a class="reference internal" href="_autosummary/crashproof.explicit.shell4fi.html#crashproof.explicit.shell4fi.Shell4FI" title="crashproof.explicit.shell4fi.Shell4FI"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4FI</span></code></a>, the shell of this run; now it does. In the
-small crush model it changes the plastic work of the columns by more than the seeds do (nodes moved by 1e-6 mm); so does the other shell element:</p>
-<div class="pst-scrollable-table-container"><table class="table">
-<colgroup>
-<col style="width: 20.7%" />
-<col style="width: 6.9%" />
-<col style="width: 15.5%" />
-<col style="width: 15.5%" />
-<col style="width: 13.8%" />
-<col style="width: 13.8%" />
-<col style="width: 13.8%" />
+<col style="width: 22.8%" />
+<col style="width: 12.3%" />
+<col style="width: 7.0%" />
+<col style="width: 14.0%" />
+<col style="width: 15.8%" />
+<col style="width: 15.8%" />
+<col style="width: 12.3%" />
 </colgroup>
 <thead>
 <tr class="row-odd"><th class="head"></th>
-<th class="head"><p>seeds</p></th>
-<th class="head"><p>plastic work, columns, J</p></th>
+<th class="head"></th>
+<th class="head"><p>runs</p></th>
 <th class="head"><p>plastic work, clips, J</p></th>
-<th class="head"><p>time of the stop, ms</p></th>
+<th class="head"><p>plastic work, columns, J</p></th>
+<th class="head"><p>plastic work, all, J</p></th>
 <th class="head"><p>rebound, m/s</p></th>
-<th class="head"><p>energy to the contact, J</p></th>
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p>as the reader</p></td>
-<td><p>2</p></td>
-<td><p>3383 to 3386</p></td>
-<td><p>853 to 856</p></td>
-<td><p>47.0</p></td>
-<td><p>1.49 to 1.50</p></td>
-<td><p>28 to 29</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">bending=0.06</span></code></p></td>
-<td><p>1</p></td>
-<td><p>3391</p></td>
-<td><p>856</p></td>
-<td><p>47.0</p></td>
-<td><p>1.50</p></td>
-<td><p>29</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">s4=qeph</span></code></p></td>
-<td><p>2</p></td>
-<td><p>2768 to 2799</p></td>
-<td><p>728 to 740</p></td>
-<td><p>40.5 to 41.0</p></td>
-<td><p>1.75 to 1.80</p></td>
-<td><p>27</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">step=5e-7</span></code></p></td>
-<td><p>1</p></td>
-<td><p>3385</p></td>
-<td><p>855</p></td>
-<td><p>47.0</p></td>
-<td><p>1.49</p></td>
-<td><p>28</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">viscosity=0</span></code></p></td>
-<td><p>2</p></td>
-<td><p>3393 to 3397</p></td>
-<td><p>866 to 869</p></td>
-<td><p>47.0</p></td>
-<td><p>1.41 to 1.46</p></td>
-<td><p>30 to 31</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">viscosity=0</span> <span class="pre">drilling=0</span></code></p></td>
-<td><p>2</p></td>
-<td><p>3485 to 3491</p></td>
-<td><p>919 to 926</p></td>
-<td><p>40.0</p></td>
-<td><p>1.66 to 1.67</p></td>
-<td><p>39 to 40</p></td>
-</tr>
-<tr class="row-even"><td><p>Abaqus, <code class="docutils literal notranslate"><span class="pre">viscosity=0</span></code></p></td>
-<td><p>1</p></td>
-<td><p>3436</p></td>
-<td><p>797</p></td>
-<td><p>43.5</p></td>
-<td><p>1.53</p></td>
+<tr class="row-even"><td><p>ties as in the deck</p></td>
+<td><p>crashproof</p></td>
 <td><p>4</p></td>
+<td><p>817 to 826</p></td>
+<td><p>3407 to 3416</p></td>
+<td><p>4231 to 4245</p></td>
+<td><p>1.40 to 1.51</p></td>
 </tr>
-<tr class="row-odd"><td><p>Abaqus, <code class="docutils literal notranslate"><span class="pre">viscosity=0.06</span></code></p></td>
+<tr class="row-odd"><td><p>ties as in the deck</p></td>
+<td><p>Abaqus</p></td>
+<td><p>5</p></td>
+<td><p>779 to 802</p></td>
+<td><p>3405 to 3418</p></td>
+<td><p>4191 to 4212</p></td>
+<td><p>1.55 to 1.59</p></td>
+</tr>
+<tr class="row-even"><td><p>the same, lower sheet held</p></td>
+<td><p>crashproof</p></td>
 <td><p>1</p></td>
-<td><p>3416</p></td>
-<td><p>796</p></td>
-<td><p>44.5</p></td>
-<td><p>1.54</p></td>
-<td><p>6</p></td>
+<td><p>813</p></td>
+<td><p>3447</p></td>
+<td><p>4260</p></td>
+<td><p>1.48</p></td>
+</tr>
+<tr class="row-odd"><td><p>the same, lower sheet held</p></td>
+<td><p>Abaqus</p></td>
+<td><p>1</p></td>
+<td><p>806</p></td>
+<td><p>3433</p></td>
+<td><p>4240</p></td>
+<td><p>1.56</p></td>
+</tr>
+<tr class="row-even"><td><p>ties node to surface</p></td>
+<td><p>crashproof</p></td>
+<td><p>4</p></td>
+<td><p>874 to 892</p></td>
+<td><p>3380 to 3390</p></td>
+<td><p>4255 to 4272</p></td>
+<td><p>1.55 to 1.66</p></td>
+</tr>
+<tr class="row-odd"><td><p>ties node to surface</p></td>
+<td><p>Abaqus</p></td>
+<td><p>4</p></td>
+<td><p>866 to 890</p></td>
+<td><p>3378 to 3389</p></td>
+<td><p>4244 to 4270</p></td>
+<td><p>1.57 to 1.64</p></td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>“As the reader” is the model with viscosity and drill constraint; the run of the fuselage on this page had neither. Without the drill constraint columns and clips take 3 and 6 % more plastic work, and the plate
-stops 7 ms earlier. With <a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.ShellQEPH" title="crashproof.explicit.shell4.ShellQEPH"><code class="xref py py-class docutils literal notranslate"><span class="pre">ShellQEPH</span></code></a> the plastic work is 14 % less in all, 18 % less in the columns, and further from Abaqus than with
-<a class="reference internal" href="_autosummary/crashproof.explicit.shell4fi.html#crashproof.explicit.shell4fi.Shell4FI" title="crashproof.explicit.shell4fi.Shell4FI"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4FI</span></code></a>. Whether these effects have the direction seen in the fuselage was not tested.</p>
-</section>
-<section id="guesses-not-tested">
-<h2>Guesses, not tested<a class="headerlink" href="#guesses-not-tested" title="Link to this heading">#</a></h2>
-<ul class="simple">
-<li><p><em>Plastic work of stiffeners (+302 J), clips (-871 J) and long beams (+798 J).</em> The stiffeners differ from 40 ms on, when the frames fold, the long beams and most of the clips from
-60 to 90 ms. Candidates: the drilling stiffness and the shell element (above), contact between edges, which these runs did not have, and the ties: crashproof ties
-nodes to surfaces, Abaqus surfaces to surfaces.</p></li>
-<li><p><em>Ground force from 45 to 60 ms.</em> Both runs of crashproof have a peak at 48 ms (162 and 151 kN; Abaqus 128 to 138) and less at 58 ms (108 and 113 kN; Abaqus 125 to 144). It is
-the time at which the stiffeners begin to differ. The times were chosen after a look at the curves.</p></li>
-<li><p><em>Contact thickness.</em> The reader cuts the thickness of the thick shells as Abaqus does, and the ground is met in the same output interval, at 4.0 ms. For contact between thin parts nothing was tested.</p></li>
-<li><p><em>Time increment.</em> 0.84 microseconds in both programs, so it gives no reason for a difference between them. In the small
-crush model, as the reader builds it now, half the increment (one run) changes the plastic work of the parts and the time of the stop no more than the seeds do.</p></li>
-<li><p><em>Contact damping.</em> 0.05 of the critical one in these runs, 0.03 in Abaqus and in the reader now: it goes the wrong way to explain more vibration.</p></li>
-<li><p><em>33 J of the kinetic energy</em> of crashproof are in the model, but in none of its parts, constant from 100 ms on. The small model does not show this; the cause is not known.</p></li>
-</ul>
-</section>
-<section id="limits">
-<h2>Limits<a class="headerlink" href="#limits" title="Link to this heading">#</a></h2>
-<ul class="simple">
-<li><p>One run of crashproof to 300 ms; the one on the CPU ends at 115 ms. After that time the scatter of crashproof is not known.</p></li>
-<li><p>The reference is another program, not a test. Nothing here says which of the two is closer to a real fuselage.</p></li>
-<li><p>The runs of crashproof on this page had no contact between edges; the reader adds it now.</p></li>
-<li><p>Cross-sections of the deformed shape would need the positions of the nodes, which the files do not have.</p></li>
-<li><p>The nodal means give every node the same weight; parts with uneven elements are off by a little, in all runs alike.</p></li>
-</ul>
+<p>With ties node to surface all ranges overlap. With ties surface to surface, as in the deck, the clips take 3.6 % more plastic work than in Abaqus and the whole 0.7 % more, and the rebound is slower. With the
+lower sheet held, so without the contact on the ground, the clips differ by 0.8 % only (one run each). This points to that contact; the cause is not known.</p>
 </section>
 <section id="times">
 <h2>Times<a class="headerlink" href="#times" title="Link to this heading">#</a></h2>
 <div class="pst-scrollable-table-container"><table class="table">
 <colgroup>
-<col style="width: 46.0%" />
-<col style="width: 18.0%" />
-<col style="width: 18.0%" />
-<col style="width: 18.0%" />
+<col style="width: 40.0%" />
+<col style="width: 40.0%" />
+<col style="width: 20.0%" />
 </colgroup>
 <thead>
-<tr class="row-odd"><th class="head"><p>Run</p></th>
-<th class="head"><p>Time, s</p></th>
-<th class="head"><p>Increments</p></th>
-<th class="head"><p>ms per increment</p></th>
+<tr class="row-odd"><th class="head"></th>
+<th class="head"><p>processor</p></th>
+<th class="head"><p>time, s</p></th>
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p>crashproof, double precision, one of seven slices of a data-centre GPU</p></td>
-<td><p>6829</p></td>
-<td><p>357,715</p></td>
-<td><p>19.1</p></td>
+<tr class="row-even"><td><p>crashproof, GPU, double precision</p></td>
+<td><p>one slice (1g.10gb) of an A100 GPU</p></td>
+<td><p>10107</p></td>
 </tr>
-<tr class="row-odd"><td><p>Abaqus/Explicit 2021, double precision, 8 threads of a CPU</p></td>
-<td><p>23,682</p></td>
-<td><p>355,000</p></td>
-<td><p>66.7</p></td>
+<tr class="row-odd"><td><p>crashproof, CPU, double precision</p></td>
+<td><p>8 threads</p></td>
+<td><p>13683</p></td>
+</tr>
+<tr class="row-even"><td><p>Abaqus, double precision</p></td>
+<td><p>8 threads</p></td>
+<td><p>23682</p></td>
+</tr>
+<tr class="row-odd"><td><p>Abaqus, single precision</p></td>
+<td><p>8 threads</p></td>
+<td><p>15283</p></td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>These are times of two runs as they were made, not a comparison of the programs: the machines are different, and Abaqus was not run on the GPU nor with more threads. The time of crashproof has the set-up in it.
-For the run of crashproof on the CPU no status file was kept, so no time is given. The energy balance of crashproof was kept to 0.010 % of the internal energy.</p>
+<p>Times of the whole drop from start to end, one run each. <strong>The machines were shared with other jobs</strong>, so they are no benchmark; the GPU was one of up to seven slices of a card.</p>
 </section>
-<section id="reference">
-<h2>Reference<a class="headerlink" href="#reference" title="Link to this heading">#</a></h2>
-<aside class="footnote-list brackets">
-<aside class="footnote brackets" id="id2" role="doc-footnote">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id1">1</a><span class="fn-bracket">]</span></span>
-<p>Dassault Systemes (2017). <em>Abaqus Analysis User’s Guide</em>, Explicit Dynamic Analysis, sections on bulk viscosity and on rotational bulk viscosity for shell elements.</p>
-</aside>
-</aside>
+<section id="how-to-repeat-it">
+<h2>How to repeat it<a class="headerlink" href="#how-to-repeat-it" title="Link to this heading">#</a></h2>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>verif/crash/fuselage_drop
+python<span class="w"> </span>run_drop.py<span class="w"> </span>DECK.inp<span class="w"> </span>OUT<span class="w"> </span>--shell<span class="w"> </span>shell4fi<span class="w"> </span>--device<span class="w"> </span>cuda<span class="w">     </span><span class="c1"># curves.json and status.txt in OUT</span>
+python<span class="w"> </span>drop_5fr.py<span class="w"> </span>derive<span class="w"> </span>--abaqus<span class="w"> </span><span class="nv">double</span><span class="o">=</span>A.json<span class="w"> </span><span class="nv">single</span><span class="o">=</span>B.json<span class="w"> </span>--run<span class="w"> </span><span class="nv">gpu</span><span class="o">=</span>OUT/curves.json,OUT/status.txt<span class="w"> </span><span class="nv">cpu</span><span class="o">=</span>OUT2/curves.json,OUT2/status.txt<span class="w"> </span>--twin<span class="w"> </span>cpu
+python<span class="w"> </span>drop_5fr.py<span class="w"> </span>page<span class="w">                                            </span><span class="c1"># the tables of this page</span>
+python<span class="w"> </span>drop_5fr.py<span class="w"> </span>figures
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">derive</span></code> writes <code class="docutils literal notranslate"><span class="pre">drop_5fr.json</span></code>; tables and figures come from it, and <code class="docutils literal notranslate"><span class="pre">tests/test_fuselage_drop_page.py</span></code> compares every number of this page with it. The runs of crashproof are of commit 9ef6377.
+<code class="docutils literal notranslate"><span class="pre">strut.json</span></code> has the results of the strut and the frame bay (<code class="docutils literal notranslate"><span class="pre">strut.py</span> <span class="pre">store</span></code>).
+The decks and the outputs of Abaqus are not in the repository.</p>
 </section>
 </section>
 
@@ -2005,14 +1495,15 @@ For the run of crashproof on the CPU no status file was kept, so no time is give
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#how-to-repeat-it">How to repeat it</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-table">The table</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-is-not-the-same-in-both-codes">What is not the same in both codes</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#findings">Findings</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#guesses-not-tested">Guesses, not tested</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#limits">Limits</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-measure-equal-runs">The measure: equal runs</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#motion-force-and-energy">Motion, force and energy</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#plastic-work">Plastic work</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#vibration-after-the-impact">Vibration after the impact</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#energy-that-abaqus-creates">Energy that Abaqus creates</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#one-strut-and-one-frame-bay">One strut and one frame bay</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#a-small-crush-model">A small crush model</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#times">Times</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#reference">Reference</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#how-to-repeat-it">How to repeat it</a></li>
 </ul>
   </nav></div>
 

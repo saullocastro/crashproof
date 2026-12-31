@@ -1,0 +1,6 @@
+﻿crashproof.explicit.s4\_kinematics
+==================================
+
+.. automodule:: crashproof.explicit.s4_kinematics
+    :members:
+    :show-inheritance:

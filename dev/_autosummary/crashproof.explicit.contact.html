@@ -366,6 +366,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../worked_examples.html">
     Worked examples
   </a>
@@ -713,6 +720,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../worked_examples.html">
     Worked examples
   </a>
@@ -807,6 +821,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.short_increment.html">crashproof.explicit.short_increment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.finite.html">crashproof.explicit.finite</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.joint_sum.html">crashproof.explicit.joint_sum</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
@@ -887,6 +902,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.s4_kinematics.html">crashproof.explicit.s4_kinematics</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
@@ -1020,6 +1036,24 @@ segmented sum, so that the result does not depend on the order of floating-point
 <a class="reference internal" href="#crashproof.explicit.contact.blended_projection" title="crashproof.explicit.contact.blended_projection"><code class="xref py py-func docutils literal notranslate"><span class="pre">blended_projection()</span></code></a> (their temporaries take ~1.6 kB per point: the candidate pairs of
 a large TYPE25 run in chunks of this size, peak ~0.4 GB; the functions are row-wise, so the
 results do not depend on it)</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="crashproof.explicit.contact.LONG">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.contact.</span></span><span class="sig-name descname"><span class="pre">LONG</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">8.0</span></span><a class="headerlink" href="#crashproof.explicit.contact.LONG" title="Link to this definition">#</a></dt>
+<dd><p>ratio of the lengths of two classes of edges in <a class="reference internal" href="#crashproof.explicit.contact.edge_candidates" title="crashproof.explicit.contact.edge_candidates"><code class="xref py py-func docutils literal notranslate"><span class="pre">edge_candidates()</span></code></a></p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="crashproof.explicit.contact.MANY">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.contact.</span></span><span class="sig-name descname"><span class="pre">MANY</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">64</span></span><a class="headerlink" href="#crashproof.explicit.contact.MANY" title="Link to this definition">#</a></dt>
+<dd><p>a box of more cells than this, and than 1/16 of the number of points, is compared with all points by <a class="reference internal" href="#crashproof.explicit.contact.box_candidates" title="crashproof.explicit.contact.box_candidates"><code class="xref py py-func docutils literal notranslate"><span class="pre">box_candidates()</span></code></a></p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="crashproof.explicit.contact.PAIRS">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.contact.</span></span><span class="sig-name descname"><span class="pre">PAIRS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">2097152</span></span><a class="headerlink" href="#crashproof.explicit.contact.PAIRS" title="Link to this definition">#</a></dt>
+<dd><p>largest number of pairs tested at once in the broad phase (<a class="reference internal" href="#crashproof.explicit.contact.box_candidates" title="crashproof.explicit.contact.box_candidates"><code class="xref py py-func docutils literal notranslate"><span class="pre">box_candidates()</span></code></a>); the results do not depend on it</p>
 </dd></dl>
 
 <dl class="py class">
@@ -1286,6 +1320,12 @@ in contact with; a node that crossed the mid-surface (the side of <code class="d
 to the segment normal differs from the remembered one, transported to a new segment through
 the sign of the product of the two normals) gets the penetration <code class="docutils literal notranslate"><span class="pre">g</span> <span class="pre">+</span> <span class="pre">d</span></code> and the normal of
 the remembered side, so that it is pushed back instead of through.</p>
+<p><strong>Sheets on both sides.</strong> A node of a sheet between two others is in contact with the nearer one and changes from one to the other. With
+the side of the last segment, “above the lower sheet”, it would count as above the upper one too, get <code class="docutils literal notranslate"><span class="pre">g</span> <span class="pre">+</span> <span class="pre">d</span></code> and be
+pushed through it. The side goes to a segment without a common node with the last one (another sheet, another wall of a fold) only if the node
+is behind the plane of the last segment; any other node starts there with the side on which it is. (Until 2026-12 the side always
+went along: stacks of three and more sheets gained many times their kinetic energy, at any increment.) A node still touches one
+sheet at a time, so its force changes its sign at the change; see “Contacts of few increments” in the contact page of the documentation.</p>
 <p><strong>Folds</strong> (<code class="docutils literal notranslate"><span class="pre">crossing='passage'</span></code>, not an OpenRadioss option). The rule above fails at a fold of more than 90 degrees: the
 normals of its two walls have a negative product, so a node that changes from one wall to the other, outside of the fold or
 between the walls, is taken for one that crossed. The same happens on one segment when the closest point lies on an edge and the
@@ -1589,6 +1629,12 @@ contact-impact in large-scale Lagrangian computations. Computer Methods in Appli
 and Engineering, 51, 107-137. <a class="reference external" href="https://doi.org/10.1016/0045-7825(85)90030-1">https://doi.org/10.1016/0045-7825(85)90030-1</a></p>
 <p>Wriggers, P. (2006). Computational Contact Mechanics, 2nd ed. Springer.
 <a class="reference external" href="https://doi.org/10.1007/978-3-540-32609-0">https://doi.org/10.1007/978-3-540-32609-0</a></p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="crashproof.explicit.contact.Type7.energy_start">
+<span class="sig-name descname"><span class="pre">energy_start</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0.0</span></span><a class="headerlink" href="#crashproof.explicit.contact.Type7.energy_start" title="Link to this definition">#</a></dt>
+<dd><p>energy stored in initial penetrations that no treatment removes, not counted in <code class="xref py py-attr docutils literal notranslate"><span class="pre">energy</span></code></p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.contact.Type7.from_card">
 <span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">from_card</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">card</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">secondary</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">main</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">secondary_surface</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kw</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.contact.Type7.from_card" title="Link to this definition">#</a></dt>
@@ -1702,8 +1748,7 @@ for parity.</p>
 </dd>
 <dt><strong>blo, bhi</strong><span class="classifier">(nb, 3) tensors</span></dt><dd><p>Lower and upper corners of the boxes (already inflated by the search distance).</p>
 </dd>
-<dt><strong>cell</strong><span class="classifier">float, optional</span></dt><dd><p>Cell size. Default: the median of the largest box extents, at least <code class="docutils literal notranslate"><span class="pre">1/1024</span></code> of the
-extent of the whole set (bounds the number of cells per box).</p>
+<dt><strong>cell</strong><span class="classifier">float, optional</span></dt><dd><p>Cell size. Default: the median of the largest box extents.</p>
 </dd>
 </dl>
 </dd>
@@ -1716,13 +1761,19 @@ extent of the whole set (bounds the number of cells per box).</p>
 </dl>
 <p class="rubric">Notes</p>
 <p>Uniform grid of cell size <code class="docutils literal notranslate"><span class="pre">h</span></code> with integer cell coordinates relative to the lower corner of
-the set and the linear key <code class="docutils literal notranslate"><span class="pre">(ix</span> <span class="pre">ny</span> <span class="pre">+</span> <span class="pre">iy)</span> <span class="pre">nz</span> <span class="pre">+</span> <span class="pre">iz</span></code> (exact, no hash collisions). Every box
+the set and the linear key <code class="docutils literal notranslate"><span class="pre">(ix</span> <span class="pre">ny</span> <span class="pre">+</span> <span class="pre">iy)</span> <span class="pre">nz</span> <span class="pre">+</span> <span class="pre">iz</span></code> (exact, no hash collisions; where the
+product of the three numbers of cells is too large for an integer, the numbers of the cells
+in use replace them). Every box
 lists the cells it overlaps (<code class="docutils literal notranslate"><span class="pre">prod(i1</span> <span class="pre">-</span> <span class="pre">i0</span> <span class="pre">+</span> <span class="pre">1)</span></code> entries, enumerated with
 <code class="docutils literal notranslate"><span class="pre">repeat_interleave</span></code>); the (key, box) list is sorted with a stable sort, so that the boxes of
 one cell stay in increasing order; every point finds the range of its cell with two
 <code class="docutils literal notranslate"><span class="pre">searchsorted</span></code> calls. The candidates are then filtered with the exact point-in-box test.
 The result does not depend on thread scheduling: the same pairs in the same order on CPU and
 GPU.</p>
+<p>The few boxes that overlap very many cells (<a class="reference internal" href="#crashproof.explicit.contact.MANY" title="crashproof.explicit.contact.MANY"><code class="xref py py-data docutils literal notranslate"><span class="pre">MANY</span></code></a>) are not in the grid: they are compared with
+every point, as in the search on CUDA. Where they are not a few, the cells are made larger. The memory thus grows with the points, boxes and pairs, not with the extent of the model: one node far away
+or one very large segment does not matter. Points and boxes with a coordinate that is not a number, and points
+at infinity, are in no pair.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -1809,6 +1860,36 @@ guarded; a degenerate triangle returns one of its vertices or edge points.</p>
 <p>Minimum of the squared distance over the unit square of <code class="docutils literal notranslate"><span class="pre">(s,</span> <span class="pre">t)</span></code>: the unconstrained
 minimiser clamped to <code class="docutils literal notranslate"><span class="pre">[0,</span> <span class="pre">1]</span></code>, then the other parameter recomputed and clamped (Lumelsky
 1985). Parallel segments (vanishing determinant) take <code class="docutils literal notranslate"><span class="pre">s</span> <span class="pre">=</span> <span class="pre">0</span></code>.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.contact.edge_candidates">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.contact.</span></span><span class="sig-name descname"><span class="pre">edge_candidates</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">xa</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">xb</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">blo</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bhi</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">half</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.contact.edge_candidates" title="Link to this definition">#</a></dt>
+<dd><p>Pairs (edge, box) whose bounding boxes may overlap, found from the middles of the edges</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>xa, xb</strong><span class="classifier">(ne, 3) tensors</span></dt><dd><p>End points of the edges.</p>
+</dd>
+<dt><strong>blo, bhi</strong><span class="classifier">(nb, 3) tensors</span></dt><dd><p>Corners of the boxes, inflated by the search distance and by <code class="docutils literal notranslate"><span class="pre">half</span></code>.</p>
+</dd>
+<dt><strong>half</strong><span class="classifier">float</span></dt><dd><p>Half the length of the longest edge.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>ie, jb</strong><span class="classifier">(npairs,) int64 tensors</span></dt><dd><p>Edge and box indices, in lexicographic order. They contain all pairs in which the bounding box of the edge meets the box
+without <code class="docutils literal notranslate"><span class="pre">half</span></code>, and only pairs with the middle of the edge in the inflated box.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>Without very long edges these are the pairs of <a class="reference internal" href="#crashproof.explicit.contact.box_candidates" title="crashproof.explicit.contact.box_candidates"><code class="xref py py-func docutils literal notranslate"><span class="pre">box_candidates()</span></code></a> for the middles of the edges. The boxes grow with
+the longest edge, so that a single long one would make every pair of the model a candidate. Edges of more than <a class="reference internal" href="#crashproof.explicit.contact.LONG" title="crashproof.explicit.contact.LONG"><code class="xref py py-data docutils literal notranslate"><span class="pre">LONG</span></code></a>
+times the median length are therefore searched apart, in classes of similar length, each with boxes inflated for its own
+longest edge.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -1947,6 +2028,9 @@ the device, unlike <code class="docutils literal notranslate"><span class="pre">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#penalty-contact-of-the-general-explicit-solver-crashproof-explicit-contact">Penalty contact of the general explicit solver (<code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.contact</span></code>)</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact.CHUNK"><code class="docutils literal notranslate"><span class="pre">CHUNK</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact.LONG"><code class="docutils literal notranslate"><span class="pre">LONG</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact.MANY"><code class="docutils literal notranslate"><span class="pre">MANY</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact.PAIRS"><code class="docutils literal notranslate"><span class="pre">PAIRS</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact.Surface"><code class="docutils literal notranslate"><span class="pre">Surface</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact.Surface.edge_alive"><code class="docutils literal notranslate"><span class="pre">Surface.edge_alive()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact.Surface.node_alive"><code class="docutils literal notranslate"><span class="pre">Surface.node_alive()</span></code></a></li>
@@ -1966,6 +2050,7 @@ the device, unlike <code class="docutils literal notranslate"><span class="pre">
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact.Type7"><code class="docutils literal notranslate"><span class="pre">Type7</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact.Type7.energy_start"><code class="docutils literal notranslate"><span class="pre">Type7.energy_start</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact.Type7.from_card"><code class="docutils literal notranslate"><span class="pre">Type7.from_card()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact.Type7.setup"><code class="docutils literal notranslate"><span class="pre">Type7.setup()</span></code></a></li>
 </ul>
@@ -1975,6 +2060,7 @@ the device, unlike <code class="docutils literal notranslate"><span class="pre">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact.closest_point_segment"><code class="docutils literal notranslate"><span class="pre">closest_point_segment()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact.closest_point_triangle"><code class="docutils literal notranslate"><span class="pre">closest_point_triangle()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact.closest_points_edges"><code class="docutils literal notranslate"><span class="pre">closest_points_edges()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact.edge_candidates"><code class="docutils literal notranslate"><span class="pre">edge_candidates()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact.in_front"><code class="docutils literal notranslate"><span class="pre">in_front()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact.segment_normal"><code class="docutils literal notranslate"><span class="pre">segment_normal()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.contact.segmented_sum"><code class="docutils literal notranslate"><span class="pre">segmented_sum()</span></code></a></li>

@@ -366,6 +366,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="worked_examples.html">
     Worked examples
   </a>
@@ -713,6 +720,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="worked_examples.html">
     Worked examples
   </a>
@@ -1015,6 +1029,11 @@ less internal energy than with a small increment (16771 instead of 20000; now 20
 reader and of <code class="docutils literal notranslate"><span class="pre">set_dt_delete</span></code> compares, as before, the step of an element of the current size (<code class="docutils literal notranslate"><span class="pre">stable_dt_of</span></code>). A deleted triangle keeps
 its first step and so still limits the increment, unless one of the time-step options is set, which make its step infinite; the same holds for a deleted
 <a class="reference internal" href="_autosummary/crashproof.explicit.spring.html#crashproof.explicit.spring.Spring13" title="crashproof.explicit.spring.Spring13"><code class="xref py py-class docutils literal notranslate"><span class="pre">Spring13</span></code></a> with a mass, with the step of its current length. All other deleted elements have an infinite step.</p>
+<p><strong>Numbers that are not finite.</strong> A nan or an infinite number in the input is refused in the set-up, with the name of the array and the first
+index, or the keyword, line and item of an Abaqus deck (<a class="reference internal" href="_autosummary/crashproof.explicit.finite.html#module-crashproof.explicit.finite" title="crashproof.explicit.finite"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.finite</span></code></a>): one such load spreads through the forces, and the run may
+still look healthy. Constants that are infinite on purpose are accepted, such as a failure strain or the force at which a tie breaks.
+A run whose energies are no longer finite stops at its next output (a history row, a frame, a restart file, the end of the run) with
+<a class="reference internal" href="_autosummary/crashproof.explicit.finite.html#crashproof.explicit.finite.NotFiniteError" title="crashproof.explicit.finite.NotFiniteError"><code class="xref py py-class docutils literal notranslate"><span class="pre">NotFiniteError</span></code></a>, which names the time and the increment. Between two outputs nothing is looked at, so the cause lies in the interval before.</p>
 <p><strong>When the increment falls towards zero.</strong> A run whose increment becomes very short does not end. The solver warns once when the
 increment is below 1 % of the first one, and names the element, joint, contact or node that sets it, its part and what
 can be done (<a class="reference internal" href="_autosummary/crashproof.explicit.short_increment.html#module-crashproof.explicit.short_increment" title="crashproof.explicit.short_increment"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.short_increment</span></code></a>; <code class="docutils literal notranslate"><span class="pre">solver.short_increment</span></code>, and the event <code class="docutils literal notranslate"><span class="pre">short_increment</span></code> of

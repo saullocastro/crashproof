@@ -1,0 +1,1383 @@
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" >
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>CPU against OpenRadioss &#8212; CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=635c5482e65e7b04ff08" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="_static/scripts/fontawesome.js?digest=635c5482e65e7b04ff08"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08" />
+
+    <script src="_static/documentation_options.js?v=965fac30"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'performance_openradioss';</script>
+    <script>
+        DOCUMENTATION_OPTIONS.theme_version = '0.25.0';
+        DOCUMENTATION_OPTIONS.theme_switcher_json_url = 'https://saullocastro.github.io/crashproof/versions.json';
+        DOCUMENTATION_OPTIONS.theme_switcher_version_match = 'dev';
+        DOCUMENTATION_OPTIONS.show_version_warning_banner =
+            true;
+        </script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Worked examples" href="worked_examples.html" />
+    <link rel="prev" title="Performance" href="performance.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="color-scheme" content="light dark"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0.dev0" />
+  
+    
+    <script src="_static/searchtools.js"></script>
+    <script src="_static/language_data.js"></script>
+    <script src="searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation" aria-expanded="false" aria-controls="pst-primary-sidebar-modal">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="index.html">
+  
+  
+  
+  
+  
+  
+    <p class="title logo__title">CrashProof: explicit finite element solver for crash and crush, on GPU and CPU</p>
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    <div class="me-auto navbar-header-items__center">
+      
+        <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="what_runs.html">
+    What runs with what
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="conventions.html">
+    Conventions
+  </a>
+</li>
+
+            <li class="nav-item dropdown">
+                <button class="btn dropdown-toggle nav-item" type="button"
+                data-bs-toggle="dropdown" aria-expanded="false"
+                aria-controls="pst-nav-more-links">
+                    More
+                </button>
+                <ul id="pst-nav-more-links" class="dropdown-menu">
+                    
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="design_checks.html">
+    Design checks: strength, quasi-static runs, natural frequencies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="design_studies.html">
+    Design studies
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class=" current active">
+  <a class="nav-link dropdown-item nav-internal" href="#" aria-current="page">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="api.html">
+    API reference
+  </a>
+</li>
+
+                </ul>
+            </li>
+            
+  </ul>
+</nav></div>
+      
+    </div>
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-2"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-2"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-2"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-2">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button type="button" class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page" aria-expanded="false" aria-controls="pst-secondary-sidebar-modal">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal" tabindex="-1"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+      <div class="sidebar-header-items__center">
+        
+          
+          
+            <div class="navbar-item">
+<nav>
+  <ul class="bd-navbar-elements navbar-nav">
+    
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="overview.html">
+    Overview and workflow of an analysis
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="features.html">
+    Features at a glance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="what_runs.html">
+    What runs with what
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="installation.html">
+    Installation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="conventions.html">
+    Conventions
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="element_choice.html">
+    Choosing an element
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="documentation_levels.html">
+    How the documentation is organised
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="contributing_docs.html">
+    Writing and building the documentation
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="repository_structure.html">
+    Repository structure
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_integration.html">
+    The explicit increment
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_mass_scaling.html">
+    Mass scaling
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="energies.html">
+    Energies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_elements.html">
+    Elements of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_materials.html">
+    Materials of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_constraints_contact.html">
+    Constraints, rigid walls and contact
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="coupon_solver.html">
+    The coupon solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_radioss_decks.html">
+    Reading OpenRadioss decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_abaqus_decks.html">
+    Reading Abaqus/Explicit decks
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_initial_state.html">
+    Initial state and imperfections
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_output_control.html">
+    Output and control of a run
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_agent_output.html">
+    Output for AI agents
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="design_checks.html">
+    Design checks: strength, quasi-static runs, natural frequencies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="design_studies.html">
+    Design studies
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="implementation.html">
+    Torch reference and compiled code
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="compiled_blocks.html">
+    What runs compiled
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_distributed.html">
+    Several GPUs: domain decomposition
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="gpu_notes.html">
+    GPU notes
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="explicit_verification.html">
+    Verification of the general solver
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="fuselage_drop.html">
+    Fuselage drop test against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="verification.html">
+    Verification
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="performance.html">
+    Performance
+  </a>
+</li>
+
+
+<li class="nav-item current active">
+  <a class="nav-link nav-internal" href="#" aria-current="page">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="worked_examples.html">
+    Worked examples
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="notebooks/getting_started.html">
+    Getting started: a nylon block in compression
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="notebooks/single_element_abaqus.html">
+    Single elements against Abaqus/Explicit
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="api.html">
+    API reference
+  </a>
+</li>
+
+  </ul>
+</nav></div>
+          
+        
+      </div>
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+<div class="version-switcher__container dropdown pst-js-only">
+  <button id="pst-version-switcher-button-3"
+    type="button"
+    class="version-switcher__button btn btn-sm dropdown-toggle"
+    data-bs-toggle="dropdown"
+    aria-haspopup="listbox"
+    aria-controls="pst-version-switcher-list-3"
+    aria-label="Version switcher list"
+  >
+    Choose version  <!-- this text may get changed later by javascript -->
+    <span class="caret"></span>
+  </button>
+  <div id="pst-version-switcher-list-3"
+    class="version-switcher__menu dropdown-menu list-group-flush py-0"
+    role="listbox" aria-labelledby="pst-version-switcher-button-3">
+    <!-- dropdown will be populated by javascript on page load -->
+  </div>
+</div></div>
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg me-1"></i>System Settings</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg me-1"></i>Light</button></li>
+    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item pst-sidebar-collapse"><button type="button" id="pst-collapse-sidebar-button" aria-expanded="true" aria-controls="pst-primary-sidebar">
+  <svg class="pst-icon" role="img" aria-hidden="true" focusable="false" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+    <path fill="currentColor" d="M3 15.5C2.36232 15.5 1.74874 15.2564 1.28478 14.8189C0.820828 14.3815 0.541576 13.7832 0.504167 13.1467L0.5 13L0.5 3C0.499965 2.36232 0.743605 1.74874 1.18107 1.28478C1.61854 0.820828 2.21676 0.541576 2.85333 0.504167L3 0.5L13 0.5C13.6377 0.499965 14.2513 0.743605 14.7152 1.18107C15.1792 1.61854 15.4584 2.21676 15.4958 2.85333L15.5 3L15.5 13C15.5 13.6377 15.2564 14.2513 14.8189 14.7152C14.3815 15.1792 13.7832 15.4584 13.1467 15.4958L13 15.5L3 15.5ZM3 13.8333L10.5 13.8333L10.5 2.16667L3 2.16667C2.79589 2.16669 2.59889 2.24163 2.44636 2.37726C2.29383 2.5129 2.19638 2.69979 2.1725 2.9025L2.16667 3L2.16667 13C2.16669 13.2041 2.24163 13.4011 2.37726 13.5536C2.5129 13.7062 2.69979 13.8036 2.9025 13.8275L3 13.8333ZM6.65583 10.325L6.5775 10.2558L4.91083 8.58917C4.76735 8.44567 4.68116 8.25476 4.66843 8.05223C4.65569 7.84971 4.71729 7.6495 4.84167 7.48917L4.91083 7.41083L6.5775 5.74417C6.72747 5.59471 6.9287 5.50794 7.14032 5.50148C7.35194 5.49502 7.55809 5.56935 7.7169 5.70937C7.8757 5.8494 7.97525 6.04463 7.99533 6.25539C8.01541 6.46616 7.95451 6.67667 7.825 6.84417L7.75583 6.9225L6.67917 8L7.75583 9.0775C7.89931 9.22099 7.98551 9.41191 7.99824 9.61443C8.01097 9.81695 7.94938 10.0172 7.825 10.1775L7.75583 10.2558C7.61234 10.3993 7.42142 10.4855 7.2189 10.4982C7.01638 10.511 6.81617 10.4494 6.65583 10.325Z"/>
+  </svg>
+  <span class="pst-collapse-sidebar-label">Collapse Sidebar</span>
+  <span class="pst-expand-sidebar-label">Expand Sidebar</span>
+</button></div>
+        <div class="sidebar-primary-item">
+
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"></div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-house"></i>
+      </a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">CPU against OpenRadioss</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="cpu-against-openradioss">
+<span id="performance-openradioss"></span><h1>CPU against OpenRadioss<a class="headerlink" href="#cpu-against-openradioss" title="Link to this heading">#</a></h1>
+<p>Time per increment of crashproof and of OpenRadioss (released program latest-20260615, used as a black box) for the same meshes, materials, start velocities and loads as
+in the comparison with Abaqus/Explicit (<a class="reference internal" href="performance.html#performance-cpu-abaqus"><span class="std std-ref">CPU against Abaqus/Explicit</span></a>). <code class="docutils literal notranslate"><span class="pre">verif/crash/cpu_openradioss/rad_decks.py</span></code> writes the Radioss decks and <code class="docutils literal notranslate"><span class="pre">bench.py</span></code> runs both codes in turn
+on the same cores of one node (two Xeon Gold 5218), one run at a time, one hardware thread per core of one socket. crashproof reads the same deck
+(<a class="reference internal" href="explicit_radioss_decks.html"><span class="doc">Reading OpenRadioss decks</span></a>), except for the fully integrated shells: its reader refuses <code class="docutils literal notranslate"><span class="pre">Ishell</span> <span class="pre">=</span> <span class="pre">12</span></code>, and it takes the S4 of the Abaqus deck of that mesh.</p>
+<p>Both codes are timed over the same model time, a third to nine tenths of the run, without start and output. The time step factor is 0.9, the default of both. crashproof
+computes in double precision only; OpenRadioss has programs for both. With two runs each on plastic shells, plastic hexahedra and contact, eight MPI ranks and mixtures
+of ranks and threads were at best 7 % faster than eight OpenMP threads (shells) and at worst twice as slow (two ranks with four threads, hexahedra), so OpenRadioss runs with OpenMP threads. The threads of both codes are bound to cores. Other jobs ran on the other cores (load of the node 4-23, median 10), and when one of them came to a core of ours that run was slower,
+so read the medians; a range above 10 % is marked.</p>
+<p>What is compared with what: <code class="docutils literal notranslate"><span class="pre">Ishell</span> <span class="pre">=</span> <span class="pre">24</span></code> with <a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.ShellQEPH" title="crashproof.explicit.shell4.ShellQEPH"><code class="xref py py-class docutils literal notranslate"><span class="pre">ShellQEPH</span></code></a>; <code class="docutils literal notranslate"><span class="pre">Ishell</span> <span class="pre">=</span> <span class="pre">12</span></code> with <a class="reference internal" href="_autosummary/crashproof.explicit.shell4fi.html#crashproof.explicit.shell4fi.Shell4FI" title="crashproof.explicit.shell4fi.Shell4FI"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4FI</span></code></a>, two different elements with 2 x 2 points;
+<code class="docutils literal notranslate"><span class="pre">Isolid</span></code> 24 and 1 with the two hourglass controls of <a class="reference internal" href="_autosummary/crashproof.explicit.hex8r.html#crashproof.explicit.hex8r.Hex8R.radioss" title="crashproof.explicit.hex8r.Hex8R.radioss"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Hex8R.radioss</span></code></a>; <code class="docutils literal notranslate"><span class="pre">/TETRA4</span></code> with <a class="reference internal" href="_autosummary/crashproof.explicit.tetpenta.html#crashproof.explicit.tetpenta.Tet4" title="crashproof.explicit.tetpenta.Tet4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet4</span></code></a>; the quadratic <code class="docutils literal notranslate"><span class="pre">/TETRA10</span></code> with the composite
+<a class="reference internal" href="_autosummary/crashproof.explicit.tetpenta.html#crashproof.explicit.tetpenta.Tet10M" title="crashproof.explicit.tetpenta.Tet10M"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet10M</span></code></a>, again two different elements; law 25 with <a class="reference internal" href="_autosummary/crashproof.explicit.composite.html#crashproof.explicit.composite.TsaiWuCompSh" title="crashproof.explicit.composite.TsaiWuCompSh"><code class="xref py py-class docutils literal notranslate"><span class="pre">TsaiWuCompSh</span></code></a>; <code class="docutils literal notranslate"><span class="pre">TYPE7</span></code>, <code class="docutils literal notranslate"><span class="pre">TYPE25</span></code> and <code class="docutils literal notranslate"><span class="pre">TYPE2</span></code> with the interfaces of the same names. Shells have five
+points and follow the strain in thickness (<code class="docutils literal notranslate"><span class="pre">Iplas</span> <span class="pre">=</span> <span class="pre">1</span></code>, <code class="docutils literal notranslate"><span class="pre">Ithick</span> <span class="pre">=</span> <span class="pre">1</span></code>).</p>
+<div class="pst-scrollable-table-container"><table class="table" id="id43">
+<caption><span class="caption-text">Milliseconds per increment on 8 processors, median (smallest-largest)</span><a class="headerlink" href="#id43" title="Link to this table">#</a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Case</p></th>
+<th class="head"><p>OpenRadioss single</p></th>
+<th class="head"><p>OpenRadioss double</p></th>
+<th class="head"><p>crashproof (double)</p></th>
+<th class="head"><p>Nanoseconds per element and increment, OpenRadioss double / crashproof</p></th>
+<th class="head"><p>Increment, crashproof over OpenRadioss</p></th>
+<th class="head"><p>Time for the same model time, crashproof over OpenRadioss single / double</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>40,000 shells, elastic</p></td>
+<td><p>2.44 (2.31-4.27) <a class="footnote-reference brackets" href="#s" id="id1" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>3.25 (3.16-3.58) <a class="footnote-reference brackets" href="#s" id="id2" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>3.72 (3.56-3.9)</p></td>
+<td><p>81 / 93</p></td>
+<td><p>1.00</p></td>
+<td><p>1.53 / 1.15</p></td>
+</tr>
+<tr class="row-odd"><td><p>40,000 shells, plastic</p></td>
+<td><p>7.27 (7.22-8.11) <a class="footnote-reference brackets" href="#s" id="id3" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>12.4 (12.2-13.2)</p></td>
+<td><p>9.12 (8.59-9.87) <a class="footnote-reference brackets" href="#s" id="id4" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>311 / 228</p></td>
+<td><p>1.00</p></td>
+<td><p>1.25 / 0.73</p></td>
+</tr>
+<tr class="row-even"><td><p>40,000 shells, fully integrated, elastic</p></td>
+<td><p>10 (10-10.9)</p></td>
+<td><p>11.8 (11.6-20.7) <a class="footnote-reference brackets" href="#s" id="id5" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>4.45 (4.33-5.11) <a class="footnote-reference brackets" href="#s" id="id6" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>296 / 111</p></td>
+<td><p>0.94</p></td>
+<td><p>0.47 / 0.40</p></td>
+</tr>
+<tr class="row-odd"><td><p>40,000 shells, fully integrated, plastic</p></td>
+<td><p>28.6 (28-30.8)</p></td>
+<td><p>48.7 (47.8-87.8) <a class="footnote-reference brackets" href="#s" id="id7" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>14.6 (13.7-16) <a class="footnote-reference brackets" href="#s" id="id8" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>1218 / 364</p></td>
+<td><p>0.94</p></td>
+<td><p>0.54 / 0.32</p></td>
+</tr>
+<tr class="row-even"><td><p>46,656 hexahedra, elastic</p></td>
+<td><p>4.28 (4.12-4.56) <a class="footnote-reference brackets" href="#s" id="id9" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>6.22 (6.03-6.62)</p></td>
+<td><p>9.59 (9.51-10.4)</p></td>
+<td><p>133 / 206</p></td>
+<td><p>1.00</p></td>
+<td><p>2.24 / 1.54</p></td>
+</tr>
+<tr class="row-odd"><td><p>46,656 hexahedra, plastic</p></td>
+<td><p>5.36 (5.12-6) <a class="footnote-reference brackets" href="#s" id="id10" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>8.09 (7.84-8.72) <a class="footnote-reference brackets" href="#s" id="id11" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>13.4 (11.8-31.6) <a class="footnote-reference brackets" href="#s" id="id12" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>173 / 287</p></td>
+<td><p>1.00</p></td>
+<td><p>2.50 / 1.65</p></td>
+</tr>
+<tr class="row-even"><td><p>46,656 hexahedra, plastic, viscous hourglass</p></td>
+<td><p>3.98 (3.84-5.53) <a class="footnote-reference brackets" href="#s" id="id13" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>6.28 (6.06-6.81) <a class="footnote-reference brackets" href="#s" id="id14" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>10.9 (9.73-24.1) <a class="footnote-reference brackets" href="#s" id="id15" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>135 / 233</p></td>
+<td><p>1.00</p></td>
+<td><p>2.73 / 1.73</p></td>
+</tr>
+<tr class="row-odd"><td><p>48,000 tetrahedra, plastic</p></td>
+<td><p>2.46 (2.3-2.93) <a class="footnote-reference brackets" href="#s" id="id16" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>4.05 (3.93-4.75) <a class="footnote-reference brackets" href="#s" id="id17" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>1.71 (1.62-2.61) <a class="footnote-reference brackets" href="#s" id="id18" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>84 / 36</p></td>
+<td><p>0.58</p></td>
+<td><p>1.20 / 0.72</p></td>
+</tr>
+<tr class="row-even"><td><p>6,000 tetrahedra of 10 nodes, plastic</p></td>
+<td><p>1.81 (1.8-2.33) <a class="footnote-reference brackets" href="#s" id="id19" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>2.49 (2.39-5.06) <a class="footnote-reference brackets" href="#s" id="id20" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>1.23 (1.11-1.93) <a class="footnote-reference brackets" href="#s" id="id21" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>415 / 204</p></td>
+<td><p>0.70</p></td>
+<td><p>0.96 / 0.70</p></td>
+</tr>
+<tr class="row-odd"><td><p>10,000 shells, 8 plies</p></td>
+<td><p>2.81 (2.5-3.82) <a class="footnote-reference brackets" href="#s" id="id22" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>3.96 (3.61-12.3) <a class="footnote-reference brackets" href="#s" id="id23" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>1.81 (1.66-2.44) <a class="footnote-reference brackets" href="#s" id="id24" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>396 / 181</p></td>
+<td><p>1.00</p></td>
+<td><p>0.64 / 0.46</p></td>
+</tr>
+<tr class="row-even"><td><p>40,000 shells, contact TYPE7</p></td>
+<td><p>7.16 (6.94-8.34) <a class="footnote-reference brackets" href="#s" id="id25" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>9.94 (9.32-12.2) <a class="footnote-reference brackets" href="#s" id="id26" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>12.6 (11.7-13)</p></td>
+<td><p>248 / 315</p></td>
+<td><p>1.00</p></td>
+<td><p>1.74 / 1.26</p></td>
+</tr>
+<tr class="row-odd"><td><p>40,000 shells, contact TYPE25</p></td>
+<td><p>11.8 (11-13.8) <a class="footnote-reference brackets" href="#s" id="id27" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>14.5 (13.9-16.5) <a class="footnote-reference brackets" href="#s" id="id28" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>11.2 (10.3-30.9) <a class="footnote-reference brackets" href="#s" id="id29" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>362 / 280</p></td>
+<td><p>1.15</p></td>
+<td><p>0.78 / 0.67</p></td>
+</tr>
+<tr class="row-even"><td><p>two tied sheets, 40,000 shells</p></td>
+<td><p>7.43 (6.64-7.64) <a class="footnote-reference brackets" href="#s" id="id30" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>10.4 (9.8-11.5) <a class="footnote-reference brackets" href="#s" id="id31" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>8.66 (7.93-9.47) <a class="footnote-reference brackets" href="#s" id="id32" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>261 / 216</p></td>
+<td><p>1.00</p></td>
+<td><p>1.17 / 0.83</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="pst-scrollable-table-container"><table class="table" id="id44">
+<caption><span class="caption-text">Milliseconds per increment on one processor, median (smallest-largest)</span><a class="headerlink" href="#id44" title="Link to this table">#</a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Case</p></th>
+<th class="head"><p>OpenRadioss single</p></th>
+<th class="head"><p>OpenRadioss double</p></th>
+<th class="head"><p>crashproof (double)</p></th>
+<th class="head"><p>Nanoseconds per element and increment, OpenRadioss double / crashproof</p></th>
+<th class="head"><p>Increment, crashproof over OpenRadioss</p></th>
+<th class="head"><p>Time for the same model time, crashproof over OpenRadioss single / double</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>40,000 shells, elastic</p></td>
+<td><p>13.8 (12.2-14) <a class="footnote-reference brackets" href="#s" id="id33" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>19.7 (19.1-20.1)</p></td>
+<td><p>23 (22.8-26) <a class="footnote-reference brackets" href="#s" id="id34" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>492 / 576</p></td>
+<td><p>1.00</p></td>
+<td><p>1.67 / 1.17</p></td>
+</tr>
+<tr class="row-odd"><td><p>40,000 shells, plastic</p></td>
+<td><p>50 (49.6-50.5)</p></td>
+<td><p>88.8 (88.4-88.8)</p></td>
+<td><p>62 (60.7-62.1)</p></td>
+<td><p>2220 / 1549</p></td>
+<td><p>1.00</p></td>
+<td><p>1.24 / 0.70</p></td>
+</tr>
+<tr class="row-even"><td><p>40,000 shells, fully integrated, elastic</p></td>
+<td><p>73.5 (67.5-76.3) <a class="footnote-reference brackets" href="#s" id="id35" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>85.9 (82.9-87.5)</p></td>
+<td><p>27 (25.2-27.5)</p></td>
+<td><p>2148 / 675</p></td>
+<td><p>0.94</p></td>
+<td><p>0.39 / 0.33</p></td>
+</tr>
+<tr class="row-odd"><td><p>40,000 shells, fully integrated, plastic</p></td>
+<td><p>208 (202-211)</p></td>
+<td><p>351 (346-394) <a class="footnote-reference brackets" href="#s" id="id36" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>97.9 (96.6-109) <a class="footnote-reference brackets" href="#s" id="id37" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>8771 / 2449</p></td>
+<td><p>0.94</p></td>
+<td><p>0.50 / 0.30</p></td>
+</tr>
+<tr class="row-even"><td><p>46,656 hexahedra, elastic</p></td>
+<td><p>28.3 (27.8-28.4)</p></td>
+<td><p>41.9 (41-42.6)</p></td>
+<td><p>63 (62.6-71.8) <a class="footnote-reference brackets" href="#s" id="id38" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>898 / 1351</p></td>
+<td><p>1.00</p></td>
+<td><p>2.23 / 1.50</p></td>
+</tr>
+<tr class="row-odd"><td><p>46,656 hexahedra, plastic</p></td>
+<td><p>34.3 (33.4-36.3)</p></td>
+<td><p>53.4 (50.5-56.2) <a class="footnote-reference brackets" href="#s" id="id39" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>89.4 (85.2-90)</p></td>
+<td><p>1145 / 1917</p></td>
+<td><p>1.00</p></td>
+<td><p>2.61 / 1.68</p></td>
+</tr>
+<tr class="row-even"><td><p>46,656 hexahedra, plastic, viscous hourglass</p></td>
+<td><p>22.6 (21.9-24.5) <a class="footnote-reference brackets" href="#s" id="id40" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>41.3 (40.8-42.7)</p></td>
+<td><p>68.9 (68.8-71.9)</p></td>
+<td><p>885 / 1476</p></td>
+<td><p>1.00</p></td>
+<td><p>3.05 / 1.67</p></td>
+</tr>
+<tr class="row-odd"><td><p>48,000 tetrahedra, plastic</p></td>
+<td><p>15 (14.6-15.2)</p></td>
+<td><p>27 (26.1-27.1)</p></td>
+<td><p>9.81 (9.26-9.84)</p></td>
+<td><p>563 / 204</p></td>
+<td><p>0.58</p></td>
+<td><p>1.12 / 0.62</p></td>
+</tr>
+<tr class="row-even"><td><p>6,000 tetrahedra of 10 nodes, plastic</p></td>
+<td><p>9.91 (9-10.1) <a class="footnote-reference brackets" href="#s" id="id41" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>15.4 (14.8-15.4)</p></td>
+<td><p>6.86 (6.68-7.05)</p></td>
+<td><p>2568 / 1144</p></td>
+<td><p>0.70</p></td>
+<td><p>0.99 / 0.63</p></td>
+</tr>
+<tr class="row-odd"><td><p>10,000 shells, 8 plies</p></td>
+<td><p>16.3 (15.8-16.8)</p></td>
+<td><p>23.9 (23.1-24.1)</p></td>
+<td><p>11.6 (10.6-11.6)</p></td>
+<td><p>2389 / 1160</p></td>
+<td><p>1.00</p></td>
+<td><p>0.71 / 0.49</p></td>
+</tr>
+<tr class="row-even"><td><p>40,000 shells, contact TYPE7</p></td>
+<td><p>35.9 (35.7-36.1)</p></td>
+<td><p>50.2 (50-50.3)</p></td>
+<td><p>63.1 (61.9-66)</p></td>
+<td><p>1256 / 1577</p></td>
+<td><p>1.00</p></td>
+<td><p>1.74 / 1.25</p></td>
+</tr>
+<tr class="row-odd"><td><p>40,000 shells, contact TYPE25</p></td>
+<td><p>51.6 (48.3-52.5)</p></td>
+<td><p>69.2 (68.2-72.6)</p></td>
+<td><p>55.9 (55.6-56.1)</p></td>
+<td><p>1730 / 1398</p></td>
+<td><p>1.15</p></td>
+<td><p>0.88 / 0.70</p></td>
+</tr>
+<tr class="row-even"><td><p>two tied sheets, 40,000 shells</p></td>
+<td><p>32 (31.8-49) <a class="footnote-reference brackets" href="#s" id="id42" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>51.6 (51.1-51.7)</p></td>
+<td><p>47.1 (46.4-47.4)</p></td>
+<td><p>1290 / 1177</p></td>
+<td><p>1.00</p></td>
+<td><p>1.47 / 0.91</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<aside class="footnote-list brackets">
+<aside class="footnote brackets" id="s" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></span>
+<span class="backrefs">(<a role="doc-backlink" href="#id1">1</a>,<a role="doc-backlink" href="#id2">2</a>,<a role="doc-backlink" href="#id3">3</a>,<a role="doc-backlink" href="#id4">4</a>,<a role="doc-backlink" href="#id5">5</a>,<a role="doc-backlink" href="#id6">6</a>,<a role="doc-backlink" href="#id7">7</a>,<a role="doc-backlink" href="#id8">8</a>,<a role="doc-backlink" href="#id9">9</a>,<a role="doc-backlink" href="#id10">10</a>,<a role="doc-backlink" href="#id11">11</a>,<a role="doc-backlink" href="#id12">12</a>,<a role="doc-backlink" href="#id13">13</a>,<a role="doc-backlink" href="#id14">14</a>,<a role="doc-backlink" href="#id15">15</a>,<a role="doc-backlink" href="#id16">16</a>,<a role="doc-backlink" href="#id17">17</a>,<a role="doc-backlink" href="#id18">18</a>,<a role="doc-backlink" href="#id19">19</a>,<a role="doc-backlink" href="#id20">20</a>,<a role="doc-backlink" href="#id21">21</a>,<a role="doc-backlink" href="#id22">22</a>,<a role="doc-backlink" href="#id23">23</a>,<a role="doc-backlink" href="#id24">24</a>,<a role="doc-backlink" href="#id25">25</a>,<a role="doc-backlink" href="#id26">26</a>,<a role="doc-backlink" href="#id27">27</a>,<a role="doc-backlink" href="#id28">28</a>,<a role="doc-backlink" href="#id29">29</a>,<a role="doc-backlink" href="#id30">30</a>,<a role="doc-backlink" href="#id31">31</a>,<a role="doc-backlink" href="#id32">32</a>,<a role="doc-backlink" href="#id33">33</a>,<a role="doc-backlink" href="#id34">34</a>,<a role="doc-backlink" href="#id35">35</a>,<a role="doc-backlink" href="#id36">36</a>,<a role="doc-backlink" href="#id37">37</a>,<a role="doc-backlink" href="#id38">38</a>,<a role="doc-backlink" href="#id39">39</a>,<a role="doc-backlink" href="#id40">40</a>,<a role="doc-backlink" href="#id41">41</a>,<a role="doc-backlink" href="#id42">42</a>)</span>
+<p>Largest minus smallest above 10 % of the median.</p>
+</aside>
+</aside>
+<p><strong>Both compute the same.</strong> The next table compares the energies and the displacement of one node close to the end of the run. The internal energy is without hourglass energy, which OpenRadioss does not report for <code class="docutils literal notranslate"><span class="pre">Ishell</span> <span class="pre">=</span> <span class="pre">24</span></code>.
+The larger differences belong to the pairs with different elements and to contact, where nodes hit and leave again and again. In single precision OpenRadioss gets the same numbers to three digits, except for the internal energy of
+the elastic hexahedra, which is 7 % higher at strains of 1e-4. Its contact energy leaves out most of what the damping of <code class="docutils literal notranslate"><span class="pre">TYPE7</span></code> takes, so contact energies are not compared.</p>
+<div class="pst-scrollable-table-container"><table class="table" id="id45">
+<caption><span class="caption-text">OpenRadioss double / crashproof near the end of the run, and the differences</span><a class="headerlink" href="#id45" title="Link to this table">#</a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Case</p></th>
+<th class="head"><p>Internal energy, J</p></th>
+<th class="head"><p>Kinetic energy, J</p></th>
+<th class="head"><p>Displacement of one node, mm</p></th>
+<th class="head"><p>Internal</p></th>
+<th class="head"><p>Kinetic</p></th>
+<th class="head"><p>Displacement</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>40,000 shells, elastic</p></td>
+<td><p>0.02468 / 0.02468</p></td>
+<td><p>0.03106 / 0.03124</p></td>
+<td><p>0.005163 / 0.005163</p></td>
+<td><p>0.00061 %</p></td>
+<td><p>0.57 %</p></td>
+<td><p>0.00034 %</p></td>
+</tr>
+<tr class="row-odd"><td><p>40,000 shells, plastic</p></td>
+<td><p>1.643e+04 / 1.643e+04</p></td>
+<td><p>231.2 / 231.2</p></td>
+<td><p>6.36 / 6.36</p></td>
+<td><p>0.00056 %</p></td>
+<td><p>5.8e-05 %</p></td>
+<td><p>7.7e-06 %</p></td>
+</tr>
+<tr class="row-even"><td><p>40,000 shells, fully integrated, elastic</p></td>
+<td><p>0.04912 / 0.04909</p></td>
+<td><p>0.006838 / 0.006851</p></td>
+<td><p>0.03893 / 0.03908</p></td>
+<td><p>-0.053 %</p></td>
+<td><p>0.2 %</p></td>
+<td><p>0.41 %</p></td>
+</tr>
+<tr class="row-odd"><td><p>40,000 shells, fully integrated, plastic</p></td>
+<td><p>1.016e+04 / 1.017e+04</p></td>
+<td><p>331.3 / 330.6</p></td>
+<td><p>4.314 / 4.315</p></td>
+<td><p>0.018 %</p></td>
+<td><p>-0.2 %</p></td>
+<td><p>0.019 %</p></td>
+</tr>
+<tr class="row-even"><td><p>46,656 hexahedra, elastic</p></td>
+<td><p>0.0151 / 0.01509</p></td>
+<td><p>0.005953 / 0.005954</p></td>
+<td><p>0.0005692 / 0.0005692</p></td>
+<td><p>-0.066 %</p></td>
+<td><p>0.0058 %</p></td>
+<td><p>0.0029 %</p></td>
+</tr>
+<tr class="row-odd"><td><p>46,656 hexahedra, plastic</p></td>
+<td><p>7.228e+04 / 7.228e+04</p></td>
+<td><p>175.5 / 175.6</p></td>
+<td><p>1.558 / 1.558</p></td>
+<td><p>0.0058 %</p></td>
+<td><p>0.064 %</p></td>
+<td><p>0.0056 %</p></td>
+</tr>
+<tr class="row-even"><td><p>46,656 hexahedra, plastic, viscous hourglass</p></td>
+<td><p>7.228e+04 / 7.228e+04</p></td>
+<td><p>175.6 / 175.6</p></td>
+<td><p>1.558 / 1.558</p></td>
+<td><p>0.0029 %</p></td>
+<td><p>0.008 %</p></td>
+<td><p>0.00011 %</p></td>
+</tr>
+<tr class="row-odd"><td><p>48,000 tetrahedra, plastic</p></td>
+<td><p>1.594e+04 / 1.594e+04</p></td>
+<td><p>9.396 / 9.357</p></td>
+<td><p>1.087 / 1.087</p></td>
+<td><p>0.0039 %</p></td>
+<td><p>-0.41 %</p></td>
+<td><p>0.00047 %</p></td>
+</tr>
+<tr class="row-even"><td><p>6,000 tetrahedra of 10 nodes, plastic</p></td>
+<td><p>467.2 / 467.2</p></td>
+<td><p>0.3541 / 0.358</p></td>
+<td><p>0.1551 / 0.1551</p></td>
+<td><p>0.00066 %</p></td>
+<td><p>1.1 %</p></td>
+<td><p>0.044 %</p></td>
+</tr>
+<tr class="row-odd"><td><p>10,000 shells, 8 plies</p></td>
+<td><p>1011 / 1010</p></td>
+<td><p>5.274 / 5.19</p></td>
+<td><p>1.084 / 1.084</p></td>
+<td><p>-0.12 %</p></td>
+<td><p>-1.6 %</p></td>
+<td><p>0.094 %</p></td>
+</tr>
+<tr class="row-even"><td><p>40,000 shells, contact TYPE7</p></td>
+<td><p>0.9957 / 0.9981</p></td>
+<td><p>2.03 / 2.155</p></td>
+<td><p>0.0683 / 0.06763</p></td>
+<td><p>0.24 %</p></td>
+<td><p>6.2 %</p></td>
+<td><p>1 %</p></td>
+</tr>
+<tr class="row-odd"><td><p>40,000 shells, contact TYPE25</p></td>
+<td><p>1.43 / 1.113</p></td>
+<td><p>2.244 / 2.24</p></td>
+<td><p>0.0707 / 0.06854</p></td>
+<td><p>-22 %</p></td>
+<td><p>-0.17 %</p></td>
+<td><p>3.1 %</p></td>
+</tr>
+<tr class="row-even"><td><p>two tied sheets, 40,000 shells</p></td>
+<td><p>7855 / 7857</p></td>
+<td><p>749.7 / 749.7</p></td>
+<td><p>3.24 / 3.24</p></td>
+<td><p>0.032 %</p></td>
+<td><p>0.00083 %</p></td>
+<td><p>0.00012 %</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>Where crashproof is slower, and why</strong> (8 processors, milliseconds per increment)</p>
+<ul class="simple">
+<li><p><em>Hexahedra</em>, 9.6 against 6.2 elastic and 13.4 against 8.1 plastic. The vector loops of <code class="docutils literal notranslate"><span class="pre">Hex8R</span></code> take only the mean gradients of Abaqus decks (<code class="docutils literal notranslate"><span class="pre">gradient='fb'</span></code>,
+<a class="reference internal" href="compiled_blocks.html#compiled-vector-loops"><span class="std std-ref">Vector loops and nodal loops of the CPU</span></a>). The one-point gradients of Radioss decks run one element at a time. On the same mesh the elements take 8.9 ms with these loops and 2.6 ms
+with the vector loops (plastic: 11.5 and 3.3), with a smaller increment, because the two element settings have different bounds.</p></li>
+<li><p><em>Elastic shells</em>, 3.7 against 3.2. OpenRadioss replaces the points of an elastic shell by one global integration (its starter says so); crashproof computes all five.</p></li>
+<li><p><em>Contact</em> <code class="docutils literal notranslate"><span class="pre">TYPE7</span></code>, 12.6 against 9.9. The interface alone takes 4.3 ms, that of OpenRadioss 1.5 ms and 0.5 ms for its search. <code class="docutils literal notranslate"><span class="pre">TYPE7</span></code> of crashproof
+evaluates all pairs in every increment, <code class="docutils literal notranslate"><span class="pre">TYPE25</span></code> only those that can touch (<a class="reference internal" href="compiled_blocks.html#compiled-near-pairs"><span class="std std-ref">Contact pairs that can touch</span></a>) and takes 2.9 ms, against 4.9 ms in OpenRadioss.</p></li>
+<li><p><em>Tetrahedra</em> for the same model time. An increment takes 1.7 against 4.1 ms, but it is smaller by a factor of 0.58. The increments fit a characteristic length equal to the smallest height of
+the tetrahedron in OpenRadioss, and to that height over the square root of three in crashproof. For ten nodes the factor is 0.70.</p></li>
+<li><p><em>Single precision</em>. It takes OpenRadioss to 0.6 to 0.85 of its time in double precision. crashproof has no such path for its crash elements, so for the same model time it is slower than the
+single precision program in eight of the thirteen cases, and than the double precision one in five.</p></li>
+</ul>
+<p><strong>Where it is faster.</strong> Plastic shells take OpenRadioss 12.4 ms. With the radial return (<code class="docutils literal notranslate"><span class="pre">Iplas</span> <span class="pre">=</span> <span class="pre">2</span></code>) in place of three Newton iterations they take 7.8 ms, and crashproof 6.7 ms:
+most of the difference is that iteration. A hardening exponent of one, which spares crashproof its powers (6.6 ms), changes nothing in OpenRadioss (12.1 ms). The fully integrated shell does the return at 20 points
+and shows the same, 48.7 against 14.6 ms. Why it also takes longer in the elastic case was not found from outside.</p>
+<p><strong>Time step factor.</strong> 0.9 is the default of OpenRadioss and of crashproof for Radioss decks; for Abaqus decks crashproof takes 1. With 1 in both codes the increments grow by 11 to 13 %, the time per increment stays, and the energies change by
+9 % at most in OpenRadioss (contact <code class="docutils literal notranslate"><span class="pre">TYPE25</span></code>) and 2 % in crashproof. The hexahedra are the exception, in both codes: the elastic block becomes unstable (one run each), and with <code class="docutils literal notranslate"><span class="pre">Isolid</span> <span class="pre">=</span> <span class="pre">1</span></code> the plastic block of crashproof does too.</p>
+<p><strong>A pile of sheets with</strong> <code class="docutils literal notranslate"><span class="pre">TYPE25</span></code> <strong>is not in the table.</strong> Ten sheets thrown at each other, the contact case of the comparison with Abaqus/Explicit, failed in crashproof when these times were taken: where a sheet has contact on both sides,
+the default law of <code class="docutils literal notranslate"><span class="pre">TYPE25</span></code> gave back energy that it never took. That is repaired; what is left is in <a class="reference internal" href="contact.html"><span class="doc">Penalty contact</span></a> (four and more sheets with their nodes in line, at the time step of the elements).
+OpenRadioss loses 9 to 18 % of the energy of three and four sheets. <code class="docutils literal notranslate"><span class="pre">verif/crash/cpu_openradioss/pile.py</span></code> runs both. The cases of the table are five separate pairs of sheets, pressed together by constant forces.</p>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="performance.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Performance</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="worked_examples.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Worked examples</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal" tabindex="-1"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+
+  <div class="tocsection sourcelink">
+    <a href="_sources/performance_openradioss.rst.txt">
+      <i class="fa-solid fa-file-lines"></i> Show Source
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=635c5482e65e7b04ff08"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=635c5482e65e7b04ff08"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Saullo G. P. Castro.
+      <br/>
+    
+  </p>
+</div>
+      
+        <div class="footer-item">
+
+  <p class="sphinx-version">
+    Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 9.0.4.
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+    <div class="footer-items__end">
+      
+        <div class="footer-item">
+<p class="theme-version">
+  <!-- # L10n: Setting the PST URL as an argument as this does not need to be localized -->
+  Built with the <a href="https://pydata-sphinx-theme.readthedocs.io/en/stable/index.html">PyData Sphinx Theme</a> 0.25.0.
+</p></div>
+      
+    </div>
+  
+</div>
+
+  </footer>
+  </body>
+</html>

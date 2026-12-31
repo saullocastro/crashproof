@@ -557,6 +557,8 @@ stays in torch, with the reason in the report of ``fuse_model`` and from
 CPU against Abaqus/Explicit
 ---------------------------
 
+The same cases against OpenRadioss: :doc:`performance_openradioss`.
+
 Both codes on the same eight cores of one node (two Xeon Gold 5218, one hardware thread per core of one socket), one run at a time, Abaqus/Explicit
 2021.HF9 with one domain per core, crashproof with its compiled blocks. The clock covers the same interval of model time in both, after the first yield or
 contact, without start and output (``verif/crash/cpu_abaqus/bench.py``). Other jobs ran on the other cores of the node during all of the runs (load

@@ -364,6 +364,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="worked_examples.html">
     Worked examples
   </a>
@@ -711,6 +718,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="worked_examples.html">
     Worked examples
   </a>
@@ -805,6 +819,7 @@
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.short_increment.html">crashproof.explicit.short_increment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.finite.html">crashproof.explicit.finite</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.joint_sum.html">crashproof.explicit.joint_sum</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
@@ -885,6 +900,7 @@
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
+<li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.s4_kinematics.html">crashproof.explicit.s4_kinematics</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="_autosummary/crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
@@ -1018,19 +1034,22 @@ through the <code class="docutils literal notranslate"><span class="pre">fused</
 <tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.short_increment.html#module-crashproof.explicit.short_increment" title="crashproof.explicit.short_increment"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.short_increment</span></code></a></p></td>
 <td><p>What sets the time increment, and a warning when it becomes very short (crashproof.explicit.short_increment)</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.joint_sum.html#module-crashproof.explicit.joint_sum" title="crashproof.explicit.joint_sum"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.joint_sum</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.finite.html#module-crashproof.explicit.finite" title="crashproof.explicit.finite"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.finite</span></code></a></p></td>
+<td><p>Numbers that are not finite (crashproof.explicit.finite)</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.joint_sum.html#module-crashproof.explicit.joint_sum" title="crashproof.explicit.joint_sum"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.joint_sum</span></code></a></p></td>
 <td><p>Time step of several blocks of joints (crashproof.explicit.joint_sum)</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.ams.html#module-crashproof.explicit.ams" title="crashproof.explicit.ams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.ams</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.ams.html#module-crashproof.explicit.ams" title="crashproof.explicit.ams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.ams</span></code></a></p></td>
 <td><p>Selective mass scaling (crashproof.explicit.ams)</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.admas.html#module-crashproof.explicit.admas" title="crashproof.explicit.admas"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.admas</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.admas.html#module-crashproof.explicit.admas" title="crashproof.explicit.admas"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.admas</span></code></a></p></td>
 <td><p>Added nodal masses and node groups of OpenRadioss decks (crashproof.explicit.admas)</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.determinism.html#module-crashproof.explicit.determinism" title="crashproof.explicit.determinism"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.determinism</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.determinism.html#module-crashproof.explicit.determinism" title="crashproof.explicit.determinism"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.determinism</span></code></a></p></td>
 <td><p>Reproducible sums on the GPU (crashproof.explicit.determinism)</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.distributed.html#module-crashproof.explicit.distributed" title="crashproof.explicit.distributed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.distributed</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.distributed.html#module-crashproof.explicit.distributed" title="crashproof.explicit.distributed"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.distributed</span></code></a></p></td>
 <td><p>Domain decomposition over several processes (crashproof.explicit.distributed)</p></td>
 </tr>
 </tbody>
@@ -1268,19 +1287,22 @@ through the <code class="docutils literal notranslate"><span class="pre">fused</
 <tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.section_shear.html#module-crashproof.explicit.section_shear" title="crashproof.explicit.section_shear"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.section_shear</span></code></a></p></td>
 <td><p>Transverse shear stiffness of layered shells (crashproof.explicit.section_shear)</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.shell_viscosity.html#module-crashproof.explicit.shell_viscosity" title="crashproof.explicit.shell_viscosity"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.shell_viscosity</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.s4_kinematics.html#module-crashproof.explicit.s4_kinematics" title="crashproof.explicit.s4_kinematics"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.s4_kinematics</span></code></a></p></td>
+<td><p>Kinematics of the S4 shell of Abaqus/Explicit (crashproof.explicit.s4_kinematics)</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.shell_viscosity.html#module-crashproof.explicit.shell_viscosity" title="crashproof.explicit.shell_viscosity"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.shell_viscosity</span></code></a></p></td>
 <td><p>Bulk viscosity of shells (crashproof.explicit.shell_viscosity)</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.line_viscosity.html#module-crashproof.explicit.line_viscosity" title="crashproof.explicit.line_viscosity"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.line_viscosity</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.line_viscosity.html#module-crashproof.explicit.line_viscosity" title="crashproof.explicit.line_viscosity"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.line_viscosity</span></code></a></p></td>
 <td><p>Bulk viscosity of beams and trusses (crashproof.explicit.line_viscosity)</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.step_bound.html#module-crashproof.explicit.step_bound" title="crashproof.explicit.step_bound"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.step_bound</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.step_bound.html#module-crashproof.explicit.step_bound" title="crashproof.explicit.step_bound"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.step_bound</span></code></a></p></td>
 <td><p>Closer bound of the element time step (crashproof.explicit.step_bound)</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.quasi_static.html#module-crashproof.explicit.quasi_static" title="crashproof.explicit.quasi_static"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.quasi_static</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.quasi_static.html#module-crashproof.explicit.quasi_static" title="crashproof.explicit.quasi_static"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.quasi_static</span></code></a></p></td>
 <td><p>Quasi-static assessment of an explicit run (crashproof.explicit.quasi_static)</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.modes.html#module-crashproof.explicit.modes" title="crashproof.explicit.modes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.modes</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.modes.html#module-crashproof.explicit.modes" title="crashproof.explicit.modes"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.modes</span></code></a></p></td>
 <td><p>Lowest natural frequencies of a model (crashproof.explicit.modes)</p></td>
 </tr>
 </tbody>

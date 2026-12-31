@@ -501,6 +501,13 @@ Loads, mass scaling, state and output
       - yes; at the regular looks of the host
       - yes
       - ``test_short_increment``
+    * - Input that is not finite is refused
+      - yes
+      - yes; keyword, line and item
+      - :mod:`crashproof.explicit.finite`
+      - yes
+      - yes
+      - ``test_finite_input``
     * - Rayleigh damping
       - ``/DAMP`` (helper function)
       - --
@@ -571,6 +578,13 @@ Loads, mass scaling, state and output
       - yes
       - no (refused)
       - Design checks; ``test_failure_index``
+    * - Strains and transverse shear of the S4 of Abaqus/Explicit
+      - --
+      - ``*ELEMENT, TYPE=S4``
+      - ``kinematics='s4'`` of :class:`~crashproof.explicit.shell4fi.Shell4FI`
+      - yes (CUDA not run yet)
+      - yes
+      - 64 given motions, a folded column; ``test_s4_kinematics``
     * - Linear bulk viscosity of shells, membrane and bending
       - --
       - ``*BULK VISCOSITY``, ``*SECTION CONTROLS``; on by default

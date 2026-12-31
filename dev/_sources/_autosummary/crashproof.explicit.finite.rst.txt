@@ -1,0 +1,6 @@
+﻿crashproof.explicit.finite
+==========================
+
+.. automodule:: crashproof.explicit.finite
+    :members:
+    :show-inheritance:

@@ -55,7 +55,7 @@
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
     <link rel="next" title="crashproof.explicit.line_viscosity" href="crashproof.explicit.line_viscosity.html" />
-    <link rel="prev" title="crashproof.explicit.section_shear" href="crashproof.explicit.section_shear.html" />
+    <link rel="prev" title="crashproof.explicit.s4_kinematics" href="crashproof.explicit.s4_kinematics.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
@@ -361,6 +361,13 @@
 <li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../performance.html">
     Performance
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../performance_openradioss.html">
+    CPU against OpenRadioss
   </a>
 </li>
 
@@ -713,6 +720,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../worked_examples.html">
     Worked examples
   </a>
@@ -807,6 +821,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.short_increment.html">crashproof.explicit.short_increment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.finite.html">crashproof.explicit.finite</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.joint_sum.html">crashproof.explicit.joint_sum</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
@@ -887,6 +902,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.s4_kinematics.html">crashproof.explicit.s4_kinematics</a></li>
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
@@ -1116,7 +1132,9 @@ rotational bulk viscosity for shell elements); there is no quadratic term in she
 <p>Not in the manuals, but measured on single elements of Abaqus 2021 (<code class="docutils literal notranslate"><span class="pre">verif/crash/shell_viscosity</span></code>): S4 evaluates both at each of its four
 Gauss points, with 0.98 times the length <span class="math notranslate nohighlight">\(L_e\)</span>. The part of the area strain rate that varies in the element, that of in-plane bending, comes
 with the factor 0.71, once in the rate and once in the force, here <span class="math notranslate nohighlight">\(n_g \propto \bar e + 0.71^2 (e_g - \bar e)\)</span>. The factor holds for
-rectangles; in a parallelogram with an angle of 53 degrees it was 0.43.</p>
+rectangles; in a parallelogram with an angle of 53 degrees it was 0.43. It is no
+constant of the viscosity: the direct strains of S4 are enhanced, their sum has the factor <span class="math notranslate nohighlight">\((1 - 0.29)\rho\)</span>, 0.71 and 0.426 for these two
+shapes. With <code class="docutils literal notranslate"><span class="pre">kinematics='s4'</span></code> the strains have it already and nothing is added here.</p>
 <p>Different from Abaqus: the wave speed is the elastic one. Abaqus takes effective moduli of the increment, which lowers <span class="math notranslate nohighlight">\(c_d\)</span> to 0.76 of it
 where the whole section flows plastically.</p>
 <p>The work is booked in <code class="docutils literal notranslate"><span class="pre">evd</span></code> and, as in the solid blocks, also in <code class="docutils literal notranslate"><span class="pre">eint</span></code>, with the mean of the resultants of the start and the end of
@@ -1165,12 +1183,12 @@ has those of plane stress, <span class="math notranslate nohighlight">\(M = E / 
                   
 <div class="prev-next-area">
     <a class="left-prev"
-       href="crashproof.explicit.section_shear.html"
+       href="crashproof.explicit.s4_kinematics.html"
        title="previous page">
       <i class="fa-solid fa-angle-left"></i>
       <div class="prev-next-info">
         <p class="prev-next-subtitle">previous</p>
-        <p class="prev-next-title">crashproof.explicit.section_shear</p>
+        <p class="prev-next-title">crashproof.explicit.s4_kinematics</p>
       </div>
     </a>
     <a class="right-next"

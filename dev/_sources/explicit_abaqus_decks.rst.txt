@@ -88,7 +88,8 @@ Supported keywords
       - Mapping
     * - ``*SHELL SECTION`` on ``S4R``, ``S4RS``
       - :class:`~crashproof.explicit.shell4.Shell4` (Belytschko-Tsay), drill
-        penalty 1 (S4R), thickness update (``ithick``), booking of the
+        penalty 1 (S4R), thickness update (``ithick``; ``POISSON=0``: constant
+        thickness, another number or ``ELASTIC``: approximated), booking of the
         viscous hourglass work by ``hg_visc_energy`` of the reader; homogeneous: ``n``
         (odd, at most 15) equally spaced points with Simpson weights, as
         Abaqus (``thickness_rule='simpson'``; ``'trapezoid'`` of the reader
@@ -103,6 +104,7 @@ Supported keywords
       - :class:`~crashproof.explicit.shell4fi.Shell4FI`,
         :class:`~crashproof.explicit.shell3.Shell3` (approximated); ``s4='qeph'`` or ``'shell4'`` of the reader takes a shell with one point
         in the plane for ``S4``, :class:`~crashproof.explicit.shell4.ShellQEPH` or :class:`~crashproof.explicit.shell4.Shell4`: cheaper.
+        S4 has the strains of Abaqus (``kinematics='s4'``, :ref:`shell4fi-s4`), the triangles a third of their mass at each node.
         No shell of an Abaqus deck has the membrane damping ``dn`` of Radioss (:ref:`the damping dn <abaqus-dn>`).
         All have the drill penalty of Abaqus (:ref:`numbers <shell4fi-drill>`);
         ``S4`` has the transverse shear and the rotary inertia of Abaqus (:ref:`numbers <shell4fi-abaqus-shear>`)
@@ -194,7 +196,7 @@ Supported keywords
       - :class:`~crashproof.explicit.cohesive.BilinearTractionSeparation`
     * - ``*STEP``, ``*DYNAMIC, EXPLICIT``, ``*BULK VISCOSITY``, ``*FIXED MASS
         SCALING`` / ``*VARIABLE MASS SCALING`` (``DT``, ``BELOW MIN``)
-      - ``T``, ``dt_factor`` (0.9 times ``SCALE FACTOR``), bulk viscosity of
+      - ``T``, ``dt_factor`` (0.9 times ``SCALE FACTOR``, which does not change the stiffness of the general contact), bulk viscosity of
         the solids and, its linear part, of the shells, beams and trusses (0.06 and 1.2 without the keyword or its data line, times the factors of ``*SECTION
         CONTROLS``, which beams do not use; :ref:`shell-bulk-viscosity`, :ref:`line-bulk-viscosity`), ``dt_min_target``; ``DIRECT USER CONTROL`` caps the
         increment
@@ -211,9 +213,9 @@ Supported keywords
     * - ``*COUPLING`` + ``*KINEMATIC`` / ``*DISTRIBUTING``, ``*MPC`` (``BEAM``,
         ``TIE``), ``*TIE``
       - :class:`~crashproof.explicit.rbe.RBE2`, :class:`~crashproof.explicit.rbe.RBE3`,
-        :class:`~crashproof.explicit.tied.TiedType2`: node to surface also for ``TYPE=SURFACE TO SURFACE``; ``NO ROTATION`` ->
-        ``free_rotation``, pinned at the face of the main shell (``face``; ``CONSTRAINT RATIO`` is an error); nodes outside the ``POSITION TOLERANCE`` are not tied (their number is in the report), nodes up to half an element beside the main surface
-        are (:func:`~crashproof.explicit.tie_groups.surface_pairs`); chains of ties, nodes tied twice and
+        :class:`~crashproof.explicit.tied.TiedType2`: node to surface (also without ``TYPE``) with the shape functions at the projection, ``TYPE=SURFACE TO SURFACE`` with an average over the secondary faces
+        (:func:`~crashproof.explicit.tie_groups.surface_average`); ``NO ROTATION`` -> ``free_rotation``, pinned at the face of the main shell (node to surface, ``face``, with the thickness of the face that holds the node) or at its reference surface (surface to surface; the offset of solids turns with the shell);
+        with it ``CONSTRAINT RATIO`` is an error; nodes outside the ``POSITION TOLERANCE`` are not tied (their number is in the report), it counts from face to face, with the thickness of the shells at each place, unless ``NO THICKNESS`` is given; chains of ties, nodes tied twice and
         the pairs that the general contact leaves out: :mod:`~crashproof.explicit.tie_groups`, :doc:`constraints`
     * - ``*BEAM SECTION`` on ``B31``, ``PIPE31`` (``RECT``, ``CIRC``, ``PIPE``,
         ``BOX``, ``I``, ``L``, ``TRAPEZOID``, ``HEX``, ``ARBITRARY``), ``*TRANSVERSE SHEAR STIFFNESS``
@@ -340,9 +342,15 @@ Abaqus reported on squares and on a rectangle, and leaves triangles alone).
 
 Ties surface to surface in Abaqus. The small decks of ``verif/crash/fuselage_drop`` push tied plates that then move as one
 body. With ties node to surface Abaqus/Explicit 2021 and crashproof give the velocity of the impulse over the mass (within 1e-3).
-With ``TYPE=SURFACE TO SURFACE``, the default of Abaqus, the plates of Abaqus are 3 % too slow for one tie 5 mm apart, 26 % for a chain of two ties and
+With ``TYPE=SURFACE TO SURFACE`` (Abaqus/Explicit takes node to surface without ``TYPE``) the plates of Abaqus are 3 % too slow for one tie 5 mm apart, 26 % for a chain of two ties and
 70 % if a node is tied twice, and the total energy ``ETOTAL`` drifts. The crashproof ties keep momentum and energy in
-all these cases, so a comparison with an Abaqus run that has such ties cannot be closer than that error.
+all these cases. The first two numbers come from mass that Abaqus adds to the main nodes: each gets the absolute value of its weight times the secondary mass, and with negative weights
+these are more than the secondary mass. ``model_from_abaqus(tie_added_mass=True)`` repeats it and gives both curves within 0.1 %. Nodes tied twice
+get more than this rule in Abaqus, and an inertia that it books as constraint work (``ALLCW``, :doc:`fuselage_drop`); its size is not explained.
+
+How the two types differ was measured with the small scenes of ``verif/crash/tie_average`` (:doc:`constraints`). Surface to surface, each secondary node follows an average of the main surface under its
+faces, and the whole offset turns with it where rotations are free; node to surface, it follows the point below it, and the pin is at the face of the main shell. The thin clips of a small crush model take 10 % less plastic work with the first
+(:ref:`the small model <small-ties>`). One difference is left: a node to surface tie of a node beside the border of the main surface takes the weights of the border in Abaqus, crashproof extrapolates.
 
 Large decks. ``verif/crash/fuselage_drop/run_drop.py`` runs a drop-test deck with the compiled kernels, restart files, a status line and the curves
 for a comparison. It searches the contact by distance (``rebuild_every=0`` of :class:`~crashproof.explicit.contact.Type25`), since a search in a model of

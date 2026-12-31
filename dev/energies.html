@@ -366,6 +366,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="worked_examples.html">
     Worked examples
   </a>
@@ -713,6 +720,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="worked_examples.html">
     Worked examples
   </a>
@@ -861,8 +875,10 @@
 <h1>Energies<a class="headerlink" href="#energies" title="Link to this heading">#</a></h1>
 <p>Both solvers accumulate whole-model energies with the names of
 Abaqus/Explicit, so that the histories can be compared. The energy balance is
-the first check of a run: its error shows an unstable increment, an inverted
-element or a wrong contact before the force history does.</p>
+the first check of a run: its error shows an unstable increment or an inverted
+element before the force history does. It does not show a contact that creates
+energy; for that look at the sign of <code class="docutils literal notranslate"><span class="pre">ALLCT</span></code> (<a class="reference internal" href="contact.html"><span class="doc">Penalty contact</span></a>, “Contact that
+gives out energy”).</p>
 <section id="general-solver">
 <h2>General solver<a class="headerlink" href="#general-solver" title="Link to this heading">#</a></h2>
 <p>The energies are in <code class="docutils literal notranslate"><span class="pre">solver.E</span></code> of
@@ -893,6 +909,17 @@ it between <code class="docutils literal notranslate"><span class="pre">ALLPD</s
 <p>For a conservative model <span class="math notranslate nohighlight">\(ALLKE + ALLIE + ALLCT - ALLWK\)</span> stays at its
 initial value, which is the initial kinetic energy. Its drift is the error of
 the run.</p>
+<p><strong>What the balance adds for vibration.</strong> With central differences and a constant
+increment the work of the trapezoidal rule and the kinetic energy at full
+increments differ exactly by a term of the accelerations,</p>
+<div class="math notranslate nohighlight">
+\[\Delta E_k = \Delta W + \tfrac18\,\Delta t^2\,\Delta\Big(\sum_n m_n\,|\boldsymbol a_n|^2\Big) ,\]</div>
+<p>with the same term of the rotary inertias. It follows from
+<span class="math notranslate nohighlight">\(v^{n+1} - v^n = \tfrac12\Delta t\,(a^n + a^{n+1})\)</span> and <span class="math notranslate nohighlight">\(v^{n+1} + v^n = 2 v^{n+1/2} + \tfrac12\Delta t\,(a^{n+1} - a^n)\)</span>. For a vibration with the frequency
+<span class="math notranslate nohighlight">\(\omega\)</span> it is up to <span class="math notranslate nohighlight">\((\omega\Delta t)^2/4\)</span> of its energy: nothing in smooth motion, most of it near
+the stability limit. After a hard impact of a coarse mesh the balance can be 20 % off and
+come back, although no energy is created (two sheets that collide, <code class="docutils literal notranslate"><span class="pre">tests/test_contact_stack.py</span></code>). An error that goes away with
+a smaller increment and does not grow is of this kind.</p>
 <p><strong>Comparison with OpenRadioss.</strong> Three conventions differ. OpenRadioss books
 the hourglass energy outside its internal energy, the damping of a TYPE7
 interface outside its contact energy, and the friction energy as the total

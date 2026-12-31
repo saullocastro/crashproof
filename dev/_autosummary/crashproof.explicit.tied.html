@@ -366,6 +366,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="../performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="../worked_examples.html">
     Worked examples
   </a>
@@ -713,6 +720,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="../performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="../worked_examples.html">
     Worked examples
   </a>
@@ -807,6 +821,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.device_loads.html">crashproof.explicit.device_loads</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.nodal_dt.html">crashproof.explicit.nodal_dt</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.short_increment.html">crashproof.explicit.short_increment</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.finite.html">crashproof.explicit.finite</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.joint_sum.html">crashproof.explicit.joint_sum</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.ams.html">crashproof.explicit.ams</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.admas.html">crashproof.explicit.admas</a></li>
@@ -887,6 +902,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.failure_index.html">crashproof.explicit.failure_index</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.s4_kinematics.html">crashproof.explicit.s4_kinematics</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
@@ -1053,7 +1069,7 @@ welds, there with stress criteria and softening in penalty formulations).</p>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="crashproof.explicit.tied.TiedType2">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.tied.</span></span><span class="sig-name descname"><span class="pre">TiedType2</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">secondary</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">main</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">spotflag</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dsearch</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t_main</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t_sec</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ignore</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">iproj</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'TYPE2'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rupture</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">free_rotation</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">chain</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">paired</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">face</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tied.TiedType2" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.tied.</span></span><span class="sig-name descname"><span class="pre">TiedType2</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">secondary</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">main</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">spotflag</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dsearch</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t_main</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t_sec</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ignore</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">iproj</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'TYPE2'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rupture</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">free_rotation</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">chain</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">paired</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">face</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">average</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">add_mass</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tied.TiedType2" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
 <p>Kinematic tied interface (OpenRadioss <code class="docutils literal notranslate"><span class="pre">/INTER/TYPE2</span></code>, <code class="docutils literal notranslate"><span class="pre">Spotflag</span></code> 0, 2, 4, 5)</p>
 <dl class="field-list simple">
@@ -1068,7 +1084,7 @@ have rotational degrees of freedom); 4: translations only, the rotations of the 
 nodes stay free (<code class="docutils literal notranslate"><span class="pre">Spotflag</span></code> 4 of OpenRadioss, “rotational DOF are not transmitted”).
 Default 0.</p>
 </dd>
-<dt><strong>dsearch</strong><span class="classifier">float, optional</span></dt><dd><p>Search distance for the closest main segment, in length units. Default 0: per segment
+<dt><strong>dsearch</strong><span class="classifier">float or (nm,) array_like, optional</span></dt><dd><p>Search distance for the closest main segment, in length units. Default 0: per segment
 <code class="docutils literal notranslate"><span class="pre">max(0.05</span> <span class="pre">d,</span> <span class="pre">0.6</span> <span class="pre">(t_main</span> <span class="pre">+</span> <span class="pre">t_sec))</span></code> with <code class="docutils literal notranslate"><span class="pre">d</span></code> the longer diagonal of the segment
 (the OpenRadioss default).</p>
 </dd>
@@ -1095,8 +1111,15 @@ inertia (Abaqus <code class="docutils literal notranslate"><span class="pre">*TI
 <dt><strong>paired</strong><span class="classifier">bool, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">True</span></code>: <code class="docutils literal notranslate"><span class="pre">main</span></code> has one segment for each secondary node, already chosen (see
 <a class="reference internal" href="crashproof.explicit.tie_groups.html#module-crashproof.explicit.tie_groups" title="crashproof.explicit.tie_groups"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.tie_groups</span></code></a>); no search. Default <code class="docutils literal notranslate"><span class="pre">False</span></code>.</p>
 </dd>
-<dt><strong>face</strong><span class="classifier">float, optional</span></dt><dd><p>With <code class="docutils literal notranslate"><span class="pre">free_rotation</span></code>: distance from the reference surface of the main segments to the point where the two parts are pinned together, half the
+<dt><strong>face</strong><span class="classifier">float or (nm,) array_like, optional</span></dt><dd><p>With <code class="docutils literal notranslate"><span class="pre">free_rotation</span></code>: distance from the reference surface of the main segments to the point where the two parts are pinned together, half the
 thickness of a main shell. The rest of the offset turns with the secondary node and bends it. Default 0: the pin is at the secondary node.</p>
+</dd>
+<dt><strong>average</strong><span class="classifier">(nodes, weights), optional</span></dt><dd><p>Main nodes (ns, k) and their weights (ns, k) for each row of <code class="docutils literal notranslate"><span class="pre">secondary</span></code>, in place of the shape functions at its projection: the tie surface to
+surface of <a class="reference internal" href="crashproof.explicit.tie_groups.html#crashproof.explicit.tie_groups.surface_average" title="crashproof.explicit.tie_groups.surface_average"><code class="xref py py-func docutils literal notranslate"><span class="pre">surface_average()</span></code></a>. The rows of weights sum to 1 and give each secondary node its own projection; unused places repeat a
+node with weight 0. Needs <code class="docutils literal notranslate"><span class="pre">paired</span></code>; <code class="docutils literal notranslate"><span class="pre">main</span></code> then only gives the normals of the output. With <code class="docutils literal notranslate"><span class="pre">free_rotation</span></code> the pin is at the reference surface of the main segments, and the whole
+offset turns with the secondary node (<code class="docutils literal notranslate"><span class="pre">face</span></code> is not used). Default <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
+</dd>
+<dt><strong>add_mass</strong><span class="classifier">bool, optional</span></dt><dd><p>With <code class="docutils literal notranslate"><span class="pre">average</span></code>: <code class="docutils literal notranslate"><span class="pre">True</span></code> gives the main nodes the masses <span class="math notranslate nohighlight">\(|H_j| m_s\)</span>, more than <span class="math notranslate nohighlight">\(m_s\)</span> in sum, as Abaqus/Explicit does. Default <code class="docutils literal notranslate"><span class="pre">False</span></code>: the same shares, scaled to the sum <span class="math notranslate nohighlight">\(m_s\)</span>.</p>
 </dd>
 </dl>
 </dd>
@@ -1108,9 +1131,11 @@ thickness of a main shell. The rest of the offset turns with the secondary node 
 </dd>
 <dt><strong>crit, t_release</strong><span class="classifier">(ns,) tensors</span></dt><dd><p>Rupture criterion value (last increment) and time of release (<code class="docutils literal notranslate"><span class="pre">nan</span></code> while tied).</p>
 </dd>
-<dt><strong>seg</strong><span class="classifier">(ns, 4) long tensor</span></dt><dd><p>Nodes of the main segment of each secondary node.</p>
+<dt><strong>seg</strong><span class="classifier">(ns, 4) long tensor</span></dt><dd><p>Nodes of the main segment of each secondary node; (ns, k), the main nodes of <code class="docutils literal notranslate"><span class="pre">average</span></code>, if that is given.</p>
 </dd>
-<dt><strong>H, H2</strong><span class="classifier">(ns, 4) tensors</span></dt><dd><p>Shape functions of the force/velocity transfer and of the mass transfer.</p>
+<dt><strong>H, H2</strong><span class="classifier">(ns, 4) or (ns, k) tensors</span></dt><dd><p>Shape functions of the force/velocity transfer and of the mass transfer.</p>
+</dd>
+<dt><strong>face_seg</strong><span class="classifier">(ns, 4) long tensor</span></dt><dd><p>Segment whose normal splits the forces of the output.</p>
 </dd>
 <dt><strong>st, dist</strong><span class="classifier">(ns, 2), (ns,) ndarrays</span></dt><dd><p>Parametric coordinates and distance of the projections at time 0.</p>
 </dd>
@@ -1171,6 +1196,14 @@ secondary node: <span class="math notranslate nohighlight">\(v_s = \sum_j H_j v_
 <span class="math notranslate nohighlight">\(r \times f_s\)</span>. The power balance is that of the free rotations with these terms. The mass <span class="math notranslate nohighlight">\(m_s\)</span> acts at the pin, and <span class="math notranslate nohighlight">\(m_s r^2\)</span> joins the inertia of the secondary node: the product of both velocities in the kinetic energy is left out.
 Abaqus/Explicit has the pin at the top or bottom face of the main shell by default (Abaqus 2021, Constraints Guide, “Mesh tie constraints”, <code class="docutils literal notranslate"><span class="pre">CONSTRAINT</span> <span class="pre">RATIO</span></code>). The place
 matters where a thin shell folds beside the tie: there it changes the plastic work by half (<code class="docutils literal notranslate"><span class="pre">verif/crash/contact_force</span></code>).</p>
+<p><strong>Average over the secondary faces</strong> (<code class="docutils literal notranslate"><span class="pre">average</span></code>). The motion of a secondary node is then <span class="math notranslate nohighlight">\(v_s = \sum_j H_j v_j\)</span> over all main nodes that its faces reach, with weights that may be
+negative. Forces, moments and offsets use the same <span class="math notranslate nohighlight">\(H_j\)</span>. The masses need positive shares: <span class="math notranslate nohighlight">\(H^{(2)}_j = |H_j| / \sum_k |H_k|\)</span>. Abaqus/Explicit 2021 leaves out the division (observed, within
+6e-7) and so adds <span class="math notranslate nohighlight">\((\sum_j |H_j| - 1)\, m_s\)</span> to the model, <a class="reference internal" href="#crashproof.explicit.tied.TiedType2.added_mass" title="crashproof.explicit.tied.TiedType2.added_mass"><code class="xref py py-attr docutils literal notranslate"><span class="pre">added_mass</span></code></a>: its tied plates answer a force too slowly, by 3 % for one tie and 26 % for a chain of two in <code class="docutils literal notranslate"><span class="pre">verif/crash/fuselage_drop</span></code>.
+<code class="docutils literal notranslate"><span class="pre">add_mass</span></code> repeats this, within 0.1 % of these curves.</p>
+<p>With free rotations Abaqus pins the average at the reference surface of the main segments, not at their face as for ties node to surface (observed, <code class="docutils literal notranslate"><span class="pre">verif/crash/tie_average</span></code>). Then
+<span class="math notranslate nohighlight">\(v_s = \sum_j H_j v_j + \omega_s \times d\)</span>: the rotations of the main nodes do not act and get no moment, the secondary node gets <span class="math notranslate nohighlight">\(d \times f_s\)</span>, and <span class="math notranslate nohighlight">\(m_s d^2\)</span> joins its inertia. A secondary node without rotations, as those of solids,
+cannot turn the offset; there it turns with the main segments, as at the other ties. With tied rotations
+<span class="math notranslate nohighlight">\(\omega_s = \sum_j H_j \omega_j\)</span>, as in the standard formulation.</p>
 <p><strong>Chains</strong> (<code class="docutils literal notranslate"><span class="pre">chain</span></code>). Let the nodes <span class="math notranslate nohighlight">\(s\)</span> of a tie U hang on nodes <span class="math notranslate nohighlight">\(j\)</span> that are secondary nodes
 of a tie T. With U before T in <code class="docutils literal notranslate"><span class="pre">model.rigid</span></code>, U moves its masses and forces to <span class="math notranslate nohighlight">\(j\)</span> first, and T
 takes them from there with those of <span class="math notranslate nohighlight">\(j\)</span> itself; for the velocities T is evaluated first and U
@@ -1197,6 +1230,12 @@ nodes of these elements (<code class="docutils literal notranslate"><span class=
 <p class="rubric">References</p>
 <p>Altair Engineering, Radioss Theory Manual, “Tied Interface (TYPE2)” and “Numerical Starting
 Procedure”; Radioss Reference Guide, <code class="docutils literal notranslate"><span class="pre">/INTER/TYPE2</span></code>.</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.tied.TiedType2.added_mass">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">added_mass</span></span><a class="headerlink" href="#crashproof.explicit.tied.TiedType2.added_mass" title="Link to this definition">#</a></dt>
+<dd><p>Mass that the tie adds to the model, 0 without <code class="docutils literal notranslate"><span class="pre">average</span></code> (after <a class="reference internal" href="#crashproof.explicit.tied.TiedType2.setup" title="crashproof.explicit.tied.TiedType2.setup"><code class="xref py py-meth docutils literal notranslate"><span class="pre">setup()</span></code></a>)</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.tied.TiedType2.follow_acceleration">
 <span class="sig-name descname"><span class="pre">follow_acceleration</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">a</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wd</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tied.TiedType2.follow_acceleration" title="Link to this definition">#</a></dt>
@@ -1269,6 +1308,12 @@ changed in place.</p>
 </dl>
 <p class="rubric">Notes</p>
 <p><span class="math notranslate nohighlight">\(F_j = \sum_s H_j f_s\)</span> and <span class="math notranslate nohighlight">\(M_j = \sum_s H_j(m_s + d \times f_s)\)</span>, as in the class <code class="docutils literal notranslate"><span class="pre">Notes</span></code>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.tied.TiedType2.main_nodes">
+<span class="sig-name descname"><span class="pre">main_nodes</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tied.TiedType2.main_nodes" title="Link to this definition">#</a></dt>
+<dd><p>Nodes that carry the tie, (n,) int array: of the main segments, or of <code class="docutils literal notranslate"><span class="pre">average</span></code></p>
 </dd></dl>
 
 <dl class="py method">
@@ -1537,10 +1582,12 @@ extrapolate).</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#tied-interface-of-the-general-explicit-solver-crashproof-explicit-tied">Tied interface of the general explicit solver (<code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.tied</span></code>)</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tied.TieRupture"><code class="docutils literal notranslate"><span class="pre">TieRupture</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tied.TiedType2"><code class="docutils literal notranslate"><span class="pre">TiedType2</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tied.TiedType2.added_mass"><code class="docutils literal notranslate"><span class="pre">TiedType2.added_mass</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tied.TiedType2.follow_acceleration"><code class="docutils literal notranslate"><span class="pre">TiedType2.follow_acceleration()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tied.TiedType2.initial_acceleration"><code class="docutils literal notranslate"><span class="pre">TiedType2.initial_acceleration()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tied.TiedType2.kinetic_energy"><code class="docutils literal notranslate"><span class="pre">TiedType2.kinetic_energy()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tied.TiedType2.main_forces"><code class="docutils literal notranslate"><span class="pre">TiedType2.main_forces()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tied.TiedType2.main_nodes"><code class="docutils literal notranslate"><span class="pre">TiedType2.main_nodes()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tied.TiedType2.reactions"><code class="docutils literal notranslate"><span class="pre">TiedType2.reactions()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tied.TiedType2.search_distance"><code class="docutils literal notranslate"><span class="pre">TiedType2.search_distance()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tied.TiedType2.setup"><code class="docutils literal notranslate"><span class="pre">TiedType2.setup()</span></code></a></li>

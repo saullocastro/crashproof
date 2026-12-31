@@ -366,6 +366,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="worked_examples.html">
     Worked examples
   </a>
@@ -708,6 +715,13 @@
 <li class="nav-item ">
   <a class="nav-link nav-internal" href="performance.html">
     Performance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="performance_openradioss.html">
+    CPU against OpenRadioss
   </a>
 </li>
 
@@ -1245,7 +1259,7 @@ to between 6e-7 and 2e-5 in the default mode alone, with or without damping.</p>
 </section>
 <section id="vector-loops-and-nodal-loops-of-the-cpu">
 <span id="compiled-vector-loops"></span><h2>Vector loops and nodal loops of the CPU<a class="headerlink" href="#vector-loops-and-nodal-loops-of-the-cpu" title="Link to this heading">#</a></h2>
-<p>On the CPU five parts of the increment have loops of their own besides the kernels that are shared with CUDA. They need no switch.</p>
+<p>On the CPU six parts of the increment have loops of their own besides the kernels that are shared with CUDA. They need no switch.</p>
 <ul class="simple">
 <li><p><strong>Nodes</strong> (<a class="reference internal" href="_autosummary/crashproof.explicit.fused_step.html#module-crashproof.explicit.fused_step" title="crashproof.explicit.fused_step"><code class="xref py py-mod docutils literal notranslate"><span class="pre">fused_step</span></code></a>, <code class="docutils literal notranslate"><span class="pre">csrc/fex_step_cpu.cpp</span></code>). A model with compiled parts moves its nodes, applies the prescribed
 motions and adds the energies of the nodes in five compiled loops in place of some forty torch operations. The motion is the
@@ -1264,6 +1278,10 @@ an element together, with the return of the compiled <code class="docutils liter
 their law together, bit for bit as one after the other. The law has some forty divisions, which take as long in a vector as one by one, so modes that have
 not started are left out. The other ply materials run one ply at a time.</p></li>
 <li><p><strong>Contacts</strong> (<a class="reference internal" href="_autosummary/crashproof.explicit.near_contact.html#module-crashproof.explicit.near_contact" title="crashproof.explicit.near_contact"><code class="xref py py-mod docutils literal notranslate"><span class="pre">near_contact</span></code></a>). TYPE25, TYPE24 and the contact between edges look only at the pairs that can touch: <a class="reference internal" href="#compiled-near-pairs"><span class="std std-ref">Contact pairs that can touch</span></a>.</p></li>
+<li><p><strong>Shared capacity of the nodes</strong> (<code class="docutils literal notranslate"><span class="pre">csrc/fex_contact_share.h</span></code>). The contact whose stiffness follows the increment
+(<a class="reference internal" href="_autosummary/crashproof.explicit.increment_penalty.html#module-crashproof.explicit.increment_penalty" title="crashproof.explicit.increment_penalty"><code class="xref py py-mod docutils literal notranslate"><span class="pre">increment_penalty</span></code></a>) evaluates its pairs in contact and their energy balance in two loops over these pairs. The loads are added at the nodes by one
+thread in the order of the pairs, so the number of threads changes no bit. The torch path is the reference and what CUDA runs. On the F-28 section with 500 pairs in contact the loops take 0.4 ms of an increment,
+the torch operations before them took 4.5 ms (8 threads).</p></li>
 </ul>
 <p>The instruction set is chosen at run time, the best of AVX-512, AVX2 and the basic one of the processor; the attribute <code class="docutils literal notranslate"><span class="pre">isa</span></code> of a block shows and sets it. All give
 the same bits, and the loops for one element (<code class="docutils literal notranslate"><span class="pre">isa</span> <span class="pre">=</span> <span class="pre">'scalar'</span></code>, what CUDA compiles) the same to round-off (<code class="docutils literal notranslate"><span class="pre">tests/test_vector_loops.py</span></code>).</p>
@@ -1391,7 +1409,7 @@ so a mesh of quadrilaterals and triangles is compiled as a whole. Only its time 
 damaged moduli (<code class="docutils literal notranslate"><span class="pre">set_dt_delete(damaged=True)</span></code>) stays in torch. Both are checked against torch by
 <code class="docutils literal notranslate"><span class="pre">verif/crash/fused/check_shell3_aniso.py</span></code> and <code class="docutils literal notranslate"><span class="pre">tests/test_fused_shell3.py</span></code>.</p>
 <p id="compiled-shell4fi">The fully integrated shell <a class="reference internal" href="_autosummary/crashproof.explicit.shell4fi.html#crashproof.explicit.shell4fi.Shell4FI" title="crashproof.explicit.shell4fi.Shell4FI"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4FI</span></code></a> (<code class="docutils literal notranslate"><span class="pre">S4</span></code> of Abaqus decks) has a kernel of its own,
-<code class="docutils literal notranslate"><span class="pre">csrc/fex_shell_fi.h</span></code>, for the elastic and the J2 materials (Johnson-Cook, tabulated, heated, alone or in a FailureMaterial) with 1
+<code class="docutils literal notranslate"><span class="pre">csrc/fex_shell_fi.h</span></code> (with <code class="docutils literal notranslate"><span class="pre">kinematics='s4'</span></code> the strains and forces of <code class="docutils literal notranslate"><span class="pre">csrc/fex_shell_fi_s4.h</span></code>), for the elastic and the J2 materials (Johnson-Cook, tabulated, heated, alone or in a FailureMaterial) with 1
 to 15 points through the thickness. Layered sections and anisotropic sheets on it stay in torch with the reason. On the CPU each thread
 works on 2, 4 or 8 elements at a time, as the vector registers of the processor allow; the choice is made at run time and changes
 no bit of the result. Time per element, increment and thread, in microseconds, 5 points through the thickness, Johnson-Cook

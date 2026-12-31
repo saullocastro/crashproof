@@ -54,7 +54,7 @@
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
     <link rel="index" title="Index" href="genindex.html" />
     <link rel="search" title="Search" href="search.html" />
-    <link rel="next" title="Worked examples" href="worked_examples.html" />
+    <link rel="next" title="CPU against OpenRadioss" href="performance_openradioss.html" />
     <link rel="prev" title="Verification" href="verification.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
@@ -361,6 +361,13 @@
 <li class=" current active">
   <a class="nav-link dropdown-item nav-internal" href="#" aria-current="page">
     Performance
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="performance_openradioss.html">
+    CPU against OpenRadioss
   </a>
 </li>
 
@@ -708,6 +715,13 @@
 <li class="nav-item current active">
   <a class="nav-link nav-internal" href="#" aria-current="page">
     Performance
+  </a>
+</li>
+
+
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="performance_openradioss.html">
+    CPU against OpenRadioss
   </a>
 </li>
 
@@ -1499,6 +1513,7 @@ criteria</p></td>
 </section>
 <section id="cpu-against-abaqus-explicit">
 <span id="performance-cpu-abaqus"></span><h2>CPU against Abaqus/Explicit<a class="headerlink" href="#cpu-against-abaqus-explicit" title="Link to this heading">#</a></h2>
+<p>The same cases against OpenRadioss: <a class="reference internal" href="performance_openradioss.html"><span class="doc">CPU against OpenRadioss</span></a>.</p>
 <p>Both codes on the same eight cores of one node (two Xeon Gold 5218, one hardware thread per core of one socket), one run at a time, Abaqus/Explicit
 2021.HF9 with one domain per core, crashproof with its compiled blocks. The clock covers the same interval of model time in both, after the first yield or
 contact, without start and output (<code class="docutils literal notranslate"><span class="pre">verif/crash/cpu_abaqus/bench.py</span></code>). Other jobs ran on the other cores of the node during all of the runs (load
@@ -1937,11 +1952,11 @@ update 78-97 to 7.4-8.5 ms, by a series in place of a power whose argument is ne
       </div>
     </a>
     <a class="right-next"
-       href="worked_examples.html"
+       href="performance_openradioss.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">Worked examples</p>
+        <p class="prev-next-title">CPU against OpenRadioss</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>

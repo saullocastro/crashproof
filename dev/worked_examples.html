@@ -53,7 +53,7 @@
     <link rel="index" title="Index" href="genindex.html" />
     <link rel="search" title="Search" href="search.html" />
     <link rel="next" title="One hexahedron in tension: Johnson-Cook plasticity against the closed form" href="notebooks/ex_single_hex_tension.html" />
-    <link rel="prev" title="Performance" href="performance.html" />
+    <link rel="prev" title="CPU against OpenRadioss" href="performance_openradioss.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
@@ -359,6 +359,13 @@
 <li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="performance.html">
     Performance
+  </a>
+</li>
+
+
+<li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="performance_openradioss.html">
+    CPU against OpenRadioss
   </a>
 </li>
 
@@ -710,6 +717,13 @@
 </li>
 
 
+<li class="nav-item ">
+  <a class="nav-link nav-internal" href="performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
 <li class="nav-item current active">
   <a class="nav-link nav-internal" href="#" aria-current="page">
     Worked examples
@@ -803,6 +817,7 @@
 <li class="toctree-l1"><a class="reference internal" href="notebooks/ex_single_hex_tension.html">One hexahedron in tension: Johnson-Cook plasticity against the closed form</a></li>
 <li class="toctree-l1"><a class="reference internal" href="notebooks/ex_taylor_bar.html">Taylor bar: impact of an OFHC copper cylinder</a></li>
 <li class="toctree-l1"><a class="reference internal" href="notebooks/ex_cantilever_shell_dynamic.html">Shell cantilever under a suddenly applied tip load</a></li>
+<li class="toctree-l1"><a class="reference internal" href="notebooks/ex_s4_given_motion.html">One S4 shell on a given motion, against Abaqus/Explicit</a></li>
 <li class="toctree-l1"><a class="reference internal" href="notebooks/ex_radioss_deck_tube_crush.html">A crash tube from an OpenRadioss deck, with output for agents</a></li>
 <li class="toctree-l1"><a class="reference internal" href="notebooks/ex_abaqus_deck.html">An Abaqus/Explicit deck: rigid cap on a steel plate</a></li>
 <li class="toctree-l1"><a class="reference internal" href="notebooks/ex_design_checks.html">Design checks of a composite cantilever panel</a></li>
@@ -911,36 +926,40 @@ dependence</p></td>
 agents and scripts</p></td>
 <td><p>OpenRadioss on the same deck</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="notebooks/ex_abaqus_deck.html"><span class="doc">An Abaqus/Explicit deck: rigid cap on a steel plate</span></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="notebooks/ex_s4_given_motion.html"><span class="doc">One S4 shell on a given motion, against Abaqus/Explicit</span></a></p></td>
+<td><p>one S4 shell on given motions of its nodes, two kinematics of Shell4FI</p></td>
+<td><p>Abaqus/Explicit on the same motions</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="notebooks/ex_abaqus_deck.html"><span class="doc">An Abaqus/Explicit deck: rigid cap on a steel plate</span></a></p></td>
 <td><p>reading an Abaqus/Explicit deck; rigid cap on a steel plate</p></td>
 <td><p>Abaqus/Explicit on the same deck</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="notebooks/ex_design_checks.html"><span class="doc">Design checks of a composite cantilever panel</span></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="notebooks/ex_design_checks.html"><span class="doc">Design checks of a composite cantilever panel</span></a></p></td>
 <td><p>lowest modes, quasi-static verdict and reserve factors of a composite panel</p></td>
 <td><p>lamination theory</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="notebooks/ex_sandwich_fasteners.html"><span class="doc">Design check of a bolted sandwich panel</span></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="notebooks/ex_sandwich_fasteners.html"><span class="doc">Design check of a bolted sandwich panel</span></a></p></td>
 <td><p>a bolted sandwich panel: frequencies with fasteners, core shear and delamination</p></td>
 <td><p>sandwich beam with shear deformation; equilibrium by hand</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="notebooks/tut_composite_coupon_failure.html"><span class="doc">Tutorial: tension failure of a laminated coupon with progressive ply damage</span></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="notebooks/tut_composite_coupon_failure.html"><span class="doc">Tutorial: tension failure of a laminated coupon with progressive ply damage</span></a></p></td>
 <td><p>layered shells with progressive ply damage, Hashin and Puck, damage
 maps</p></td>
 <td><p>classical lamination theory: first-ply and fibre failure</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="notebooks/tut_cohesive_dcb.html"><span class="doc">Tutorial: double cantilever beam with cohesive elements</span></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="notebooks/tut_cohesive_dcb.html"><span class="doc">Tutorial: double cantilever beam with cohesive elements</span></a></p></td>
 <td><p>cohesive elements in a double cantilever beam</p></td>
 <td><p>linear elastic fracture mechanics; beam on elastic foundation</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="notebooks/tut_contact_and_ties.html"><span class="doc">Tutorial: impact on a plate with contact and a tied doubler</span></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="notebooks/tut_contact_and_ties.html"><span class="doc">Tutorial: impact on a plate with contact and a tied doubler</span></a></p></td>
 <td><p>TYPE7, TYPE24 and a rigid spherical wall; a tied doubler</p></td>
 <td><p>mass on the spring of a clamped plate; energy balance</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="notebooks/tut_gpu_and_compiled.html"><span class="doc">Tutorial: torch, compiled CPU and CUDA runs of one model</span></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="notebooks/tut_gpu_and_compiled.html"><span class="doc">Tutorial: torch, compiled CPU and CUDA runs of one model</span></a></p></td>
 <td><p>switching between torch, compiled CPU and CUDA; timings</p></td>
 <td><p>the torch reference</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="notebooks/tut_design_study.html"><span class="doc">Design study of a square aluminium crush tube</span></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="notebooks/tut_design_study.html"><span class="doc">Design study of a square aluminium crush tube</span></a></p></td>
 <td><p>a design study of a square aluminium tube: twelve designs, effects,
 response surface, Pareto front</p></td>
 <td><p>mean crush force of Wierzbicki and Abramowicz (1983)</p></td>
@@ -997,12 +1016,12 @@ example needs a deck that is not in the repository, see its first section.</p>
                   
 <div class="prev-next-area">
     <a class="left-prev"
-       href="performance.html"
+       href="performance_openradioss.html"
        title="previous page">
       <i class="fa-solid fa-angle-left"></i>
       <div class="prev-next-info">
         <p class="prev-next-subtitle">previous</p>
-        <p class="prev-next-title">Performance</p>
+        <p class="prev-next-title">CPU against OpenRadioss</p>
       </div>
     </a>
     <a class="right-next"

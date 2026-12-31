@@ -366,6 +366,13 @@
 
 
 <li class=" ">
+  <a class="nav-link dropdown-item nav-internal" href="performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class=" ">
   <a class="nav-link dropdown-item nav-internal" href="worked_examples.html">
     Worked examples
   </a>
@@ -713,6 +720,13 @@
 
 
 <li class="nav-item ">
+  <a class="nav-link nav-internal" href="performance_openradioss.html">
+    CPU against OpenRadioss
+  </a>
+</li>
+
+
+<li class="nav-item ">
   <a class="nav-link nav-internal" href="worked_examples.html">
     Worked examples
   </a>
@@ -905,6 +919,10 @@ node is a scatter minimum and the nodal forces are summed by sorting the
 contributions and a segmented sum, so the result does not depend on the
 order of the operations (<a class="reference internal" href="_autosummary/crashproof.explicit.contact.html#crashproof.explicit.contact.box_candidates" title="crashproof.explicit.contact.box_candidates"><code class="xref py py-func docutils literal notranslate"><span class="pre">box_candidates()</span></code></a>,
 <a class="reference internal" href="_autosummary/crashproof.explicit.contact.html#crashproof.explicit.contact.segmented_sum" title="crashproof.explicit.contact.segmented_sum"><code class="xref py py-func docutils literal notranslate"><span class="pre">segmented_sum()</span></code></a>).
+A node far away from the rest or a few very large segments and long edges do not
+make the search expensive: the few large ones are kept in a list beside the
+grid, and long edges are searched apart
+(<a class="reference internal" href="_autosummary/crashproof.explicit.contact.html#crashproof.explicit.contact.edge_candidates" title="crashproof.explicit.contact.edge_candidates"><code class="xref py py-func docutils literal notranslate"><span class="pre">edge_candidates()</span></code></a>).
 The node-to-segment projections of the candidate pairs (about 1.6 kB of
 temporaries per pair) are evaluated in chunks of <code class="docutils literal notranslate"><span class="pre">contact.CHUNK</span></code> pairs
 (262,144), which bounds the memory of large models without changing a bit of
@@ -990,9 +1008,92 @@ the same state at 42 ms, when the frames begin to fold. To 57 ms the default law
 the other two took up 1.2e7. The pairs of the default laws also fed stiff vibrations of single nodes at the joints of
 the struts; the elements book such vibrations with a second-order error, so the energy balance drifted too. The two laws cost 1 to 2 ms
 of the 74 ms of an increment (8 threads).</p>
+<p><strong>Smallest gap of a contact pair.</strong> TYPE7 has a smallest gap (<code class="docutils literal notranslate"><span class="pre">gap_min</span></code>): the thickness of the main surface but at most half its shortest edge, or a tenth of that edge where the main
+surface has no thickness. On rigid faces it is often more than the half thicknesses, and a plate of 1 mm touches a rigid ground of 10 mm elements 0.5 mm early. The report of the Abaqus reader names both numbers
+for a <code class="docutils literal notranslate"><span class="pre">*CONTACT</span> <span class="pre">PAIR</span></code>.</p>
+<p><strong>Friction and angular momentum.</strong> The friction forces act on the node and on the segment, a gap apart and without the couple of this distance. Linear
+momentum is kept to round-off; the angular momentum changes by the moment of the friction force over the gap.</p>
 <p><strong>Which segments of its own surface a node ignores.</strong> In self-contact a node ignores the segments of its connected mesh that are nearer than a limit in the initial
 configuration, by default twice its gap and the largest gap of the whole surface. One thick part then hides contacts between thin ones. <code class="docutils literal notranslate"><span class="pre">exclusion='pair'</span></code> of
 <a class="reference internal" href="_autosummary/crashproof.explicit.contact.html#crashproof.explicit.contact.Type25" title="crashproof.explicit.contact.Type25"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type25</span></code></a> (torch and compiled, off by default) takes twice the gap of the pair instead.</p>
+<p><strong>Sheets on both sides.</strong> The nodes of a sheet between two others change their segment from one neighbour to the other. The remembered side is
+“above the sheet below”; until 2026-12 it went along with the product of the normals, the node counted as behind the sheet above, had the penetration gap
+plus distance and was pushed through that sheet. Stacks of three and more sheets gained many times their kinetic energy, and a smaller increment did not help. The
+side now goes to a segment without a common node with the last one only with a node that is behind the plane of its last segment. Contact on one side of each
+sheet has not changed by a bit; a tube crushed by three quarters of its length has not either, crushed further, with folds pressed on folds, it takes 3 % more
+internal energy. The rule holds for both laws of jumps with <code class="docutils literal notranslate"><span class="pre">crossing='normal'</span></code> and for TYPE24; <code class="docutils literal notranslate"><span class="pre">'passage'</span></code> never had the fault.</p>
+<p>A node still touches one sheet at a time. Its own force turns round at the change, so a stack asks more of the time increment than two sheets do.
+<code class="docutils literal notranslate"><span class="pre">verif/crash/contact_stack/laws.py</span></code>: sheets of 24 x 16 shells, 5 mm, 1.6 mm steel, meet with 8 mm/ms. Largest kinetic energy / least contact energy over the
+kinetic energy at the start:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 28.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Sheets, nodes</p></th>
+<th class="head"><p>default, element step 0.9</p></th>
+<th class="head"><p>default, nodal step 0.9</p></th>
+<th class="head"><p>default, nodal step 0.67</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">'shift'</span></code>, <code class="docutils literal notranslate"><span class="pre">'passage'</span></code>, element step 0.9</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>3, in line</p></td>
+<td><p>1.40 / -0.49</p></td>
+<td><p>1.00 / 0</p></td>
+<td><p>1.00 / 0</p></td>
+<td><p>1.00 / 0</p></td>
+</tr>
+<tr class="row-odd"><td><p>3, moved in the plane</p></td>
+<td><p>1.00 / 0</p></td>
+<td><p>1.00 / 0</p></td>
+<td><p>1.00 / 0</p></td>
+<td><p>1.00 / 0</p></td>
+</tr>
+<tr class="row-even"><td><p>4, in line</p></td>
+<td><p>4.67 / -4.42</p></td>
+<td><p>1.37 / -0.43</p></td>
+<td><p>1.00 / -0.02</p></td>
+<td><p>1.37 / -0.40</p></td>
+</tr>
+<tr class="row-odd"><td><p>4, moved in the plane</p></td>
+<td><p>1.02 / -0.07</p></td>
+<td><p>1.00 / 0</p></td>
+<td><p>1.00 / 0</p></td>
+<td><p>1.00 / 0</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Before, the default law had a least contact energy of -0.2 to -44 in these twelve runs and kinetic energies up to 20 times that at the start, where the runs were stopped. <em>In line</em> is the worst case: all nodes lie above each other and touch in the same increment. Which law for which
+model:</p>
+<ul class="simple">
+<li><p>Radioss decks: the default, with the nodal step (<code class="docutils literal notranslate"><span class="pre">model.dt_nodal</span> <span class="pre">=</span> <span class="pre">'interface'</span></code>) that their reader sets;</p></li>
+<li><p>Abaqus decks: the reader sets <code class="docutils literal notranslate"><span class="pre">'shift'</span></code> and <code class="docutils literal notranslate"><span class="pre">'passage'</span></code> with a stiffness that follows the increment. The <code class="docutils literal notranslate"><span class="pre">ALLCT</span></code> of all stacks of
+<code class="docutils literal notranslate"><span class="pre">verif/crash/contact_stack/stack.py</span></code> stays positive (<a class="reference internal" href="explicit_verification.html"><span class="doc">Verification of the general solver</span></a>);</p></li>
+<li><p>models made by hand: for stacks and for folds that are pressed together <code class="docutils literal notranslate"><span class="pre">penetration_jump='shift',</span> <span class="pre">crossing='passage'</span></code>, and <code class="docutils literal notranslate"><span class="pre">dt_nodal='interface'</span></code> or a smaller <code class="docutils literal notranslate"><span class="pre">dt_factor</span></code>.</p></li>
+</ul>
+<p><strong>Contacts of few increments.</strong> The stiffness <span class="math notranslate nohighlight">\(E t\)</span> of thin shells gives two sheets with nodes in line <span class="math notranslate nohighlight">\(\omega\Delta t = 1.1\)</span> at the increment of the elements: the
+contact is stable, but lasts 2.6 increments, and what comes back depends on where in the increment it began. A mass on such a spring keeps 0.70 to 1.44 of its energy, 0.90 to
+1.11 for <span class="math notranslate nohighlight">\(\omega\Delta t = 0.8\)</span>, 0.97 to 1.03 for 0.4 (<code class="docutils literal notranslate"><span class="pre">laws.py</span> <span class="pre">bounce</span></code>). Many nodes average this out, nodes in line do not. <code class="docutils literal notranslate"><span class="pre">ALLCT</span></code> has it, the energy balance does not.</p>
+<p>The energy balance of two sheets in line is wrong for another reason: it ends up to 21 % too high, depending on the increment (OpenRadioss has a similar error on such sheets). The sheets are not inside each other’s gap at the start, and no
+energy is created. The impact leaves the mesh vibrating near its highest frequency, and there the kinetic energy at full increments contains a term of the increment
+(<a class="reference internal" href="energies.html"><span class="doc">Energies</span></a>). Without this term the total stays within 0.15 %. A factor of 0.67 on the increment brings the error to 2 %.</p>
+<p><strong>Contact that gives out energy.</strong> The energy balance hides a contact that creates energy: its forces and their work agree, the kinetic energy grows by what <code class="docutils literal notranslate"><span class="pre">ALLCT</span></code>
+loses. A penalty contact holds stored energy and dissipates, so its energy cannot be negative. Every history row of
+<a class="reference internal" href="_autosummary/crashproof.explicit.agent_output.html#crashproof.explicit.agent_output.AgentOutput" title="crashproof.explicit.agent_output.AgentOutput"><code class="xref py py-class docutils literal notranslate"><span class="pre">AgentOutput</span></code></a> therefore compares the energy of each contact with the largest energy of the model so far (kinetic plus internal, or the external work). Below
+-5 % it warns once for each contact, with name, time and size, and writes the event <code class="docutils literal notranslate"><span class="pre">contact_energy</span></code> (<a class="reference internal" href="_autosummary/crashproof.explicit.contact_audit.html#crashproof.explicit.contact_audit.ContactWork" title="crashproof.explicit.contact_audit.ContactWork"><code class="xref py py-class docutils literal notranslate"><span class="pre">ContactWork</span></code></a>,
+<code class="docutils literal notranslate"><span class="pre">contact_work_limit</span></code>). The energies are those that the row reads anyway. The limit comes from the 395 contacts of 37 test
+files of the repository, looked at in every increment. Contacts that give their stored energy back stay above -1e-5, the default law with its jumps above -0.5 %. Contacts of few increments reach -1 to -4 %: layers of
+sheets that are pressed together at 40 m/s, 0 with a third of the increment, and small stacks with the nodal step. What is known as trouble lies below: a penalty too stiff for the increment at -22 % and -99 %, the
+stacks before the repair at -0.2 to -44 times the energy at the start. Energy that a TYPE7 holds in nodes that penetrate at the start may come back; the set-up warns about such nodes. In a large model a fault in one place is a small share: the false crossings
+of the fuselage above gave out 1.1 % of its energy. <code class="docutils literal notranslate"><span class="pre">contact_work_limit=0.01</span></code> finds such a one.
+What to do: a smaller increment first (<code class="docutils literal notranslate"><span class="pre">dt_factor</span></code>, <code class="docutils literal notranslate"><span class="pre">dt_nodal='interface'</span></code>), then the two energy-keeping laws, then <a class="reference internal" href="_autosummary/crashproof.explicit.contact_audit.html#crashproof.explicit.contact_audit.ContactAudit" title="crashproof.explicit.contact_audit.ContactAudit"><code class="xref py py-class docutils literal notranslate"><span class="pre">ContactAudit</span></code></a> for the cause. Some energy created by
+a contact stays unseen when its friction and damping dissipate more; the audit separates them.</p>
 <p><strong>Where does the contact energy come from?</strong>
 <a class="reference internal" href="_autosummary/crashproof.explicit.contact_audit.html#crashproof.explicit.contact_audit.ContactAudit" title="crashproof.explicit.contact_audit.ContactAudit"><code class="xref py py-class docutils literal notranslate"><span class="pre">ContactAudit</span></code></a> answers this for a run:
 the energy created and given out by cause (false crossings appear as <em>jump</em> or
@@ -1020,13 +1121,20 @@ host), and in a decomposed run every process evaluates it whole.</p>
 through each other without edges (mean displacement of the upper one 14.4 of 15 mm); with them it is 4.95 mm, in Abaqus 5.26 mm.</p>
 <p><strong>A stiffness that follows the increment.</strong> The stiffness <span class="math notranslate nohighlight">\(E t\)</span> of a shell face has no relation to the increment. A light plate with large elements that hits a stiff ground gets
 in its first increment more force than it can carry and flies off with energy that nobody gave. <code class="docutils literal notranslate"><span class="pre">Type25(istf=8)</span></code> and <code class="docutils literal notranslate"><span class="pre">EdgeContact(increment_penalty=True)</span></code> take the stiffness
-from the nodal masses, the increment and the frequency of the elements at the contact (<a class="reference internal" href="_autosummary/crashproof.explicit.increment_penalty.html#module-crashproof.explicit.increment_penalty" title="crashproof.explicit.increment_penalty"><code class="xref py py-mod docutils literal notranslate"><span class="pre">increment_penalty</span></code></a>): <span class="math notranslate nohighlight">\(0.38\,m/\Delta t^2\)</span> for soft elements, less for elements close to
-their own limit, and never less than a tenth of <span class="math notranslate nohighlight">\(E t\)</span>. The lighter side decides, and the damping is 3 % of critical with the mass of that side. The three numbers were measured in
-Abaqus/Explicit 2021, whose manuals give the idea and the damping but not the numbers. The reader of Abaqus decks sets it; everything else keeps <span class="math notranslate nohighlight">\(E t\)</span>. It needs the increment on the
+from the nodal masses, the increment and the frequency of the elements at the contact (<a class="reference internal" href="_autosummary/crashproof.explicit.increment_penalty.html#module-crashproof.explicit.increment_penalty" title="crashproof.explicit.increment_penalty"><code class="xref py py-mod docutils literal notranslate"><span class="pre">increment_penalty</span></code></a>), in three steps:</p>
+<ul class="simple">
+<li><p><em>Allowed eigenvalue.</em> A pair may raise the highest eigenvalue of its elements by a tenth, or up to <span class="math notranslate nohighlight">\(0.76/\Delta t^2\)</span> if they are further from the limit.</p></li>
+<li><p><em>Capacity of a node.</em> Half of the stiffness that brings one mass of an element to that eigenvalue: <span class="math notranslate nohighlight">\(0.38\,m/\Delta t^2\)</span> for soft elements, less for elements close to their own limit.
+The frequency contains the shape and the Poisson ratio.</p></li>
+<li><p><em>Sharing.</em> A face takes what its nodes carry at the place of the contact, and all pairs at a node, those of its faces and borders included, share its capacity. Many nodes on one light face
+therefore push it no harder than one node may. The shares follow in every increment when pairs come and go, and the energy of a pair stays when its stiffness changes.</p></li>
+</ul>
+<p>The law was measured in Abaqus/Explicit 2021 with the contact forces of single nodes (<code class="docutils literal notranslate"><span class="pre">verif/crash/contact_force/pairs.py</span></code>). Its manuals give the idea and the damping, 3 % of critical, but not the numbers. The reader of
+Abaqus decks sets it; everything else keeps <span class="math notranslate nohighlight">\(E t\)</span>. It needs the increment on the
 host, so the device-time mode refuses it. The increment that counts is the one that the model would take by itself. An increment that is cut, given in <code class="docutils literal notranslate"><span class="pre">solver.step(dt)</span></code>, or shared with other designs of
 a batch does not change the stiffness (<a class="reference internal" href="_autosummary/crashproof.explicit.increment_penalty.html#crashproof.explicit.increment_penalty.nominal_increment" title="crashproof.explicit.increment_penalty.nominal_increment"><code class="xref py py-func docutils literal notranslate"><span class="pre">nominal_increment()</span></code></a>); <code class="docutils literal notranslate"><span class="pre">istf=7</span></code> follows the same rule.</p>
-<p>The formula fits plates without Poisson effect. With <span class="math notranslate nohighlight">\(\nu = 0.3\)</span>, with rectangles, and most of all with many nodes under one light face it is not that of Abaqus: single plates get
-0.54 to 1.33 times the stiffness of Abaqus, a mesh of nine nodes under one face less than half. A plate then stays longer on an elastic target and leaves it too fast (<a class="reference internal" href="explicit_verification.html"><span class="doc">Verification of the general solver</span></a>).</p>
+<p>With this law a plate that hits an elastic target still leaves it 6 to 11 % faster than in Abaqus (<a class="reference internal" href="explicit_verification.html"><span class="doc">Verification of the general solver</span></a>). The stiffness of the pairs is not the reason, since it agrees there;
+the reason is not known.</p>
 <p><strong>Border nodes inside the shell.</strong> A node on a free border acts as a ball around the node, so the shell seems half a thickness wider than it is. <code class="docutils literal notranslate"><span class="pre">Type25(istf=8,</span> <span class="pre">border='inside')</span></code> puts the
 contact point of such a node <span class="math notranslate nohighlight">\(t/2\)</span> inwards from its borders (<a class="reference internal" href="_autosummary/crashproof.explicit.border_points.html#module-crashproof.explicit.border_points" title="crashproof.explicit.border_points"><code class="xref py py-mod docutils literal notranslate"><span class="pre">border_points</span></code></a>). The point hangs on the four nodes of its facet with their shape functions: on a flat corner of a facet of 10 mm
 with <span class="math notranslate nohighlight">\(t = 1\)</span> mm the weights are 0.903, 0.047, 0.047 and 0.002. It moves by at most half of the facet, the node keeps its own mass for the stiffness, and it returns to the node when the facet is deleted. The Abaqus 2021
