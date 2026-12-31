@@ -51,6 +51,7 @@ def group_ties(ties, X, stiffness=None):
     Interfaces that only have main nodes in common would give the same motion if they stayed apart; one interface needs no
     corrections for the moments and inertias of the others.
     """
+    rows = []                                              # main segment of each tied node, its number in the tie
     found, links, weights = [], [], []                     # (secondary nodes, main nodes, those that count), (name, secondary nodes, closest segments), weights
     for t in ties:
         if t.paired:
@@ -70,6 +71,7 @@ def group_ties(ties, X, stiffness=None):
             found.append((sec, t.average[0][own], t.average[1][own] != 0.))
             weights.append(t.average[1][own])
         links.append((t.name, sec[ok], main[iseg[ok]]))
+        rows.append(own[iseg[ok]] if t.paired else iseg[ok])
     owner = np.full(len(X), -1)
     again = []
     for i, (sec, _, _) in enumerate(found):
@@ -99,20 +101,23 @@ def group_ties(ties, X, stiffness=None):
         if level.max() > len(ties) + 1:
             raise ValueError('ties in a closed chain: nodes %s' % np.nonzero(level > len(ties))[0][:10].tolist())
     out = []
-    kinds = [(t.spotflag, t.free_rotation, t.iproj, t.face, t.average is not None, t.add_mass) for t in ties]
+    faces = [None if isinstance(t.face, float) else t.face for t in ties]          # lengths that differ between the segments of a tie
+    faces = [None if f is None else f[row] for f, row in zip(faces, rows)]
+    kinds = [(t.spotflag, t.free_rotation, t.iproj, t.face if f is None else -1., t.average is not None, t.add_mass) for t, f in zip(ties, faces)]
     for lv in range(level.max(), 0, -1):
         for kind in sorted(set(kinds)):
-            S, G, A, names = [], [], [], []
-            for t, k, (sec, seg, _), a, (_, _, face), w in zip(ties, kinds, found, again, links, weights):
+            S, G, A, D, names = [], [], [], [], []
+            for t, k, (sec, seg, _), a, (_, _, face), w, depth in zip(ties, kinds, found, again, links, weights, faces):
                 q = ~a & (level[sec] == lv)
                 if k == kind and q.any():
                     S.append(sec[q])
                     G.append(face[q])
+                    D.append(None if depth is None else depth[q])
                     names.append(t.name)
                     if w is not None:
                         A.append((seg[q], w[q]))
             if S:
-                out.append(TiedType2(np.concatenate(S), np.concatenate(G), spotflag=kind[0], free_rotation=kind[1], iproj=kind[2], face=kind[3],
+                out.append(TiedType2(np.concatenate(S), np.concatenate(G), spotflag=kind[0], free_rotation=kind[1], iproj=kind[2], face=kind[3] if D[0] is None else np.concatenate(D),
                                      average=_same_width(A) if A else None, add_mass=kind[5], chain=True, paired=True, name='level %d of %s' % (lv, ', '.join(names))))
     return out, penalties, links
 
@@ -201,6 +206,7 @@ def surface_pairs(X, secondary, main, tolerance):
         ok[q] = reached
     return nodes[i[ok]], main[j[ok]]
 
+
 def _average_rule():
     r"""Points of the average of a tie surface to surface on a secondary face: shape functions and parametric derivatives, quadrilateral and triangle
 
@@ -250,8 +256,8 @@ def surface_average(X, secondary, main, tolerance, thickness=0., angle=30.):
         Segments of the two surfaces; a triangle repeats its third node.
     tolerance : float
         ``POSITION TOLERANCE``, length.
-    thickness : float, optional
-        Half the sum of the shell thicknesses of the two surfaces: the tolerance counts between their outer sides. Default 0.
+    thickness : float or (n,) array, optional
+        Half the sum of the shell thicknesses of the two surfaces, one number or one for each main segment: the tolerance counts between their outer sides. Default 0.
     angle : float, optional
         Largest angle between a secondary face and the main face, degrees. Default 30.
 
@@ -292,7 +298,8 @@ def surface_average(X, secondary, main, tolerance, thickness=0., angle=30.):
     empty = np.zeros(0, np.int64), np.zeros((0, 4), np.int64), (np.zeros((0, 4), np.int64), np.zeros((0, 4)))
     if not len(secondary) or not len(main):
         return empty
-    reach, nn = tolerance + thickness, len(X)
+    far, nn = np.broadcast_to(tolerance + np.asarray(thickness, float), (len(main),)), len(X)          # of each main segment
+    reach = float(far.max())
     unit = lambda v: v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-300)
     Q = X[main]
     mtri, mid, mn = main[:, 2] == main[:, 3], Q.mean(1), unit(np.cross(Q[:, 2] - Q[:, 0], Q[:, 3] - Q[:, 1]))
@@ -322,7 +329,7 @@ def surface_average(X, secondary, main, tolerance, thickness=0., angle=30.):
             pair, q = np.nonzero(((S.min(2) <= box) & (S.max(2) >= -box)).all(2))
             C = _in_quads(S[pair, q], np.zeros((len(q), 2)), mtri[m[pair]])
             d = np.abs((((C[:, :, None] * Q[m[pair]]).sum(1) - x[f[pair], q]) * mn[m[pair]]).sum(1))
-            hit = np.nonzero(d <= reach * (1 + 1e-9))[0]
+            hit = np.nonzero(d <= far[m[pair]] * (1 + 1e-9))[0]
             at = f[pair[hit]] * nq + q[hit]
             order = np.lexsort((d[hit], at))
             hit, at = hit[order], at[order]
@@ -347,11 +354,12 @@ def surface_average(X, secondary, main, tolerance, thickness=0., angle=30.):
                 rows.append(np.repeat(F[at // nq, i], 4)), cols.append(main[m[pair[hit]]].ravel()), vals.append(v.ravel())
     rest = np.setdiff1d(secondary, np.nonzero(tied)[0])                    # nodes without an average that lie over the main surface: its shape functions
     if len(rest):
-        near = _closest_segments(X, rest, main, reach)
+        at = _closest_segments(X, rest, main, reach)
+        near = main[at]
         C = project_pairs(X[rest], X[near], near[:, 2] == near[:, 3])
         n = unit(np.cross(X[near[:, 2]] - X[near[:, 0]], X[near[:, 3]] - X[near[:, 1]]))
         h = np.abs(((X[rest] - (C[1][:, :, None] * X[near]).sum(1)) * n).sum(1))
-        ok = (h <= reach * (1 + 1e-9)) & (C[1].min(1) >= -1e-9)
+        ok = (h <= far[at] * (1 + 1e-9)) & (C[1].min(1) >= -1e-9)
         tied[rest[ok]] = True
         share[rest[ok]] = 1.
         rows.append(np.repeat(rest[ok], 4)), cols.append(near[ok].ravel()), vals.append(C[1][ok].ravel())
@@ -367,7 +375,7 @@ def surface_average(X, secondary, main, tolerance, thickness=0., angle=30.):
     near, weights = np.tile(H.indices[H.indptr[:-1]][:, None], (1, col.shape[1])).astype(np.int64), np.zeros(col.shape)
     near[col], weights[col] = H.indices, H.data
     weights /= weights.sum(1, keepdims=True)
-    return nodes, _closest_segments(X, nodes, main, reach), (near, weights)
+    return nodes, main[_closest_segments(X, nodes, main, reach)], (near, weights)
 
 
 def _own_part(N, triangle):
@@ -379,13 +387,13 @@ def _own_part(N, triangle):
 
 
 def _closest_segments(X, nodes, main, reach):
-    r"""The closest main segment (n, 4) of each node"""
+    r"""The closest main segment of each node, its number (n,)"""
     from scipy.spatial import cKDTree
     P = X[main]
     cen = P.mean(1)
     rad = np.linalg.norm(P - cen[:, None], axis=2).max()
     tree = cKDTree(cen)
-    out, left, r = np.zeros((len(nodes), 4), np.int64), np.arange(len(nodes)), rad + reach
+    out, left, r = np.zeros(len(nodes), np.int64), np.arange(len(nodes)), rad + reach
     while len(left):
         near = tree.query_ball_point(X[nodes[left]], r)
         n = np.array([len(q) for q in near])
@@ -394,7 +402,7 @@ def _closest_segments(X, nodes, main, reach):
             dist = project_pairs(X[nodes[left[I]]], P[J], main[J, 2] == main[J, 3])[3]
             order = np.lexsort((dist, I))
             first = order[np.r_[True, I[order][1:] != I[order][:-1]]]
-            out[left[I[first]]] = main[J[first]]
+            out[left[I[first]]] = J[first]
         left, r = left[n == 0], 2. * r
     return out
 

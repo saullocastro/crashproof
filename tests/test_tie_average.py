@@ -277,3 +277,29 @@ def test_arm_counts_in_the_inertia_of_a_chain(tmp_path):
     for _ in range(2):
         assert float((s.Ir[tie.sec] / (own + arm + hang._Iadd[tie.sec]) - 1.).abs().max()) < 1e-9
         s.step(1e-7)
+
+
+@pytest.mark.parametrize('extra', [', TYPE=SURFACE TO SURFACE, NO ROTATION', ', NO ROTATION'], ids=['averaged', 'node to surface'])
+@pytest.mark.parametrize('panel, pad', [(1., 6.), (6., 1.), (3., 3.)])
+def test_main_shells_of_unequal_thickness(tmp_path, extra, panel, pad):
+    r"""A clip on a pad in the middle of a panel, one main surface: all 25 nodes are tied, and those node to surface are pinned at the face of the pad
+
+    Before the repair the median thickness of the main surface counted: no node was tied to a thick pad, and the pin at a thin one was 3 mm deep in place of 0.5 mm."""
+    q = lambda b, n, i, j: ', '.join('%d' % (b + i + d + (n + 1) * (j + g)) for d, g in ((0, 0), (1, 0), (1, 1), (0, 1)))
+    row = lambda k, *x: '%d, ' % k + ', '.join('%.12g' % y for y in x)
+    L = ['*Heading', 'pad', '*Node'] + [row(1 + i + 9 * j, 10. * i, 10. * j, 0.) for j in range(9) for i in range(9)]
+    L += [row(1001 + i + 5 * j, 25. + 7.5 * i, 25. + 7.5 * j, 0.5 * pad + 0.5) for j in range(5) for i in range(5)]
+    for name in ('PANEL', 'PAD'):
+        L += ['*Element, type=S4, elset=%s' % name] + ['%d, ' % (1 + i + 8 * j) + q(1, 8, i, j) for j in range(8) for i in range(8) if (name == 'PAD') == (2 <= min(i, j) and max(i, j) < 6)]
+    L += ['*Element, type=S4, elset=C'] + ['%d, ' % (1001 + i + 4 * j) + q(1001, 4, i, j) for j in range(4) for i in range(4)]
+    for name, t in (('PANEL', panel), ('PAD', pad), ('C', 1.)):
+        L += ['*Shell Section, elset=%s, material=AL' % name, '%g, 5' % t]
+    L += ['*Material, name=AL', '*Density', '2.78e-6,', '*Elastic', '73e6, 0.33', '*Surface, name=M', 'PANEL, SPOS', 'PAD, SPOS', '*Surface, name=S', 'C, SNEG',
+          '*Tie, name=T, position tolerance=0.2, adjust=NO' + extra, 'S, M', '*Step, nlgeom=YES', '*Dynamic, Explicit', ', 1.', '*End Step']
+    p = tmp_path / 'a.inp'
+    p.write_text('\n'.join(L) + '\n')
+    m = _model(str(p))
+    CrashSolver(m)
+    t = next(t for t in m.rigid if isinstance(t, TiedType2))
+    assert len(t.sec) == 25
+    assert t._arm.norm(dim=1).numpy() == pytest.approx(0.5 * pad + 0.5 if t.average is not None else 0.5, abs=1e-9)

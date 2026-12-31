@@ -3335,13 +3335,13 @@ def _tie(inp, kw, scope, rep, rigid, elem_seg_k, X, add_mass=False):
         ds = float(kw.p('POSITION TOLERANCE', 0.) or 0.)
         whole = len(sec)
         paired = ds > 0. and sd['type'] != 'NODE' and kind == 'SURFACE TO SURFACE'
-        face = 0.5 * float(np.median(tm)) if len(tm) else 0.                      # the pin of a tie without rotations: the face of the main shell
+        face = 0.5 * tm                                                           # the pin of a tie without rotations: the face of the main shell
         reach = 0. if kw.has('NO THICKNESS') or not ds > 0. else face + 0.5 * ts                           # the tolerance counts from face to face
         average = None
         if paired:
             from crashproof.explicit.tie_groups import surface_average
             sec, msegs, average = surface_average(X, ssegs, msegs, ds, reach)
-            tm = 0.
+            tm, reach, face = 0., float(np.max(reach, initial=0.)), float(np.median(face)) if len(face) else 0.         # one segment for each node now; its pin is at the reference surface
         rigid.append(TiedType2(sec, msegs, paired=paired, average=average, add_mass=add_mass, free_rotation=kw.has('NO ROTATION'), dsearch=ds + reach, t_main=tm, t_sec=ts, ignore=1, face=face,
                                name='tie %s' % kw.p('NAME', '')))
         rigid[-1]._whole = whole
