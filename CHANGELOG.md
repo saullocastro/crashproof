@@ -80,6 +80,9 @@ take the section "Unreleased".
 - **Longer increments as an option** (`crashproof.explicit.step_bound.set_step_bound`, `dt_bound = 'element'`, off by default): the time step of `Hex8R`, `Tet4`, `Tet10M`, `Penta6` and layered
   shells from the largest frequency of each element with its viscosity and hourglass control, about 1.2 times longer for `Tet4` and 1.9 times for `Tet10M`. Contacts then add to the
   stiffness of the elements.
+- **S4R and hexahedra faster on the CPU**: `Shell4` with Johnson-Cook plasticity updates the points of eight elements together, the same results bit for bit, and `Hex8R` with
+  the corotational update (that of Abaqus decks) ends the iteration of its rotation when it has converged, the same results to round-off. On one thread flowing S4R are 14 % faster, elastic hexahedra 13 to 18 %, flowing ones 7 to 10 %. `doc/source/performance.rst` compares all cases with
+  Abaqus/Explicit again.
 - **`Tet4` and `Tet10M` in vector loops on the CPU**, elastic and Johnson-Cook J2, same results to round-off: 2.6 and 4.8 times faster per element with AVX-512.
 - **Faster on the CPU, same results to round-off**: compiled loops over the nodes, vector loops for `Hex8R` and for the points of `Shell4`, `ShellQEPH` and
   `Shell3` with Johnson-Cook plasticity or, for the first two, `PlyDamage` plies. Nothing has to be switched on; `solver.compiled_step = False` and `block.isa = 'scalar'` go back. `solver.E` still

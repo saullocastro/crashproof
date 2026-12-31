@@ -1,22 +1,23 @@
 r"""Time per increment of crashproof and of Abaqus/Explicit on the same cores of one node
 
-    python bench.py OUT.jsonl [--cases ...] [--threads 1 2 4 8] [--repeat 3] [--cores 17,19,...] [--codes abaqus-single abaqus-double crashproof]
+    python bench.py OUT.jsonl [--cases ...] [--threads 1 2 4 8] [--repeat 3] [--cores auto | 17,19,...] [--codes abaqus-single abaqus-double crashproof]
                     [--root before=FOLDER after=FOLDER] [--deck f28=PATH] [--restart f28=PATH]
-    python bench.py OUT.jsonl --codes crashproof --bound                (with the closer bound of the time step)
+    python bench.py OUT.jsonl --codes crashproof --bound                (with the closer bound of the time step; or the code crashproof-element beside the others)
     python bench.py --table OUT.jsonl
 
-Runs one process at a time, pinned with ``taskset`` to the first ``threads`` of ``--cores`` (one hardware thread per core of one socket, which nobody
-else uses: the busy part of each is recorded with the time). Each repetition goes through all codes before the next one, so that all of them see the same load of the node.
+Runs one process at a time, pinned with ``taskset`` to one hardware thread per core of one socket: the quietest ones just before the run, or the first
+``threads`` of ``--cores``. What other processes did meanwhile on these threads and on the second threads of the same cores is recorded with the time (``others``). Each repetition goes through all codes before the next one, so that all of them see the same load of the node.
 Both codes are timed over the same interval of model time, the last third of the run, after the first yield or contact. The clock of Abaqus is the
 moment at which a line of increments appears in its status file (written at once, about 20 per run), which leaves out its start and its preprocessor.
 ``--root`` compares several source trees of crashproof. A deck given with ``--deck`` runs to ``--until``.
 
-One line of JSON per measurement: case, code, threads, ms per increment, increments, mean increment, load of the node before and after.
+One line of JSON per measurement: case, code, threads, ms per increment, increments, mean increment, load of the node before and after, ``others``.
 """
 import argparse
 import json
 import os
 import re
+import resource
 import shutil
 import subprocess
 import sys
@@ -43,6 +44,49 @@ def idle(seconds=1.):
     time.sleep(seconds)
     b = read()
     return {c: 1. - (b[c][1] - a[c][1]) / max(1, b[c][0] - a[c][0]) for c in a}
+
+
+def ticks():
+    r"""Busy and whole time of each processor, s"""
+    hz = os.sysconf('SC_CLK_TCK')
+    with open('/proc/stat') as f:
+        q = [ln.split() for ln in f if re.match(r'cpu\d', ln)]
+    return {int(c[0][3:]): ((sum(map(int, c[1:9])) - int(c[4]) - int(c[5])) / hz, sum(map(int, c[1:9])) / hz) for c in q}
+
+
+def core(c):
+    r"""The hardware threads of the core of processor ``c``"""
+    with open('/sys/devices/system/cpu/cpu%d/topology/thread_siblings_list' % c) as f:
+        return [int(q) for q in re.split('[,-]', f.read().strip())]
+
+
+def quiet(k, seconds=2.):
+    r"""One hardware thread of each of ``k`` cores of one socket, those where both threads were least busy; the socket with the least work on them"""
+    use, sockets = idle(seconds), {}
+    for c in use:
+        if core(c)[0] == c:
+            with open('/sys/devices/system/cpu/cpu%d/topology/physical_package_id' % c) as f:
+                sockets.setdefault(f.read(), []).append((round(max(use[j] for j in core(c)), 1), c))
+    return min((sorted(q)[:k] for q in sockets.values() if len(q) >= k), key=lambda q: sum(x[0] for x in q))
+
+
+class Others:
+    r"""Work of other processes on the cores of a run: on its own hardware threads and on their second ones, processors' worth per core"""
+
+    def __init__(self, cores):
+        self.c, self.a, self.own = [int(c) for c in cores], ticks(), self.children()
+
+    @staticmethod
+    def children():
+        q = resource.getrusage(resource.RUSAGE_CHILDREN)
+        return q.ru_utime + q.ru_stime
+
+    def end(self):
+        b, used = ticks(), self.children() - self.own
+        wall = max(b[c][1] - self.a[c][1] for c in self.c)
+        same = sum(b[c][0] - self.a[c][0] for c in self.c) - used
+        second = sum(b[j][0] - self.a[j][0] for c in self.c for j in core(c) if j != c)
+        return [round(max(0., q) / wall / len(self.c), 3) for q in (same, second)]
 
 
 def abaqus(deck, threads, cores, double, T):
@@ -128,11 +172,12 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('out')
     p.add_argument('--table', action='store_true')
+    p.add_argument('--others', type=float, default=.1, help='--table leaves out runs with more work of others than this, processors per core')
     p.add_argument('--one', help=argparse.SUPPRESS)
     p.add_argument('--cases', nargs='+', default=list(END))
     p.add_argument('--threads', nargs='+', type=int, default=[1, 2, 4, 8])
     p.add_argument('--repeat', type=int, default=3)
-    p.add_argument('--cores', default='17,19,21,23,25,27,29,31')
+    p.add_argument('--cores', default='auto', help='processors, comma separated; default: before each run the quietest cores of one socket')
     p.add_argument('--codes', nargs='+', default=['abaqus-single', 'abaqus-double', 'crashproof'])
     p.add_argument('--root', nargs='+', help='name=source tree of crashproof')
     p.add_argument('--deck', nargs='+', help='case=path of another deck')
@@ -142,7 +187,7 @@ def main(argv=None):
     p.add_argument('--until', type=float, default=None, help='end time of the decks of --deck')
     a = p.parse_args(argv)
     if a.table:
-        return table(a.out)
+        return table(a.out, a.others)
     decks, starts = pairs(a.deck), pairs(a.restart)
     if a.one:
         a.margin = a.margin or 1.
@@ -152,45 +197,53 @@ def main(argv=None):
     import decks as own
     tmp = tempfile.mkdtemp(prefix='bench_')
     roots = pairs(a.root) or {'': os.path.dirname(os.path.dirname(os.path.dirname(HERE)))}
-    cores = a.cores.split(',')
     for rep in range(a.repeat):
         for case in a.cases:
+            codes = a.codes[rep % len(a.codes):] + a.codes[:rep % len(a.codes)]     # another one first in each repetition
             T = a.until if case in decks else END[case]
             deck = decks.get(case) or own.write(tmp, case, T)
-            for code in a.codes:
+            for code in codes:
                 def note(q, **k):
-                    q = dict(case=case, code=k.pop('code', code), rep=rep, load=[before, load()], busy=round(others, 2), **q, **k)
+                    q = dict(case=case, code=k.pop('code', code), rep=rep, load=[before, load()], others=others, **q, **k)
                     with open(a.out, 'a') as f:
                         f.write(json.dumps(q) + '\n')
-                    print('%-9s %-22s %d threads %8.3f ms  %5d increments of %.4g  load %.1f' % (
-                        case, q['code'], q['threads'], q['ms'], q['n'], q['dt'], q['load'][1]), flush=True)
-                if code != 'crashproof' and case in starts:
+                    print('%-9s %-22s %d threads %8.3f ms  %5d increments of %.4g  load %.1f  others %s' % (
+                        case, q['code'], q['threads'], q['ms'], q['n'], q['dt'], q['load'][1], q['others']), flush=True)
+                own_code, bound = code.startswith('crashproof'), 'element' if code == 'crashproof-element' else a.bound
+                if not own_code and case in starts:
                     continue
-                for k in a.threads if code != 'crashproof' else [max(a.threads)]:
-                    before, use = load(), idle(.3)
-                    others = max(use[int(c)] for c in cores[:k])         # somebody else on our cores
-                    if code != 'crashproof':
-                        note(abaqus(deck, k, ','.join(cores[:k]), code.endswith('double'), T), threads=k)
+                for k in a.threads if not own_code else [max(a.threads)]:
+                    before = load()
+                    cores = [str(q[1]) for q in quiet(k)] if a.cores == 'auto' else a.cores.split(',')
+                    watch = Others(cores[:k])
+                    if not own_code:
+                        q = abaqus(deck, k, ','.join(cores[:k]), code.endswith('double'), T)
+                        others = watch.end()
+                        note(q, threads=k)
                         continue
                     for name, root in roots.items():
                         cmd = ['taskset', '-c', ','.join(cores[:k]), sys.executable, os.path.abspath(__file__), a.out, '--one', case, '--deck', case + '=' + deck,
-                               '--threads', *map(str, a.threads)] + (['--until', repr(T)] if T else []) + (['--margin', repr(a.margin)] if a.margin else []) + (['--bound', a.bound] if a.bound else [])
+                               '--threads', *map(str, a.threads)] + (['--until', repr(T)] if T else []) + (['--margin', repr(a.margin)] if a.margin else []) + (['--bound', bound] if bound else [])
                         cmd += ['--restart', case + '=' + starts[case]] if case in starts else []
                         env = dict(os.environ, PYTHONPATH=root, **build(name), OMP_NUM_THREADS=str(k), KMP_AFFINITY='none')
+                        watch = Others(cores[:k])
                         r = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, cwd=root)
+                        others = watch.end()
                         if r.returncode:
                             print('%-9s crashproof %s FAILED: %s' % (case, name, r.stderr.strip().splitlines()[-1]), flush=True)
                             continue
                         for q in json.loads(r.stdout.split('RESULT ')[1]):
-                            note(q, code='crashproof' + (' ' + name if name else '') + (' ' + a.bound if a.bound else ''))
+                            note(q, code='crashproof' + (' ' + name if name else '') + (' ' + bound if bound else ''))
     shutil.rmtree(tmp)
 
 
-def table(path):
+def table(path, others=.1):
     r"""Medians and ranges of the time per increment, then the increments per unit of model time and the time for the same model time, over Abaqus single"""
     import numpy as np
     with open(path) as f:
         Q = [json.loads(ln) for ln in f]
+    every, Q = len(Q), [q for q in Q if sum(q.get('others', ())) < others]
+    print('%d of %d runs left out: other processes on the cores' % (every - len(Q), every))
     codes = list(dict.fromkeys(q['code'] for q in Q))
     val = {}
     for q in Q:

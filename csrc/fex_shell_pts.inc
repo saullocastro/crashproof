@@ -3,18 +3,30 @@ namespace fexs {
 namespace FEX_FI_NS {
 #include "fex_simd.h"
 #include "fex_shell_fi.h"
-// points: update of the N points of an element and their sums (resultants of fex_shell.h).
-// Notes: the sums run over the points in their order, whatever the number of lanes.
+// points: update of the N points of each of ng consecutive elements and their sums (resultants of fex_shell.h).
+// Notes: a lane holds one point, and a register the points of one or more elements. The sums run over the points of an element in their order,
+//   whatever the number of lanes and elements.
 // References: plane_stress.py, J2JohnsonCookPlaneStress.update; shell4.py, ShellQEPH._plastic_factors (torch reference).
-void points(const PSMat& M, int N, int nsv, const double* zeta, const double* wN, const double* wM, double t, const double* de,
-            const double* dk, double* sig, double* sv, double dt, double epsd, double alpha, bool dopf, PointSums& R) {
+void points(const PSMat& M, int ng, int N, int nsv, const double* zeta, const double* wN, const double* wM, const PointsIn* I,
+            double* sig, double* sv, bool dopf, PointSums* R) {
     constexpr int W = FEX_VL;
-    const V vdt = V{} + dt, va = V{} + alpha, idt = 1. / vdt;
-    R = PointSums();
-    for (int b = 0; b < N; b += W) {
-        const int nl = N - b < W ? N - b : W;
-        const V zt = fi_get<V>(zeta + b, 1, nl) * t;
-        const V d[3] = {de[0] + zt * dk[0], de[1] + zt * dk[1], de[2] + zt * dk[2]};
+    const int np = ng * N;
+    double D[3][PTS_GROUP * MAXN], Q[3][PTS_GROUP * MAXN];       // strain increments; 1 / dt, element strain rate, alpha
+    for (int g = 0, j = 0; g < ng; g++) {
+        const PointsIn& p = I[g];
+        const double idt = 1. / p.dt;
+        R[g] = PointSums();
+        for (int k = 0; k < N; k++, j++) {
+            const double zt = zeta[k] * p.t;
+            for (int i = 0; i < 3; i++) D[i][j] = p.de[i] + zt * p.dk[i];
+            Q[0][j] = idt; Q[1][j] = p.epsd; Q[2][j] = p.alpha;
+        }
+    }
+    int g = 0, k = 0;                                   // element and point of the next lane in the sums
+    for (int b = 0; b < np; b += W) {
+        const int nl = np - b < W ? np - b : W;
+        const V d[3] = {fi_get<V>(D[0] + b, 1, nl), fi_get<V>(D[1] + b, 1, nl), fi_get<V>(D[2] + b, 1, nl)};
+        const V idt = fi_get<V>(Q[0] + b, 1, nl), epsd = fi_get<V>(Q[1] + b, 1, nl), va = fi_get<V>(Q[2] + b, 1, nl);
         double *sg = sig + 3 * b, *s0 = sv + nsv * b;
         V so[3], sv0[3], sv1[3], sn[3], dener = V{}, ezz = V{}, rate;
         VI yld;
@@ -22,7 +34,7 @@ void points(const PSMat& M, int N, int nsv, const double* zeta, const double* wN
         if (M.vp == 1) {
             rate = sv0[1];
         } else {
-            V r = V{} + epsd;
+            V r = epsd;
             if (M.vp != 2) {
                 const V av = (d[0] + d[1]) * (1. / 3.), e1 = d[0] - av, e2 = d[1] - av, e4 = 0.5 * d[2];
                 r = vsqrt((2. / 3.) * (e1 * e1 + e2 * e2 + av * av + 2. * (e4 * e4))) * idt;
@@ -46,18 +58,19 @@ void points(const PSMat& M, int N, int nsv, const double* zeta, const double* wN
             H = sel(sx >= smax, V{}, M.n == 1. ? M.b * h0.q : M.n * M.b * h0.q * px / x);
         }
         for (int l = 0; l < nl; l++) {
-            const int k = b + l;
-            R.s33 += wN[k] * e33[l];
-            R.sden += wN[k] * dener[l];
-            for (int i = 0; i < 3; i++) { R.sN[i] += wN[k] * sn[i][l]; R.sM[i] += wM[k] * sn[i][l]; }
-            if (sv1[0][l] >= M.eps_max) R.failed = true;
+            PointSums& r = R[g];
+            r.s33 += wN[k] * e33[l];
+            r.sden += wN[k] * dener[l];
+            for (int i = 0; i < 3; i++) { r.sN[i] += wN[k] * sn[i][l]; r.sM[i] += wM[k] * sn[i][l]; }
+            if (sv1[0][l] >= M.eps_max) r.failed = true;
             if (dopf) {
                 const bool y = yld[l] != 0;
                 const double Hp = H[l] > 0. ? H[l] : 0.;
-                R.lsum += y ? Hp / (Hp + M.E) : 1.;
-                R.ysum += sy[l];
-                R.flowing = R.flowing || y;
+                r.lsum += y ? Hp / (Hp + M.E) : 1.;
+                r.ysum += sy[l];
+                r.flowing = r.flowing || y;
             }
+            if (++k == N) { k = 0; g++; }
         }
     }
 }

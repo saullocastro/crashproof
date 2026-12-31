@@ -202,9 +202,12 @@ struct ShellParams {
 // Pointers into the tensors of one block (shapes in the file header); passed by value.
 // PointSums: sums over the points of an element: weighted stresses, thickness strain, dissipated energy, deletion flag; plastic factors of QEPH.
 struct PointSums { double sN[3] = {0., 0., 0.}, sM[3] = {0., 0., 0.}, s33 = 0., sden = 0., lsum = 0., ysum = 0.; bool failed = false, flowing = false; };
-// loop over the points of an element in the lanes of a vector (fex_shell_pts.h)
-typedef void (*PointLoop)(const PSMat& M, int N, int nsv, const double* zeta, const double* wN, const double* wM, double t, const double* de,
-                          const double* dk, double* sig, double* sv, double dt, double epsd, double alpha, bool dopf, PointSums& R);
+// PointsIn: what the points of an element need of it: thickness, increments of the membrane strains and curvatures, element strain rate, increment.
+struct PointsIn { double t, de[3], dk[3], dt, epsd, alpha; };
+// loop over the N points of each of ng consecutive elements in the lanes of a vector (fex_shell_pts.h)
+typedef void (*PointLoop)(const PSMat& M, int ng, int N, int nsv, const double* zeta, const double* wN, const double* wM, const PointsIn* I,
+                          double* sig, double* sv, bool dopf, PointSums* R);
+constexpr int PTS_GROUP = 8;       // elements whose points go through that loop together (bt_group)
 // PlySums: running sums over the plies of an element: weighted stresses, thickness strain, dissipated energy, weight and number of failed points.
 struct PlySums { double sN[3], sM[3], s33, sden, wpf; int npf; };
 // loop over n consecutive points of one PlyDamage material in the lanes of a vector (fex_shell_pts.h); adds to R
@@ -1123,6 +1126,24 @@ FEX_HD inline void fld_point(const ShellParams& P, const ShellArrays& S, int k, 
     if (fold) dener = 0.;
 }
 
+// off_start: factor of the stresses of element e in this increment, from that of the last one (erosion, see resultants).
+// Notes: 1, or 0.8 of the last value, 0 below 0.1.
+// References: shell4.py, Shell4._resultants (torch reference).
+FEX_HD inline double off_start(const ShellArrays& S, int e) {
+    const double o = S.off[e];
+    return o < 0.1 ? 0. : (o < 1. ? 0.8 * o : o);
+}
+// strain_rate: element strain rate of the increments de, dk for the thickness t (formula at resultants).
+// References: shell4.py, Shell4._resultants (torch reference).
+FEX_HD inline double strain_rate(const double* de, const double* dk, double t, double dt) {
+    const double em = (4. / 3.) * (de[0] * de[0] + de[1] * de[1] + de[0] * de[1] + 0.25 * (de[2] * de[2]));
+    const double ek = (dk[0] * dk[0] + dk[1] * dk[1] + dk[0] * dk[1] + 0.25 * (dk[2] * dk[2])) * (t * t) / 9.;
+    return sqrt(em + ek) / dt;
+}
+// pts_vector: whether the points of a block of LAY 0 go through the vector loop S.pts (CPU).
+// References: none (elementary algorithm).
+FEX_HD inline bool pts_vector(const ShellParams& P, const ShellArrays& S) { return S.pts && P.m.type == 1 && P.nsv == 3; }
+
 // resultants: erosion factor, material update at the N points, thickness, dissipated energy,
 // transverse shear, resultants (scaled by the erosion factor) and their internal energy.
 //
@@ -1159,17 +1180,17 @@ FEX_HD inline void fld_point(const ShellParams& P, const ShellArrays& S, int k, 
 // References:
 //   shell4.py, Shell4._resultants, ShellQEPH._membrane_damping and _plastic_factors (torch
 //   reference).
+//   Rg: the sums over the points when they have been updated before (bt_group), else null.
 template <int LAY>
 FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e, double* de, double* dk,
                               double* dg, double A, double dt, double alpha, double* Nn, double* Mn,
-                              double* Qn, PlasticFactors& pf, int qeph, double lcf) {
+                              double* Qn, PlasticFactors& pf, int qeph, double lcf, const PointSums* Rg = nullptr) {
     constexpr bool LY = LAY == 1 || LAY == 2;   // layered section
     constexpr bool FM = LAY == 3;               // point material with FLD criteria
     const PSMat& M = P.m;
     const int N = P.N, nsv = P.nsv;
     const int64_t pe = (int64_t)N * e;   // first point of the element: 3 pe and nsv pe can exceed 32 bits
-    double off_old = S.off[e];
-    double off = off_old < 0.1 ? 0. : (off_old < 1. ? 0.8 * off_old : off_old);
+    double off = off_start(S, e);
     bool act = S.active[e] && (off > 0.);
     S.active[e] = act;
     double fa = act ? 1. : 0.;
@@ -1177,11 +1198,7 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
     dg[0] *= fa; dg[1] *= fa;
     double t = S.thk[e];
     double epsd = 0.;
-    if ((M.type == 1 && M.vp == 2) || (LY && P.lay_epsd)) {
-        double em = (4. / 3.) * (de[0] * de[0] + de[1] * de[1] + de[0] * de[1] + 0.25 * (de[2] * de[2]));
-        double ek = (dk[0] * dk[0] + dk[1] * dk[1] + dk[0] * dk[1] + 0.25 * (dk[2] * dk[2])) * (t * t) / 9.;
-        epsd = sqrt(em + ek) / dt;
-    }
+    if (!Rg && ((M.type == 1 && M.vp == 2) || (LY && P.lay_epsd))) epsd = strain_rate(de, dk, t, dt);
     double sN[3] = {0., 0., 0.}, sM[3] = {0., 0., 0.};
     double s33 = 0., sden = 0.;
     bool failed = false;
@@ -1294,9 +1311,14 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
     const int nm = FM ? P.fk0 : nsv;                   // state variables of the point material
     int k0 = 0;
 #ifndef __CUDA_ARCH__
-    if (!FM && S.pts && M.type == 1 && nsv == 3) {
+    if (!FM && pts_vector(P, S)) {
         PointSums R;
-        S.pts(M, N, nsv, P.zeta, P.wN, P.wM, t, de, dk, S.sig + 3L * N * e, S.sv + (long)nsv * N * e, dt, epsd, alpha, dopf, R);
+        if (Rg) {
+            R = *Rg;
+        } else {
+            const PointsIn I = {t, {de[0], de[1], de[2]}, {dk[0], dk[1], dk[2]}, dt, epsd, alpha};
+            S.pts(M, 1, N, nsv, P.zeta, P.wN, P.wM, &I, S.sig + 3L * N * e, S.sv + (long)nsv * N * e, dopf, &R);
+        }
         for (int i = 0; i < 3; i++) { sN[i] = R.sN[i]; sM[i] = R.sM[i]; }
         s33 = R.s33; sden = R.sden; failed = R.failed; lsum = R.lsum; ysum = R.ysum; flowing = R.flowing;
         k0 = N;
@@ -2346,24 +2368,33 @@ FEX_HD inline double bt_charlen(const ShellParams& P, const double* xl, const do
 // References:
 //   shell4.py, Shell4.forces and Shell4._hourglass (torch reference); Belytschko, Lin and Tsay
 //   (1984); Belytschko and Tsay (1983) for the hourglass modes.
-template <int LAY>
-FEX_HD inline void bt_element(const ShellParams& P, const ShellArrays& S, int e, double dt, double alpha) {
+// PART: 0 the whole element. 1 and 2, for bt_group on the CPU: up to the strain increments, which go with the geometry into B and nothing else is written;
+//   the rest from B, with the sums Rg over the points (see resultants).
+struct BtState { double R[3][3], wl[4][3], bx[4], by[4], xl[4], yl[4], zr[4], vx[4], vy[4], vz[4], wx[4], wy[4], de[3], dk[3], dg[2], A; };
+struct BtRefs {                    // the same members, as references to variables of bt_element
+    double (&R)[3][3], (&wl)[4][3], (&bx)[4], (&by)[4], (&xl)[4], (&yl)[4], (&zr)[4], (&vx)[4], (&vy)[4], (&vz)[4], (&wx)[4], (&wy)[4], (&de)[3], (&dk)[3],
+        (&dg)[2];
+};
+template <int LAY, int PART = 0>
+FEX_HD inline void bt_element(const ShellParams& P, const ShellArrays& S, int e, double dt, double alpha, BtState* B = nullptr,
+                              const PointSums* Rg = nullptr) {
     const double Gm[4] = {1., -1., 1., -1.};
+    double R[3][3], bx[4], by[4], xl[4], yl[4], wl[4][3], vx[4], vy[4], vz[4], wx[4], wy[4], de[3], dk[3], dg[2], A;
+    double zr[4] = {0., 0., 0., 0.};
+    if constexpr (PART < 2) {
     double xe[4][3], ve[4][3], we[4][3];
     load_element(S, e, xe, ve, we);
-    double R[3][3], bx[4], by[4], xl[4], yl[4], zl[4];
-    double A = shell_geometry(xe, P.frame, R, bx, by, xl, yl, zl);
-    double vl[4][3], wl[4][3];
+    double zl[4];
+    A = shell_geometry(xe, P.frame, R, bx, by, xl, yl, zl);
+    double vl[4][3];
     to_local(R, ve, vl);
     to_local(R, we, wl);
-    double vx[4], vy[4], vz[4], wx[4], wy[4];
     for (int a = 0; a < 4; a++) {
         vx[a] = vl[a][0]; vy[a] = vl[a][1]; vz[a] = vl[a][2];
         wx[a] = wl[a][0]; wy[a] = wl[a][1];
     }
     double gzx = 0., gzy = 0.;
     for (int a = 0; a < 4; a++) { gzx += bx[a] * vz[a]; gzy += by[a] * vz[a]; }
-    double zr[4] = {0., 0., 0., 0.};
     if (P.ishell == 4) {
         double zm = (zl[0] + zl[1] + zl[2] + zl[3]) / 4.;
         for (int a = 0; a < 4; a++) {
@@ -2388,8 +2419,9 @@ FEX_HD inline void bt_element(const ShellParams& P, const ShellArrays& S, int e,
     kyy = -kyy;
     hxx = exx; hyy = eyy;
     double gxz = gzx + mwy / 4., gyz = gzy - mwx / 4.;
-    double de[3] = {exx * dt, eyy * dt, exy * dt}, dk[3] = {kxx * dt, kyy * dt, kxy * dt};
-    double dg[2] = {gxz * dt, gyz * dt};
+    de[0] = exx * dt; de[1] = eyy * dt; de[2] = exy * dt;
+    dk[0] = kxx * dt; dk[1] = kyy * dt; dk[2] = kxy * dt;
+    dg[0] = gxz * dt; dg[1] = gyz * dt;
     if (P.rotcorr == 1) {
         hxx *= dt; hxy *= dt; hyx *= dt; hyy *= dt;
         double hzx = gzx * dt, hzy = gzy * dt;
@@ -2412,10 +2444,33 @@ FEX_HD inline void bt_element(const ShellParams& P, const ShellArrays& S, int e,
         de[1] = de[1] + dt * (c2 * bys);
         de[2] = de[2] + dt * (c1 * (by[1] - by[0]) + c2 * (bx[0] + bx[1]));
     }
+    }
+    if constexpr (PART > 0) {
+        auto keep = [](auto& to, const auto& from) { for (int i = 0; i < 4; i++) to[i] = from[i]; };
+        auto move = [&](auto& to, const auto& from) {
+            keep(to.bx, from.bx); keep(to.by, from.by); keep(to.xl, from.xl); keep(to.yl, from.yl); keep(to.zr, from.zr);
+            keep(to.vx, from.vx); keep(to.vy, from.vy); keep(to.vz, from.vz); keep(to.wx, from.wx); keep(to.wy, from.wy);
+            for (int i = 0; i < 3; i++) {
+                to.de[i] = from.de[i]; to.dk[i] = from.dk[i];
+                for (int j = 0; j < 3; j++) to.R[i][j] = from.R[i][j];
+            }
+            for (int a = 0; a < 4; a++) to.wl[a][2] = from.wl[a][2];
+            to.dg[0] = from.dg[0]; to.dg[1] = from.dg[1];
+        };
+        const BtRefs L = {R, wl, bx, by, xl, yl, zr, vx, vy, vz, wx, wy, de, dk, dg};
+        if constexpr (PART == 1) {
+            move(*B, L);
+            B->A = A;
+            return;
+        } else {
+            move(L, *B);
+            A = B->A;
+        }
+    }
     double Nn[3], Mn[3], Qn[2];
     PlasticFactors pf;
     const double lcf = LAY >= 3 ? bt_charlen(P, xl, yl, A) : 0.;
-    bool act = resultants<LAY>(P, S, e, de, dk, dg, A, dt, alpha, Nn, Mn, Qn, pf, 0, lcf);
+    bool act = resultants<LAY>(P, S, e, de, dk, dg, A, dt, alpha, Nn, Mn, Qn, pf, 0, lcf, Rg);
     double fa = act ? 1. : 0.;
     if (S.kbv) {
         double n, m;
@@ -2509,6 +2564,28 @@ FEX_HD inline void bt_element(const ShellParams& P, const ShellArrays& S, int e,
     del_small_dt(S, e, act, thr, dte);
     S.dte[e] = dte;
 }
+
+#ifndef __CUDA_ARCH__
+// bt_group: bt_element of the n <= PTS_GROUP consecutive elements from e on, whose points go through the vector loop together (CPU, pts_vector).
+// Notes: five points of one element fill five of the eight lanes of AVX-512 and of two registers of AVX2; those of eight elements fill all. Every lane
+//   works on its own and the sums run over the points of an element in their order, so the bits are those of bt_element.
+// References: none (elementary algorithm).
+inline void bt_group(const ShellParams& P, const ShellArrays& S, int e, int n, double dt0, double alpha0) {
+    BtState B[PTS_GROUP];
+    PointsIn I[PTS_GROUP];
+    PointSums R[PTS_GROUP];
+    for (int j = 0; j < n; j++) {
+        const double dt = fexb::inc_of<2>(S, S.dtv, e + j, 0, dt0), alpha = fexb::inc_of<2>(S, S.dtv, e + j, 1, alpha0);
+        bt_element<0, 1>(P, S, e + j, dt, alpha, B + j);
+        const double fa = S.active[e + j] && off_start(S, e + j) > 0. ? 1. : 0.;     // as in resultants
+        I[j].t = S.thk[e + j]; I[j].dt = dt; I[j].alpha = alpha;
+        for (int i = 0; i < 3; i++) { I[j].de[i] = B[j].de[i] * fa; I[j].dk[i] = B[j].dk[i] * fa; }
+        I[j].epsd = P.m.vp == 2 ? strain_rate(I[j].de, I[j].dk, I[j].t, dt) : 0.;
+    }
+    S.pts(P.m, n, P.N, P.nsv, P.zeta, P.wN, P.wM, I, S.sig + 3L * P.N * e, S.sv + (long)P.nsv * P.N * e, false, R);
+    for (int j = 0; j < n; j++) bt_element<0, 2>(P, S, e + j, I[j].dt, I[j].alpha, B + j, R + j);
+}
+#endif
 
 // bt_dt: time step of element e on the current geometry (Shell4.stable_dt_current).
 // Notes: dt = Lc / c; INFINITY for a deleted element; with P.dtdam the factor of the damaged
