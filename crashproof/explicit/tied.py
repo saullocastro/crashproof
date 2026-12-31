@@ -347,8 +347,11 @@ class TiedType2:
         thickness of a main shell. The rest of the offset turns with the secondary node and bends it. Default 0: the pin is at the secondary node.
     average : (nodes, weights), optional
         Main nodes (ns, k) and their weights (ns, k) for each row of ``secondary``, in place of the shape functions at its projection: the tie surface to
-        surface of :func:`~crashproof.explicit.tie_groups.surface_weights`. The rows of weights sum to 1 and give each secondary node its own projection; unused places repeat a
-        node with weight 0. Needs ``paired``; ``main`` then only gives the normals of the output. Default ``None``.
+        surface of :func:`~crashproof.explicit.tie_groups.surface_average`. The rows of weights sum to 1 and give each secondary node its own projection; unused places repeat a
+        node with weight 0. Needs ``paired``; ``main`` then only gives the normals of the output. With ``free_rotation`` the pin is at the reference surface of the main segments, and the whole
+        offset turns with the secondary node (``face`` is not used). Default ``None``.
+    add_mass : bool, optional
+        With ``average``: ``True`` gives the main nodes the masses `|H_j| m_s`, more than `m_s` in sum, as Abaqus/Explicit does. Default ``False``: the same shares, scaled to the sum `m_s`.
 
     Attributes
     ----------
@@ -428,8 +431,13 @@ class TiedType2:
     matters where a thin shell folds beside the tie: there it changes the plastic work by half (``verif/crash/contact_force``).
 
     **Average over the secondary faces** (``average``). The motion of a secondary node is then `v_s = \sum_j H_j v_j` over all main nodes that its faces reach, with weights that may be
-    negative. Forces, moments and offsets use the same `H_j`. The masses use `H^{(2)}_j = |H_j|`: positive, but their sum is larger than 1, so the tie adds `(\sum_j |H_j| - 1)\, m_s`,
-    :attr:`added_mass`. Abaqus/Explicit 2021 does the same, within 6e-7 (``verif/crash/tie_average``).
+    negative. Forces, moments and offsets use the same `H_j`. The masses need positive shares: `H^{(2)}_j = |H_j| / \sum_k |H_k|`. Abaqus/Explicit 2021 leaves out the division (observed, within
+    6e-7) and so adds `(\sum_j |H_j| - 1)\, m_s` to the model, :attr:`added_mass`: its tied plates answer a force too slowly, by 3 % for one tie and 26 % for a chain of two in ``verif/crash/fuselage_drop``.
+    ``add_mass`` repeats this, within 0.1 % of these curves.
+
+    With free rotations Abaqus pins the average at the reference surface of the main segments, not at their face as for ties node to surface (observed, ``verif/crash/tie_average``). Then
+    `v_s = \sum_j H_j v_j + \omega_s \times d`: the rotations of the main nodes do not act and get no moment, the secondary node gets `d \times f_s`, and `m_s d^2` joins its inertia. With tied rotations
+    `\omega_s = \sum_j H_j \omega_j`, as in the standard formulation.
 
     **Chains** (``chain``). Let the nodes `s` of a tie U hang on nodes `j` that are secondary nodes
     of a tie T. With U before T in ``model.rigid``, U moves its masses and forces to `j` first, and T
@@ -464,7 +472,7 @@ class TiedType2:
     """
 
     def __init__(self, secondary, main, spotflag=0, dsearch=0., t_main=0., t_sec=0., ignore=0,
-                 iproj=1, name='TYPE2', rupture=None, free_rotation=False, chain=False, paired=False, face=0., average=None):
+                 iproj=1, name='TYPE2', rupture=None, free_rotation=False, chain=False, paired=False, face=0., average=None, add_mass=False):
         if spotflag not in (0, 2, 4, 5):
             raise NotImplementedError('TYPE2 Spotflag %d not implemented (0, 2, 4, 5 only)'
                                       % spotflag)
@@ -484,7 +492,7 @@ class TiedType2:
             raise ValueError('chain: not with rupture')
         if self.paired and (len(self.main) != len(self.secondary) or len(np.unique(self.secondary)) < len(self.secondary)):
             raise ValueError('paired: one main segment for each secondary node, no node twice')
-        self.average = None
+        self.average, self.add_mass = None, bool(add_mass)
         if average is not None:
             n, w = np.asarray(average[0], np.int64), np.asarray(average[1], float)
             if not self.paired or rupture is not None or n.shape != w.shape or n.ndim != 2 or len(n) != len(self.secondary):
@@ -568,6 +576,8 @@ class TiedType2:
         if self.average is not None:
             seg, H = self.average[0][iseg], self.average[1][iseg]
             H2 = np.abs(H)
+            if not self.add_mass:
+                H2 /= H2.sum(1, keepdims=True)
             if np.isin(sec, seg).any():
                 raise ValueError('%s: a secondary node is also a main node' % self.name)
             d = X0[sec] - (H[:, :, None] * X0[seg]).sum(1)
@@ -587,7 +597,8 @@ class TiedType2:
         self._check_chain(solver, sec, seg, (np.abs(H) > 1e-9) | (np.abs(H2) > 1e-9))
         check_rigid_ties(solver)
         # rotational coupling: standard formulation, at main nodes with rotations
-        self.rotc = self.spotflag != 4 and bool(solver.rot[self.seg].any())
+        # (not for an average with free rotations: its pin is at the reference surface of the main segments, their rotations do not act)
+        self.rotc = self.spotflag != 4 and not (self.free_rotation and self.average is not None) and bool(solver.rot[self.seg].any())
         self.rmask = (solver.rot[self.seg] & (self.H != 0)).to(dt_) if self.rotc else None
         # mass transfer (constant) and inertia transfer (updated with the offset each increment)
         self._up = self._upstream(solver)      # ties whose main nodes are secondary nodes of this one
@@ -706,10 +717,11 @@ class TiedType2:
     def _set_arm(self, solver):
         r"""Arms of the secondary nodes in the undeformed state, see ``face``"""
         self._arm = None
-        if self.free_rotation and self.rotc and self.face > 0.:
+        whole = self.average is not None                          # the pin is at the reference surface of the main segments
+        if self.free_rotation and (whole or self.rotc and self.face > 0.):
             d = solver.X0[self.sec] - (self.H[:, :, None] * solver.X0[self.seg]).sum(1)
             h = d.norm(dim=1)
-            r = torch.where(h > 1e-9 * self.face, 1. - self.face / h.clamp_min(1e-300), 0. * h) * solver.rot[self.sec]
+            r = (torch.ones_like(h) if whole else torch.where(h > 1e-9 * self.face, 1. - self.face / h.clamp_min(1e-300), 0. * h)) * solver.rot[self.sec]
             if bool((r != 0).any()):
                 self._arm = d * r[:, None]
                 solver.Ir[self.sec] += solver.mass[self.sec] * (self._arm ** 2).sum(1)
@@ -851,6 +863,7 @@ class TiedType2:
                 t.follow_acceleration(solver, a, wd)
         else:
             a[s] = torch.where(tm, self._interp(a), a[s])
+            self._bend(solver, wd)
         for t in reversed(self._up):
             t.follow_acceleration(solver, a, wd)
         if self.rupture is not None:

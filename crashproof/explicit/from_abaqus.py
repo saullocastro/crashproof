@@ -1045,7 +1045,8 @@ def _thickness_points(n, rule):
 
 
 def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10='error',
-                      thickness_rule='simpson', hg_visc_energy='end', s4='shell4fi', contact_edges=True):
+                      thickness_rule='simpson', hg_visc_energy='end', s4='shell4fi', contact_edges=True,
+                      tie_added_mass=False):
     r"""Build a :class:`~crashproof.explicit.model.CrashModel` from an Abaqus/Explicit deck
 
     Parameters
@@ -1087,6 +1088,9 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
         approximated.
     contact_edges : bool
         Contact edge to edge in the general contact, as Abaqus/Explicit has it (default); ``False``: nodes against faces only.
+    tie_added_mass : bool
+        Ties surface to surface give their main nodes more mass than the secondary nodes have, as Abaqus/Explicit does (``add_mass`` of
+        :class:`~crashproof.explicit.tied.TiedType2`). Default ``False``: the mass of the model is kept.
 
     Returns
     -------
@@ -1535,7 +1539,7 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
         elif nm == 'COUPLING':
             _coupling(inp, kw, scope, rep, rigid)
         elif nm == 'TIE':
-            _tie(inp, kw, scope, rep, rigid, elem_seg_k, X)
+            _tie(inp, kw, scope, rep, rigid, elem_seg_k, X, tie_added_mass)
         elif nm == 'FASTENER':
             fb = _fastener(inp, kw, scope, rep)
             if fb is not None:
@@ -3283,7 +3287,7 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
                    'penalty interface; the general contact ignores the bonded pairs)' % (s1, s2))
 
 
-def _tie(inp, kw, scope, rep, rigid, elem_seg_k, X):
+def _tie(inp, kw, scope, rep, rigid, elem_seg_k, X, add_mass=False):
     from crashproof.explicit.tied import TiedType2
     rep.params(kw, ('NAME', 'POSITION TOLERANCE', 'NO ROTATION', 'ADJUST', 'TYPE'),
                harmless=('NO THICKNESS', 'CONSTRAINT RATIO'))
@@ -3316,16 +3320,15 @@ def _tie(inp, kw, scope, rep, rigid, elem_seg_k, X):
             from crashproof.explicit.tie_groups import surface_average
             sec, msegs, average = surface_average(X, ssegs, msegs, ds, 0. if kw.has('NO THICKNESS') else face + 0.5 * ts)
             tm = 0.
-        rigid.append(TiedType2(sec, msegs, paired=paired, average=average, free_rotation=kw.has('NO ROTATION'), dsearch=ds, t_main=tm, t_sec=ts, ignore=1, face=face,
+        rigid.append(TiedType2(sec, msegs, paired=paired, average=average, add_mass=add_mass, free_rotation=kw.has('NO ROTATION'), dsearch=ds, t_main=tm, t_sec=ts, ignore=1, face=face,
                                name='tie %s' % kw.p('NAME', '')))
         rigid[-1]._whole = whole
         rigid[-1]._kw, rigid[-1]._k = kw, min(k for k in (elem_seg_k.get(int(e), (0., 0.))[1] for e in mels) if not isinstance(k, tuple)) \
             if any(not isinstance(elem_seg_k.get(int(e), (0., 0.))[1], tuple) for e in mels) else 0.
-    if (kw.pname('ADJUST') or 'YES') == 'YES':
-        rep.approx(kw, 'tie -> TiedType2 (node-to-surface); ADJUST=YES: secondary nodes not '
-                   'moved onto the main surface; nodes outside the tolerance dropped')
-    else:
-        rep.approx(kw, 'tie -> TiedType2 (node-to-surface); nodes outside the tolerance dropped')
+        how = 'node to surface' if average is None else 'surface to surface, averaged over the secondary faces; %s' % (
+            'main nodes with added mass' if add_mass else 'without the mass that Abaqus adds to the main nodes')
+        rep.approx(kw, 'tie -> TiedType2 (%s); %snodes outside the tolerance dropped' % (
+            how, 'ADJUST=YES: secondary nodes not moved onto the main surface; ' if (kw.pname('ADJUST') or 'YES') == 'YES' else ''))
 
 
 def _group_ties(rigid, blocks, info, rep, X):

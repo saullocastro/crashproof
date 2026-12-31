@@ -1,0 +1,149 @@
+r"""Ties surface to surface: weights, masses and place of the pin against scenes of Abaqus/Explicit 2021 (``verif/crash/tie_average``), compiled tie against torch"""
+import os
+import sys
+import warnings
+
+import numpy as np
+import pytest
+import torch
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'verif', 'crash', 'tie_average'))
+import scenes  # noqa: E402
+
+from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.tied import TiedType2  # noqa: E402
+
+BOUND = {'weights s': 1e-6, 'weights n': 1e-6, 'mass': 1e-6, 'forces': 1e-6, 'pin s': 2e-5, 'pin n': 2e-5}
+
+
+def test_scenes_of_abaqus():
+    r"""Same tied nodes, weights to 1e-6, masses and forces of the main nodes to 1e-6, motion with rotations to 2e-5
+
+    One scene node to surface lies on distorted quadrilaterals, where the projection of ``TiedType2`` is a piecewise linear approximation: 2 %."""
+    rows = scenes.errors()
+    assert len(rows) == 48
+    for kind, tag, e, _ in rows:
+        assert e < (0.02 if (kind, tag) == ('weights n', 'turned') else BOUND[kind]), (kind, tag, e)
+
+
+def test_scenes_tell_the_types_apart():
+    r"""Control: the shape functions at the projection of the node miss the motion of a tie surface to surface by more than 5 %"""
+    s = next(s for s in scenes.load()['weights'] if s['type'] == 's' and s['tag'] == 'unequal')
+    n, H = scenes.average(dict(s, type='n'))
+    assert abs(H @ s['val'] - s['u'][n]).max() > 0.05
+
+
+def test_linear_fields_are_exact():
+    r"""The weights sum to 1 and give a field linear in the plane without error, also with a part of the faces beside the main surface"""
+    for s in scenes.load()['weights']:
+        if s['type'] == 's' and np.ptp(s['X1'][:, 2]) == 0. and np.ptp(s['X2'][:, 2]) == 0. and s['tied'].any():
+            n, H = scenes.average(s)
+            assert abs(H.sum(1) - 1.).max() < 1e-12
+            if s['tied'].all() and not s['tag'].startswith(('over', 'corner', 'turned over', 'triangles over', 'strip', 'hole')):
+                assert abs(H @ s['X1'][:, :2] - s['X2'][n, :2]).max() < 1e-9, s['tag']
+
+
+# ---- decks ----
+def _deck(path, T=2e-5, extra=', TYPE=SURFACE TO SURFACE, NO ROTATION', chain=True, gap=1.2, push=True):
+    r"""Two or three plates of different meshes, tied; a push on the last one"""
+    N, E, k = [], [], 0
+    sizes = [('A', 4, 1.5, 0., 0.), ('B', 5, 0.5, gap, 1.7)] + ([('C', 3, 0.8, 2. * gap, 3.1)] if chain else [])
+    for name, n, _, z, shift in sizes:
+        b = 100 * k + 1
+        w = 40. - 2. * shift
+        N += ['*Node, nset=N%s' % name] + ['%d, %.12g, %.12g, %.12g' % (b + i + (n + 1) * j, shift + w * i / n, shift + w * j / n, z) for j in range(n + 1) for i in range(n + 1)]
+        E += ['*Element, type=S4, elset=%s' % name] + ['%d, %d, %d, %d, %d' % (b + i + n * j, *(b + i + d + (n + 1) * (j + g) for d, g in ((0, 0), (1, 0), (1, 1), (0, 1)))) for j in range(n) for i in range(n)]
+        k += 1
+    L = ['*Heading', 'plates'] + N + E
+    for name, _, h, _, _ in sizes:
+        L += ['*Shell Section, elset=%s, material=AL' % name, '%g, 5' % h]
+    for a, b in zip(sizes[:-1], sizes[1:]):
+        L += ['*Surface, name=%s%sM' % (a[0], b[0]), '%s, SPOS' % a[0], '*Surface, name=%s%sS' % (a[0], b[0]), '%s, SNEG' % b[0]]
+    L += ['*Material, name=AL', '*Density', '2.78e-6,', '*Elastic', '73e6, 0.33']
+    for a, b in zip(sizes[:-1], sizes[1:]):
+        L += ['*Tie, name=T%s, position tolerance=1.4, adjust=NO%s' % (b[0], extra), '%s%sS, %s%sM' % (a[0], b[0], a[0], b[0])]
+    L += ['*Step, nlgeom=YES', '*Dynamic, Explicit', ', %g' % T, '*Bulk Viscosity', '0., 0.']
+    L += ['*Cload', '%d, 3, 9e4' % (100 * (k - 1) + 2), '%d, 1, 5e4' % (100 * (k - 1) + 1)] if push else []
+    with open(path, 'w') as f:
+        f.write('\n'.join(L + ['*End Step']) + '\n')
+    return str(path)
+
+
+def _model(path, **kw):
+    from crashproof.explicit.from_abaqus import AbaqusWarning, model_from_abaqus
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', AbaqusWarning)
+        return model_from_abaqus(path, **kw)
+
+
+@pytest.mark.parametrize('extra', [', TYPE=SURFACE TO SURFACE, NO ROTATION', ', TYPE=SURFACE TO SURFACE'], ids=['pinned', 'rotations'])
+@pytest.mark.parametrize('chain', [False, True], ids=['one', 'chain'])
+@pytest.mark.parametrize('added', [False, True], ids=['mass kept', 'mass of Abaqus'])
+def test_compiled_equals_torch(tmp_path, extra, chain, added):
+    r"""Motion and energies after 150 increments, compiled ties against torch: 1e-10; energy balance 1e-3; momentum of the push"""
+    from crashproof.explicit.fused_shell import fuse_model
+    from crashproof.explicit.fused_tied import fuse_ties
+    p = _deck(tmp_path / 'a.inp', extra=extra, chain=chain)
+    S = []
+    for compiled in (False, True):
+        m = _model(p, tie_added_mass=added)
+        ties = [t for t in m.rigid if isinstance(t, TiedType2)]
+        assert len(ties) == 1 + chain and all(t.average is not None and t.add_mass is added for t in ties)
+        fuse_model(m)
+        if compiled:
+            fuse_ties(m, strict=True)
+        s = CrashSolver(m)
+        for _ in range(150):
+            s.step(1e-7)
+        S.append(s)
+    a, b = S
+    for f in ('u', 'v', 'w', 'a'):
+        x, y = getattr(a, f), getattr(b, f)
+        assert float((x - y).abs().max()) <= 1e-10 * float(x.abs().max()), f
+    assert abs(a.E['ALLKE'] - b.E['ALLKE']) <= 1e-10 * a.E['ALLKE'] and a.E['ALLKE'] > 0.
+    for s in S:
+        assert abs(s.E['ALLKE'] + s.E['ALLIE'] - s.E['ALLWK']) < 1e-3 * s.E['ALLWK']
+        free = s.mass[:, None] * s.v
+        q = torch.tensor([5e4, 0., 9e4], dtype=s.dtype) * (s.t - 0.5e-7)
+        assert float((free.sum(0) - q).abs().max()) < 1e-9 * float(q.abs().max())
+
+
+def test_mass_of_the_model(tmp_path):
+    r"""The mass of the model is kept; with ``tie_added_mass`` it grows by the sum of ``added_mass``, as in Abaqus"""
+    p = _deck(tmp_path / 'a.inp', chain=False)
+    total = 2.78e-6 * (1.5 * 40. ** 2 + 0.5 * 36.6 ** 2)
+    a, b = CrashSolver(_model(p)), CrashSolver(_model(p, tie_added_mass=True))
+    assert float(a.mass.sum()) == pytest.approx(total, rel=1e-12) and abs(a.model.rigid[0].added_mass) < 1e-12 * total
+    extra = b.model.rigid[0].added_mass
+    assert extra > 0.02 * total and float(b.mass.sum()) == pytest.approx(total + extra, rel=1e-12)
+
+
+@pytest.mark.parametrize('added', [False, True])
+def test_undamped_plates_keep_their_energy(tmp_path, added):
+    r"""3000 increments of three free plates with random velocities: no drift, so negative weights do not make the motion unstable
+
+    The energy of the central differences fluctuates by some percent at the full increment (also with ties node to surface); its mean over 500 increments stays within 0.1 %."""
+    from crashproof.explicit.fused_shell import fuse_model
+    from crashproof.explicit.fused_tied import fuse_ties
+    m = _model(_deck(tmp_path / 'a.inp', push=False, T=1.), tie_added_mass=added)
+    fuse_model(m)
+    fuse_ties(m, strict=True)
+    s = CrashSolver(m)
+    s.v += torch.as_tensor(np.random.default_rng(1).normal(size=tuple(s.v.shape)) * 100.)
+    s.step(1e-7)
+    e = []
+    for _ in range(3000):
+        s.step(s.next_dt())
+        e.append(s.E['ALLKE'] + s.E['ALLIE'])
+    e = np.array(e).reshape(6, -1).mean(1)
+    assert abs(e / e[0] - 1.).max() < 1e-3
+
+
+def test_reader_tells_the_types_apart(tmp_path):
+    r"""``TYPE=SURFACE TO SURFACE`` averages, ``TYPE=NODE TO SURFACE`` interpolates; the report says so"""
+    a = _model(_deck(tmp_path / 'a.inp', chain=False))
+    b = _model(_deck(tmp_path / 'b.inp', chain=False, extra=', TYPE=NODE TO SURFACE, NO ROTATION'))
+    assert a.rigid[0].average is not None and b.rigid[0].average is None
+    text = lambda m: ' '.join(r['message'] for r in m.abaqus.report if r['keyword'] == '*TIE')
+    assert 'averaged' in text(a) and 'node to surface' in text(b) and 'averaged' not in text(b)
