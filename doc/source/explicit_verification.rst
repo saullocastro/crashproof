@@ -370,6 +370,9 @@ Shell elements
     * - the same stiffness of single pairs: Poisson ratio, shape, place on the face, several nodes at a face, nodes on faces both ways, borders; torch and compiled
       - nodal contact forces of 86 scenes in Abaqus/Explicit 2021, stored in ``pairs.json`` (``tests/test_increment_penalty.py``, ``verif/crash/contact_force/pairs.py``)
       - sum of the forces within 3e-3 (borders 2 %); single nodes that fall within 5 %, those of the target 5 %, because the force is spread over the face in another way
+    * - the same stiffness with ``SCALE FACTOR``
+      - 60 of these scenes in Abaqus/Explicit 2021 with 1 and 0.3; a plate that a pressure holds on another one (``tests/test_increment_penalty.py``)
+      - Abaqus: the same force over penetration; crashproof: the same stiffness, and the increment stays (before the repair below 1 % of the first one)
     * - rebound of a plate from an elastic, a held and a fine target with this stiffness
       - speed after the contact against Abaqus/Explicit 2021 (``verif/crash/contact_border/rebound.py``, scenes S, H, R, M)
       - without damping and bulk viscosity +6.8, +7.1, +0.9 and +11 % (with the former formula +19, +19, +0.1 and +106 %); with 3 % damping +6.6, +6.6, +0.1 and +5.6 % (+11, +11, -0.5 and +4.8 %). The rest is not explained

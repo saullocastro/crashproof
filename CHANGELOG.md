@@ -16,6 +16,8 @@ take the section "Unreleased".
   different thicknesses.** `TiedType2(dsearch=, face=)` also take one number for each main segment.
 - **The tolerance of these ties takes the thickness of the secondary shells node by node**, in place of the largest of the surface: thin parts of it were tied from too far away, without a message. **Results change where the shells of one
   secondary surface have different thicknesses**: fewer nodes are tied, see the number in the report. New argument `surface_average(secondary_thickness=)`.
+- **The contact stiffness of Abaqus decks no longer depends on `SCALE FACTOR`** (`model.dt_factor`), as in Abaqus. It grew with the inverse square of the factor, and below a `SCALE FACTOR` of about 0.4 pairs in contact cut the increment
+  again and again, to less than 1 %, and could create energy (4 % in one test). **Results of decks with general contact and a `SCALE FACTOR` other than 1 change**; the default is the same to the bit.
 - **Ties without rotations in a chain, node to surface**: the inertia of the pin's arm was lost at nodes on which another tie hangs, up to 40 % of the inertia of the node.
 - **Averaged ties without rotations, solids on shells**: the offset now turns with the shell, as in Abaqus. It stayed fixed in space.
 - **Ties `TYPE=SURFACE TO SURFACE` of Abaqus decks now average the main surface over the secondary faces**, as Abaqus/Explicit 2021 (`TiedType2(average=)`, `crashproof.explicit.tie_groups.surface_average`), and without rotations they are pinned at the
