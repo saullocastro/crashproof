@@ -162,6 +162,11 @@ order. A tie with ``rupture`` stays in torch (the reason is reported by
 :func:`~crashproof.explicit.fused_tied.why_not` and by
 ``CrashSolver.device_time_support``) and keeps the model in the default mode.
 
+An RBE3 also has a compiled version, :class:`~crashproof.explicit.fused_rbe3.FusedRBE3`, switched on by the same function; all couplings of
+a model are one call (:ref:`compiled couplings <compiled-couplings>`). Its reference node has no mass of its own: a connector or a
+spring without mass that stands on it is carried by the independent nodes, and takes its time step from their masses
+(:func:`~crashproof.explicit.spring.massless_dt`).
+
 These objects use the interface of the rigid bodies, so they need no change
 of the solver; a node may belong to only one of them (the OpenRadioss
 hierarchy of constraints is not reproduced and is reported as an error), and

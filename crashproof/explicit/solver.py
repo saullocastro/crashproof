@@ -254,7 +254,8 @@ class CrashSolver:
     that would start at ``T`` raises ``RuntimeError`` at the next check. Requires: compiled
     element blocks (shells, solids), compiled TYPE7, TYPE24 and TYPE25 contacts active over the whole run or switched by a sensor
     (:class:`~crashproof.explicit.sensors.GatedContact`), compiled rigid bodies and
-    tied interfaces (:class:`~crashproof.explicit.fused_tied.FusedTiedType2`), hooks in ``model.walls`` with an evaluation on the
+    tied interfaces (:class:`~crashproof.explicit.fused_tied.FusedTiedType2`) and couplings
+    (:class:`~crashproof.explicit.fused_rbe3.FusedRBE3`), hooks in ``model.walls`` with an evaluation on the
     device (rigid walls, damping, pretension: :func:`~crashproof.explicit.device_loads.hook_why_not`), and no selective mass scaling.
     Concentrated loads, follower pressure, gravity and prescribed motions need amplitudes that can be evaluated on the device:
     all kinds of :class:`~crashproof.explicit.model.Amplitude`, also switched by a sensor

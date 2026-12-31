@@ -86,10 +86,10 @@ class NodeBounds:
     clamp : bool, optional
         Count a missing node (``-1``) of an element as node 0, as :class:`~crashproof.explicit.fastener.Fasteners` does.
         Default ``False``: leave it out.
-    compiled : bool, optional
-        Take the maxima in the extension of the line blocks; the same values. Default ``False``: torch.
     names : tuple of str, optional
         Attributes of a block that may hold its connectivity, the first one that is set counts.
+    compiled : bool, optional
+        Take the maxima in the extension of the line blocks; the same values. Default ``False``: torch.
 
     Notes
     -----

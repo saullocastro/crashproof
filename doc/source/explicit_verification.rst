@@ -1293,6 +1293,17 @@ Constraints, walls, loads and contact
         energy to failure 0.0 %; mesh A vs B within 1.3 % as in Abaqus. Hat: first failure at
         the same displacement, last +0.8 %, peak reaction +4.7 %, energy −3.1 % (Shell4 vs S4R
         in the plastic hat walls)
+    * - compiled couplings (:class:`~crashproof.explicit.fused_rbe3.FusedRBE3`)
+      - two couplings that share nodes, with skewed weights, reference nodes with and without mass and rotary inertia, free rotations, prescribed
+        independent nodes, damping, a tie on both kinds of nodes, an RBE2 between them, against the torch class; default and device-time mode on the CPU
+        (``tests/test_fused_rbe3.py``)
+      - 60 increments: motion, reactions, energies, `A` and the forces within 1e-10 of the largest value; device-time mode within 1e-12; 1 and 3
+        threads and a restart bit for bit. Not run on CUDA
+    * - time step of connectors and springs on couplings
+      - compiled bound against torch for ends on couplings, an RBE2, a rigid body, point masses and prescribed nodes; ``Spring4`` and ``Spring13``
+        without mass on a coupling against the closed form, alone, side by side with a dashpot and with a connector (``tests/test_connector_step.py``)
+      - bounds within 1e-9 over 80 increments; increment of the spring within 1e-3 below the critical one, where it was 45 times the critical one
+        before and the energy grew without limit
     * - connectors between two nodes (:class:`~crashproof.explicit.connector.Connectors`)
       - ``CARTESIAN``, ``CARDAN``, ``ROTATION``, damping, oblique axes, turning first node, nodes at one place and apart, against
         Abaqus/Explicit 2021 (21 two-node cases, ``verif/crash/connectors/two_node``) and closed formulas (``tests/test_connector.py``)

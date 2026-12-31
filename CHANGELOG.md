@@ -8,6 +8,10 @@ take the section "Unreleased".
 
 ### Notes for users of earlier versions of `main`
 
+- **A spring without mass (`SPRINGA`, `DASHPOTA`) on the reference node of a coupling (`RBE3`, `*COUPLING` + `*DISTRIBUTING`) limits the increment.** The node has no mass and was taken for a support, so the increment could be far above the
+  critical one (45 times in a test) and the energy grew without limit. The nodes of the coupling carry the spring now, as for connectors. **The increment of models with such springs becomes shorter**; other models keep every bit.
+- **Couplings (`RBE3`) are compiled by `fuse_rigid`**, all of a model in one call, and models with couplings run in the device-time mode, on a GPU by default. Results change in round-off. The time step of the connectors is compiled too.
+  30 seats on couplings of some hundred nodes take @SHARE@ of an increment of 170 000 shells on the CPU. The CUDA kernels have to be built anew.
 - **TYPE25 no longer creates energy when a sheet has contact on both sides.** The nodes of a sheet between two others took the side of one neighbour to the other and were pushed through it; three stacked sheets reached 20 times their
   kinetic energy, at any increment, while the energy balance looked right. **Results of models with the default law change where a node changes between two sheets, or two walls of a fold, that have no common node**: Radioss decks and models made by hand,
   with TYPE25 and TYPE24. Contact on one side of each sheet keeps every bit. Abaqus decks do not change: their law (`crossing='passage'`) never had the fault. The CUDA kernels have to be built anew.

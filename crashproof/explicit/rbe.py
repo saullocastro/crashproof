@@ -600,6 +600,11 @@ class RBE3(_NoAMS, _Ties):
     A : (6, 6) tensor
         Weighted normal matrix of the last update (current geometry).
 
+    See Also
+    --------
+    crashproof.explicit.fused_rbe3.FusedRBE3 : compiled version, one call for all couplings of a model.
+    CouplingCompliance : what the reference node opposes to a joint that stands on it.
+
     Notes
     -----
     Rigid-motion least-squares form of the interpolation element of the Radioss Reference
