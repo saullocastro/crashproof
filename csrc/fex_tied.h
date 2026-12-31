@@ -14,7 +14,7 @@
 //                      inertia term Is + |d|^2 ms, normal/tangential parts of fs (output)
 //   tie_main_node      (one main node q)  Fm, Mm and the inertia increment summed over the
 //                      CSR list of its (secondary, corner) entries in increasing flat index
-//                      k = 4 i + j (the order of index_add_ in the torch class), then a, Ir, wd
+//                      k = K i + j (the order of index_add_ in the torch class), then a, Ir, wd
 //                      of the main node
 //   tie_accel_node     (one secondary node i)  interpolated a (+ wdbar x d) and wd
 //   tie_reaction_node  (one main node q)  rf -= Fm, rm -= Mm at prescribed dofs
@@ -38,18 +38,21 @@ namespace fext {
 struct TieArrays {
     int ns;                  // secondary nodes
     int nq;                  // main nodes (distinct nodes of the segments, increasing)
+    int K;                   // width of the rows of seg, H, H2 and rmask: 4, more for a tie that averages over the secondary faces
     int rotc;                // 1: rotational coupling (standard formulation, main rotations); 2: the
                              // same offsets, but the secondary rotations stay free (free_rotation)
     const int32_t* sec;      // (ns) secondary nodes
-    const int32_t* seg;      // (ns, 4) segment nodes
-    const double* H;         // (ns, 4) shape functions (force, velocity)
-    const double* H2;        // (ns, 4) shape functions of the mass transfer (clipped)
-    const double* rmask;     // (ns, 4) 1 at main nodes with rotations and H != 0 (rotc)
+    const int32_t* seg;      // (ns, K) main nodes
+    const int32_t* len;      // (ns) used places of each row, the first ones (null: all K)
+    const int32_t* face;     // (ns, 4) segment that gives the normal
+    const double* H;         // (ns, K) shape functions (force, velocity)
+    const double* H2;        // (ns, K) shape functions of the mass transfer (clipped, or |H|)
+    const double* rmask;     // (ns, K) 1 at main nodes with rotations and H != 0 (rotc)
     const double* ms;        // (ns) secondary masses
     const double* Is;        // (ns) secondary rotary inertias
     const int32_t* mn;       // (nq) main nodes
     const int32_t* qptr;     // (nq + 1) start of each main node in qent
-    const int32_t* qent;     // flat entries k = 4 i + j of each main node, increasing
+    const int32_t* qent;     // flat entries k = K i + j of each main node, increasing
     const double* Ir_base;   // (nn) rotary inertia without the tie (rotc)
     double* fsec;            // (ns, 3) net force of the secondary nodes (tied part)
     double* msec;            // (ns, 3) net moment of the secondary nodes
@@ -106,15 +109,21 @@ FEX_HD inline void tcross(const double* a, const double* b, double* c) {
 //   i    secondary node (row of sec)
 //   f    (nn, 3) nodal field
 //   out  out, (3,) value
-// Notes: sum_j H_j f_j over the four nodes of the segment.
+// Notes: sum_j H_j f_j over the main nodes of the row.
 // References:
 //   tied.py, TiedType2 (torch reference).
 FEX_HD inline void tie_interp(const TieArrays& T, int i, const double* f, double* out) {
-    for (int c = 0; c < 3; c++) {
-        double x = 0.;
-        for (int j = 0; j < 4; j++) x += T.H[4 * i + j] * f[3 * T.seg[4 * i + j] + c];
-        out[c] = x;
+    const int n = T.len ? T.len[i] : T.K;
+    const double* h = T.H + (int64_t)T.K * i;
+    const int32_t* g = T.seg + (int64_t)T.K * i;
+    double x = 0., y = 0., z = 0.;
+    for (int j = 0; j < n; j++) {
+        const double* p = f + 3 * (int64_t)g[j];
+        x += h[j] * p[0];
+        y += h[j] * p[1];
+        z += h[j] * p[2];
     }
+    out[0] = x, out[1] = y, out[2] = z;
 }
 
 // tie_offset: offset of secondary node i from its projection.
@@ -127,13 +136,16 @@ FEX_HD inline void tie_interp(const TieArrays& T, int i, const double* f, double
 //   tied.py, TiedType2 (torch reference).
 FEX_HD inline void tie_offset(const TieArrays& T, const TieNodes& N, int i, double* d) {
     int s = T.sec[i];
+    const int n = T.len ? T.len[i] : T.K;
+    const double* h = T.H + (int64_t)T.K * i;
+    const int32_t* g = T.seg + (int64_t)T.K * i;
+    double xc[3] = {0., 0., 0.};
+    for (int j = 0; j < n; j++) {
+        const int64_t q = 3 * (int64_t)g[j];
+        for (int c = 0; c < 3; c++) xc[c] += h[j] * (N.X0[q + c] + N.u[q + c]);
+    }
     for (int c = 0; c < 3; c++) {
-        double xc = 0.;
-        for (int j = 0; j < 4; j++) {
-            int q = T.seg[4 * i + j];
-            xc += T.H[4 * i + j] * (N.X0[3 * q + c] + N.u[3 * q + c]);
-        }
-        d[c] = (N.X0[3 * s + c] + N.u[3 * s + c]) - xc;
+        d[c] = (N.X0[3 * s + c] + N.u[3 * s + c]) - xc[c];
         if (T.arm) d[c] -= T.arm[3 * i + c];
     }
 }
@@ -212,7 +224,7 @@ FEX_HD inline void tie_force_node(const TieArrays& T, const TieNodes& N, int i) 
         T.Ins[i] = (T.rotc == 1 && T.Iup ? T.Is[i] + T.Iup[s] : T.Is[i]) + (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) * T.ms[i];
     }
     // normal of the segment from its diagonals, current geometry
-    const int32_t* g = T.seg + 4 * i;
+    const int32_t* g = T.face + 4 * (int64_t)i;
     double e1[3], e2[3], nr[3];
     for (int c = 0; c < 3; c++) {
         e1[c] = (N.X0[3 * g[2] + c] + N.u[3 * g[2] + c]) - (N.X0[3 * g[0] + c] + N.u[3 * g[0] + c]);
@@ -243,7 +255,7 @@ FEX_HD inline void tie_main_node(const TieArrays& T, const TieNodes& N, int q) {
     int n = T.mn[q];
     double F[3] = {0., 0., 0.}, M[3] = {0., 0., 0.}, add = 0.;
     for (int e = T.qptr[q]; e < T.qptr[q + 1]; e++) {
-        int k = T.qent[e], i = k >> 2;
+        int k = T.qent[e], i = T.K == 4 ? k >> 2 : k / T.K;
         double h = T.H[k];
         for (int c = 0; c < 3; c++) F[c] += h * T.fsec[3 * i + c];
         if (T.rotc) {

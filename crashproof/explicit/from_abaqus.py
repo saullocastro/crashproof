@@ -3311,11 +3311,12 @@ def _tie(inp, kw, scope, rep, rigid, elem_seg_k, X):
         whole = len(sec)
         paired = ds > 0. and sd['type'] != 'NODE' and (kw.pname('TYPE') or 'SURFACE TO SURFACE') == 'SURFACE TO SURFACE'
         face = 0.5 * float(np.median(tm)) if len(tm) else 0.                      # the pin of a tie without rotations: the face of the main shell
+        average = None
         if paired:
-            from crashproof.explicit.tie_groups import surface_pairs
-            sec, msegs = surface_pairs(X, ssegs, msegs, ds)
+            from crashproof.explicit.tie_groups import surface_average
+            sec, msegs, average = surface_average(X, ssegs, msegs, ds, 0. if kw.has('NO THICKNESS') else face + 0.5 * ts)
             tm = 0.
-        rigid.append(TiedType2(sec, msegs, paired=paired, free_rotation=kw.has('NO ROTATION'), dsearch=ds, t_main=tm, t_sec=ts, ignore=1, face=face,
+        rigid.append(TiedType2(sec, msegs, paired=paired, average=average, free_rotation=kw.has('NO ROTATION'), dsearch=ds, t_main=tm, t_sec=ts, ignore=1, face=face,
                                name='tie %s' % kw.p('NAME', '')))
         rigid[-1]._whole = whole
         rigid[-1]._kw, rigid[-1]._k = kw, min(k for k in (elem_seg_k.get(int(e), (0., 0.))[1] for e in mels) if not isinstance(k, tuple)) \

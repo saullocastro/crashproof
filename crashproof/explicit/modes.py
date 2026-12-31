@@ -434,7 +434,7 @@ def _constraints(s):
             on = N(r.tied)
             sl, seg, H = N(r.sec)[on], N(r.seg)[on], N(r.H)[on]
             d = x[sl] - (H[:, :, None] * x[seg]).sum(1)
-            for a in range(4):
+            for a in range(H.shape[1]):
                 h = H[:, a, None, None]
                 tie.add(sl, 0, seg[:, a], 0, h * I3)
                 if r.rotc:

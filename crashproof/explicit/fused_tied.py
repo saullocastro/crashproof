@@ -15,7 +15,7 @@ mass and inertia transfer) is the torch one.
 The formulas and their order are those of :class:`TiedType2`: one thread per secondary node
 for the velocities, the net forces, the offsets and the normal/tangential parts; one thread
 per main node for the transferred force, moment and inertia, summed over the (secondary node,
-corner) entries of that node in increasing order of the flat index ``4 i + j`` from zero (the
+corner) entries of that node in increasing order of the flat index ``k i + j`` (``k`` main nodes in a row: 4, or those of ``average``) from zero (the
 order of ``index_add_`` in the torch class), then the main-node accelerations; one thread per
 secondary node for the interpolated accelerations. The interface sums (``force`` and the
 normal/tangential sums of the impulses) run over the secondary nodes in a fixed order (CPU: node
@@ -154,7 +154,12 @@ class FusedTiedType2(TiedType2):
         seg = self.seg.cpu().numpy()
         flat = seg.reshape(-1)
         order = np.argsort(flat, kind='stable')          # entries of each node, increasing
-        mn, counts = np.unique(flat, return_counts=True)
+        n = None
+        if self.average is not None:                      # rows of different length, the unused places at their end
+            n = np.maximum((self.H.cpu().numpy() != 0.).cumsum(1).argmax(1) + 1, 1)
+            order = order[order % seg.shape[1] < n[order // seg.shape[1]]]
+        mn, counts = np.unique(flat[order], return_counts=True)
+        self._len32, self._face32 = i32(np.zeros(0) if n is None else n), i32(self.face_seg.cpu().numpy())
         self._sec32, self._seg32 = i32(self.sec.cpu().numpy()), i32(seg)
         self._mn32, self._qptr, self._qent = i32(mn), i32(np.concatenate(([0], np.cumsum(counts)))), i32(order)
         self._Hc, self._H2c = self.H.to(**f64).contiguous(), self.H2.to(**f64).contiguous()
@@ -190,7 +195,7 @@ class FusedTiedType2(TiedType2):
                 self._qptr, self._qent, Irb, self.fsec, self.msec, self._dsec, self._mom, self._Ins,
                 self._fnft, self._Fm, self._Mm, self._sums, self._imp, s.mass, s.Ir, s.presc.contiguous(),
                 self._Iadd if self.rotc else e, *(self._shares(s, e) if shares else (e, e)),
-                *(self._received(e) if shares else (e, e, e)), e if self._arm is None else self._arm]
+                *(self._received(e) if shares else (e, e, e)), e if self._arm is None else self._arm, self._face32, self._len32]
 
     def _received(self, e):
         r"""Forces, moments (nn, 3) and inertias (nn,) that the ties hanging on this one moved to the nodes"""

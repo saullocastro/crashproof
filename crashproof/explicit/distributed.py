@@ -1401,7 +1401,7 @@ def _tensors(x, path=(), seen=None):
 def _nodes_of(x):
     r"""Node index arrays of a hook, a contact or a replicated block after its set-up"""
     out = []
-    for k in ('nodes', 'slaves', 'sec', 'mn', 's', 'cn', 'c', 'seg', 'n1', 'n2'):
+    for k in ('nodes', 'slaves', 'sec', 'mn', 's', 'cn', 'c', 'seg', 'face_seg', 'n1', 'n2'):
         v = x.__dict__.get(k)
         if isinstance(v, torch.Tensor) and v.dtype == torch.long:
             out.append(v.reshape(-1).cpu().numpy())

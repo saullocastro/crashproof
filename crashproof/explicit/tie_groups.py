@@ -15,7 +15,7 @@ import torch
 from .determinism import index_add
 from .tied import TiedType2, project_nodes, project_pairs
 
-__all__ = ['group_ties', 'surface_pairs', 'TiePenalty', 'TiedPairs']
+__all__ = ['group_ties', 'surface_average', 'surface_pairs', 'TiePenalty', 'TiedPairs']
 
 
 def group_ties(ties, X, stiffness=None):
@@ -51,7 +51,7 @@ def group_ties(ties, X, stiffness=None):
     Interfaces that only have main nodes in common would give the same motion if they stayed apart; one interface needs no
     corrections for the moments and inertias of the others.
     """
-    found, links = [], []
+    found, links, weights = [], [], []                     # (secondary nodes, main nodes, those that count), (name, secondary nodes, closest segments), weights
     for t in ties:
         if t.paired:
             sec, own = np.unique(t.secondary, return_index=True)
@@ -63,7 +63,12 @@ def group_ties(ties, X, stiffness=None):
         ok = iseg >= 0
         if not ok.all() and t.ignore == 0:
             raise ValueError('%s: secondary nodes %s find no main segment within the search distance' % (t.name, sec[~ok][:10].tolist()))
-        found.append((sec[ok], main[iseg[ok]], np.abs(H[ok]) > 1e-9))
+        if t.average is None:
+            found.append((sec[ok], main[iseg[ok]], np.abs(H[ok]) > 1e-9))
+            weights.append(None)
+        else:
+            found.append((sec, t.average[0][own], t.average[1][own] != 0.))
+            weights.append(t.average[1][own])
         links.append((t.name, sec[ok], main[iseg[ok]]))
     owner = np.full(len(X), -1)
     again = []
@@ -79,11 +84,11 @@ def group_ties(ties, X, stiffness=None):
     if not (chained or any(a.any() for a in again) or (shared > 1).any()):
         return ties, [], links
     penalties = []
-    for t, (sec, seg, _), a in zip(ties, found, again):
+    for t, (sec, seg, _), a, (_, _, face), w in zip(ties, found, again, links, weights):
         if a.any():
             if stiffness is None:
                 raise ValueError('%s: secondary nodes %s are tied already' % (t.name, sec[a][:10].tolist()))
-            penalties.append(TiePenalty(sec[a], seg[a], stiffness(t), name=t.name + ' (nodes tied twice)'))
+            penalties.append(TiePenalty(sec[a], face[a], stiffness(t), name=t.name + ' (nodes tied twice)', average=None if w is None else (seg[a], w[a])))
     level = np.zeros(len(X), int)
     for _ in range(len(X)):
         old = level.copy()
@@ -94,20 +99,29 @@ def group_ties(ties, X, stiffness=None):
         if level.max() > len(ties) + 1:
             raise ValueError('ties in a closed chain: nodes %s' % np.nonzero(level > len(ties))[0][:10].tolist())
     out = []
-    kinds = [(t.spotflag, t.free_rotation, t.iproj, t.face) for t in ties]
+    kinds = [(t.spotflag, t.free_rotation, t.iproj, t.face, t.average is not None) for t in ties]
     for lv in range(level.max(), 0, -1):
         for kind in sorted(set(kinds)):
-            S, G, names = [], [], []
-            for t, k, (sec, seg, _), a in zip(ties, kinds, found, again):
+            S, G, A, names = [], [], [], []
+            for t, k, (sec, seg, _), a, (_, _, face), w in zip(ties, kinds, found, again, links, weights):
                 q = ~a & (level[sec] == lv)
                 if k == kind and q.any():
                     S.append(sec[q])
-                    G.append(seg[q])
+                    G.append(face[q])
                     names.append(t.name)
+                    if w is not None:
+                        A.append((seg[q], w[q]))
             if S:
                 out.append(TiedType2(np.concatenate(S), np.concatenate(G), spotflag=kind[0], free_rotation=kind[1], iproj=kind[2], face=kind[3],
-                                     chain=True, paired=True, name='level %d of %s' % (lv, ', '.join(names))))
+                                     average=_same_width(A) if A else None, chain=True, paired=True, name='level %d of %s' % (lv, ', '.join(names))))
     return out, penalties, links
+
+
+def _same_width(rows):
+    r"""Main nodes and weights ``[(n, k), ...]`` of several ties as one pair (n, k), the unused places filled with the first node and weight 0"""
+    k = max(n.shape[1] for n, _ in rows)
+    wide = lambda a, fill: np.concatenate((a, np.repeat(fill, k - a.shape[1], 1)), 1)
+    return np.concatenate([wide(n, n[:, :1]) for n, _ in rows]), np.concatenate([wide(w, 0. * w[:, :1]) for _, w in rows])
 
 
 def surface_pairs(X, secondary, main, tolerance):
@@ -187,6 +201,204 @@ def surface_pairs(X, secondary, main, tolerance):
         ok[q] = reached
     return nodes[i[ok]], main[j[ok]]
 
+def _average_rule():
+    r"""Points of the average of a tie surface to surface on a secondary face: shape functions and parametric derivatives, quadrilateral and triangle
+
+    Quadrilateral: 7 x 7 points of equal weight at `\tfrac12 \pm k / (4 \sqrt 3)`, `k = 0..3`, in both directions; triangle: 28 points of equal weight with the barycentric
+    coordinates `\tfrac13 + (k_i - 2) / \sqrt{54}`, `k_1 + k_2 + k_3 = 6`. Both integrate quadratic functions exactly. The fourth node of a triangle has the value 0.
+    """
+    a, b = (q.ravel() for q in np.meshgrid(*2 * [0.5 + np.arange(-3, 4) / (4. * math.sqrt(3.))]))
+    N = np.stack([(1 - a) * (1 - b), a * (1 - b), a * b, (1 - a) * b], 1)
+    d = np.stack([np.stack([b - 1, 1 - b, b, -b], 1), np.stack([a - 1, -a, a, 1 - a], 1)], 1)
+    k = np.array([(i, j, 6 - i - j) for i in range(7) for j in range(7 - i)])
+    T = np.c_[1. / 3. + (k - 2) / math.sqrt(54.), np.zeros(28)]
+    return (N, d), (T, np.tile(np.array([[-1., 1., 0., 0.], [-1., 0., 1., 0.]]), (28, 1, 1)))
+
+
+def _in_quads(P, x, tri):
+    r"""Shape functions (n, 4) of the points ``x`` (n, 2) in the plane faces ``P`` (n, 4, 2), nan outside; ``tri``: triangles, the third corner repeated"""
+    N = np.full((len(x), 4), np.nan)
+    det = lambda u, v: u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]
+    with np.errstate(all='ignore'):
+        q = np.nonzero(tri)[0]
+        if len(q):
+            u, v, r = P[q, 1] - P[q, 0], P[q, 2] - P[q, 0], x[q] - P[q, 0]
+            a, b = det(r, v) / det(u, v), det(u, r) / det(u, v)
+            N[q] = np.where((np.minimum(np.minimum(a, b), 1 - a - b) >= -1e-9)[:, None], np.stack([1 - a - b, a, b, 0. * a], 1), np.nan)
+        q = np.nonzero(~tri)[0]
+        if len(q):
+            p0, e, f, g, r = P[q, 0], P[q, 1] - P[q, 0], P[q, 3] - P[q, 0], P[q, 0] - P[q, 1] + P[q, 2] - P[q, 3], x[q] - P[q, 0]
+            a, b = np.full(len(q), 0.5), np.full(len(q), 0.5)              # Newton's method from the middle: r = a e + b f + a b g
+            for _ in range(12):
+                R, u, v = r - a[:, None] * e - b[:, None] * f - (a * b)[:, None] * g, e + b[:, None] * g, f + a[:, None] * g
+                J = det(u, v)
+                a, b = np.clip(a + det(R, v) / J, -3., 4.), np.clip(b + det(u, R) / J, -3., 4.)
+            R = np.abs(r - a[:, None] * e - b[:, None] * f - (a * b)[:, None] * g).max(1) <= 1e-9 * np.abs(P[q] - p0[:, None]).max((1, 2))
+            ok = R & (np.minimum(a, b) >= -1e-9) & (np.maximum(a, b) <= 1 + 1e-9)
+            N[q] = np.where(ok[:, None], np.stack([(1 - a) * (1 - b), a * (1 - b), a * b, (1 - a) * b], 1), np.nan)
+    return N
+
+
+def surface_average(X, secondary, main, tolerance, thickness=0., angle=30.):
+    r"""Tie surface to surface of Abaqus/Explicit: the tied nodes, and their main nodes with weights
+
+    Parameters
+    ----------
+    X : (nn, 3) array
+        Initial coordinates of all nodes.
+    secondary, main : (n, 4) int arrays
+        Segments of the two surfaces; a triangle repeats its third node.
+    tolerance : float
+        ``POSITION TOLERANCE``, length.
+    thickness : float, optional
+        Half the sum of the shell thicknesses of the two surfaces: the tolerance counts between their outer sides. Default 0.
+    angle : float, optional
+        Largest angle between a secondary face and the main face, degrees. Default 30.
+
+    Returns
+    -------
+    nodes : (ns,) int array
+        Tied nodes.
+    segments : (ns, 4) int array
+        The closest main segment of each.
+    average : (main nodes, weights), (ns, k) arrays
+        For ``average`` of :class:`~crashproof.explicit.tied.TiedType2`.
+
+    Notes
+    -----
+    Each secondary face `e` has points `q` of equal weight in its parametric square or triangle (7 x 7, or 28; `w_q` is that weight times the Jacobian). A point is projected
+    along the normal of the face on the main surface; it is left out if it finds no main face within tolerance and angle. With the shape functions `N_i` of the face and the points that are left,
+
+    .. math::
+        D_i^e = \sum_q w_q N_i(q), \quad M_{ij}^e = \sum_q w_q N_i N_j, \quad \psi_i = D_i^e \sum_j (M^e)^{-1}_{ij} N_j, \quad
+        u_i = \frac{\sum_e \sum_q w_q \psi_i(q)\, u_{main}(q)}{\sum_e D_i^e} .
+
+    `\psi_i` are the dual shape functions of the mortar method (Wohlmuth 2000): `\sum_q w_q \psi_i N_j = \delta_{ij} D_i`. So every condition has one secondary node only, a motion that is linear over
+    the faces is transferred exactly, and some weights are negative. A face counts for a node if a point in the quarter of the node finds the main surface and the points that are left
+    determine the dual functions (at least two rows in both directions). A node without such a face is tied by the shape functions at its own projection if it lies over the main surface within the
+    tolerance, else not at all.
+
+    Abaqus gives neither the points nor the functions. The Constraints Guide 2021 ("Mesh tie constraints") says that the condition is an average over a finite region around one
+    secondary node, that distances are measured along the secondary normal between the outer sides, and names the 30 degrees. The rest was found from small runs of Abaqus/Explicit 2021, and predicts others within
+    1e-6 (``verif/crash/tie_average``).
+
+    References
+    ----------
+    Wohlmuth, B.I. (2000). A mortar finite element method using dual spaces for the Lagrange multiplier. SIAM Journal on Numerical Analysis 38, 989-1012.
+    """
+    from scipy.sparse import coo_matrix
+    from scipy.spatial import cKDTree
+    X, secondary, main = np.asarray(X, float), np.asarray(secondary, np.int64), np.asarray(main, np.int64)
+    empty = np.zeros(0, np.int64), np.zeros((0, 4), np.int64), (np.zeros((0, 4), np.int64), np.zeros((0, 4)))
+    if not len(secondary) or not len(main):
+        return empty
+    reach, nn = tolerance + thickness, len(X)
+    unit = lambda v: v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-300)
+    Q = X[main]
+    mtri, mid, mn = main[:, 2] == main[:, 3], Q.mean(1), unit(np.cross(Q[:, 2] - Q[:, 0], Q[:, 3] - Q[:, 1]))
+    mrad = np.linalg.norm(Q - mid[:, None], axis=2).max(1)
+    tree = cKDTree(mid)
+    rows, cols, vals, share, tied = [], [], [], np.zeros(nn), np.zeros(nn, bool)
+    for kind, (N, dN) in enumerate(_average_rule()):
+        faces = secondary[(secondary[:, 2] == secondary[:, 3]) == bool(kind)]
+        own = _own_part(N, kind)
+        for first in range(0, len(faces), 2000):
+            F = faces[first:first + 2000]
+            P, nq = X[F], len(N)
+            x, g = np.einsum('qi,fid->fqd', N, P), np.einsum('qki,fid->fqkd', dN, P)
+            g = np.cross(g[:, :, 0], g[:, :, 1])
+            w = np.linalg.norm(g, axis=2) / (nq * (1 + kind))
+            g, c = unit(g), P.mean(1)
+            near = tree.query_ball_point(c, np.linalg.norm(P - c[:, None], axis=2).max(1) + mrad.max() + reach)
+            f, m = np.repeat(np.arange(len(F)), [len(q) for q in near]), np.concatenate([np.asarray(q, np.int64) for q in near] + [np.zeros(0, np.int64)])
+            fn = unit(np.cross(P[:, 2] - P[:, 0], P[:, 3] - P[:, 1]))
+            keep = np.abs((fn[f] * mn[m]).sum(1)) >= math.cos(math.radians(angle)) - 1e-12
+            f, m = f[keep], m[keep]
+            t1 = unit(P[:, 1] - P[:, 0])                                   # frame of the face; each point has its own normal
+            t1 = unit(t1[:, None] - (t1[:, None] * g).sum(2, keepdims=True) * g)
+            t2 = np.cross(g, t1)
+            S = np.stack([np.einsum('pid,pqd->pqi', Q[m], t[f]) - (x * t).sum(2)[f][:, :, None] for t in (t1, t2)], 3)      # corners seen from the point
+            box = 1e-9 * mrad.max()
+            pair, q = np.nonzero(((S.min(2) <= box) & (S.max(2) >= -box)).all(2))
+            C = _in_quads(S[pair, q], np.zeros((len(q), 2)), mtri[m[pair]])
+            d = np.abs((((C[:, :, None] * Q[m[pair]]).sum(1) - x[f[pair], q]) * mn[m[pair]]).sum(1))
+            hit = np.nonzero(d <= reach * (1 + 1e-9))[0]
+            at = f[pair[hit]] * nq + q[hit]
+            order = np.lexsort((d[hit], at))
+            hit, at = hit[order], at[order]
+            one = np.r_[True, at[1:] != at[:-1]] if len(at) else np.zeros(0, bool)
+            hit, at = hit[one], at[one]
+            on = np.zeros(len(F) * nq, bool)
+            on[at] = True
+            on = on.reshape(len(F), nq)
+            W = w * on
+            D, M = W @ N, np.einsum('fq,qi,qj->fij', W, N, N)
+            scale = np.trace(M, axis1=1, axis2=2)
+            if kind:
+                M[:, 3, 3] = np.maximum(scale, 1e-300)
+            good = np.linalg.eigvalsh(M)[:, 0] > 1e-9 * np.maximum(scale, 1e-300)
+            psi = np.zeros((len(F), 4, nq))
+            psi[good] = D[good][:, :, None] * np.linalg.solve(M[good], np.broadcast_to(N.T, (int(good.sum()), 4, nq))) * w[good][:, None]
+            for i in range(3 if kind else 4):
+                mine = good & (on & own[:, i]).any(1)                      # a face counts for the nodes in whose quarter it has a point
+                np.add.at(share, F[mine, i], D[mine, i])
+                tied[F[mine, i]] = True
+                v = (psi[at // nq, i, at % nq] * mine[at // nq])[:, None] * C[hit]
+                rows.append(np.repeat(F[at // nq, i], 4)), cols.append(main[m[pair[hit]]].ravel()), vals.append(v.ravel())
+    rest = np.setdiff1d(secondary, np.nonzero(tied)[0])                    # nodes without an average that lie over the main surface: its shape functions
+    if len(rest):
+        near = _closest_segments(X, rest, main, reach)
+        C = project_pairs(X[rest], X[near], near[:, 2] == near[:, 3])
+        n = unit(np.cross(X[near[:, 2]] - X[near[:, 0]], X[near[:, 3]] - X[near[:, 1]]))
+        h = np.abs(((X[rest] - (C[1][:, :, None] * X[near]).sum(1)) * n).sum(1))
+        ok = (h <= reach * (1 + 1e-9)) & (C[1].min(1) >= -1e-9)
+        tied[rest[ok]] = True
+        share[rest[ok]] = 1.
+        rows.append(np.repeat(rest[ok], 4)), cols.append(near[ok].ravel()), vals.append(C[1][ok].ravel())
+    nodes = np.nonzero(tied)[0]
+    if not len(nodes):
+        return empty
+    H = coo_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(nn, nn)).tocsr()[nodes]
+    H.data /= np.repeat(share[nodes], np.diff(H.indptr))
+    H.data[np.abs(H.data) < 1e-12] = 0.
+    H.eliminate_zeros()
+    n = np.diff(H.indptr)
+    col = np.arange(int(n.max()))[None] < n[:, None]
+    near, weights = np.tile(H.indices[H.indptr[:-1]][:, None], (1, col.shape[1])).astype(np.int64), np.zeros(col.shape)
+    near[col], weights[col] = H.indices, H.data
+    weights /= weights.sum(1, keepdims=True)
+    return nodes, _closest_segments(X, nodes, main, reach), (near, weights)
+
+
+def _own_part(N, triangle):
+    r"""Points in the quarter of a face at each of its nodes, (nq, 4) bool: up to half of both edges away; ``N`` (nq, 4)"""
+    if triangle:
+        return np.stack([np.maximum(N[:, 1], N[:, 2]), np.maximum(N[:, 0], N[:, 2]), np.maximum(N[:, 0], N[:, 1]), np.ones(len(N))], 1) <= 0.5 + 1e-9
+    a, b = N[:, 1] + N[:, 2], N[:, 2] + N[:, 3]
+    return np.stack([np.maximum(a, b), np.maximum(1 - a, b), np.maximum(1 - a, 1 - b), np.maximum(a, 1 - b)], 1) <= 0.5 + 1e-9
+
+
+def _closest_segments(X, nodes, main, reach):
+    r"""The closest main segment (n, 4) of each node"""
+    from scipy.spatial import cKDTree
+    P = X[main]
+    cen = P.mean(1)
+    rad = np.linalg.norm(P - cen[:, None], axis=2).max()
+    tree = cKDTree(cen)
+    out, left, r = np.zeros((len(nodes), 4), np.int64), np.arange(len(nodes)), rad + reach
+    while len(left):
+        near = tree.query_ball_point(X[nodes[left]], r)
+        n = np.array([len(q) for q in near])
+        I, J = np.repeat(np.arange(len(left)), n), np.concatenate([np.asarray(q, np.int64) for q in near] + [np.zeros(0, np.int64)])
+        if len(I):
+            dist = project_pairs(X[nodes[left[I]]], P[J], main[J, 2] == main[J, 3])[3]
+            order = np.lexsort((dist, I))
+            first = order[np.r_[True, I[order][1:] != I[order][:-1]]]
+            out[left[I[first]]] = main[J[first]]
+        left, r = left[n == 0], 2. * r
+    return out
+
+
 
 class TiePenalty:
     r"""Penalty tie of nodes to given segments, for nodes that a kinematic tie holds already
@@ -203,6 +415,8 @@ class TiePenalty:
         Stiffness of one tie, force per length.
     name : str, optional
         Label.
+    average : (nodes, weights), optional
+        Main nodes (ns, k) and weights (ns, k) in place of the shape functions of ``main``, see :func:`surface_average`.
 
     Attributes
     ----------
@@ -223,8 +437,8 @@ class TiePenalty:
 
     dt_of_others = True
 
-    def __init__(self, secondary, main, k, name='tie penalty'):
-        self.secondary, self.main = np.asarray(secondary, np.int64), np.asarray(main, np.int64)
+    def __init__(self, secondary, main, k, name='tie penalty', average=None):
+        self.secondary, self.main, self.average = np.asarray(secondary, np.int64), np.asarray(main, np.int64), average
         self.k, self.name = float(k), name
         self.ne = len(self.secondary)
 
@@ -238,9 +452,13 @@ class TiePenalty:
         """
         self.dev, self.dtype, self.nn = solver.dev, solver.dtype, solver.nn
         X = solver.X0.cpu().numpy()
-        _, H, _, _ = project_pairs(X[self.secondary], X[self.main], self.main[:, 2] == self.main[:, 3])
+        seg = self.main
+        if self.average is None:
+            _, H, _, _ = project_pairs(X[self.secondary], X[seg], seg[:, 2] == seg[:, 3])
+        else:
+            seg, H = self.average
         self.sec = torch.as_tensor(self.secondary, device=self.dev)
-        self.seg = torch.as_tensor(self.main, device=self.dev)
+        self.seg = torch.as_tensor(seg, device=self.dev)
         self.H = torch.as_tensor(H, dtype=self.dtype, device=self.dev)
         self.HR = self.H * solver.rot[self.seg].to(self.dtype)
         self.r = self._offset(solver.X0)

@@ -113,7 +113,7 @@ def link_ties(model):
     elems = [r for r in model.rigid if isinstance(r, (RBE2, RBE3))]
     if not elems:
         return
-    linked = {id(e): [t for t in model.rigid if isinstance(t, TiedType2) and np.isin(t.main, e.all_nodes()).any()]
+    linked = {id(e): [t for t in model.rigid if isinstance(t, TiedType2) and np.isin(t.main_nodes(), e.all_nodes()).any()]
               for e in elems}
     pos = {id(r): i for i, r in enumerate(model.rigid)}
     if any(pos[id(t)] > pos[id(e)] for e in elems for t in linked[id(e)]):

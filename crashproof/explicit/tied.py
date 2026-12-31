@@ -345,6 +345,10 @@ class TiedType2:
     face : float, optional
         With ``free_rotation``: distance from the reference surface of the main segments to the point where the two parts are pinned together, half the
         thickness of a main shell. The rest of the offset turns with the secondary node and bends it. Default 0: the pin is at the secondary node.
+    average : (nodes, weights), optional
+        Main nodes (ns, k) and their weights (ns, k) for each row of ``secondary``, in place of the shape functions at its projection: the tie surface to
+        surface of :func:`~crashproof.explicit.tie_groups.surface_weights`. The rows of weights sum to 1 and give each secondary node its own projection; unused places repeat a
+        node with weight 0. Needs ``paired``; ``main`` then only gives the normals of the output. Default ``None``.
 
     Attributes
     ----------
@@ -355,9 +359,11 @@ class TiedType2:
     crit, t_release : (ns,) tensors
         Rupture criterion value (last increment) and time of release (``nan`` while tied).
     seg : (ns, 4) long tensor
-        Nodes of the main segment of each secondary node.
-    H, H2 : (ns, 4) tensors
+        Nodes of the main segment of each secondary node; (ns, k), the main nodes of ``average``, if that is given.
+    H, H2 : (ns, 4) or (ns, k) tensors
         Shape functions of the force/velocity transfer and of the mass transfer.
+    face_seg : (ns, 4) long tensor
+        Segment whose normal splits the forces of the output.
     st, dist : (ns, 2), (ns,) ndarrays
         Parametric coordinates and distance of the projections at time 0.
     fsec, msec : (ns, 3) tensors
@@ -421,6 +427,10 @@ class TiedType2:
     Abaqus/Explicit has the pin at the top or bottom face of the main shell by default (Abaqus 2021, Constraints Guide, "Mesh tie constraints", ``CONSTRAINT RATIO``). The place
     matters where a thin shell folds beside the tie: there it changes the plastic work by half (``verif/crash/contact_force``).
 
+    **Average over the secondary faces** (``average``). The motion of a secondary node is then `v_s = \sum_j H_j v_j` over all main nodes that its faces reach, with weights that may be
+    negative. Forces, moments and offsets use the same `H_j`. The masses use `H^{(2)}_j = |H_j|`: positive, but their sum is larger than 1, so the tie adds `(\sum_j |H_j| - 1)\, m_s`,
+    :attr:`added_mass`. Abaqus/Explicit 2021 does the same, within 6e-7 (``verif/crash/tie_average``).
+
     **Chains** (``chain``). Let the nodes `s` of a tie U hang on nodes `j` that are secondary nodes
     of a tie T. With U before T in ``model.rigid``, U moves its masses and forces to `j` first, and T
     takes them from there with those of `j` itself; for the velocities T is evaluated first and U
@@ -454,7 +464,7 @@ class TiedType2:
     """
 
     def __init__(self, secondary, main, spotflag=0, dsearch=0., t_main=0., t_sec=0., ignore=0,
-                 iproj=1, name='TYPE2', rupture=None, free_rotation=False, chain=False, paired=False, face=0.):
+                 iproj=1, name='TYPE2', rupture=None, free_rotation=False, chain=False, paired=False, face=0., average=None):
         if spotflag not in (0, 2, 4, 5):
             raise NotImplementedError('TYPE2 Spotflag %d not implemented (0, 2, 4, 5 only)'
                                       % spotflag)
@@ -474,6 +484,23 @@ class TiedType2:
             raise ValueError('chain: not with rupture')
         if self.paired and (len(self.main) != len(self.secondary) or len(np.unique(self.secondary)) < len(self.secondary)):
             raise ValueError('paired: one main segment for each secondary node, no node twice')
+        self.average = None
+        if average is not None:
+            n, w = np.asarray(average[0], np.int64), np.asarray(average[1], float)
+            if not self.paired or rupture is not None or n.shape != w.shape or n.ndim != 2 or len(n) != len(self.secondary):
+                raise ValueError('average: main nodes and weights (ns, k) for each secondary node of a paired tie without rupture')
+            if len(w) and np.abs(w.sum(1) - 1.).max() > 1e-9:
+                raise ValueError('average: the weights of a secondary node must sum to 1')
+            self.average = n, w
+
+    def main_nodes(self):
+        r"""Nodes that carry the tie, (n,) int array: of the main segments, or of ``average``"""
+        return np.unique(self.main if self.average is None else self.average[0])
+
+    @property
+    def added_mass(self):
+        r"""Mass that the tie adds to the model, 0 without ``average`` (after :meth:`setup`)"""
+        return float(((self.H2.sum(1) - 1.) * self.ms).sum()) if self.average is not None else 0.
 
     # -----------------------------------------------------------------------------------------
     def search_distance(self, X0):
@@ -537,6 +564,14 @@ class TiedType2:
             H2[~tri] = shape4(sc[~tri, 0], sc[~tri, 1])
         # triangles: the 4th node repeats the 3rd with weight 0
         self.st, self.dist = st, dist
+        self.face_seg = torch.as_tensor(seg, device=dev)
+        if self.average is not None:
+            seg, H = self.average[0][iseg], self.average[1][iseg]
+            H2 = np.abs(H)
+            if np.isin(sec, seg).any():
+                raise ValueError('%s: a secondary node is also a main node' % self.name)
+            d = X0[sec] - (H[:, :, None] * X0[seg]).sum(1)
+            self.dist = np.linalg.norm(d, axis=1)
         tt = lambda a: torch.as_tensor(a, dtype=dt_, device=dev)
         self.sec = torch.as_tensor(sec, device=dev)
         self.seg = torch.as_tensor(seg, device=dev)
@@ -825,7 +860,7 @@ class TiedType2:
         # segment from its diagonals, n+1 geometry)
         self.force = fs.sum(0).cpu().numpy()
         x = solver.X0 + solver.u
-        P = x[self.seg]
+        P = x[self.face_seg]
         nrm = torch.linalg.cross(P[:, 2] - P[:, 0], P[:, 3] - P[:, 1])
         nrm = nrm / torch.clamp(torch.linalg.norm(nrm, dim=1, keepdim=True), min=1e-300)
         fnv = (fs * nrm).sum(1, keepdim=True)
