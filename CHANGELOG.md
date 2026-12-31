@@ -327,6 +327,10 @@ take the section "Unreleased".
 
 ### Added
 
+- **Drop test of a fuselage section with seats** (`verif/crash/flying_v`): driver with restart, histories with the names of the Abaqus deck, reader of the .odb and comparison. For its decks the reader takes `AXIAL` connectors with both nodes at
+  one place, node names `INSTANCE.NUMBER` in `*ELEMENT` of the assembly, `TEMPERATURE` of `*SHELL SECTION` (ignored) and materials that no section uses.
+- **Connector sections with the same type, constants and axes are one block**: 30 seats cost 160 ms per increment less.
+- **Closed chains of ties** (skin to spar, spar to frame, frame to skin) are opened by penalties at the last tie of the deck that takes part, with a line in the report. They were refused.
 - **Abaqus connectors outside `*FASTENER`**: `CONN3D2` with `CARTESIAN`, `CARDAN`, `ROTATION` (or the first with one of the others), linear elasticity and damping, also with both
   nodes at one place, as a new block `crashproof.explicit.connector.Connectors` (torch and compiled). Other connection types are refused by name. `*DLOAD, GRAV` takes point masses in its element set.
 - **An increment from the assembled mesh of the solids** (`crashproof.explicit.global_step.set_global_step`), off by default: a Lanczos iteration finds the largest frequency of the elastic stiffness, bulk viscosity and

@@ -215,7 +215,7 @@ Supported keywords
       - :class:`~crashproof.explicit.rbe.RBE2`, :class:`~crashproof.explicit.rbe.RBE3`,
         :class:`~crashproof.explicit.tied.TiedType2`: node to surface (also without ``TYPE``) with the shape functions at the projection, ``TYPE=SURFACE TO SURFACE`` with an average over the secondary faces
         (:func:`~crashproof.explicit.tie_groups.surface_average`); ``NO ROTATION`` -> ``free_rotation``, pinned at the face of the main shell (node to surface, ``face``, with the thickness of the face that holds the node) or at its reference surface (surface to surface; the offset of solids turns with the shell);
-        with it ``CONSTRAINT RATIO`` is an error; nodes outside the ``POSITION TOLERANCE`` are not tied (their number is in the report), it counts from face to face, with the thickness of the shells at each place, unless ``NO THICKNESS`` is given; chains of ties, nodes tied twice and
+        with it ``CONSTRAINT RATIO`` is an error; nodes outside the ``POSITION TOLERANCE`` are not tied (their number is in the report), it counts from face to face, with the thickness of the shells at each place, unless ``NO THICKNESS`` is given; chains of ties, closed ones too (opened by penalties, with a line in the report), nodes tied twice and
         the pairs that the general contact leaves out: :mod:`~crashproof.explicit.tie_groups`, :doc:`constraints`
     * - ``*BEAM SECTION`` on ``B31``, ``PIPE31`` (``RECT``, ``CIRC``, ``PIPE``,
         ``BOX``, ``I``, ``L``, ``TRAPEZOID``, ``HEX``, ``ARBITRARY``), ``*TRANSVERSE SHEAR STIFFNESS``
@@ -248,11 +248,12 @@ Supported keywords
         free massless nodes
     * - ``CONN3D2`` in no ``*FASTENER``: ``*CONNECTOR SECTION`` with ``CARTESIAN``,
         ``CARDAN``, ``ROTATION``, or ``CARTESIAN`` with one of the other two;
-        orientation at the first node; ``*CONNECTOR BEHAVIOR`` with linear
+        ``AXIAL`` with both nodes at one place, without damping; orientation at the first node; ``*CONNECTOR BEHAVIOR`` with linear
         ``*CONNECTOR ELASTICITY`` and ``*CONNECTOR DAMPING`` (``COMPONENT=``, one
         constant value; components not given are free)
       - :class:`~crashproof.explicit.connector.Connectors` (*A mass on a connector* below).
-        Errors with the name: every other connection type (``AXIAL``, ``JOIN``, ``BUSHING``,
+        Sections with the same type, constants and axes are one block.
+        Errors with the name: every other connection type (``AXIAL`` between nodes at different places, ``JOIN``, ``BUSHING``,
         ``PROJECTION CARTESIAN``, ``EULER``, ``FLEXION-TORSION``, ...), another orientation at
         the second node, coupled, nonlinear, rigid or temperature-dependent data, structural
         damping, plasticity, friction, stops, locks, damage, failure, reference lengths.
@@ -394,6 +395,8 @@ Abaqus 2021 Elements Guide and confirmed with two-node runs of Abaqus/Explicit 2
   with the **first** node of the element. The rotation of the second node has no influence;
 - a component without elasticity or damping carries no force;
 - with three equal stiffnesses and nodes at one place the axes drop out: an equal spring in all directions;
+- ``AXIAL`` measures the distance `l` of the nodes. From the same place, `l_0 = 0`, its force `k l` along the line is `k (x_b - x_a)`: the equal
+  spring again, and an orientation has no effect;
 - the rotations of the first node are active. A first node without rotary inertia, coupling or rigid body is refused, by Abaqus and here. So the
   point mass is the second node, and the reference node of the coupling the first one.
 
