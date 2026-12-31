@@ -311,3 +311,19 @@ def test_layer_without_mass_between_two_blocks():
         grow[what] = s.E['ALLKE'] / e0
         print(what, 'increment %.3e, solids %.3e, layer %.3e, kinetic energy %.3g of the first' % (s.dt, s.global_step.now, float(layer.stable_dt_current(s).min()), grow[what]))
     assert grow['sum'] < 1.5 and grow['smaller'] > 1e3
+
+
+@pytest.mark.parametrize('fuse', (False, True))
+def test_restart_continues_with_the_same_increments(fuse, tmp_path):
+    from crashproof.explicit.restart import load_restart, save_restart
+    make = lambda: CrashSolver(crush(Tet4, n=2, v=12., every=60, fuse=fuse))
+    a, b, f = make(), make(), str(tmp_path / 'state')
+    for k in range(260):
+        if k == 173:                                                            # between two evaluations of the drift
+            save_restart(a, f)
+            load_restart(b, f)
+        if k >= 173:
+            b.step()
+        a.step()
+    assert a.global_step.estimates > 3 and b.global_step.estimates == a.global_step.estimates
+    assert a.t == b.t and torch.equal(a.u, b.u) and a.E['ALLIE'] == b.E['ALLIE']
