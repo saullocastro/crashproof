@@ -2205,7 +2205,7 @@ class Type25(_Interface):
     **Sheets on both sides.** A node of a sheet between two others is in contact with the nearer one and changes from one to the other. With
     the side of the last segment, "above the lower sheet", it would count as above the upper one too, get ``g + d`` and be
     pushed through it. The side goes to a segment without a common node with the last one (another sheet, another wall of a fold) only if the node
-    is behind the plane of the last segment; any other node starts there with the side on which it is. (Until 2027-01 the side always
+    is behind the plane of the last segment; any other node starts there with the side on which it is. (Until 2026-12 the side always
     went along: stacks of three and more sheets gained many times their kinetic energy, at any increment.) A node still touches one
     sheet at a time, so its force changes its sign at the change; see "Contacts of few increments" in the contact page of the documentation.
 

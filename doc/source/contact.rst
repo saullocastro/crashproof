@@ -149,7 +149,7 @@ configuration, by default twice its gap and the largest gap of the whole surface
 :class:`~crashproof.explicit.contact.Type25` (torch and compiled, off by default) takes twice the gap of the pair instead.
 
 **Sheets on both sides.** The nodes of a sheet between two others change their segment from one neighbour to the other. The remembered side is
-"above the sheet below"; until 2027-01 it went along with the product of the normals, the node counted as behind the sheet above, had the penetration gap
+"above the sheet below"; until 2026-12 it went along with the product of the normals, the node counted as behind the sheet above, had the penetration gap
 plus distance and was pushed through that sheet. Stacks of three and more sheets gained many times their kinetic energy, and a smaller increment did not help. The
 side now goes to a segment without a common node with the last one only with a node that is behind the plane of its last segment. Contact on one side of each
 sheet has not changed by a bit; a tube crushed by three quarters of its length has not either, crushed further, with folds pressed on folds, it takes 3 % more
@@ -211,7 +211,7 @@ loses. A penalty contact holds stored energy and dissipates, so its energy canno
 -5 % it warns once for each contact, with name, time and size, and writes the event ``contact_energy`` (:class:`~crashproof.explicit.contact_audit.ContactWork`,
 ``contact_work_limit``). The energies are those that the row reads anyway. The limit comes from the 395 contacts of 37 test
 files of the repository, looked at in every increment. Contacts that give their stored energy back stay above -1e-5, the default law with its jumps above -0.5 %. Contacts of few increments reach -1 to -4 %: layers of
-sheets that are pressed together at 40 m/s, 0 with a third of the increment, and the stacks above. What is known as trouble lies below: a penalty too stiff for the increment at -22 % and -99 %, the
+sheets that are pressed together at 40 m/s, 0 with a third of the increment, and small stacks with the nodal step. What is known as trouble lies below: a penalty too stiff for the increment at -22 % and -99 %, the
 stacks before the repair at -0.2 to -44 times the energy at the start. Energy that a TYPE7 holds in nodes that penetrate at the start may come back; the set-up warns about such nodes. In a large model a fault in one place is a small share: the false crossings
 of the fuselage above gave out 1.1 % of its energy. ``contact_work_limit=0.01`` finds such a one.
 What to do: a smaller increment first (``dt_factor``, ``dt_nodal='interface'``), then the two energy-keeping laws, then :class:`~crashproof.explicit.contact_audit.ContactAudit` for the cause. Some energy created by

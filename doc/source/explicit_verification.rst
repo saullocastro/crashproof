@@ -349,7 +349,7 @@ Shell elements
     * - TYPE25 and TYPE24 with contact on both sides of a sheet, torch and compiled
       - node between two plates less than two gaps apart, both normals of the upper one; three and four sheets of 6 x 4 shells that collide, nodes in line
         and moved; node behind its last mesh (``tests/test_contact_stack.py``); the same with 24 x 16 shells (``verif/crash/contact_stack/laws.py``)
-      - kinetic energy at most 1.03 and 1.15 of the start (default law until 2027-01: above 5, contact energy below -10); pushed back with its velocity to
+      - kinetic energy at most 1.03 and 1.15 of the start (default law until 2026-12: above 5, contact energy below -10); pushed back with its velocity to
         5e-3; compiled = torch < 1e-10; two sheets, sheets that touch one after the other, and a tube crushed by three quarters: bit for bit as before
     * - :class:`~crashproof.explicit.contact_audit.ContactWork`, the warning for a contact that gives out energy
       - four sheets with an increment that is too long and one that is not; energies of two contacts, with and without device time (``tests/test_contact_stack.py``)
