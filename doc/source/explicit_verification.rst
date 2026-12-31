@@ -2246,7 +2246,7 @@ Increment from the assembled mesh (:ref:`global-time-step`; ``tests/test_global_
       - 2.0e-3; 1.7e-3 (both with erosion, else 3e-4 and 1e-4), with 32 to 59 % fewer increments
     * - Cube on a block, contact: largest error of the energy, element steps and assembled mesh
       - twice that of element steps
-      - 2.9e-2 and 3.1e-2, with 29 % fewer increments
+      - 2.9e-2 and 3.4e-2, with 28 % fewer increments
     * - Two blocks joined by a stiff layer without mass, kinetic energy after 800 increments at 0.99 of the step
       - 1.5 of the first
       - 0.6

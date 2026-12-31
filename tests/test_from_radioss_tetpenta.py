@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from crashproof.explicit.from_radioss import model_from_radioss  # noqa: E402
 from crashproof.explicit.hex8r import Hex8R  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
+from crashproof.explicit.step_bound import set_step_bound  # noqa: E402
 from crashproof.explicit.tetpenta import Penta6, Tet4, Tet10M, box_mesh  # noqa: E402
 from crashproof.radioss import RadiossWarning  # noqa: E402
 
@@ -139,19 +140,30 @@ def test_degenerated_bricks(tmp_path, which):
     assert abs(mass1 - RHO * np.prod(SIZE)) < 1e-10 * mass1
 
 
-def test_tetra10_run_energy(tmp_path):
-    r"""A short free run of a tet10 bar with an initial bending velocity conserves energy.
-
-    Kinetic plus internal energy stays within 4e-3 of the initial kinetic energy (0.19, 0.046 and
-    0.012 % at 1, 1/2 and 1/4 of the increment: second order)."""
+def _energy_error(tmp_path, bound=None, factor=1.):
+    r"""Kinetic plus internal energy at the end of a short free run of a tet10 bar with an initial bending velocity, over the initial energy, minus 1; the increments"""
     st, X, _ = _deck(tmp_path, 'TETRA10')
     m = _build(st, strict=False)
     v = np.zeros((len(X), 3))
     v[:, 2] = 1e3 * np.sin(np.pi * X[:, 0] / SIZE[0])
     m.v0 = v
     m.T = 2e-5
+    m.dt_factor *= factor
+    if bound:
+        set_step_bound(m, bound)
     s = CrashSolver(m)
     ke0 = s.E['ALLKE']
     s.run()
-    assert abs(s.E['ALLKE'] + s.E['ALLIE'] - ke0) < 4e-3 * ke0
     assert torch.isfinite(s.u).all()
+    return abs(s.E['ALLKE'] + s.E['ALLIE'] - ke0) / ke0, s.inc
+
+
+def test_tetra10_run_energy(tmp_path):
+    r"""With the standard step the energy stays within 4e-3 (0.19, 0.046 and 0.012 % at 1, 1/2 and 1/4 of the increment: second order)."""
+    assert _energy_error(tmp_path, 'standard')[0] < 4e-3
+
+
+def test_tetra10_run_energy_with_the_default_step(tmp_path):
+    r"""The default step is 1.9 times as long, so the error of the central differences is about 3.5 times as large (0.75 %); it is that error and no instability: a quarter at half the increment"""
+    (a, n), (b, k), (_, n0) = _energy_error(tmp_path), _energy_error(tmp_path, factor=.5), _energy_error(tmp_path, 'standard')
+    assert n < .6 * n0 and k > 1.9 * n and a < 1e-2 and 3. < a / b < 6.

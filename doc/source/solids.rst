@@ -195,7 +195,7 @@ Closer bound of the time step
 
 The increment of an explicit analysis must stay below `2/\omega_{max}` of the mesh, and the largest frequency of a mesh is at most that of its worst
 element taken alone. The standard steps bound the frequency of the element by a Cauchy-Schwarz sum, which is simple and too careful: by 1.2 for a tetrahedron of a
-regular mesh and by 2 for a ten-node tetrahedron. With ``dt_bound = 'element'`` (:mod:`crashproof.explicit.step_bound`, off by default) a block takes
+regular mesh and by 2 for a ten-node tetrahedron. With ``dt_bound = 'element'`` (:mod:`crashproof.explicit.step_bound`; the default of ``Tet10M``, off for the others) a block takes
 
 - ``Hex8R`` and ``Tet4``: the exact frequency of the element, the largest root of a cubic in the invariants of `\sum_I \boldsymbol b_I \boldsymbol b_I^T`;
 - ``Tet10M`` and ``Penta6``: a bound from the matrices of the divergence and of the gradient at the points, 5 % above the exact one or less for good shapes;
@@ -209,6 +209,11 @@ regular mesh and by 2 for a ten-node tetrahedron. With ``dt_bound = 'element'`` 
     model = model_from_abaqus('drop.inp')
     set_step_bound(model)                # before the blocks are compiled and the solver is made
     solver = CrashSolver(model)
+
+**Default of** ``Tet10M``. Its closer bound is a proved one and saves the most, so it is on (``dt_bound = 'auto'``) wherever every stiffness of the model is in the bound or added to it, see
+:func:`~crashproof.explicit.step_bound.settle_bounds`. It is as stable but not as accurate in time: the error of the central differences grows with the square of the increment. A freely vibrating elastic bar had 0.13 % error in its displacements with the standard step and has
+0.43 % with this one; the crushed tube below does not change. dt_factor or the standard step bring the accuracy back where vibrations matter. The standard step stays with other materials, the nodal time step, selective mass scaling, cohesive elements, springs or fasteners in the model, and ties by penalty;
+``set_step_bound(model, 'standard')`` brings it back everywhere. A decomposed run in device time with contacts cannot add their stiffness and says so.
 
 The longer increment has its price in each increment; :ref:`performance-cpu-abaqus` has the times. It pays for ``Tet10M`` and laminates and hardly for ``Hex8R``.
 

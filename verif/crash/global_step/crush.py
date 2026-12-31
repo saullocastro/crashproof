@@ -29,7 +29,7 @@ sys.path[:0] = [os.path.join(os.path.dirname(HERE), 'cpu_abaqus'), os.path.dirna
 from decks import ALU, JC, KUHN, Deck  # noqa: E402
 
 END = dict(tube=2.4, impact=.2, plate=.16, tet10=1.6)
-FAIL = ['*DAMAGE INITIATION, CRITERION=DUCTILE', '0.35, 0.33, 0.', '0.35, -0.33, 0.', '*DAMAGE EVOLUTION, TYPE=DISPLACEMENT', '0.05']
+FAIL = ['*DAMAGE INITIATION, CRITERION=DUCTILE', '0.35, -0.33, 0.', '0.35, 0.33, 0.', '*DAMAGE EVOLUTION, TYPE=DISPLACEMENT', '0.05']
 CONTACT = ['*SURFACE INTERACTION, NAME=C1', '*FRICTION', '0.2', '*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=HARD', '*CONTACT', '*CONTACT INCLUSIONS, ALL EXTERIOR',
            '*CONTACT PROPERTY ASSIGNMENT', ', , C1']
 
@@ -220,13 +220,13 @@ def table(a):
         print('%-10s%8s%8s%9s%9s%9s%9s%9s%9s%10s%10s%10s%10s%14s' % ('', 'inc', 's', 'IE', 'PD', 'KE', 'contact', 'WK', 'HG/IE', 'err max', 'eig max', 'eig mean', 'deleted', 'u - element'))
         for k, (q, u) in out.items():
             r, e = q['rows'][-1], np.array([[x['err'], x['top']] for x in q['rows']])
-            print('%-10s%8d%8.0f%9.4g%9.4g%9.4g%9.3g%9.4g%9.3f%10.1e%10.3f%10.3f%10d  rms %.3g mm' % (
+            print('%-10s%8d%8.0f%9.5g%9.5g%9.5g%9.3g%9.5g%9.3f%10.1e%10.3f%10.3f%10d  rms %.3g mm' % (
                 k, q['inc'], q['seconds'], r['ALLIE'], r['ALLPD'], r['ALLKE'], r['ALLCT'], r['ALLWK'], r['ALLHG'] / r['ALLIE'], np.abs(e[:, 0]).max(), e[:, 1].max(), e[:, 1].mean(), r['dead'],
                 np.sqrt(((u - base) ** 2).sum(1).mean())))
         if ref:
             H, u = ref
             v = lambda n: H[n][-1][1]
-            print('%-10s%8s%8s%9.4g%9.4g%9.4g%9.3g%9.4g%9.3f%10.1e%40s rms %.3g mm' % (
+            print('%-10s%8s%8s%9.5g%9.5g%9.5g%9.3g%9.5g%9.3f%10.1e%40s rms %.3g mm' % (
                 'Abaqus', '', '', v('ALLIE'), v('ALLPD'), v('ALLKE'), v('ALLFD') - v('ALLCW'), v('ALLWK'), v('ALLAE') / v('ALLIE'),
                 max(abs(x[1] - H['ETOTAL'][0][1]) for x in H['ETOTAL']) / max(v('ALLIE'), H['ALLKE'][0][1]), '', np.sqrt(((u - base) ** 2).sum(1).mean())))
         if case in ('tube', 'tet10'):                                                  # mean force of the driven end in tenths of the run: work over path
