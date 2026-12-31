@@ -32,8 +32,8 @@ def test_page_has_the_numbers_of_the_json(tools):
     with open(page.STORE) as f, open(page.PAGE, encoding='utf-8') as g:
         d, text = json.load(f), g.read()
     assert page.page(text, d) == text
-    for name in page.tables(d):
-        assert '.. table %s\n' % name in text
+    for name, table in page.tables(d).items():
+        assert '.. table %s\n\n%s\n\n.. end %s\n' % (name, table, name) in text and table.count('* -') > 10
     marks = re.findall(r'^\.\. number (\S+) = (.+)$', text, re.M)
     assert marks
     body = re.sub(r'^\.\. number .*$', '', text, flags=re.M)

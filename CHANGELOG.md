@@ -304,6 +304,8 @@ take the section "Unreleased".
 
 ### Added
 
+- **Times beside OpenRadioss on the CPU** (page "CPU against OpenRadioss", `verif/crash/cpu_openradioss`): solids, tetrahedra, laminate, shells, contact and ties with the same decks, on 8 processors and on one, with a check
+  that both codes compute the same.
 - **The fully integrated shell `Shell4FI` (`S4` of Abaqus decks) runs compiled** with elastic and J2 materials, alone or with failure criteria, and 1 to 15
   points through the thickness: 30 to 50 times faster than in torch on a CPU, and with Johnson-Cook plasticity faster than `ShellQEPH`. `fuse_model` switches it by
   default. Layered sections and anisotropic sheets on this shell stay in torch. The CUDA kernel equals torch in its 69 tests on an A100.
@@ -374,6 +376,8 @@ Documentation
 
 ### Known limits
 
+- **`TYPE25` of Radioss decks can create energy without bound where a sheet has contact on both sides** (three or more stacked sheets, `verif/crash/cpu_openradioss/pile.py`). `Type25(penetration_jump='shift', crossing='passage')`,
+  what Abaqus decks get, stayed bounded there; the reader of Radioss decks does not set it.
 - A batch has no restart files, and its device-time mode refuses models with TYPE11 contact, which is not compiled.
 - Decomposition saves memory, not time: one GPU is faster for every model that fits on it.
 - `ROTARY INERTIA` of Abaqus beams: a node has one inertia for all axes, which lowers bending frequencies of short thick beams by up to 5 %.

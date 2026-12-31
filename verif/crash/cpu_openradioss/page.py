@@ -47,7 +47,7 @@ def condense(paths):
                 ms = [q['ms'] for q in r]
                 m = float(np.median(ms))
                 speed.setdefault(case, {}).setdefault(k, {})[code] = dict(ms=m, low=min(ms), high=max(ms), spread=(max(ms) - min(ms)) / m, runs=len(ms), n=r[0]['n'],
-                                                                         dt=float(np.median([q['dt'] for q in r])), **({'parts': r[-1]['parts']} if 'parts' in r[-1] else {}))
+                                                                         dt=float(np.median([q['dt'] for q in r])), parts={i: float(np.median([q['parts'].get(i, 0.) for q in r])) for i in r[0].get('parts', ())})
     same = {}
     for case, c in checks.items():
         ours = next((q for (code, _), q in c.items() if code.startswith('crashproof')), None)
