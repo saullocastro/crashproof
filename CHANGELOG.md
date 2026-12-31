@@ -8,6 +8,8 @@ take the section "Unreleased".
 
 ### Notes for users of earlier versions of `main`
 
+- **`*NONSTRUCTURAL MASS` of Abaqus decks is read** for shells and solids: `TOTAL MASS` (in proportion to mass or volume), `MASS PER VOLUME` and `MASS PER AREA`. It was an unsupported keyword, left out with a warning with `strict=False`.
+  **Results of decks with it change**; the other forms are refused by name.
 - **The largest increment of `*DYNAMIC, EXPLICIT` (fourth entry of its data line) is an upper bound of the increment**, as in Abaqus. The reader ignored it without a message. **Results of Abaqus decks change where this entry is below the stable increment.**
 - **Chained ties run with the nodal time step** (`dt_nodal='interface'`, `crashproof.explicit.nodal_dt`). The stiffness of all ties was moved to the main nodes at once, so some of it stayed at nodes without a mass, the increment was zero and the
   run did nothing. It now moves tie by tie, with the offsets of the whole chain. Models without a chain keep every bit.

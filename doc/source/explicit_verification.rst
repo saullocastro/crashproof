@@ -1204,6 +1204,11 @@ Constraints, walls, loads and contact
       - seven strips and a bar, fourth entry 3e-7 s, with ``SCALE FACTOR`` 1 and 0.5; Abaqus/Explicit 2021
         (``tests/test_abaqus_mass_increment.py``)
       - 5000 increments of 3e-7 s in both programs; with the factor 0.5 the bound is not scaled (Abaqus takes 2.969e-7 s, half its stable increment)
+    * - ``*NONSTRUCTURAL MASS``
+      - six cantilevers (S4, S4R, S3R, C3D8R) with the three units, both distributions and two definitions on one set, from an initial velocity;
+        Abaqus/Explicit 2021 (``tests/test_abaqus_mass_increment.py`` checks the masses)
+      - total mass 1.97176e-5 t in both; tip deflection of the S4 within 1e-4 of its largest value, S3R 0.6 %, S4R 1.5 to 3.9 %, where the same
+        strips without the mass differ by 3.2 to 4.2 %. The single layer of C3D8R in bending differs by as much with as without it, so it checks the mass only
     * - chained ties
       - secondary node tied to a segment whose nodes are tied themselves, both orders of the ties,
         torch and compiled; Abaqus ``*TIE`` and OpenRadioss ``/INTER/TYPE2`` decks; free edge as no
