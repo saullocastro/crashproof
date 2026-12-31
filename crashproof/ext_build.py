@@ -46,12 +46,15 @@ over, and a builder that was suspended for longer than ``STALE`` does not remove
 successor.
 """
 import argparse
+import functools
 import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -68,14 +71,15 @@ STALE = 600.    # s without a sign of life after which a lock is taken over
 BEAT = 20.      # s between the signs of life of a builder
 _CCF = ['-DFEX_HAVE_CCF3D']
 # module -> (sources, extra flags of all compilers, OpenMP)
-# solid_cpu: g++ 12.4 -O3 gives wrong numbers (NaN) for the AVX2 loops of fex_solid_pt_v.h in its pass that joins scalar statements to vectors; the
-# loops that need vectors are written with them, so the pass is off (clang knows the flag too)
+# solid_cpu: the vectorizers of g++ -O3 give wrong numbers (NaN) for the tetrahedra of fex_solid_pt_v.h, that for scalar statements (g++ 12.4, AVX2) and that
+# for loops (g++ 9.3 to 11.5, AVX-512; tests/test_vector_loops.py). The loops that need vectors are written with them, so both are off (clang knows the flag
+# too). g++ 9.3 needs -O2 besides (_old_gcc); -O2 for all would make the solids 15 to 50 % slower
 MODULES = {
     'cpu': (['fex_cpu.cpp', 'fex_cpu_loops.cpp'], _CCF, True),
     'cuda': (['fex_cuda.cpp'] + ['fex_cuda_k%s.cu' % k for k in 'ngojcs'], _CCF, False),
     'solid_cpu': (['fex_solid_cpu.cpp', 'fex_solid_loops3d.cpp', 'fex_solid_loops_pt4.cpp', 'fex_solid_loops_pt10.cpp',
                    'fex_solid_loops_pt6.cpp', 'fex_solid_v_loops.cpp', 'fex_solid_v_loops_avx2.cpp', 'fex_solid_v_loops_avx512.cpp'],
-                  ['-ffp-contract=off', '-fno-tree-slp-vectorize'], True),
+                  ['-ffp-contract=off', '-fno-tree-vectorize'], True),
     'solid_cuda': (['fex_solid_cuda.cpp', 'fex_solid_k3d.cu', 'fex_solid_kpt4.cu', 'fex_solid_kpt10.cu',
                     'fex_solid_kpt6.cu', 'fex_solid_kfoam.cu'], [], False),
     'shell_cpu': (['fex_shell_cpu.cpp'] + ['fex_shell_loops%d.cpp' % k for k in range(6)]
@@ -139,6 +143,18 @@ def _unit_hash(path):
     return h.hexdigest()
 
 
+@functools.lru_cache(maxsize=None)
+def _old_gcc(cxx):
+    r"""Is the compiler a g++ before version 10? (``False`` when it does not tell)"""
+    try:
+        txt = subprocess.run(shlex.split(cxx) + ['-dM', '-E', '-x', 'c++', os.devnull], stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, timeout=60).stdout.decode('utf-8', 'replace')
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+    m = dict(ln.split(None, 2)[1:] for ln in txt.splitlines() if ln.startswith('#define __') and len(ln.split(None, 2)) == 3)
+    return '__clang__' not in m and m.get('__GNUC__', '').isdigit() and int(m['__GNUC__']) < 10
+
+
 def _plan(key):
     r"""Arguments of ``torch.utils.cpp_extension.load`` for a module"""
     base, src, build = key, CSRC, _build_dir(key)
@@ -147,11 +163,13 @@ def _plan(key):
             from .fused import _variant_sources
             base = key[:-len(v) - 1]
             src = _variant_sources(v, os.path.join(build, 'src'))
-    files, extra, omp = MODULES[base]
     if 'CXX' not in os.environ:
         gxx = shutil.which('x86_64-conda-linux-gnu-g++')
         if gxx:
             os.environ['CXX'] = gxx
+    files, extra, omp = MODULES[base]
+    if base == 'solid_cpu' and _old_gcc(os.environ.get('CXX', 'c++')):
+        extra = extra + ['-O2']
     kw = dict(name='fex_' + key, sources=[os.path.join(src, f) for f in files],
               extra_cflags=['-O3'] + extra + ['-std=c++17'] + (['-fopenmp'] if omp else []),
               extra_include_paths=[src], build_directory=build, verbose=False)

@@ -278,3 +278,15 @@ def test_cores(monkeypatch, tmp_path):
     assert eb.cores() == 64
     monkeypatch.setenv('SLURM_CPUS_PER_TASK', '2')
     assert eb.cores() == 2
+
+
+@pytest.mark.parametrize('macros, old', [('#define __GNUC__ 9', True), ('#define __GNUC__ 10', False), ('#define __GNUC__ 4\n#define __clang__ 1', False),
+                                         ('', False)])
+def test_solids_of_an_old_gcc_with_less_optimization(tmp_path, monkeypatch, macros, old):
+    """g++ 9 makes errors in the tetrahedra with -O3: it gets -O2, after -O3, for the solids only"""
+    cxx = tmp_path / 'my g++'
+    cxx.write_text('#!/bin/sh\ncat << END\n%s\n#define __STDC__ 1\nEND\n' % macros)
+    cxx.chmod(0o755)
+    monkeypatch.setenv('CXX', "'%s'" % cxx)
+    assert ('-O2' in eb._plan('solid_cpu')['extra_cflags']) == old
+    assert '-O2' not in eb._plan('shell_cpu')['extra_cflags'] and '-O2' not in str(eb.MODULES)

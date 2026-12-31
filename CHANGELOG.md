@@ -261,6 +261,9 @@ take the section "Unreleased".
 - **A run in the device-time mode whose time increment becomes zero or not a number** ends with an error. Before, it did not end.
 
 ### Fixed
+- **`Tet4` and `Tet10M` on the CPU gave wrong forces, stresses or NaN when crashproof was built with g++ 9 to 11** and ran on a processor with AVX-512 (corotational stress update, nodal pressure and
+  others; seen with 9.3, 10.2, 11.2 and 11.5, not with 12.4). The compiler made errors when it vectorized loops that are written with vectors already; this is now off for the solids, and g++ before version 10 compiles them with
+  `-O2`. The speed does not change with g++ 10 and later. Other elements were not concerned. The modules are built again on first use; `tests/test_vector_loops.py` shows whether a compiler is right.
 - **The report of the Abaqus reader names the gap of a `*CONTACT PAIR`**: the smallest gap of `Type7` and, where the main surface has rigid faces, the gap there. It said "gap from the shell thicknesses", but a plate of 1 mm touches a rigid
   ground of 10 mm elements 0.5 mm early. Results do not change.
 - **`Shell3` in a solver with `dtype=torch.float32`** is refused in the set-up, with what is supported. With tabulated hardening it stopped in the first increment with an error of torch.
