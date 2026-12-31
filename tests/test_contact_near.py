@@ -308,8 +308,9 @@ def test_sleeping_pair_wakes_with_the_new_stiffness(kind):
 
 
 def _decomposed(rank, path, inc):
-    r"""The assembly of the next test in one process of two, with the pairs of edges that can touch and with all; process 0 writes the gathered fields"""
+    r"""The assembly of the next test in one process of two, with the pairs of edges that can touch and with all, and from restart files; process 0 writes the gathered fields"""
     from crashproof.explicit.distributed import DistributedSolver
+    from crashproof.explicit.restart import load_restart, rank_path, save_restart
     torch.set_default_dtype(torch.float64)
     out = {}
     for loops in ('near', ''):
@@ -319,11 +320,25 @@ def _decomposed(rank, path, inc):
         ce._LOOPS = loops
         low, looked = [0, 0], []
         ct._penalty.share = _lowered(ct._penalty.share, low)
-        for _ in range(inc):
+        for k in range(inc):
+            if k == inc // 2 and loops == 'near':
+                save_restart(s, rank_path(path + '.pt'))
             s.step()
             if ce.__dict__.get('_near') is not None:
                 looked.append(ce._near.x.looked / max(1, len(ce.passes[0].cand[0])))
         assert min(low) > 0 and bool(looked) == (loops == 'near'), (low, len(looked))
+        out['mine'] = np.array(int(ct._penalty.seen.sum()))
+        if loops == 'near':                                 # the second half once more, from the files of both processes
+            r = DistributedSolver(_assembly(None), fuse='all')
+            load_restart(r, rank_path(path + '.pt'))
+            assert r.inc == inc // 2
+            for _ in range(inc - r.inc):
+                r.step()
+            for c, d in zip(s.shared.model.contacts, r.shared.model.contacts):
+                for k in ('seen', 'slip', 'cap', 'mass'):
+                    assert torch.equal(getattr(c._penalty, k), getattr(d._penalty, k)), k
+                assert torch.equal(c.f_prev, d.f_prev)
+            assert torch.equal(r.u, s.u) and torch.equal(r.v, s.v) and torch.equal(ce.passes[0].state, d.passes[0].state)
         q = s.gather_nodal(('u', 'v')) or {}
         out.update({loops + 'n:' + k: v for k, v in q.items()})
         p = ce.passes[0]
@@ -349,6 +364,7 @@ def test_shared_capacity_in_two_processes(tmp_path):
             assert np.array_equal(q[k], q[k[4:]]), k
         assert q['nearlooked'] < 0.8, q['nearlooked']
     assert np.array_equal(a['state'], b['state']) and a['pairs'][1] > 0
+    assert a['mine'] + b['mine'] > 0
     s = CrashSolver(_assembly('near'), device_time=False)
     for _ in range(inc):
         s.step()
@@ -406,6 +422,55 @@ def test_law_of_the_increment_in_the_solver_with_a_restart(dt, tmp_path):
         if k % 10 == 9:
             equal(s, t, k)
     assert after > 50 and min(low) > 0, (after, low)
+
+
+def _new_pairs(c):
+    r"""Number of nodes in contact that the next sharing meets for the first time"""
+    on = torch.cat([(p.pold > 0) & (p.hseg >= 0) for p in c.passes])
+    return int((on & (c._penalty.seen == 0)).sum()) if len(c._penalty.seen) == len(on) else 0
+
+
+@pytest.mark.parametrize('ways', ['torch', 'compiled', 'torch to compiled'])
+def test_restart_between_the_first_two_increments_of_a_pair(ways, tmp_path):
+    r"""What a new pair gets back in its second increment hangs on ``seen`` and on the ``slip`` of the increment before, here with increments that the caller cuts. The continued run has the same
+    bits (from torch to compiled: round-off), and another motion without the two arrays"""
+    from crashproof.explicit.restart import load_restart, save_restart
+
+    def new(way):
+        return CrashSolver(_assembly(None if way == 'torch' else 'near'), device_time=False)
+
+    def step(x, k):
+        x.step(x.next_dt() * (1., 0.6, 0.85)[k % 3])
+    first, last = ways.split(' to ')[0], ways.split(' to ')[-1]
+    s, runs, file = new(first), [], str(tmp_path / 'r.pt')
+    for k in range(260):
+        step(s, k)
+        for r, start, kept in runs:
+            if k <= start + 12:
+                step(r, k)
+                off = float((r.u - s.u).abs().max() / s.u.abs().max())
+                if not kept:
+                    apart = max(apart, off)
+                elif first == last:
+                    assert torch.equal(r.u, s.u) and torch.equal(r.fcont, s.fcont), k
+                    for c, d in zip(r.model.contacts, s.model.contacts):
+                        for q in ('seen', 'slip', 'cap', 'mass'):
+                            assert torch.equal(getattr(c._penalty, q), getattr(d._penalty, q)), (q, k)
+                else:
+                    assert off < 1e-10, (off, k)
+        c = s.model.contacts[0]
+        if len(runs) < 6 and _new_pairs(c) and (not runs or k > runs[-1][1] + 12):
+            save_restart(s, file)
+            for kept in (True, False):
+                r = new(last)
+                load_restart(r, file)
+                if kept:
+                    runs.append((r, k, True))
+                else:
+                    r.model.contacts[0]._penalty.seen.fill_(1.)
+                    runs.append((r, k, False))
+            apart = 0. if len(runs) == 2 else apart
+    assert len(runs) == 6 and apart > 1e-9, (len(runs), apart)
 
 
 @pytest.mark.parametrize('contact', ['type25', 'edges'])
