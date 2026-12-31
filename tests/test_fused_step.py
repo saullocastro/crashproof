@@ -101,6 +101,12 @@ def test_model_of_solids_leaves_the_rotations_out(change):
                 s.w = s.w + 1.
         if compiled:
             assert s._ck.flat == (change in ('none', 'angular'))
+            if change == 'none':                                               # the zeros stay the same array, so that nothing is looked at again
+                z = s._ck.zero
+                s.step()
+                assert s._ck.zero is z and s.w is z
+        else:
+            s.step() if change == 'none' else None
         out.append((s.u, s.v, s.a, s.th, s.w, s.wdot, s.rf, s.rm, s.mext, s.t, s.E['ALLKE'], s.E['ALLWK'], s.E['ALLIE']))
     for x, y in zip(*out):
         assert torch.equal(x, y) if torch.is_tensor(x) else abs(x - y) <= 1e-12 * abs(y)

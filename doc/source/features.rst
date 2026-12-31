@@ -606,6 +606,13 @@ Loads, mass scaling, state and output
       - yes (CUDA not run yet)
       - yes, with contacts refused
       - eigenvalues of single elements and small meshes; ``test_step_bound``
+    * - Increment from the assembled mesh of the solids (:ref:`global-time-step`)
+      - --
+      - the global estimator, on by default there
+      - :func:`~crashproof.explicit.global_step.set_global_step`
+      - yes on the CPU; with CUDA in torch (not run yet)
+      - no
+      - eigenvalues of meshes, crushed blocks, contact; ``test_global_step``
     * - Transverse shear stiffness of a layered shell from its plies
       - --
       - composite shell sections, ``*TRANSVERSE SHEAR STIFFNESS``

@@ -2209,6 +2209,34 @@ viscosity and hourglass control, `\nu` = 0, 0.3 and 0.49:
       - at most 1
       - yes
 
+Increment from the assembled mesh (:ref:`global-time-step`; ``tests/test_global_step.py``), with bulk viscosity and hourglass control:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 46 24 30
+
+    * - Check
+      - Allowed
+      - Found
+    * - Increment over the critical one of the matrices taken from the forces: 20 meshes of 8 to 48 elements, equal cells and one thin layer
+      - 0.9 to 1 (nodal pressure 0.75 to 1)
+      - 0.91 to 0.99 (0.79); the worst element alone 0.52 to 0.84
+    * - The same after displacements of 0.3, 1 and 3 % of the cells, without a new estimate
+      - at most 1
+      - yes
+    * - Largest eigenvalue at every 7th increment of seven crushed blocks (plastic flow, elastic, erosion)
+      - at most 1
+      - 0.98 to 0.99
+    * - Internal energy of these blocks against element steps; energy balance
+      - 5e-3; 3e-3
+      - 2.0e-3; 1.7e-3 (both with erosion, else 3e-4 and 1e-4), with 32 to 59 % fewer increments
+    * - Cube on a block, contact: largest error of the energy, element steps and assembled mesh
+      - twice that of element steps
+      - 2.9e-2 and 3.1e-2, with 29 % fewer increments
+    * - Two blocks joined by a stiff layer without mass, kinetic energy after 800 increments at 0.99 of the step
+      - 1.5 of the first
+      - 0.6
+
 Linear bulk viscosity of the shells (:ref:`shell-bulk-viscosity`; ``tests/test_shell_viscosity.py``, ``verif/crash/shell_viscosity``), Abaqus/Explicit 2021 in double precision:
 
 .. list-table::

@@ -316,6 +316,13 @@ take the section "Unreleased".
 
 ### Added
 
+- **An increment from the assembled mesh of the solids** (`crashproof.explicit.global_step.set_global_step`), off by default: a Lanczos iteration finds the largest frequency of the elastic stiffness, bulk viscosity and
+  hourglass control of all `Hex8R`, `Tet4`, `Tet10M` and `Penta6` with elastic or Johnson-Cook J2 points about every 200 increments, a bound of its growth follows the mesh in between, and contacts in reach and blocks without mass
+  add their stiffness. The increment is 1.6 times as long on a mesh of equal cubes and 1.8 times on tetrahedra, for the same energies. Not with mass scaling, batches or decomposed runs; not run on CUDA yet.
+- **Every solid runs in vector loops on the CPU**: `Hex8R` with all settings (`gradient='centre'`, the Radioss Isolid 1, 2 and 24, foam and honeycomb), `Penta6` and `TShell8`, and tabulated hardening, failure criteria, foams, hyperelastic and
+  viscoelastic points, which took one element at a time before. @@GAIN@@ Results are the same to round-off, and to the bit on each instruction set.
+  `verif/crash/solid_speed/features.py` measures each combination.
+- Models without rotations no longer carry them through the compiled loops of the nodes.
 - **A warning for a contact that gives out energy** (`crashproof.explicit.contact_audit.ContactWork`): the energy balance hides this fault. Every history row of `AgentOutput` compares the energy of each contact with that of the model; below -5 %
   there is one warning for each contact, with name, time and size, and the event `contact_energy`. No additional reading from the device. `contact_work_limit` changes the limit, 0 switches it off. `solver.contact_energies` has the energies.
 - `energies.rst` explains why the balance can be wrong by 20 % after a hard impact although no energy is created: vibration near the highest frequency of the mesh.

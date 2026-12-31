@@ -28,6 +28,7 @@
 
 namespace {
 constexpr int BLOCK = 1024;      // nodes per partial sum
+constexpr int PART = 128;        // nodes whose terms are evaluated together
 constexpr int NPAR = 4096;       // fewer nodes: one thread, a parallel region costs more
 typedef const torch::Tensor& CT;
 
@@ -141,9 +142,12 @@ void accelerations(CT fe_, CT fc_, CT fi_, CT me_, CT mc_, CT mi_, CT m_, CT J_,
     double *a = wr(a_), *wd = wr(wd_);
     if (!wd_.numel()) {
 #pragma omp parallel for schedule(static) if (nn > NPAR)
-        for (int64_t n = 0; n < nn; n++) {
-            const double ms = m[n] > 0 ? m[n] : 1.;
-            for (int64_t i = 3 * n; i < 3 * n + 3; i++) a[i] = (fe[i] + fc[i] - fi[i]) / ms;
+        for (int64_t n0 = 0; n0 < nn; n0 += PART) {
+            const int64_t k = std::min<int64_t>(PART, nn - n0), i0 = 3 * n0;
+            double ms[3 * PART];
+            for (int64_t n = 0; n < k; n++) for (int i = 0; i < 3; i++) ms[3 * n + i] = m[n0 + n] > 0 ? m[n0 + n] : 1.;
+#pragma omp simd
+            for (int64_t i = 0; i < 3 * k; i++) a[i0 + i] = (fe[i0 + i] + fc[i0 + i] - fi[i0 + i]) / ms[i];
         }
         return;
     }
@@ -201,14 +205,20 @@ std::pair<double, double> sums(CT v_, CT a_, CT w_, CT wd_, CT m_, CT J_, CT mas
 #pragma omp parallel for schedule(static) if (nn > NPAR)
     for (int64_t b = 0; b < nb; b++) {
         double kt = 0., kr = 0., wt = 0., wr_ = 0.;
-        for (int64_t n = b * BLOCK; !rot && n < std::min(nn, (b + 1) * BLOCK); n++) {
-            double x = 0.;
-            for (int64_t i = 3 * n; i < 3 * n + 3; i++) {
-                const double p = v[i] + h * a[i];
-                x += p * p;
-                wt += 0.5 * (f[0][i] + f[1][i] + f[2][i] + f[3][i]) * (dt * v[i]);
+        for (int64_t n0 = b * BLOCK, n1 = std::min(nn, n0 + BLOCK); !rot && n0 < n1; n0 += PART) {   // terms as vectors, sums in the order of the nodes
+            const int64_t k = std::min<int64_t>(PART, n1 - n0), i0 = 3 * n0;
+            const double *v0 = v + i0, *a0 = a + i0, *f0 = f[0] + i0, *f1 = f[1] + i0, *f2 = f[2] + i0, *f3 = f[3] + i0;
+            double p2[3 * PART], w2[3 * PART];
+#pragma omp simd
+            for (int64_t i = 0; i < 3 * k; i++) {
+                const double p = v0[i] + h * a0[i];
+                p2[i] = p * p;
+                w2[i] = 0.5 * (f0[i] + f1[i] + f2[i] + f3[i]) * (dt * v0[i]);
             }
-            if (mask[n]) kt += m[n] * x;
+            for (int64_t n = 0; n < k; n++) {
+                wt = wt + w2[3 * n] + w2[3 * n + 1] + w2[3 * n + 2];
+                if (mask[n0 + n]) kt += m[n0 + n] * (p2[3 * n] + p2[3 * n + 1] + p2[3 * n + 2]);
+            }
         }
         for (int64_t n = b * BLOCK; rot && n < std::min(nn, (b + 1) * BLOCK); n++) {
             double x = 0., y = 0.;

@@ -216,6 +216,8 @@ class CompiledStep:
         t, h = s.t + dt, 0.5 * dt
         amp = self._amplitudes(((), (t - h, t + h), (t - dt, t, t + dt)))
         s.rf, s.rm = self.pool.get(s.a), self.zero if self.flat else self.pool.get(s.a)
+        if self.flat:                                       # the array of zeros is not written, not even marked as such: _flat looks for that
+            wd = self.none
         self.x.overwrite(*self._forces(s), a, wd, s.rf, self.none if self.flat else s.rm, dt, self.P, amp)
 
     def sums(self, s, a, wd, dt, F, M):
