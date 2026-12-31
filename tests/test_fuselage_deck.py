@@ -119,6 +119,27 @@ def test_group_ties_levels_and_closed_chain():
     assert same[0] is a and not pen
 
 
+def test_closed_chain_is_opened_by_penalties():
+    """With a stiffness the nodes of the last tie in the loop, and only these, get penalties. The loop of a flat stack asks nothing new: the motion is that of the open chain"""
+    X, c = _stack()
+    ties = [TiedType2(np.arange(9, 18), c[:4], dsearch=.15, name='a'), TiedType2(np.arange(18, 27), c[4:8], dsearch=.15, name='b')]
+    v0 = np.zeros((27, 3))
+    v0[:9, 2] = 20. * X[:9, 0] ** 2
+
+    def run(ties):
+        out, pen, links = group_ties(ties, X, lambda t: 1e3)
+        s = CrashSolver(CrashModel(X0=X, rot=np.ones(27, bool), blocks=[ShellQEPH(c, 0.05, ElasticPlaneStress(70e6, 0.3, 2.7e-6))] + pen, rigid=out, v0=v0, T=1.))
+        for _ in range(200):
+            s.step()
+        return s, out, pen, links
+    s, out, pen, links = run(ties + [TiedType2([4, 0], c[8:], dsearch=.45, name='back')])
+    assert [t.name for t in out] == ['level 2 of b', 'level 1 of a'] and len(pen) == 1 and 'back' in pen[0].name
+    assert pen[0].secondary.tolist() == links[2][1].tolist() and 4 in pen[0].secondary
+    open_chain = run(ties)[0]
+    assert float(s.u.abs().max()) > 1e-3
+    np.testing.assert_allclose(s.u.numpy(), open_chain.u.numpy(), atol=1e-9 * float(s.u.abs().max()))
+
+
 def test_tied_pairs_by_definition():
     """Every pair of a node and a segment against the definition: tied to a segment around the partner"""
     X, c = _stack()

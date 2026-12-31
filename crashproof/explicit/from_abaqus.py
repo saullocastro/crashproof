@@ -3545,7 +3545,7 @@ def _group_ties(rigid, blocks, info, rep, X):
             rep.approx(t._kw, '%d of %d nodes within the tolerance; the others are not tied' % (len(s), n))
     for p in penalties:
         q = [k for n, k in known.items() if p.name.startswith(n + ' (')]
-        rep.approx(q[0], '%d nodes are tied by an earlier *TIE already: held here by penalties' % p.ne)
+        rep.approx(q[0], '%d nodes are tied by an earlier *TIE already or close a chain of ties: held here by penalties' % p.ne)
     if out is not ties:
         at = next(i for i, t in enumerate(rigid) if t is ties[0])
         rest = [t for t in rigid if not hasattr(t, '_kw')]
