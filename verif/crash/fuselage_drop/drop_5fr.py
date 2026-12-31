@@ -2,14 +2,16 @@ r"""The fuselage drop test 5FR_JOB1 in crashproof beside Abaqus/Explicit: number
 
 Usage::
 
-    python drop_5fr.py derive --abaqus double=A.json single=B.json [NAME=C.json ...] --run gpu=curves.json[,status.txt] [NAME=...] [--twin NAME]
+    python drop_5fr.py derive --abaqus double=A.json single=B.json [NAME=C.json ...] --run gpu=curves.json[,status.txt] cpu=curves.json[,status.txt] --twin cpu
+                              [--other NAME=D.json ...] [--keep NAME ...] [--seconds double=S single=S]
     python drop_5fr.py page            # writes the tables of drop_5fr.json into doc/source/fuselage_drop.rst
     python drop_5fr.py figures DIR     # the figures, from drop_5fr.json
 
-``derive`` writes ``drop_5fr.json``, the only file that the page and the figures need. The first run of ``--abaqus`` is the reference (our deck, double
-precision), the second the same deck in single precision; the others widen the range of the runs of Abaqus. ``--run`` takes any number of runs of
-crashproof, each with a name of its own; the first is the one of the table, and all have a column. All files have the form of ``curves.json`` of
-``run_drop.py``; ``status.txt`` of it gives the time of the run.
+``derive`` writes ``drop_5fr.json``, the only file that the page and the figures need. The first two runs of ``--abaqus`` are our deck in double and in single
+precision, the others the deck of the data set. The first of ``--run`` and its ``--twin`` are the same model in crashproof on two processors; more runs get a
+column each. ``--other`` runs (another model or another version) and those of ``--keep``, whose numbers are taken from the former ``drop_5fr.json``, are in no
+table; sentences of the page quote them. ``--seconds`` are the times of runs of Abaqus. All files have the form of ``curves.json`` of ``run_drop.py``;
+``status.txt`` of it gives the time of the run.
 
 Notes
 -----
@@ -21,14 +23,14 @@ Units: s, mm, kg; written are J, kN, m/s, g. All runs get the same rules, on out
   CFC 60 of SAE J211 (Butterworth, two poles, forwards and backwards, -3 dB at 100 Hz). The times 48 and 58 ms were chosen after a look at the curves;
 - ``created``: change of the sum of all energies, with the terms that each code has;
 - ``rest``: ``ALLIE`` less ``ALLPD``. Abaqus splits it in elastic and artificial energy, crashproof has all of it in one;
-- ``flight``: changes of the energies from 150 to 300 ms, when the section has left the ground;
-- energies of parts: kinetic energies are means over the last 50 ms, as the values of single times swing.
+- ``viscous``: ``ALLVD`` less the work of the penalties of contact and ties, ``ALLPW`` and ``ALLCW``: the codes book the damping of the contact in different
+  terms, the sum is comparable. Then ``start + gravity + created = plastic + rest + viscous + kinetic``;
+- energies of parts: kinetic energies are means over the last 50 ms, as the values of single times swing; ``kinetic_mass`` is that of the centre of mass at the
+  end, ``kinetic_mass_mean`` its mean over the last 50 ms.
 
-Verdict of a difference ``d`` between a run and the reference. ``scatter``: ``|d|`` is at most the scatter, the larger of two differences by round-off alone: Abaqus
-in double and single precision, and the first run of crashproof and its ``--twin`` (the same model on another processor) up to the time that both reached. The
-second counts for peaks and plastic work only: kinetic energies of an earlier time say nothing about the end. ``above``: larger,
-and the value lies outside the range of all runs of Abaqus. ``open``: larger, but inside that range. This is a rule to sort, not a test of
-significance: were all runs draws of one distribution, a value would lie outside the range of six others in 2 of 7 cases.
+``summary`` compares the mean of the pair of crashproof with the mean of the pair of Abaqus. The scatter is the larger of the two differences within a pair: equal
+models, other rounding. ``ratio`` is the difference over the scatter. This sorts, it is no test of significance: were all four values draws of one normal
+distribution, the ratio would be above 1 in 22 % of the cases (``chance``, by simulation).
 """
 import argparse
 import json
@@ -47,23 +49,19 @@ MASS = dict(skin=91.6064, stiffeners=54.4765, clips=5.23886, frames=26.52, floor
 NAMES = dict(clips=('shear_clips',), struts=('floor_struts',), long_beams=('floor_long_beams',), dummies=('dummy_masses',))
 #: key: (label, unit, digits after the point)
 ROWS = {
-    'crush': ('largest crush', 'mm', 1), 'crush_time': ('time of it', 'ms', 0), 'crush_left': ('largest crush, left half', 'mm', 1),
-    'crush_right': ('largest crush, right half', 'mm', 1), 'fall': ('largest fall of the centre of mass', 'mm', 1),
-    'acc': ('peak acceleration of the heavy plates', 'g', 2), 'acc_left': ('the same, left half', 'g', 2), 'acc_right': ('the same, right half', 'g', 2),
-    'force': ('peak ground force, contact', 'kN', 1), 'force_balance': ('peak ground force, balance of momentum', 'kN', 1),
-    'force_48': ('ground force at 48 ms, contact', 'kN', 1), 'force_58': ('ground force at 58 ms, contact', 'kN', 1),
-    'rebound': ('largest upward velocity of the centre of mass', 'm/s', 3), 'rise': ('rise of the centre of mass from its lowest point to the end', 'mm', 1),
-    'internal': ('largest internal energy', 'J', 0), 'plastic': ('plastic work at the end', 'J', 0), 'rest': ('internal energy less plastic work at the end', 'J', 0),
-    'kinetic': ('kinetic energy at the end', 'J', 0), 'kinetic_mean': ('kinetic energy, mean of the last 50 ms', 'J', 0),
-    'kinetic_mass': ('kinetic energy of the centre of mass at the end', 'J', 1), 'created': ('energy created', 'J', 0)}
-#: budget of the flight back: key: (label, energies of Abaqus and sign, the same of crashproof)
-FLIGHT = {
-    'gravity': ('work of gravity', {'ALLWK': 1}, {'ALLWK': 1}), 'kinetic': ('kinetic energy', {'ALLKE': 1}, {'ALLKE': 1}),
-    'internal': ('internal energy', {'ALLIE': 1}, {'ALLIE': 1}), 'viscous': ('viscous dissipation, less the work of the penalties of contact and ties',
-                                                                             {'ALLVD': 1, 'ALLPW': -1, 'ALLCW': -1}, {'ALLVD': 1, 'ALLPW': -1})}
+    'crush': ('largest crush', 'mm', 1), 'crush_left': ('largest crush, left half', 'mm', 1),
+    'crush_right': ('largest crush, right half', 'mm', 1),
+    'acc': ('peak acceleration of the heavy plates', 'g', 2),
+    'force': ('peak ground force', 'kN', 1), 'force_balance': ('the same from the balance of momentum', 'kN', 1),
+    'force_48': ('ground force at 48 ms', 'kN', 1), 'force_58': ('ground force at 58 ms', 'kN', 1),
+    'rebound': ('largest velocity upwards, centre of mass', 'm/s', 2), 'rise': ('rise after the lowest point, centre of mass', 'mm', 0),
+    'plastic': ('plastic work at the end', 'J', 0), 'kinetic_mean': ('kinetic energy, mean of the last 50 ms', 'J', 0),
+    'created': ('energy created', 'J', 0)}
+#: where the energy comes from and where it is at the end
+BUDGET = {'start': 'in: kinetic energy at the start', 'gravity': 'in: work of gravity', 'created': 'in: energy created', 'plastic': 'out: plastic work', 'rest': 'out: elastic and artificial energy',
+          'viscous': 'out: viscous forces, contact and ties', 'kinetic': 'out: kinetic energy at the end'}
 START = 0.15
 PARTS = ('skin', 'stiffeners', 'clips', 'frames', 'floor_beams', 'struts', 'long_beams')
-WORDS = {'scatter': 'within the scatter', 'above': '**above**', 'open': 'open'}
 
 
 def pick(q, part):
@@ -87,23 +85,22 @@ def cfc60(x, step):
     return filtfilt(b, a, x, padlen=12)
 
 
-def numbers(d, end=END):
-    r"""The derived numbers of a run until ``end`` (s) and its curves
+def numbers(d):
+    r"""The derived numbers of a run and its curves
 
     Parameters
     ----------
     d : dict
         Content of ``curves.json``.
-    end : float
-        Last time that counts.
 
     Returns
     -------
     values : dict
-        The keys of ``ROWS``; ``plastic_PART`` and ``kinetic_PART``. What the file does not have is missing.
+        The keys of ``ROWS`` and ``BUDGET``, some more that sentences of the page quote; ``plastic_PART`` and ``kinetic_PART``. What the file does not have is missing.
     curves : dict
         ``time`` (ms) and the curves of the figures.
     """
+    end = END
     t = np.arange(0, end + 1e-9, 1e-3)
     g = lambda p, side, k: curve(d['time'], pick(d['motion'], p)[side][k], t)
     total = sum(MASS.values())
@@ -118,6 +115,7 @@ def numbers(d, end=END):
             c['crush'], c['acc'] = np.maximum(u, 0.), a
     q['fall'], q['rebound'], q['rise'] = -U.min(), V.max() / 1e3, U[-1] - U.min()
     q['kinetic_mass'] = 0.5e-6 * total * V[-1] ** 2
+    q['kinetic_mass_mean'] = 0.5e-6 * total * float(np.mean(V[t >= end - 0.05 - 1e-9][::5] ** 2))
     f = cfc60(total * (np.gradient(V, t) + G), 1e-3) / 1e6
     q['force_balance'], c['force_balance'] = f.max(), f
     if 'contact' in d.get('force', {}):
@@ -127,10 +125,10 @@ def numbers(d, end=END):
         q['force_48'], q['force_58'] = f[96], f[116]
     e = {k: (np.array(v['time'], float), np.array(v['value'], float) / 1e6) for k, v in d['energies'].items()}
     at = lambda k, x=end: float(np.interp(x, *e[k]))
-    if end >= END:
-        for k, (_, abaqus, here) in FLIGHT.items():
-            q['flight_' + k] = sum(w * (at(n) - at(n, START)) for n, w in (abaqus if 'ALLCW' in e else here).items() if n in e)
-    late = np.arange(max(end - 0.05, 0.), end + 1e-9, 5e-3)
+    viscous = lambda x: sum(w * at(n, x) for n, w in (('ALLVD', 1), ('ALLPW', -1), ('ALLCW', -1)) if n in e)
+    q['start'], q['gravity'], q['viscous'], q['viscous_flight'] = at('ALLKE', 0.), at('ALLWK'), viscous(end), viscous(end) - viscous(START)
+    q['plastic_100'], q['plastic_flight'] = at('ALLPD', 0.1), at('ALLPD') - at('ALLPD', START)
+    late = np.arange(end - 0.05, end + 1e-9, 5e-3)
     q['internal'] = e['ALLIE'][1][e['ALLIE'][0] <= end + 1e-6].max()
     q['plastic'], q['rest'], q['kinetic'] = at('ALLPD'), at('ALLIE') - at('ALLPD'), at('ALLKE')
     q['kinetic_mean'], q['created'] = float(np.mean(np.interp(late, *e['ALLKE']))), at('ETOTAL') - at('ETOTAL', 0.)
@@ -142,58 +140,60 @@ def numbers(d, end=END):
             if s and n in s and not (k == 'plastic' and p == 'dummies'):
                 y = np.interp(late, s[n]['time'], np.array(s[n]['value'], float) / 1e6)
                 q['%s_%s' % (k, p)] = float(y[-1] if k == 'plastic' else y.mean())
-    c['kinetic_clips'] = np.interp(t, *[np.array(x, float) for x in (s['time'], s['value'])]) / 1e6 if (s := (pick(d.get('set_energies'), 'clips') or {}).get('ALLKE')) else None
-    return q, {k: v for k, v in c.items() if v is not None}
+                if (k, p) == ('plastic', 'struts'):
+                    q['plastic_struts_60'] = float(np.interp(0.06, s[n]['time'], np.array(s[n]['value'], float) / 1e6))
+    return q, c
 
 
-def twins(q, key):
-    r"""Difference of the first run and its twin at their common end, where it counts (module Notes), else ``None``"""
-    if not q.get('twin') or not (key.startswith(('crush', 'acc', 'force', 'plastic')) or key in ('fall', 'internal')) or key == 'crush_time':
-        return None
-    a, b = (q['common'][n].get(key) for n in (q['runs'][0], q['twin']))
-    return None if None in (a, b) else b - a
+def compare(here, there):
+    r"""Difference of the means of two pairs of equal runs (here less there), in percent of ``there``, the scatter and their ratio (module Notes)"""
+    d, scatter = float(np.mean(here) - np.mean(there)), max(abs(here[1] - here[0]), abs(there[1] - there[0]))
+    return dict(difference=d, percent=100 * d / abs(np.mean(there)), scatter=scatter, ratio=abs(d) / scatter if scatter else None)
 
 
-def verdict(value, double, single, others, twin=None):
-    r"""``scatter``, ``above`` or ``open`` (module Notes); ``None`` where a value is missing"""
-    if None in (value, double, single):
-        return None
-    if abs(value - double) <= max(abs(single - double), abs(twin or 0.)):
-        return 'scatter'
-    r = [double, single] + [x for x in others if x is not None]
-    return 'open' if min(r) <= value <= max(r) else 'above'
+def chance(n=1000000):
+    r"""Percentage of the cases in which ``ratio`` is above 1 although all four values are from one normal distribution"""
+    x = np.random.default_rng(0).normal(size=(4, n))
+    return 100 * float(np.mean(abs(x[0] + x[1] - x[2] - x[3]) / 2 > np.maximum(abs(x[0] - x[1]), abs(x[2] - x[3]))))
 
 
 def cost(path):
-    r"""Increments, seconds and version of the search from ``status.txt`` of ``run_drop.py``; only for a run from time 0 to its end"""
+    r"""Increments and seconds from ``status.txt`` of ``run_drop.py``; only for a run from time 0 to its end"""
     with open(path) as f:
         s = f.read()
     m = re.findall(r'^end: increment (\d+), time (\S+), (\d+) s', s, re.M)
     return dict(increments=int(m[-1][0]), seconds=int(m[-1][2])) if m and 'continues from' not in s else {}
 
 
-def derive(abaqus, runs, twin=None):
-    r"""Content of ``drop_5fr.json`` from lists of ``(name, path[, status])``"""
-    out = dict(end_ms=1e3 * END, abaqus=[n for n, *_ in abaqus], runs=[n for n, *_ in runs], twin=twin, values={}, common={}, cost={}, curves={}, last_ms={})
-    data = {}
-    for n, *p in abaqus + runs:
+def derive(abaqus, runs, twin, other=(), kept=None, seconds=None):
+    r"""Content of ``drop_5fr.json`` from lists of ``(name, path[, status])``; ``kept`` ``{name: values}`` and ``seconds`` ``{name: s}`` are taken as they are"""
+    out = dict(end_ms=1e3 * END, abaqus=[n for n, *_ in abaqus], runs=[n for n, *_ in runs], twin=twin, values=dict(kept or {}), curves={}, summary={},
+               cost={n: dict(seconds=int(s)) for n, s in (seconds or {}).items()})
+    for n, *p in [*abaqus, *runs, *other]:
         with open(p[0]) as f:
-            data[n] = json.load(f)
-        out['last_ms'][n] = round(1e3 * data[n]['time'][-1], 1)
-        if len(p) > 1:
-            out['cost'][n] = cost(p[1])
-    short = min(out['last_ms'][n] for n in out['runs']) / 1e3
-    out['common_ms'] = round(1e3 * short, 1)
-    for n, d in data.items():
-        if out['last_ms'][n] >= 1e3 * END - 1e-6:
-            q, c = numbers(d)
-            out['values'][n] = q
-        else:
-            c = numbers(d, out['last_ms'][n] / 1e3)[1]
+            d = json.load(f)
+        if d['time'][-1] < END - 1e-6:
+            raise SystemExit('%s ends at %g s, not at %g s' % (n, d['time'][-1], END))
+        out['values'][n], c = numbers(d)
         if n in out['abaqus'][:2] + out['runs']:
             out['curves'][n] = c
-        if short < END:
-            out['common'][n] = numbers(d, short)[0]
+        elif n in [x for x, *_ in other]:
+            out['curves'][n] = {k: c[k] for k in ('time', 'kinetic')}
+        if len(p) > 1:
+            out['cost'][n] = cost(p[1])
+    v, pairs = out['values'], dict(crashproof=(out['runs'][0], twin), abaqus=out['abaqus'][:2])
+    both = {k: [[v[n][k] for n in p] for p in pairs.values()] for k in v[twin] if all(k in v[n] for p in pairs.values() for n in p)}
+    for k, (a, b) in both.items():
+        for m, x in {**compare(a, b), 'crashproof': np.mean(a), 'abaqus': np.mean(b)}.items():
+            out['summary'].setdefault(m, {})[k] = x
+    # largest difference of the internal energies within a pair, at any time
+    for m, (a, b) in pairs.items():
+        x = abs(out['curves'][a]['internal'] - out['curves'][b]['internal'])
+        out['summary'].setdefault('apart', {}).update({m: x.max(), m + '_ms': float(out['curves'][a]['time'][x.argmax()])})
+    more = [v[n]['crush'] for n in out['abaqus'][2:] if n in v]
+    if more:
+        out['summary']['data_set'] = dict(crush=np.mean(more) - out['summary']['abaqus']['crush'])
+    out['summary']['rule'] = dict(chance=chance())
     five = lambda x: {k: five(v) for k, v in x.items()} if isinstance(x, dict) else [five(v) for v in x] if isinstance(x, (list, np.ndarray)) \
         else float('%.5g' % x) if isinstance(x, (float, np.floating)) else x
     return five(out)
@@ -209,65 +209,46 @@ def rst(head, rows, widths):
 
 def tables(q):
     r"""``{name: lines}`` of the tables of the page"""
-    ref, twin, *others = q['abaqus']
-    whole = [r for r in q['runs'] if r in q['values']]
-    v = q['values']
-    show = lambda x, n: '-' if x is None else ('%.*f' % (n, x)).replace('-0', '0' if abs(x) < 0.5 * 10 ** -n else '-0')
-    get = lambda n, k, src=v: src[n].get(k)
+    v, s, runs = q['values'], q['summary'], q['runs'] + q['abaqus'][:2]
+    name = dict(zip(q['abaqus'], ('Abaqus, double', 'Abaqus, single')))
+    show = lambda x, n: 'none' if x is None else ('%.*f' % (n, x)).replace('-0', '0' if abs(x) < 0.5 * 10 ** -n else '-0')
+    heads = lambda L: [name.get(n, 'crashproof, %s' % n.upper()) for n in L]
 
     def row(label, unit, n, k):
-        d = twins(q, k)
-        a, b, six = get(ref, k), get(twin, k), [get(x, k) for x in q['abaqus'] if get(x, k) is not None]
-        r = ['%s, %s' % (label, unit)]
-        for x in whole:
-            r += [show(get(x, k), n), '%+.*f' % (n, get(x, k) - a), WORDS[verdict(get(x, k), a, b, [get(y, k) for y in others], d)]]
-        return r[:2] + [show(a, n)] + r[2:4] + ['%+.*f' % (n, b - a), '-' if d is None else '%+.*f' % (n, d), '%s to %s' % (show(min(six), n), show(max(six), n))] + r[4:]
-    head = ['', 'crashproof (%s)' % whole[0], 'Abaqus, double', 'difference', 'verdict', 'round-off: Abaqus, single less double', 'round-off: crashproof, %s less %s' % (q['twin'], whole[0]), 'range of Abaqus']
-    for x in whole[1:]:
-        head += ['crashproof (%s)' % x, 'difference', 'verdict']
-    wide = [28, 11, 11, 11, 13, 11, 11, 16] + [11, 11, 13] * (len(whole) - 1)
-    out = {'whole': rst(head, [row(*ROWS[k], k) for k in ROWS], wide)}
-    out['parts'] = rst(head, [row(w + p.replace('_', ' '), 'J', n, '%s_%s' % (k, p)) for k, w, n in (('plastic', 'plastic work, ', 0), ('kinetic', 'kinetic energy, ', 1))
-                              for p in PARTS], wide)
-    names = whole + q['abaqus']
-    out['flight'] = rst([''] + ['crashproof (%s)' % r for r in whole] + ['Abaqus, %s' % n.replace('_', ', ') for n in q['abaqus']],
-                        [[FLIGHT[k][0] + ', J'] + ['%+.0f' % v[n]['flight_' + k] for n in names] for k in FLIGHT], [30] + [10] * len(names))
-    if q['common']:
-        c = q['common']
-        names = q['runs'] + [ref, twin]
-        keys = ['crush', 'fall', 'acc', 'force', 'internal', 'plastic', 'kinetic_mean', 'created'] + ['plastic_' + p for p in PARTS] + ['kinetic_' + p for p in PARTS]
-        label = lambda k: '%s, %s' % ROWS[k][:2] if k in ROWS else k.replace('plastic_', 'plastic work, ').replace('kinetic_', 'kinetic energy, ').replace('_', ' ') + ', J'
-        digits = lambda k: ROWS[k][2] if k in ROWS else 1 if k.startswith('kinetic') else 0
-        out['common'] = rst([''] + ['crashproof (%s)' % r for r in q['runs']] + ['Abaqus, double', 'Abaqus, single'],
-                            [[label(k)] + [show(c[n].get(k), digits(k)) for n in names] for k in keys], [40] + [15] * len(names))
+        r = s['ratio'][k]
+        data = [v[x][k] for x in q['abaqus'][2:] if k in v[x]]
+        both = lambda p: ' / '.join(show(v[x][k], n) for x in p)
+        return ['%s, %s' % (label, unit), both(pairs[0]), both(pairs[1])] + [show(v[x].get(k), n) for x in more] + ['%+.*f (%+.1f\u00a0%%)' % (n, s['difference'][k], s['percent'][k]), ('**%.1f**' if r > 1 else '%.1f') % r,
+                                                                                   ' to '.join(dict.fromkeys(show(f(data), n) for f in (min, max))) if data else 'not in the file']
+    pairs, more = ((q['runs'][0], q['twin']), q['abaqus'][:2]), [x for x in q['runs'][1:] if x != q['twin']]
+    head = ['', 'crashproof, %s / %s' % tuple(x.upper() for x in pairs[0]), 'Abaqus, double / single'] + heads(more) + ['difference of the means', 'difference / scatter', 'Abaqus, deck of the data set']
+    wide = [28, 17, 17] + [10] * len(more) + [16, 10, 12]
+    out = {'whole': rst(head, [row(*ROWS[k], k) for k in ROWS], wide), 'parts': rst(head, [row(p.replace('_', ' '), 'J', 0, 'plastic_' + p) for p in PARTS], wide)}
+    out['budget'] = rst([''] + heads(runs) + ['difference of the means'], [[w + ', J'] + [show(v[x][k], 0) for x in runs] + [('%+.0f' % s['difference'][k]).replace('-0', '0')] for k, w in BUDGET.items()],
+                        [34] + [12] * len(runs) + [14])
+    where = dict(gpu='one slice (1g.10gb) of an A100 GPU', cpu='8 threads', double='8 threads', single='8 threads')
+    known = [n for n in runs if q['cost'].get(n)]
+    out['cost'] = rst(['', 'processor', 'time, s'], [['%s%s' % (heads([n])[0], ', double precision' if n in q['runs'] else ' precision'), where.get(n, '-'), str(q['cost'][n]['seconds'])] for n in known], [40, 40, 20])
     return out
 
 
 def small():
-    r"""Tables of the small model: ``small_ring``, ``small_flight``, ``small_crush`` and ``small_ties`` from ``small_crush.json``"""
+    r"""Table ``small_ties`` of the small model and the numbers of the sentences about it, from ``small_crush.json``"""
     with open(SMALL) as f:
-        q = json.load(f)
-    order = lambda d: sorted(d, key=lambda n: (not n.startswith('as the reader'), n.startswith('Abaqus'), n))
-    code = lambda n: n if n.startswith('as the reader') else re.sub('^(Abaqus )?([^,]*)', lambda m: ('Abaqus, ' if m.group(1) else '') + '``%s``' % m.group(2), n)
-    out = {}
-    for k, n in (('ring', 2), ('flight', 3)):
-        t = [x[0] for x in next(iter(q[k].values()))]
-        out['small_' + k] = rst(['time, ms'] + ['%g' % x for x in t], [[code(o)] + ['%.*f' % (n, x[1]) for x in q[k][o]] for o in order(q[k])], [24] + [8] * len(t))
+        q = json.load(f)['ties']
     span = lambda L, k, n: ' to '.join(dict.fromkeys('%.*f' % (n, f(x[k] for x in L)) for f in (min, max)))
-    out['small_crush'] = rst(['', 'seeds', 'plastic work, columns, J', 'plastic work, clips, J', 'time of the stop, ms', 'rebound, m/s', 'energy to the contact, J'],
-                       [[code(o), str(len(L))] + [span(L, k, n) for k, n in (('plastic_columns', 0), ('plastic_clips', 0), ('stop', 1), ('rebound', 2), ('contact', 0))]
-                        for o in order(q['crush']) for L in [q['crush'][o]]], [24, 8, 18, 18, 16, 16, 16])
-    say = {'': 'as in the deck', 'ties=node': 'ties node to surface', 'skin=held': 'lower sheet held', 'skin=held contact=none': 'lower sheet held, no contact'}
-    who = {'former': 'crashproof, former ties', 'crashproof': 'crashproof', 'Abaqus': 'Abaqus'}
-    out['small_ties'] = rst(['', '', 'seeds', 'plastic work, clips, J', 'plastic work, columns, J', 'plastic work, all, J', 'rebound, m/s'],
-                       [[say[o], who[c], str(len(L))] + [span(L, k, n) for k, n in (('plastic_clips', 0), ('plastic_columns', 0), ('plastic', 0), ('rebound', 2))]
-                        for o in ('skin=held contact=none', 'skin=held', '', 'ties=node') for c in who if c in q['ties'][o] for L in [q['ties'][o][c]]], [24, 22, 8, 18, 18, 18, 14])
-    return out
+    say = {'': 'ties as in the deck', 'skin=held': 'the same, lower sheet held', 'ties=node': 'ties node to surface'}
+    table = rst(['', '', 'runs', 'plastic work, clips, J', 'plastic work, columns, J', 'plastic work, all, J', 'rebound, m/s'],
+                [[w, c, str(len(q[o][c]))] + [span(q[o][c], k, n) for k, n in (('plastic_clips', 0), ('plastic_columns', 0), ('plastic', 0), ('rebound', 2))]
+                 for o, w in say.items() for c in ('crashproof', 'Abaqus')], [26, 14, 8, 16, 18, 18, 14])
+    mean = lambda o, c, k: np.mean([x[k] for x in q[o][c]])
+    percent = {n: {k: float(100 * (mean(o, 'crashproof', k) / mean(o, 'Abaqus', k) - 1)) for k in ('plastic_clips', 'plastic_columns', 'plastic')} for o, n in (('', 'deck'), ('skin=held', 'held'), ('ties=node', 'node'))}
+    return {'small_ties': table}, percent
 
 
 def page(text, q):
     r"""The page with the tables of ``q`` and of the small model between its marks ``.. table NAME`` and ``.. end NAME``"""
-    for n, L in {**tables(q), **small()}.items():
+    for n, L in {**tables(q), **small()[0]}.items():
         text, k = re.subn(r'(\.\. table %s\n\n).*?(?=\.\. end %s\n)' % (n, n), lambda m: m.group(1) + '\n'.join(L) + '\n', text, flags=re.S)
         if k != 1:
             raise SystemExit('the page has %d places for the table %s' % (k, n))
@@ -275,53 +256,68 @@ def page(text, q):
 
 
 def figures(q, folder):
-    r"""``fuselage_drop_curves.png`` (motion, force and energies) and ``fuselage_drop_parts.png`` (differences of the parts against the scatter)"""
+    r"""``fuselage_drop_motion.png`` (crush, acceleration and ground force), ``fuselage_drop_plastic.png`` (the plastic work that is missing, in time and by parts) and
+    ``fuselage_drop_vibration.png`` (kinetic energy, with a run of Abaqus without bulk viscosity)"""
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
-    plt.rcParams.update({'font.size': 9, 'axes.spines.top': False, 'axes.spines.right': False, 'axes.edgecolor': '#666666', 'text.color': '#191919',
-                         'axes.labelcolor': '#666666', 'xtick.color': '#666666', 'ytick.color': '#666666', 'axes.grid': True, 'grid.color': '#e6e6e6', 'grid.linewidth': 0.6})
-    ref, twin = q['abaqus'][:2]
-    whole = [r for r in q['runs'] if r in q['values']]
-    look = {ref: dict(color='#191919', lw=2), twin: dict(color='#9c9c9c', lw=1.5)}
-    look.update({r: dict(color=c, lw=1.8) for r, c in zip(whole, ('#257de0', '#f47230', '#00b894'))})
-    label = {ref: 'Abaqus, double precision', twin: 'Abaqus, single precision', **{r: 'crashproof (%s)' % r for r in whole}}
-    fig, ax = plt.subplots(3, 2, figsize=(9.5, 8.4), sharex=True, constrained_layout=True)
-    for a, (k, title) in zip(ax.flat, (('crush', 'Crush, mm'), ('acc', 'Acceleration of the heavy plates, CFC 60, g'), ('force', 'Ground force, CFC 60, kN'),
-                                       ('plastic', 'Plastic work, kJ'), ('kinetic', 'Kinetic energy, J, logarithmic'), ('kinetic_clips', 'Kinetic energy of the clips, J, logarithmic'))):
-        for n in [twin, ref] + whole:
-            c = q['curves'][n]
-            if k in c:
-                a.plot(c['time'], np.array(c[k]) / (1e3 if k == 'plastic' else 1.), label=label[n], **look[n])
-        a.set_title(title, loc='left', fontsize=9.5, color='#191919')
-        if 'logar' in title:
-            a.set_yscale('log')
-        a.set_xlim(0, q['end_ms'])
-    for a in ax[-1]:
-        a.set_xlabel('time, ms')
-    h, names = ax[0, 0].get_legend_handles_labels()
-    fig.legend(h[::-1], names[::-1], loc='outside upper left', ncols=len(h), frameon=False)
+    ink, soft = '#191919', '#555555'
+    plt.rcParams.update({'font.size': 10, 'axes.spines.top': False, 'axes.spines.right': False, 'axes.edgecolor': soft, 'text.color': ink, 'axes.labelcolor': soft,
+                         'xtick.color': soft, 'ytick.color': soft, 'axes.grid': True, 'grid.color': '#e6e6e6', 'grid.linewidth': 0.6})
+    double, single = q['abaqus'][:2]
+    pair = [q['runs'][0], q['twin']]
+    runs = [single, double] + pair
+    look = {double: dict(color=ink, lw=2), single: dict(color='#9c9c9c', lw=2), pair[0]: dict(color='#257de0', lw=1.8), pair[1]: dict(color='#f47230', lw=1.8)}
+    label = {double: 'Abaqus, double', single: 'Abaqus, single', **{r: 'crashproof, %s' % r.upper() for r in pair}}
+    c = q['curves']
     os.makedirs(folder, exist_ok=True)
-    fig.savefig(os.path.join(folder, 'fuselage_drop_curves.png'), dpi=130)
-    plt.close(fig)
-    fig, ax = plt.subplots(1, 2, figsize=(9.5, 3.6), constrained_layout=True)
-    for a, k, title in zip(ax, ('plastic', 'kinetic'), ('Plastic work at 300 ms against Abaqus in double precision, %', 'Kinetic energy, mean of 250 to 300 ms, J')):
-        for i, p in enumerate(PARTS):
-            base = q['values'][ref]['%s_%s' % (k, p)]
-            f = (lambda x: 100 * (x / base - 1)) if k == 'plastic' else (lambda x: x)
-            six = [f(y) for n in q['abaqus'] if (y := q['values'][n].get('%s_%s' % (k, p))) is not None]
-            a.plot([min(six), max(six)], [i, i], color='#c9c9c9', lw=7, solid_capstyle='round', label='range of the runs of Abaqus' if i == 0 else None)
-            a.plot(f(base), i, 'o', color='#191919', ms=6, label=label[ref] if i == 0 else None)
-            for r in whole:
-                a.plot(f(q['values'][r]['%s_%s' % (k, p)]), i, 'D', color=look[r]['color'], ms=7, mec='white', mew=1, label=label[r] if i == 0 else None)
-        a.set_yticks(range(len(PARTS)), [p.replace('_', ' ') for p in PARTS])
-        a.invert_yaxis()
-        a.grid(axis='y', visible=False)
-        a.set_title(title, loc='left', fontsize=9.5, color='#191919')
-    h, names = ax[0].get_legend_handles_labels()
-    fig.legend(h, names, loc='outside lower left', ncols=len(h), frameon=False)
-    fig.savefig(os.path.join(folder, 'fuselage_drop_parts.png'), dpi=130)
-    plt.close(fig)
+
+    def save(fig, ax, name, columns=4):
+        h, n = ax.get_legend_handles_labels()
+        fig.legend(h, n, loc='outside upper left', ncols=columns, frameon=False)
+        fig.savefig(os.path.join(folder, 'fuselage_drop_%s.png' % name), dpi=130)
+        plt.close(fig)
+    title = lambda a, x: a.set_title(x, loc='left', fontsize=10.5, color=ink)
+
+    fig, ax = plt.subplots(3, 1, figsize=(8, 8.2), sharex=True, constrained_layout=True)
+    for a, (k, x) in zip(ax, (('crush', 'Crush, mm'), ('acc', 'Acceleration of the heavy plates, g'), ('force', 'Ground force, kN'))):
+        for n in runs:
+            a.plot(c[n]['time'], c[n][k], label=label[n], **look[n])
+        title(a, x)
+    top = 1.12 * ax[2].get_ylim()[1]
+    for x in (48, 58):
+        ax[2].axvline(x, color=soft, lw=1, ls=(0, (6, 4)), zorder=0)
+        ax[2].text(x + (1 if x > 50 else -1), top, '%d ms' % x, ha='left' if x > 50 else 'right', va='top', color=soft, fontsize=9)
+    ax[2].set(xlim=(0, 200), ylim=(None, top), xlabel='time, ms')
+    save(fig, ax[0], 'motion')
+
+    fig, ax = plt.subplots(1, 2, figsize=(10, 4.2), constrained_layout=True)
+    base = np.array(c[double]['plastic'])
+    ax[0].axhline(0, color=ink, lw=2, label=label[double])
+    for n in [single] + pair:
+        ax[0].plot(c[n]['time'], np.array(c[n]['plastic']) - base, label=label[n], **look[n])
+    title(ax[0], 'Plastic work less that of Abaqus in double precision, J')
+    ax[0].set(xlim=(0, q['end_ms']), xlabel='time, ms')
+    at = lambda n, p: q['values'][n]['plastic_' + p] - q['values'][double]['plastic_' + p]
+    for i, p in enumerate(PARTS):
+        for n, m in ((double, 'o'), (single, 'o'), (pair[0], 'D'), (pair[1], 'D')):
+            ax[1].plot(at(n, p), i, m, color=look[n]['color'], ms=8, mec='white', mew=1)
+    ax[1].set_yticks(range(len(PARTS)), [p.replace('_', ' ') for p in PARTS])
+    ax[1].invert_yaxis()
+    ax[1].grid(axis='y', visible=False)
+    title(ax[1], 'The same at 300 ms, by parts, J')
+    save(fig, ax[0], 'plastic')
+
+    fig, a = plt.subplots(figsize=(8, 4), constrained_layout=True)
+    a.plot(c['no_viscosity']['time'], c['no_viscosity']['kinetic'], color='#8a4fbf', lw=1.8, label='Abaqus without bulk viscosity')
+    for n in runs:
+        a.plot(c[n]['time'], c[n]['kinetic'], label=label[n], **look[n])
+    ticks = (300, 500, 1000, 2000)
+    a.set(yscale='log', xlim=(100, q['end_ms']), ylim=(250, 3000), xlabel='time, ms')
+    a.set_yticks(ticks, ['%d' % x for x in ticks])
+    a.minorticks_off()
+    title(a, 'Kinetic energy of the whole model, J (logarithmic)')
+    save(fig, a, 'vibration', 3)
 
 
 def main(argv=None):
@@ -331,25 +327,29 @@ def main(argv=None):
     p.add_argument('--abaqus', nargs='+', metavar='NAME=FILE', default=[])
     p.add_argument('--run', nargs='+', metavar='NAME=FILE[,STATUS]', default=[])
     p.add_argument('--twin', help='name of the run that is the first one again on another processor')
+    p.add_argument('--other', nargs='+', metavar='NAME=FILE', default=[], help='runs that only sentences and the last figure use')
+    p.add_argument('--keep', nargs='+', metavar='NAME', default=[], help='runs whose numbers stay as they are in the store')
+    p.add_argument('--seconds', nargs='+', metavar='NAME=S', default=[], help='times of runs of Abaqus')
     p.add_argument('--store', default=STORE)
     a = p.parse_args(argv)
+    q = {}
+    if os.path.exists(a.store):
+        with open(a.store) as f:
+            q = json.load(f)
     if a.what == 'derive':
         split = lambda L: [(x.split('=', 1)[0], *x.split('=', 1)[1].split(',')) for x in L]
-        if len(a.abaqus) < 2 or not a.run:
-            p.error('derive needs two runs of Abaqus or more and one of crashproof')
-        q = derive(split(a.abaqus), split(a.run), a.twin)
+        if len(a.abaqus) < 2 or a.twin not in [n for n, *_ in split(a.run)[1:]]:
+            p.error('derive needs two runs of Abaqus or more, and two of crashproof, the second named by --twin')
+        q = derive(split(a.abaqus), split(a.run), a.twin, split(a.other), {n: q['values'][n] for n in a.keep}, dict(split(a.seconds)))
         with open(a.store, 'w') as f:
             json.dump(q, f, separators=(',', ':'), sort_keys=True)
-        return 0
-    with open(a.store) as f:
-        q = json.load(f)
-    if a.what == 'figures':
+    elif a.what == 'figures':
         figures(q, a.folder)
-        return 0
-    with open(PAGE, encoding='utf-8') as f:
-        text = page(f.read(), q)
-    with open(PAGE, 'w', encoding='utf-8') as f:
-        f.write(text)
+    else:
+        with open(PAGE, encoding='utf-8') as f:
+            text = page(f.read(), q)
+        with open(PAGE, 'w', encoding='utf-8') as f:
+            f.write(text)
     return 0
 
 
