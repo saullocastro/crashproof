@@ -1196,6 +1196,10 @@ Constraints, walls, loads and contact
         (``tests/test_radioss_part_thick.py``)
       - nodal masses, thickness and contact stiffness equal to the bit to those without it, gap from 0.5; meaning after the Reference
         Guide, ``/PART``, not compared with a run of OpenRadioss
+    * - chained ties in the nodal time step
+      - three plates tied by hand in a chain, stiff springs on the upper one, five kinds of ties
+        (``tests/test_nodal_dt.py``)
+      - all stiffness arrives at nodes with a mass, to 1e-12; the largest stable increment is 1.09 to 2.5 times the rule, by bisection (before: increment zero)
     * - chained ties
       - secondary node tied to a segment whose nodes are tied themselves, both orders of the ties,
         torch and compiled; Abaqus ``*TIE`` and OpenRadioss ``/INTER/TYPE2`` decks; free edge as no

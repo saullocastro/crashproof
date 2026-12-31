@@ -370,3 +370,76 @@ def test_free_tied_plates_keep_their_energy(compiled):
         s.step()
     assert s.dt == pytest.approx(m.dt_factor * min(s.nodal_dt.dt_node, s.dt_elem), rel=1e-12)
     assert abs(s.E['ALLKE'] + s.E['ALLIE'] - e0) < 4e-3 * e0
+
+
+def _three_plates(off, k, last=()):
+    r"""Three plates of QEPH shells above each other at the distance ``off``, tied in a chain by hand with :func:`~crashproof.explicit.tie_groups.group_ties`;
+    stiff springs ``k`` on the nodes of the upper one. ``last``: arguments of the tie of the middle plate to the lower one"""
+    from test_tied import grid
+    from crashproof.explicit.model import CrashModel
+    from crashproof.explicit.plane_stress import ElasticPlaneStress
+    from crashproof.explicit.shell4 import ShellQEPH
+    from crashproof.explicit.tie_groups import group_ties
+    from crashproof.explicit.tied import TiedType2
+    mat = ElasticPlaneStress(210., 0.3, 7.85e-6)
+    X1, c1 = grid(0., 20., 4, 0., 20., 4, 0., 0)
+    X2, c2 = grid(3., 17., 4, 3., 17., 4, off, len(X1))
+    X3, c3 = grid(6., 14., 3, 6., 14., 3, 2. * off, len(X1) + len(X2))
+    X, a, b = np.vstack((X1, X2, X3)), len(X1), len(X1) + len(X2)
+    ties = [TiedType2(np.arange(a, b), c1, dsearch=off + 2., **dict(last)), TiedType2(np.arange(b, len(X)), c2, dsearch=off + 2.)]
+    m = CrashModel(X0=X, rot=np.ones(len(X), bool), blocks=[ShellQEPH(c, 1., mat, N=3) for c in (c1, c2, c3)],
+                   rigid=group_ties(ties, X)[0], contacts=[_Mirror(np.arange(b, len(X)), k)] if k else [], T=1e9, dt_nodal='interface')
+    m.v0 = 1e-6 * np.random.default_rng(1).uniform(-1., 1., X.shape)
+    return m
+
+
+def test_chained_ties_in_the_nodal_time_step():
+    r"""Chain of two ties: the stiffness of both upper plates arrives, in full, at nodes with a mass, and the run moves.
+
+    Before, all ties made one transfer, stiffness stayed at the massless nodes of the middle plate, and every increment was zero."""
+    m = _three_plates(1., 0.)
+    s = CrashSolver(m)
+    assert s.nodal_dt.kin.chain and s.nodal_dt.dt_node > 0.3 * s.dt_elem
+    k = s.nodal_dt.stiffness(s, [b.stable_dt() for b in m.blocks])
+    q = s.nodal_dt.kin.move(k, m.rigid)
+    assert float(q[25:].abs().max()) == 0. and float(q.sum()) == pytest.approx(float(k.sum()), rel=1e-12)
+    for _ in range(5):
+        s.step()
+    assert s.inc == 5 and s.t > 0.
+
+
+# Largest stable increment over the time step of the rule, by bisection to 3 % (400 increments each)
+CHAIN = [('near', 1., {}, 1.17), ('far', 3., {}, 1.086), ('free', 3., {'free_rotation': True}, 1.58),
+         ('pin', 3., {'free_rotation': True, 'face': 0.5}, 2.49), ('flag4', 3., {'spotflag': 4}, 1.61)]
+
+
+@pytest.mark.parametrize('case,off,last,margin', CHAIN, ids=[c[0] for c in CHAIN])
+def test_increment_of_chained_ties_is_stable(case, off, last, margin):
+    r"""With stiff springs at the nodes of the upper plate of a chain, runs from random velocities at 0.95 times the largest stable
+    increment of the table stay bounded and diverge at 1.1 times; every margin is above the safety factor 0.9"""
+    assert margin > 0.9
+    for f, ok in ((0.95, True), (1.1, False)):
+        s = CrashSolver(_three_plates(off, 100. * 210., last.items()))
+        assert 0. < s.nodal_dt.dt_node < 0.5 * s.dt_elem             # the springs govern
+        dt = f * margin * s.nodal_dt.dt_node
+        s.next_dt = lambda *a, **kw: dt
+        s.dt = s.dt_prev = dt
+        v = 0.
+        try:
+            for _ in range(400):
+                s.step()
+                v = float(s.v.abs().max())
+                if not v < 1e-3:                                    # 1000 times the initial velocity
+                    break
+        except Exception:                                           # singular shell of a diverged run
+            v = math.inf
+        assert (v < 1e-3) == ok, (f, v)
+
+
+def test_a_zero_increment_is_an_error():
+    r"""An increment of zero stops the run with a message that names the node; before, ``step`` returned without a step for ever"""
+    m = _three_plates(1., 0.)
+    s = CrashSolver(m)
+    s.mass[0] = 0.
+    with pytest.raises(RuntimeError, match=r'time increment is 0 .*node 0 '):
+        s.step()

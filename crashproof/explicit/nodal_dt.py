@@ -96,6 +96,16 @@ class KinematicNodes:
     normalised weights of the element; an eccentric one, which moves more than the nodes it follows,
     gives `c > 1`. The moment that a tie puts on a reference node is not followed further.
 
+    **Chains.** The main nodes of a tie may be secondary nodes of the next one
+    (:func:`~crashproof.explicit.tie_groups.group_ties`). The transfers are then made one after the other in the order of
+    ``model.rigid``, from the nodes farthest from the masses on, so that all the stiffness arrives at nodes with a mass; one transfer
+    for all ties left stiffness at nodes that have none, and the time step was zero. Along a path of ties with tied rotations the offsets add
+    up, `|u + \theta \times (d_1 + d_2)|^2 \le (1/m + (|d_1| + |d_2|)^2 / I)(\ldots)`, so `\kappa` is the sum over the
+    paths of `w\, k^c (|d_1| + |d_2|)^2`. Where a tie leaves the rotations of its secondary nodes free, the moment
+    `\kappa_s` stays there: `|a + b|^2 \le 2 |a|^2 + 2 |b|^2` separates the parts, `k^c_s` is doubled, and the main nodes that the node
+    hangs on respect `\Delta t \le \sqrt{2 / (2 \kappa_s / I_s)}` too. Sets of ties without a chain are
+    treated as before.
+
     This is a derivation from the lumped masses used here, not a statement of the Radioss manuals; it was
     not compared with OpenRadioss.
 
@@ -139,8 +149,17 @@ class KinematicNodes:
         share = [self._rbe3_shares(r) for r in rbe3]
         self.arm = arm
         self.moves = []
-        for src, dst, w in (([t.sec for t in ties], [t.seg for t in ties], [t.H2 for t in ties]),
-                            ([ix([r.ref]) for r in rbe3], [r.nodes[None] for r in rbe3], [x[0][None] for x in share])):
+        # one transfer for all ties; in a chain one for each run of ties whose main nodes no later tie of the run holds
+        stages = [[]]
+        for i in self.ties:
+            if stages[-1] and any(bool(torch.isin(rigid[i].sec, rigid[j].seg[rigid[j].H2 != 0.]).any()) for j in stages[-1]):
+                stages.append([])
+            stages[-1].append(i)
+        self.chain = len(stages) > 1
+        self.stages = stages + [None]                     # None: the RBE3
+        hung = [[rigid[i] for i in g] for g in stages]
+        for src, dst, w in [([t.sec for t in g], [t.seg for t in g], [self._weights(t) for t in g]) for g in hung] + [
+                ([ix([r.ref]) for r in rbe3], [r.nodes[None] for r in rbe3], [x[0][None] for x in share])]:
             if not src:
                 self.moves.append(None)
                 continue
@@ -159,13 +178,29 @@ class KinematicNodes:
             used += s.tolist() + to
         # moments of the offsets: ties (weights times squared offset), RBE3 (weights of the rotations)
         cat = lambda a: torch.cat([x.reshape(-1) for x in a]) if a else None
-        self.lever = [None, None]
-        if any(t.rotc for t in ties):
-            d2 = [torch.as_tensor(t.dist, dtype=dtype, device=dev)[:, None] ** 2 for t in ties]
-            self.lever[0] = cat([t.H2 * d * (t.rmask if t.rotc else 0.) for t, d in zip(ties, d2)]).to(dtype)
+        self.lever = [None] * len(self.moves)
+        for q, g in enumerate(hung):
+            if any(t.rotc for t in g):
+                d2 = [torch.as_tensor(t.dist, dtype=dtype, device=dev)[:, None] ** 2 for t in g]
+                self.lever[q] = cat([self._weights(t) * d * (t.rmask if t.rotc else 0.) for t, d in zip(g, d2)]).to(dtype)
         if any(bool((x[1] > 0).any()) for x in share):
-            self.lever[1] = cat([x[1] for x in share]).to(dtype)
+            self.lever[-1] = cat([x[1] for x in share]).to(dtype)
+        if self.chain:
+            # of each tie: weights of the rotations, distances, whether the rotation of the secondary node goes to the main nodes, arm that turns with it
+            self.turn = [(cat([self._weights(t) * (t.rmask if t.rotc else 0.) for t in g]).to(dtype),
+                          cat([torch.as_tensor(t.dist, dtype=dtype, device=dev) for t in g]),
+                          cat([torch.full_like(t.sec, t.rotc and not t.free_rotation, dtype=torch.bool) for t in g]),
+                          cat([t._arm.norm(dim=1) if t._arm is not None else torch.zeros(len(t.sec), dtype=dtype, device=dev) for t in g]).to(dtype))
+                         for g in hung]
         self.nodes = ix(sorted(set(used)))
+
+    def _weights(self, t):
+        r"""Weights (ns, k) of the stiffness of the secondary nodes of the tie ``t`` at its main nodes: those of the mass; in a chain with an
+        average, whose weights may be negative, `|H_j| \sum_k |H_k|`, which bounds `|\sum_j H_j u_j|^2`"""
+        if not self.chain or t.average is None:
+            return t.H2
+        w = t.H.abs()
+        return w * w.sum(1, keepdim=True)
 
     @staticmethod
     def _rbe3_shares(r):
@@ -208,7 +243,7 @@ class KinematicNodes:
     def _sent(self, q, mv, w, k, rigid):
         r"""``(on, c)``: the sources of the transfer ``q`` that are still tied, and the sums of ``w k`` at its targets"""
         src, s, slot, to, tab, _ = mv
-        on = torch.cat([rigid[i].tied for i in self.ties]) if q == 0 else torch.ones_like(src, dtype=torch.bool)
+        on = torch.cat([rigid[i].tied for i in self.stages[q]]) if self.stages[q] else torch.ones_like(src, dtype=torch.bool)
         c = w * torch.where(on[slot], k[s], torch.zeros_like(w))
         return on, torch.cat([c, c.new_zeros(1)])[tab].sum(1)               # slot -1 -> 0
 
@@ -232,6 +267,8 @@ class KinematicNodes:
         dK : (nb,) tensor or None
             `M \kappa / I` of the bodies (zero for rigid bodies), for :meth:`bodies`; ``None`` without RBE2.
         """
+        if self.chain:
+            return self._offsets_chain(kc, rigid, mass, Ir)
         rot = torch.zeros_like(kc)
         for q, mv in enumerate(self.moves):
             if mv is None:
@@ -249,6 +286,58 @@ class KinematicNodes:
                 dK[b] = ((kc[dep] * r2 + rot[dep]).sum() + rot[self.main[b]]) / g
         ok = Ir > 0
         return torch.where(ok, rot * mass / torch.where(ok, Ir, torch.ones_like(Ir)), torch.zeros_like(rot)), dK
+
+    def _offsets_chain(self, kc, rigid, mass, Ir):
+        r""":meth:`offsets` with chained ties, see "Chains" in the Notes of the class"""
+        z = torch.zeros_like(kc)
+        rot, one, more, rate = z.clone(), z.clone(), z.clone(), z.clone()        # sums of k a^2, k a, additional k, 2 kappa / I of free rotations
+        inv = lambda I: torch.where(I > 0, 1. / torch.where(I > 0, I, torch.ones_like(I)), torch.zeros_like(I))
+        for q, mv in enumerate(self.moves):
+            if mv is None:
+                continue
+            src, to = mv[0], mv[3]
+            if self.stages[q]:
+                wr, d, turns, arm = self.turn[q]
+                on = torch.cat([rigid[i].tied for i in self.stages[q]])
+                # rotations that stay at the secondary nodes: their moments are checked with the inertia there, and the two parts of the
+                # motion are separated by (a + b)^2 <= 2 a^2 + 2 b^2
+                own = on & ~turns & ((rot[src] > 0) | (arm > 0))
+                k2 = rot[src] + 2. * arm * one[src] + arm ** 2 * kc[src]
+                x = rate.clone()
+                x[src] = torch.where(own, torch.maximum(rate[src], 2. * k2 * inv(Ir[src])), rate[src])
+                rate = x
+                kc, more = kc.clone(), more.clone()
+                more[src] = torch.where(own, more[src] + kc[src], more[src])
+                kc[src] = torch.where(own, 2. * kc[src], kc[src])
+                # arms of a path add up: k (a + d)^2
+                s, slot = mv[1], mv[2]
+                go = (on & turns)[slot]
+                a1, a2 = torch.where(go, one[s], z[s]), torch.where(go, rot[s], z[s])
+                ds, ks = d[slot], torch.where(on[slot], kc[s], z[s])
+                gather = lambda c: torch.cat([c, c.new_zeros(1)])[mv[4]]
+                rot, one = rot.clone(), one.clone()
+                rot[to] = rot[to] + gather(wr * (ks * ds * ds + 2. * ds * a1 + a2)).sum(1)
+                one[to] = one[to] + gather(wr * (ks * ds + a1)).sum(1)
+                gone = on & turns
+                rot[src], one[src] = torch.where(gone, z[src], rot[src]), torch.where(gone, z[src], one[src])
+                rot[src], one[src] = torch.where(own, z[src], rot[src]), torch.where(own, z[src], one[src])
+                rate[to] = torch.maximum(rate[to], gather(torch.where(on[slot] & (mv[5] > 0), rate[s], z[s])).amax(1))
+                rate[src] = torch.where(on, z[src], rate[src])
+            elif self.lever[q] is not None:
+                rot[to] = rot[to] + self._sent(q, mv, self.lever[q], kc, rigid)[1]
+            for name in (0, 1):
+                f = (kc, more)[name]
+                on, c = self._sent(q, mv, mv[5], f, rigid)
+                f = f.clone()
+                f[src] = torch.where(on, z[src], f[src])
+                f[to] = f[to] + c
+                kc, more = (f, more) if name == 0 else (kc, f)
+        dK = None
+        if self.arm:
+            dK = torch.zeros_like(self.mass)
+            for b, dep, r2, g in self.arm:
+                dK[b] = ((kc[dep] * r2 + rot[dep]).sum() + rot[self.main[b]]) / g + self.mass[b] * rate[dep].max()
+        return rot * mass * inv(Ir) + more + mass * rate, dK
 
     def bodies(self, k, dK=None):
         r"""Time steps of the rigid bodies and RBE2 (``k`` after :meth:`move`)
@@ -482,7 +571,7 @@ class NodalTimeStep:
         float or None
             ``None`` for a node of a rigid body or an RBE2, whose stiffness is a sum over many nodes.
         """
-        if self.node < 0 or not bool(self.kin.check[self.node]):
+        if self.node < 0 or not self.dt_node > 0. or not bool(self.kin.check[self.node]):
             return None
         k = 2. * float(solver.mass[self.node]) / self.dt_node ** 2
         return min(sum(float(x.nodal_stiffness()[self.node]) for x in self._interfaces(solver)) / k, 1.) if k > 0 else None
