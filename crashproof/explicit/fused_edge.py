@@ -76,6 +76,12 @@ class FusedEdgeContact(EdgeContact):
                        [nptr, i32(order), torch.zeros(m, dtype=torch.int32, device=self.dev)],
                        torch.zeros(m, 11, **f64), torch.zeros(self.nn, **f64), load_ext('edge_' + ('cuda' if self.dev.type == 'cuda' else 'cpu')))
 
+    def _at_points(self, solver):
+        q = super()._at_points(solver)
+        if q is self._view and q is not None and q.loop is None and self.dev.type == 'cpu':
+            q.loop = load_ext('edge_cpu').follow
+        return q
+
     def _follow_increment(self, solver, dt):
         self._penalty.compiled = self.dev.type == 'cpu'
         super()._follow_increment(solver, dt)

@@ -259,6 +259,7 @@ class AtPoints:
     r"""A solver whose nodes stand at the contact points: ``X0``, ``u``, ``v`` of the nodes in use and an ``fcont`` of its own; all else is that of the solver"""
 
     restart_state = False           # made again after a restart
+    loop = None                     # compiled form of :meth:`follow` (csrc/fex_edge_cpu.cpp)
 
     def __init__(self, solver, points):
         self.real, self.points, self.used = solver, points, None
@@ -274,7 +275,10 @@ class AtPoints:
         r"""Take the motion of the solver at the points of ``nodes`` (int64), and of those of earlier calls"""
         if self.used is None or nodes is not self._last:
             self._last, self.used = nodes, nodes if self.used is None else torch.unique(torch.cat([self.used, nodes]))
-        n, s = self.used, self.real
+        n, s, p = self.used, self.real, self.points
+        if self.loop is not None:
+            self.loop(n, p.pos, p.host, p.w, [s.u.contiguous(), s.v.contiguous()], [self.u, self.v])
+            return self
         self.u[n], self.v[n] = self.points.values(s.u, n), self.points.values(s.v, n)
         return self
 

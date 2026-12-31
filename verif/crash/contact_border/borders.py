@@ -32,6 +32,26 @@ from probe import grid, lumped  # noqa: E402
 
 SPEED = 5000.
 GAP = 0.02
+#: deck ``edges`` in Abaqus/Explicit 2021: speed of the falling plate at the end, height of its border over the other one at the first force, place of this force (x, y)
+OBSERVED = dict(
+    T0=(-93, 0.002, [0.7, -0.0]),
+    T30=(-339, 0.07, [0.7, 0.25]),
+    T45=(-559, 0.149, [0.7, 0.35]),
+    T60=(-767, 0.253, [0.7, 0.43]),
+    T80=(-969, 0.415, [0.7, 0.49]),
+    B45=(-5000, None, None),
+    B80=(-1609, 0.83, [0.21, 0.49]),
+    C20=(-5000, None, None),
+    C40=(-5000, None, None),
+    C60=(-3481, 0.795, [0.11, 0.7]),
+    C80=(-2947, 1.002, [-0.09, 0.7]),
+    C100=(-2923, 1.002, [-0.29, 0.7]),
+    C130=(-2875, 1.002, [-0.53, 0.7]),
+    L30=(-5000, None, None),
+    L60=(-3500, 1.002, [-0.3, -0.35]),
+    L90=(-3381, 1.002, [-0.45, -0.5]),
+    L120=(-3352, 1.002, [-0.6, -0.65]),
+    X=(-135, 1.002, [2.0, 0.79]))
 
 
 class Scenes:
