@@ -8,7 +8,8 @@ Abaqus decks. Formulations (``PAIRS`` names what is compared with what):
 - ``hex_el``, ``hex_pl``: 46,656 ``/BRICK``, ``Isolid = 24``; ``hex1_pl``: ``Isolid = 1``
 - ``tet_pl``: 48,000 ``/TETRA4``, ``Itetra4 = 1000``; ``tet10_pl``: 6,000 ``/TETRA10``
 - ``laminate``: 10,000 shells of eight plies, ``/MAT/COMPSH`` (law 25), ``/PROP/SH_COMP``
-- ``contact7``, ``contact25``: ten sheets of 4,000 shells pressed together, self-contact of all with ``TYPE7`` or ``TYPE25``
+- ``contact7``, ``contact25``: five pairs of sheets of 4,000 shells, pressed together by constant forces, self-contact of all with ``TYPE7`` or ``TYPE25``
+  (not the pile of ten sheets of the Abaqus case: there crashproof creates energy with ``TYPE25``, see ``pile.py``)
 - ``ties``: two sheets of 20,000 shells, one tied on the other with its whole face (``TYPE2``, ``Spotflag = 4``)
 
 The start velocity differs from node to node (``/INIVEL/NODE``), a keyword that the reader of crashproof does not map: it stands in
@@ -122,13 +123,14 @@ def solids(name, kind, isolid, n, plastic, rate=.08):
     return d, ()
 
 
-def contact(name, typ, layers=10):
-    d = RadDeck(name, alu(True))
+def contact(name, typ, pairs=5, stack=0, nx=80, ny=50, force=.01):
+    r"""``pairs`` pairs of sheets that constant nodal forces (kN) press together, or one ``stack`` of sheets thrown at each other (``pile.py``)"""
+    d, layers = RadDeck(name, alu(True)), stack or 2 * pairs
     for k in range(layers):
-        X, conn = abq.sheet(80, 50, 5., 1.7 * k)
+        X, conn = abq.sheet(nx, ny, 5., 1.7 * k if stack else 20. * (k // 2) + 1.7 * (k % 2))
         X[:, :2] += np.array([2.1, 1.3]) * (k % 2)
         V = np.zeros_like(X)
-        V[:, 2] = 4. * (1 - 2. * k / (layers - 1))
+        V[:, 2] = 4. * (1 - 2. * k / (layers - 1)) if stack else .5 - k % 2
         d.add('SHELL', X, conn, shell_prop(24), V)
     ids = i10(*range(1, layers + 1))
     tail = ['/SURF/PART/1', 'all', ids]
@@ -138,6 +140,10 @@ def contact(name, typ, layers=10):
     else:
         tail += ['/INTER/TYPE25/1', 'contact', i10(1, 0, 4, 0, 1, 0) + ' ' * 10 + i10(0, 0, 0), i10(0) + ' ' * 10 + f20(0., 0., 0., 0.), f20(0., 0.) + i10(0, 0) + f20(0., 0.),
                  f20(1., 0., 0., 0., 0.), ' ' * 7 + '000' + ' ' * 10 + i10(0, 0) + f20(0.) + i10(0) + ' ' * 10 + f20(0.), i10(0, 0) + f20(0.) + ' ' * 10 + i10(0) + f20(0.) + ' ' * 10 + i10(0)]
+    if not stack:
+        tail += ['/FUNCT/1', 'one', f20(0., 1.), f20(1e3, 1.)]
+        for g, sign in ((2, 1.), (3, -1.)):
+            tail += ['/GRNOD/PART/%d' % g, 'side', i10(*range(g - 1, layers + 1, 2)), '/CLOAD/%d' % g, 'press', i10(1) + '%10s' % 'Z' + i10(0, 0, g, 0) + f20(1., sign * force)]
     return d, tail
 
 
