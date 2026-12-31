@@ -20,7 +20,11 @@ Units: s, mm, kg; written are J, kN, m/s, g. All runs get the same rules, on out
 - means over the nodes of a part, times its mass (that of the shells of our deck, for all runs), give the motion of the centre of mass;
 - crush: way of the heavy plates that stand for the occupants, less the 35 mm to the first contact;
 - acceleration: derivative of the mean velocity; ground force: the contact force on the ground, and from the balance of momentum. Both have the filter
-  CFC 60 of SAE J211 (Butterworth, two poles, forwards and backwards, -3 dB at 100 Hz). The times 48 and 58 ms were chosen after a look at the curves;
+  CFC 60 of SAE J211 (Butterworth, two poles, forwards and backwards, -3 dB at 100 Hz);
+- first plateau and minimum of the ground force (``first_drop``): from the time when the filtered force first exceeds half of its peak to the time of the peak, the two
+  values between which it falls most. Each run has its own times. The rule names no time, but it was written when the curves were known;
+- ``summary['force_apart']``: largest difference, at any time, between the mean curves of the two pairs (with its time, its percentage of the mean of Abaqus then, and the
+  difference within each pair at that time), and the largest difference within a pair at any time;
 - ``created``: change of the sum of all energies, with the terms that each code has;
 - ``rest``: ``ALLIE`` less ``ALLPD``. Abaqus splits it in elastic and artificial energy, crashproof has all of it in one;
 - ``viscous``: ``ALLVD`` less the work of the penalties of contact and ties, ``ALLPW`` and ``ALLCW``: the codes book the damping of the contact in different
@@ -53,7 +57,7 @@ ROWS = {
     'crush_right': ('largest crush, right half', 'mm', 1),
     'acc': ('peak acceleration of the heavy plates', 'g', 2),
     'force': ('peak ground force', 'kN', 1), 'force_balance': ('the same from the balance of momentum', 'kN', 1),
-    'force_48': ('ground force at 48 ms', 'kN', 1), 'force_58': ('ground force at 58 ms', 'kN', 1),
+    'force_first': ('ground force, top of the first plateau', 'kN', 1), 'force_low': ('ground force, minimum between plateau and peak', 'kN', 1),
     'rebound': ('largest velocity upwards, centre of mass', 'm/s', 2), 'rise': ('rise after the lowest point, centre of mass', 'mm', 0),
     'plastic': ('plastic work at the end', 'J', 0), 'kinetic_mean': ('kinetic energy, mean of the last 50 ms', 'J', 0),
     'created': ('energy created', 'J', 0)}
@@ -83,6 +87,26 @@ def cfc60(x, step):
     from scipy.signal import butter, filtfilt
     b, a = butter(2, 1.65 * 60 * 2 * step / (np.sqrt(2) - 1) ** 0.25)
     return filtfilt(b, a, x, padlen=12)
+
+
+def first_drop(f):
+    r"""Indices ``i < j`` of the first plateau and of the minimum after it: the largest fall ``f[i] - f[j]`` between the first value above half of the peak and the peak"""
+    top = int(np.argmax(f))
+    a = int(np.argmax(f > 0.5 * f[top]))
+    x = f[a:top + 1]
+    j = int(np.argmax(np.maximum.accumulate(x) - x))
+    return a + int(np.argmax(x[:j + 1])), a + j
+
+
+def force_apart(c, here, there):
+    r"""Largest difference between the mean filtered ground forces of two pairs of runs, and within the pairs (module Notes)"""
+    t, f = c[here[0]]['time'], {n: np.asarray(c[n]['force']) for n in (*here, *there)}
+    mean, inside = [(f[a] + f[b]) / 2 for a, b in (here, there)], [abs(f[a] - f[b]) for a, b in (here, there)]
+    i = int(np.argmax(abs(mean[0] - mean[1])))
+    out = dict(difference=mean[0][i] - mean[1][i], ms=float(t[i]), percent=100 * (mean[0][i] / mean[1][i] - 1))
+    for n, x in zip(('crashproof', 'abaqus'), inside):
+        out.update({n + '_then': x[i], n: x.max(), n + '_ms': float(t[x.argmax()])})
+    return out
 
 
 def numbers(d):
@@ -122,7 +146,8 @@ def numbers(d):
         h = np.arange(0, end + 1e-9, 5e-4)
         f = cfc60(curve(d['force']['contact']['time'], d['force']['contact']['value'], h), 5e-4) / 1e6
         q['force'], c['force'] = f.max(), f[::2]
-        q['force_48'], q['force_58'] = f[96], f[116]
+        i, j = first_drop(f)
+        q['force_first'], q['force_first_ms'], q['force_low'], q['force_low_ms'] = f[i], 1e3 * h[i], f[j], 1e3 * h[j]
     e = {k: (np.array(v['time'], float), np.array(v['value'], float) / 1e6) for k, v in d['energies'].items()}
     at = lambda k, x=end: float(np.interp(x, *e[k]))
     viscous = lambda x: sum(w * at(n, x) for n, w in (('ALLVD', 1), ('ALLPW', -1), ('ALLCW', -1)) if n in e)
@@ -190,6 +215,7 @@ def derive(abaqus, runs, twin, other=(), kept=None, seconds=None):
     for m, (a, b) in pairs.items():
         x = abs(out['curves'][a]['internal'] - out['curves'][b]['internal'])
         out['summary'].setdefault('apart', {}).update({m: x.max(), m + '_ms': float(out['curves'][a]['time'][x.argmax()])})
+    out['summary']['force_apart'] = force_apart(out['curves'], *pairs.values())
     more = [v[n]['crush'] for n in out['abaqus'][2:] if n in v]
     if more:
         out['summary']['data_set'] = dict(crush=np.mean(more) - out['summary']['abaqus']['crush'])
@@ -284,10 +310,12 @@ def figures(q, folder):
         for n in runs:
             a.plot(c[n]['time'], c[n][k], label=label[n], **look[n])
         title(a, x)
-    top = 1.12 * ax[2].get_ylim()[1]
-    for x in (48, 58):
-        ax[2].axvline(x, color=soft, lw=1, ls=(0, (6, 4)), zorder=0)
-        ax[2].text(x + (1 if x > 50 else -1), top, '%d ms' % x, ha='left' if x > 50 else 'right', va='top', color=soft, fontsize=9)
+    for n in runs:                                                                 # first plateau and minimum of each run
+        for k in ('first', 'low'):
+            ax[2].plot(q['values'][n]['force_%s_ms' % k], q['values'][n]['force_' + k], 'o', color=look[n]['color'], ms=7, mec='white', mew=1, zorder=5)
+    x, top = q['summary']['force_apart']['ms'], 1.12 * ax[2].get_ylim()[1]
+    ax[2].axvline(x, color=soft, lw=1, ls=(0, (6, 4)), zorder=0)
+    ax[2].text(x - 1, top, 'largest difference, %.0f ms' % x, ha='right', va='top', color=soft, fontsize=9)
     ax[2].set(xlim=(0, 200), ylim=(None, top), xlabel='time, ms')
     save(fig, ax[0], 'motion')
 
@@ -340,7 +368,8 @@ def main(argv=None):
         split = lambda L: [(x.split('=', 1)[0], *x.split('=', 1)[1].split(',')) for x in L]
         if len(a.abaqus) < 2 or a.twin not in [n for n, *_ in split(a.run)[1:]]:
             p.error('derive needs two runs of Abaqus or more, and two of crashproof, the second named by --twin')
-        q = derive(split(a.abaqus), split(a.run), a.twin, split(a.other), {n: q['values'][n] for n in a.keep}, dict(split(a.seconds)))
+        kept = {n: {k: x for k, x in q['values'][n].items() if k not in ('force_48', 'force_58')} for n in a.keep}       # numbers of a former rule
+        q = derive(split(a.abaqus), split(a.run), a.twin, split(a.other), kept, dict(split(a.seconds)))
         with open(a.store, 'w') as f:
             json.dump(q, f, separators=(',', ':'), sort_keys=True)
     elif a.what == 'figures':

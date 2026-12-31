@@ -7,8 +7,8 @@ without friction, gravity, 300 ms. The reference is Abaqus/Explicit 2021 with th
 
 **What agrees:** crush within 1.0 %, peak acceleration, peak ground force, rebound, and the vibration that is left after the impact.
 
-**What does not:** crashproof takes 1.8 % less plastic work, and shares it differently between the parts, most of all the floor beams (21 % less) and the long beams (21 % more). The ground force
-differs by 13 % around 50 ms. Abaqus creates 313 J of energy and crashproof 1 J. The causes are not known, except for part of the last.
+**What does not:** crashproof takes 1.8 % less plastic work, and shares it differently between the parts, most of all the floor beams (21 % less) and the long beams (21 % more). Between its first
+plateau and its peak the ground force falls to 98 kN, in Abaqus to 139 kN; the largest difference of the curves is 42 kN (30 %), at 61 ms. Abaqus creates 313 J of energy and crashproof 1 J. The causes are not known, except for part of the last.
 
 
 The measure: equal runs
@@ -75,17 +75,17 @@ Motion, force and energy
       - -0.3 (-0.1 %)
       - 0.0
       - 265.6 to 266.7
-    * - ground force at 48 ms, kN
-      - 145.8 / 148.2
-      - 131.6 / 128.2
-      - +17.1 (+13.2 %)
-      - **5.0**
+    * - ground force, top of the first plateau, kN
+      - 156.5 / 160.3
+      - 146.2 / 150.7
+      - +10.0 (+6.7 %)
+      - **2.2**
       - not in the file
-    * - ground force at 58 ms, kN
-      - 126.4 / 122.2
-      - 143.1 / 143.7
-      - -19.1 (-13.3 %)
-      - **4.5**
+    * - ground force, minimum between plateau and peak, kN
+      - 99.7 / 96.6
+      - 137.6 / 140.2
+      - -40.8 (-29.4 %)
+      - **13.3**
       - not in the file
     * - largest velocity upwards, centre of mass, m/s
       - 1.58 / 1.66
@@ -125,13 +125,18 @@ Force and acceleration are filtered with CFC 60; the rules are in the notes of `
 .. figure:: figures/fuselage_drop_motion.png
     :width: 100%
 
-    Crush, acceleration and ground force follow Abaqus; the ground force differs around 50 to 60 ms.
+    Crush, acceleration and ground force follow Abaqus; the ground force falls much further before the peak. Points: first plateau and minimum of each run.
 
 **Crush and acceleration agree.** The largest crush is 5 mm larger than in Abaqus, 1.2 times the scatter. The deck of the data set gives 11 mm less than ours.
 
-**The ground force differs around 50 ms.** Its peak agrees, but at 48 ms it is 13 % higher and at 58 ms 13 % lower, 4.5 to 5 times the scatter. The two times were chosen after a look at the curves.
-Two earlier versions of crashproof (below) show the same. The struts also fold earlier: at 60 ms they have taken 2504 and 2727 J of plastic work in crashproof, 1543 and 1418 J in Abaqus. At the end they agree.
-Why they start earlier is not explained.
+**The ground force falls too far before its peak.** Two values are compared by a rule that names no time: from the time when the filtered force first exceeds half of its peak to the peak, the two
+between which it falls most, each run at its own times. The first, the top of the plateau, is 7 % higher than in Abaqus, 2.2 times the scatter. The second, the minimum, is 98 kN against 139 kN, 29 % lower and 13 times the scatter. All runs have it
+within 60 to 60.5 ms. The rule was written when the curves were known.
+
+The largest difference of the mean curves at any time is 42 kN, 30 % of the force in Abaqus, at 61 ms. The two runs of a program differ by 4 kN or less at that time, and by up to 26 kN in crashproof (at 67 ms) and 28 kN in Abaqus (at 81 ms).
+
+Two earlier versions of crashproof (below) show the same: their minima are 92 and 108 kN. The struts also fold earlier: at 60 ms they have taken 2504 and 2727 J of plastic work in crashproof, 1543 and 1418 J in Abaqus, and 2085 and 2047 J in Abaqus
+with the deck of the data set. At the end they agree. Why they start earlier is not explained.
 
 
 Plastic work
@@ -417,8 +422,26 @@ The decks and the outputs of Abaqus are not in the repository.
 .. number 1.8 = summary percent plastic
 .. number 21 = summary percent plastic_floor_beams
 .. number 21 = summary percent plastic_long_beams
-.. number 13 = summary percent force_48
-.. number 13 = summary percent force_58
+.. number 7 = summary percent force_first
+.. number 2.2 = summary ratio force_first
+.. number 98 = summary crashproof force_low
+.. number 139 = summary abaqus force_low
+.. number 29 = summary percent force_low
+.. number 13 = summary ratio force_low
+.. number 60 = values double force_low_ms
+.. number 60 = values single force_low_ms
+.. number 60.5 = values gpu force_low_ms
+.. number 60.5 = values cpu force_low_ms
+.. number 42 = summary force_apart difference
+.. number 30 = summary force_apart percent
+.. number 61 = summary force_apart ms
+.. number 4 = summary force_apart abaqus_then
+.. number 26 = summary force_apart crashproof
+.. number 67 = summary force_apart crashproof_ms
+.. number 28 = summary force_apart abaqus
+.. number 81 = summary force_apart abaqus_ms
+.. number 92 = values pinned force_low
+.. number 108 = values stiffness force_low
 .. number 313 = values double created
 .. number 361 = values single created
 .. number 1 = values gpu created
@@ -432,13 +455,13 @@ The decks and the outputs of Abaqus are not in the repository.
 .. number 1.6 = summary ratio crush_left
 .. number 1.6 = summary ratio plastic_long_beams
 .. number 5 = summary difference crush
-.. number 5 = summary ratio force_48
-.. number 4.5 = summary ratio force_58
 .. number 11 = summary data_set crush
 .. number 2504 = values gpu plastic_struts_60
 .. number 2727 = values cpu plastic_struts_60
 .. number 1543 = values double plastic_struts_60
 .. number 1418 = values single plastic_struts_60
+.. number 2085 = values dataset_double plastic_struts_60
+.. number 2047 = values dataset plastic_struts_60
 .. number 918 = summary difference plastic
 .. number 15 = summary ratio plastic
 .. number 955 = summary difference plastic_100
@@ -471,6 +494,6 @@ The decks and the outputs of Abaqus are not in the repository.
 .. number 3.6 = small deck plastic_clips
 .. number 0.7 = small deck plastic
 .. number 0.8 = small held plastic_clips
-.. constant 9.14 152,161 300 2021 48 58 60 50 80 90 100 150 106 1e-6
+.. constant 9.14 152,161 300 2021 60 50 80 90 100 150 106 1e-6
 .. within crush_right fall acc force force_balance rebound rise kinetic_mean viscous_flight plastic_skin plastic_stiffeners plastic_struts kinetic_skin kinetic_stiffeners kinetic_clips kinetic_frames kinetic_floor_beams kinetic_struts kinetic_long_beams
-.. above force_48 force_58 plastic plastic_100 plastic_floor_beams plastic_clips plastic_frames plastic_long_beams plastic_struts_60 created viscous
+.. above force_first force_low plastic plastic_100 plastic_floor_beams plastic_clips plastic_frames plastic_long_beams plastic_struts_60 created viscous

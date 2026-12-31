@@ -77,6 +77,10 @@ def test_summary_is_that_of_the_values(stored):
         assert s['difference'][k] == pytest.approx((g + c - d - o) / 2, abs=tol)
         assert s['scatter'][k] == pytest.approx(max(abs(g - c), abs(d - o)), abs=tol)
         assert s['ratio'][k] == pytest.approx(abs(s['difference'][k]) / s['scatter'][k], rel=1e-3)
+    c, a = stored['curves'], s['force_apart']                                                        # largest difference of the force, from the curves of the figure
+    f = {n: np.array(c[n]['force']) for n in ('gpu', 'cpu', 'double', 'single')}
+    x = (f['gpu'] + f['cpu'] - f['double'] - f['single']) / 2
+    assert abs(x).max() == pytest.approx(abs(a['difference']), abs=0.01) and c['gpu']['time'][abs(x).argmax()] == pytest.approx(a['ms'])
     for n in ('gpu', 'cpu', 'double', 'single', 'no_viscosity'):                                    # the budget of the page is closed
         x = v[n]
         assert x['start'] + x['gravity'] + x['created'] == pytest.approx(x['plastic'] + x['rest'] + x['viscous'] + x['kinetic'], abs=3)
@@ -106,6 +110,18 @@ def test_rules_on_a_constant_deceleration():
     assert q['force'] == pytest.approx(total * (a + 9810.) / 1e6) and q['force_balance'] == pytest.approx(q['force'], rel=1e-6)
     assert q['kinetic'] == pytest.approx(q['kinetic_mass']) and q['created'] == pytest.approx(3.)
     assert q['rest'] == pytest.approx(q['plastic'])
+
+
+def test_first_plateau_and_minimum_of_the_force():
+    r"""The fall between the two humps is found, not the larger one before half of the peak nor the one after the peak; the largest difference of two pairs by hand"""
+    t = np.arange(121.)
+    f = np.interp(t, [0, 10, 20, 40, 50, 60, 80, 100, 120], [0, 90, 10, 140, 130, 150, 100, 200, 0])
+    assert drop_5fr.first_drop(f) == (60, 80)
+    low = f - 30. * np.exp(-((t - 70.) / 3.) ** 2)
+    c = {n: dict(time=t, force=x) for n, x in dict(a=low + 1., b=low - 1., c=f, d=f + 4. * (t == 5.)).items()}
+    q = drop_5fr.force_apart(c, 'ab', 'cd')
+    assert q['difference'] == pytest.approx(-30.) and q['ms'] == 70. and q['percent'] == pytest.approx(-100 * 30. / 125.)
+    assert (q['crashproof_then'], q['abaqus_then'], q['abaqus'], q['abaqus_ms']) == pytest.approx((2., 0., 4., 5.))
 
 
 def test_comparison_of_two_pairs():

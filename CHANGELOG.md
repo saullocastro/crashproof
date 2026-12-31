@@ -270,6 +270,8 @@ take the section "Unreleased".
   of its largest nodal force from the torch block. Other exponents are not concerned; decks of Radioss read n = 0 as 1.
 - **The page of the fuselage drop test is written anew from runs with the repaired ties and contact law** (`doc/source/fuselage_drop.rst`): two runs of 300 ms in crashproof, on a GPU and on a CPU, beside Abaqus in double and single precision.
   Crush, peak force and the vibration after the impact agree now; the plastic work is 1.8 % too low, 15 times the scatter between equal runs, and the cause is not known. `drop_5fr.py` compares the means of two pairs of equal runs.
+  The ground force is compared at its first plateau (7 % higher) and at the minimum before its peak (98 against 139 kN, 29 % lower), by a rule without a chosen time, and the largest difference of the curves is named (42 kN at 61 ms). The page compared
+  it at 48 and 58 ms (+13 %, -13 %) and missed the largest difference.
 - **`set_step_bound` failed with an `AttributeError` for a solid whose material has a failure model** (`FailureMaterial`). The wrapped material now decides, as the documentation says.
 - **Decomposed runs with the contact stiffness that follows the increment (`istf=8`, `increment_penalty`: every Abaqus deck with general contact) were wrong.** A process knew only
   its own elements and pairs: the frequency of the elements counted as zero, which made the contact up to three times too stiff, and pairs of other processes at a node were not counted in
