@@ -29,7 +29,7 @@ import numpy as np
 import torch
 
 from crashproof.explicit.contact import (_TINY, Surface, Type25, _Interface, _Pass,  # noqa: F401
-                                       _scatter_first_min, _unique_nodes, box_candidates,
+                                       _scatter_first_min, _unique_nodes, edge_candidates,
                                        closest_points_edges, in_front)
 from crashproof.explicit.model import quad_segments
 from crashproof.radioss import _card, _layout
@@ -732,7 +732,7 @@ class Type11(_Interface):
         xm = x[p.main]
         blo = xm.min(1).values - inf - half
         bhi = xm.max(1).values + inf + half
-        ip, jm = box_candidates(0.5 * (xa + xb), blo, bhi)
+        ip, jm = edge_candidates(xa, xb, blo, bhi, half)
         sb_lo = torch.minimum(xa, xb)[ip]
         sb_hi = torch.maximum(xa, xb)[ip]
         ok = ((sb_lo <= bhi[jm] - half) & (sb_hi >= blo[jm] + half)).all(1)

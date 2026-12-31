@@ -155,6 +155,13 @@ def _contract(eq, w, x):
 #: results do not depend on it)
 CHUNK = 1 << 18
 
+#: largest number of pairs tested at once in the broad phase (:func:`box_candidates`); the results do not depend on it
+PAIRS = 1 << 21
+#: a box of more cells than this, and than 1/16 of the number of points, is compared with all points by :func:`box_candidates`
+MANY = 64
+#: ratio of the lengths of two classes of edges in :func:`edge_candidates`
+LONG = 8.
+
 
 def _chunked(fn, *args):
     r"""``fn`` over chunks of :data:`CHUNK` rows of its tensor arguments, outputs concatenated"""
@@ -354,6 +361,27 @@ def closest_points_edges(a, b, c, d):
 # ------------------------------------------------------------------------------------------------
 # broad phase and deterministic sums
 # ------------------------------------------------------------------------------------------------
+def _in_boxes(pts, blo, bhi, box):
+    r"""Pairs of every point with the few boxes ``box`` that contain it, in chunks of :data:`PAIRS` tests"""
+    k, step = len(box), max(PAIRS // max(len(box), 1), 1)
+    out = []
+    for i in range(0, len(pts), step):
+        p = pts[i:i + step, None]
+        q = torch.nonzero(((p >= blo[box]) & (p <= bhi[box])).all(-1)) if k else pts.new_zeros((0, 2), dtype=torch.long)
+        out.append((q[:, 0] + i, box[q[:, 1]]))
+    return torch.cat([x for x, _ in out]), torch.cat([x for _, x in out])
+
+
+def _ranked(cells, *others):
+    r"""Numbers of the values of ``cells`` among the different ones, those of ``others`` (-1: not there), and how many there are"""
+    u, r = torch.unique(cells, return_inverse=True)
+    out = [r]
+    for x in others:
+        k = torch.searchsorted(u, x.contiguous()).clamp_max(len(u) - 1)
+        out.append(torch.where(u[k] == x, k, -1))
+    return out, len(u)
+
+
 def box_candidates(pts, blo, bhi, cell=None):
     r"""Pairs (point, box) with the point inside the box, by sorted spatial hashing
 
@@ -364,8 +392,7 @@ def box_candidates(pts, blo, bhi, cell=None):
     blo, bhi : (nb, 3) tensors
         Lower and upper corners of the boxes (already inflated by the search distance).
     cell : float, optional
-        Cell size. Default: the median of the largest box extents, at least ``1/1024`` of the
-        extent of the whole set (bounds the number of cells per box).
+        Cell size. Default: the median of the largest box extents.
 
     Returns
     -------
@@ -375,13 +402,20 @@ def box_candidates(pts, blo, bhi, cell=None):
     Notes
     -----
     Uniform grid of cell size ``h`` with integer cell coordinates relative to the lower corner of
-    the set and the linear key ``(ix ny + iy) nz + iz`` (exact, no hash collisions). Every box
+    the set and the linear key ``(ix ny + iy) nz + iz`` (exact, no hash collisions; where the
+    product of the three numbers of cells is too large for an integer, the numbers of the cells
+    in use replace them). Every box
     lists the cells it overlaps (``prod(i1 - i0 + 1)`` entries, enumerated with
     ``repeat_interleave``); the (key, box) list is sorted with a stable sort, so that the boxes of
     one cell stay in increasing order; every point finds the range of its cell with two
     ``searchsorted`` calls. The candidates are then filtered with the exact point-in-box test.
     The result does not depend on thread scheduling: the same pairs in the same order on CPU and
     GPU.
+
+    The few boxes that overlap very many cells (:data:`MANY`) are not in the grid: they are compared with
+    every point, as in the search on CUDA. Where they are not a few, the cells are made larger. The memory thus grows with the points, boxes and pairs, not with the extent of the model: one node far away
+    or one very large segment does not matter. Points and boxes with a coordinate that is not a number, and points
+    at infinity, are in no pair.
     """
     dev = pts.device
     e = torch.zeros(0, dtype=torch.long, device=dev)
@@ -390,38 +424,134 @@ def box_candidates(pts, blo, bhi, cell=None):
     lo = torch.minimum(pts.min(0).values, blo.min(0).values)
     hi = torch.maximum(pts.max(0).values, bhi.max(0).values)
     span = float((hi - lo).max())
+    if not math.isfinite(span):
+        kp = torch.nonzero(torch.isfinite(pts).all(1)).reshape(-1)
+        fin = (torch.isfinite(blo) & torch.isfinite(bhi)).all(1)
+        inf = torch.nonzero(~fin & ~(torch.isnan(blo) | torch.isnan(bhi)).any(1)).reshape(-1)
+        kb = torch.nonzero(fin).reshape(-1)
+        i, j = _in_boxes(pts[kp], blo, bhi, inf)
+        if len(kp) and len(kb) and math.isfinite(float((torch.maximum(pts[kp].max(0).values, bhi[kb].max(0).values)
+                                                        - torch.minimum(pts[kp].min(0).values, blo[kb].min(0).values)).max())):
+            a, b = box_candidates(pts[kp], blo[kb], bhi[kb], cell)
+        else:                                                  # the extent itself is no number
+            a, b = _in_boxes(pts[kp], blo[kb], bhi[kb], torch.arange(len(kb), device=dev))
+        return _merged(kp[torch.cat([a, i])], torch.cat([kb[b], j]), len(blo))
+    ext = (bhi - blo).max(1).values
     if cell is None:
-        ext = (bhi - blo).max(1).values
         cell = float(ext.median())
-    h = max(cell, span / 1024., 1e-300)
-    dims = (torch.floor((hi - lo) / h).long() + 1)
-    i0 = torch.floor((blo - lo) / h).long()
-    i1 = torch.floor((bhi - lo) / h).long()
-    nc = i1 - i0 + 1
-    cnt = nc.prod(1)
     nb = len(blo)
-    box = torch.repeat_interleave(torch.arange(nb, device=dev), cnt)
+    h = max(cell, span / 2. ** 52, 1e-300)
+    while True:
+        i0 = torch.floor((blo - lo) / h).long()
+        i1 = torch.floor((bhi - lo) / h).long()
+        nc = i1 - i0 + 1
+        cells = nc.double().prod(1)
+        large = cells > max(MANY, len(pts) / 16)
+        few, listed = torch.stack([large.sum().double(), torch.where(large, 0., cells).sum()]).tolist()
+        if few * len(pts) <= 1e3 * (len(pts) + nb) + 1e7 and listed <= MANY * nb + 1e6:
+            break
+        h *= 4.                                                # not a few: larger cells for all
+    if few:
+        gi = torch.nonzero(~large).reshape(-1)
+        li, lj = _in_boxes(pts, blo, bhi, torch.nonzero(large).reshape(-1))
+        i0, nc = i0[gi], nc[gi]
+        if not len(gi):
+            return li, lj
+    cnt = nc.prod(1)
+    box = torch.repeat_interleave(torch.arange(len(cnt), device=dev), cnt)
     start = torch.cumsum(cnt, 0) - cnt
-    k = torch.arange(int(cnt.sum()), device=dev) - start[box]
+    k = torch.arange(len(box), device=dev) - start[box]
     ncb = nc[box]
     iz = k % ncb[:, 2]
     iy = (k // ncb[:, 2]) % ncb[:, 1]
     ix = k // (ncb[:, 2] * ncb[:, 1])
     c = i0[box] + torch.stack([ix, iy, iz], 1)
-    keys = (c[:, 0] * dims[1] + c[:, 1]) * dims[2] + c[:, 2]
+    pc = torch.floor((pts - lo) / h).long()
+    dims = (torch.floor((hi - lo) / h).long() + 1).tolist()
+    if dims[0] * dims[1] * dims[2] < 2 ** 62:
+        keys = (c[:, 0] * dims[1] + c[:, 1]) * dims[2] + c[:, 2]
+        pk = (pc[:, 0] * dims[1] + pc[:, 1]) * dims[2] + pc[:, 2]
+    else:                                                      # at most len(c) cells are in use: number these
+        (keys, pk), _ = _ranked(c[:, 0], pc[:, 0])
+        for d in (1, 2):
+            (r, q), n = _ranked(c[:, d], pc[:, d])
+            pk = torch.where((pk < 0) | (q < 0), -1, pk * n + q)
+            (keys, pk), _ = _ranked(keys * n + r, pk)
     skeys, order = torch.sort(keys, stable=True)
     sbox = box[order]
-    pc = torch.floor((pts - lo) / h).long()
-    pk = (pc[:, 0] * dims[1] + pc[:, 1]) * dims[2] + pc[:, 2]
     a = torch.searchsorted(skeys, pk, right=False)
-    b = torch.searchsorted(skeys, pk, right=True)
-    n = b - a
-    ip = torch.repeat_interleave(torch.arange(len(pts), device=dev), n)
-    st = torch.cumsum(n, 0) - n
-    jb = sbox[a[ip] + torch.arange(len(ip), device=dev) - st[ip]]
-    p = pts[ip]
-    ok = ((p >= blo[jb]) & (p <= bhi[jb])).all(1)
-    return ip[ok], jb[ok]
+    n = torch.searchsorted(skeys, pk, right=True) - a
+    ends = torch.cumsum(n, 0)
+    if few:
+        blo, bhi = blo[gi], bhi[gi]
+    out, i, done = [], 0, 0
+    while i < len(pts):                                        # the exact test, in chunks of whole points
+        j = len(pts) if int(ends[-1]) - done <= PAIRS else \
+            max(int(torch.searchsorted(ends, done + PAIRS, right=True)), i + 1)
+        m = n[i:j]
+        ip = torch.repeat_interleave(torch.arange(i, j, device=dev), m)
+        jb = sbox[a[ip] + torch.arange(len(ip), device=dev) - (ends[ip] - n[ip] - done)]
+        p = pts[ip]
+        ok = ((p >= blo[jb]) & (p <= bhi[jb])).all(1)
+        out.append((ip[ok], jb[ok]))
+        i, done = j, int(ends[j - 1])
+    ip, jb = out[0] if len(out) == 1 else (torch.cat([x[q] for x in out]) for q in (0, 1))
+    return _merged(torch.cat([ip, li]), torch.cat([gi[jb], lj]), nb) if few else (ip, jb)
+
+
+def _merged(ip, jb, nb):
+    r"""Pairs in lexicographic order"""
+    o = torch.sort(ip * nb + jb)[1]
+    return ip[o], jb[o]
+
+
+def edge_candidates(xa, xb, blo, bhi, half):
+    r"""Pairs (edge, box) whose bounding boxes may overlap, found from the middles of the edges
+
+    Parameters
+    ----------
+    xa, xb : (ne, 3) tensors
+        End points of the edges.
+    blo, bhi : (nb, 3) tensors
+        Corners of the boxes, inflated by the search distance and by ``half``.
+    half : float
+        Half the length of the longest edge.
+
+    Returns
+    -------
+    ie, jb : (npairs,) int64 tensors
+        Edge and box indices, in lexicographic order. They contain all pairs in which the bounding box of the edge meets the box
+        without ``half``, and only pairs with the middle of the edge in the inflated box.
+
+    Notes
+    -----
+    Without very long edges these are the pairs of :func:`box_candidates` for the middles of the edges. The boxes grow with
+    the longest edge, so that a single long one would make every pair of the model a candidate. Edges of more than :data:`LONG`
+    times the median length are therefore searched apart, in classes of similar length, each with boxes inflated for its own
+    longest edge.
+    """
+    x = 0.5 * (xa + xb)
+    if len(xa) == 0 or len(blo) == 0:
+        return box_candidates(x, blo, bhi)
+    L = 0.5 * (xb - xa).norm(dim=-1)
+    m = float(L.median())
+    if not (m > 0. and LONG * m < half < math.inf):
+        return box_candidates(x, blo, bhi)
+    level = torch.floor(torch.log(L / m) / math.log(LONG)).clamp(0., 40.).nan_to_num(0.).long()
+    # an amount that keeps rounding of the coordinates from losing a pair
+    eps = 64. * torch.finfo(x.dtype).eps * (half + float(torch.maximum(blo.abs().max(), bhi.abs().max())))
+    lo, hi, s = torch.minimum(xa, xb), torch.maximum(xa, xb), half - eps
+    out = []
+    for q in torch.unique(level).tolist():
+        k = torch.nonzero(level == q).reshape(-1)
+        cut = max(half - float(L[k].max()) - eps, 0.)
+        step = len(k) if q == 0 else max(PAIRS // len(blo), len(k) // 64 + 1)      # a long edge has many candidates
+        for c in k.split(step):
+            i, j = box_candidates(x[c], blo + cut, bhi - cut)
+            i = c[i]
+            ok = ((lo[i] <= bhi[j] - s) & (hi[i] >= blo[j] + s)).all(1)
+            out.append((i[ok], j[ok]))
+    return _merged(torch.cat([a for a, _ in out]), torch.cat([b for _, b in out]), len(blo))
 
 
 def segmented_sum(idx, val, n):
@@ -1005,7 +1135,7 @@ class _Interface:
             xm = x[p.main]
             blo = xm.min(1).values - inf - half
             bhi = xm.max(1).values + inf + half
-            ip, jm = box_candidates(0.5 * (xa + xb), blo, bhi)
+            ip, jm = edge_candidates(xa, xb, blo, bhi, half)
             sb_lo = torch.minimum(xa, xb)[ip]
             sb_hi = torch.maximum(xa, xb)[ip]
             ok = ((sb_lo <= bhi[jm] - half) & (sb_hi >= blo[jm] + half)).all(1)

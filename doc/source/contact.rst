@@ -40,6 +40,10 @@ node is a scatter minimum and the nodal forces are summed by sorting the
 contributions and a segmented sum, so the result does not depend on the
 order of the operations (:func:`~crashproof.explicit.contact.box_candidates`,
 :func:`~crashproof.explicit.contact.segmented_sum`).
+A node far away from the rest or a few very large segments and long edges do not
+make the search expensive: the few large ones are kept in a list beside the
+grid, and long edges are searched apart
+(:func:`~crashproof.explicit.contact.edge_candidates`).
 The node-to-segment projections of the candidate pairs (about 1.6 kB of
 temporaries per pair) are evaluated in chunks of ``contact.CHUNK`` pairs
 (262,144), which bounds the memory of large models without changing a bit of

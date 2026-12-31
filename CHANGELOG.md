@@ -258,7 +258,8 @@ take the section "Unreleased".
 - **A run in the device-time mode whose time increment becomes zero or not a number** ends with an error. Before, it did not end.
 
 ### Fixed
-
+- **The contact search in torch** (set-up of `Type25` and `Type24`, every search of `EdgeContact`) took more than 100 GB when one node was far away or one segment or edge very large. The few large ones are now in a list beside the grid. The pairs
+  and their order are the same.
 - **A deleted solid that was pressed flat made the forces of its nodes NaN**, and with them the whole model (`Hex8R`, `Tet4`, `Tet10M`, `Penta6`, `TShell8`; in the torch, CPU and CUDA versions). An eroded element goes on moving
   with its nodes; when it had no volume left, the rotation of its axes could not be found and zero stress times NaN was added to nodes that living elements share. Deleted elements now keep the unit rotation. Results of runs that did not
   end in NaN keep every bit, and the step costs the same.

@@ -1373,6 +1373,9 @@ Constraints, walls, loads and contact
         times the penalty, state of a TYPE24 or a TYPE25 (``tests/test_handover_type24.py``)
       - nodal contact forces at t = 0 to 2e-6 of the clamping force, then at rest (KE below 1e-6 of the
         strain energy)
+    * - broad phase of the torch contacts with a far node, a very large segment, a very long edge
+      - 11 scenes in fp64 and fp32 against all pairs, size of the largest tensor (``tests/test_box_candidates.py``)
+      - the same pairs in the same order; at most 200 entries per point (before: all pairs)
     * - repeated secondary nodes (TYPE7)
       - list with and without copies (``tests/test_contact.py``)
       - bitwise equal after the removal

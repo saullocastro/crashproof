@@ -12,7 +12,7 @@ import math
 import numpy as np
 import torch
 
-from .contact import _TINY, _Interface, _Pass, box_candidates, segment_normal, segmented_sum
+from .contact import _TINY, _Interface, _Pass, edge_candidates, segment_normal, segmented_sum
 from .increment_penalty import IncrementPenalty
 from .rigid import contact_masses
 
@@ -356,7 +356,7 @@ class EdgeContact(_Interface):
         half = 0.5 * float((xb - xa).norm(dim=-1).max())
         # every pair is found from its thinner edge: a few thick ones do not widen the search of all
         r = (2. * h + L + half)[:, None]
-        ip, jm = box_candidates(0.5 * (xa + xb), lo - r, hi + r)
+        ip, jm = edge_candidates(xa, xb, lo - r, hi + r, half)
         rank = torch.empty_like(on)
         rank[torch.sort(h, stable=True)[1]] = torch.arange(len(on), device=self.dev)
         ok = rank[ip] < rank[jm]
