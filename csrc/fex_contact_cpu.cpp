@@ -17,6 +17,7 @@
 //                                              mode 1 fills cj at cptr
 //   search(pass, X0, u, rmax, margin, slack)   the same candidates found from the main entities (fex_contact_search.h):
 //                                              their number, or -1 if a coordinate is not finite
+//   set_tied(ptr, col)                         pairs of nodes joined by ties, which search leaves out (fex_contact_search.h, Tied)
 //   found(cptr, cj)                            writes the candidates of the last search
 //   forces(X0, u, v, mass, f, stifn, dt, alpha, dtK)
 //                                              narrow phase and pair forces of every pass,
@@ -95,17 +96,40 @@ static double assemble(torch::Tensor u, torch::Tensor f, torch::Tensor u_prev, t
 // Search: search_pairs for the pass A; the number of candidates, or -1 if a coordinate is not finite. `found` writes them into cptr, cj
 struct Search {
     fexc::Candidates C;
+    std::vector<torch::Tensor> K;                // set_tied
+    fexc::Tied L;
+    void set_tied(torch::Tensor ptr, torch::Tensor col) {
+        for (auto* t : {&ptr, &col}) TORCH_CHECK(t->is_contiguous() && t->scalar_type() == torch::kInt32, "fex_contact: node pairs of ties int32");
+        K = {ptr, col};
+        L.nn = (int)ptr.numel() - 1;
+        L.ptr = fexc::ptr_or_null<int32_t>(ptr);
+        L.col = fexc::ptr_or_null<int32_t>(col);
+    }
     int64_t run(const fexc::PassArrays& A, const fexc::NodeArrays& N, double rmax, double margin, double slack, bool keep) {
-        return fexc::search_pairs(A, N, rmax, margin, slack, keep, C) ? (int64_t)C.cj.size() : -1;
+        return fexc::search_pairs(A, N, rmax, margin, slack, keep, L, C) ? (int64_t)C.cj.size() : -1;
     }
     void found(torch::Tensor cptr, torch::Tensor cj) {
         TORCH_CHECK(cptr.is_contiguous() && cj.is_contiguous() && cptr.numel() == (int64_t)C.cptr.size() && cj.numel() == (int64_t)C.cj.size(),
                     "fex_contact: candidate lists");
         std::copy(C.cptr.begin(), C.cptr.end(), cptr.data_ptr<int32_t>());
-        std::copy(C.cj.begin(), C.cj.end(), cj.data_ptr<int32_t>());
+        int32_t* j = cj.data_ptr<int32_t>();
+        const int64_t n = (int64_t)C.cj.size();
+#pragma omp parallel for schedule(static) if (n > 16384)
+        for (int64_t k = 0; k < n; k++) j[k] = C.cj[k];
         C = fexc::Candidates();
     }
 };
+
+// pair_rows: secondary entity of each candidate, ci[k] = i for cptr[i] <= k < cptr[i + 1]
+static void pair_rows(torch::Tensor cptr, torch::Tensor ci) {
+    for (auto* t : {&cptr, &ci}) TORCH_CHECK(t->is_contiguous() && t->scalar_type() == torch::kInt32, "fex_contact: candidates int32");
+    const int32_t* p = cptr.data_ptr<int32_t>();
+    int32_t* r = ci.data_ptr<int32_t>();
+    const int64_t ns = cptr.numel() - 1;
+    TORCH_CHECK(ns >= 0 && p[ns] == ci.numel(), "fex_contact: candidate lists");
+#pragma omp parallel for schedule(static) if (ci.numel() > 16384)
+    for (int64_t i = 0; i < ns; i++) std::fill(r + p[i], r + p[i + 1], (int32_t)i);
+}
 
 struct Type25Kernels : fexc::T25Base {
     using fexc::T25Base::T25Base;
@@ -124,6 +148,7 @@ struct Type25Kernels : fexc::T25Base {
         return R.run(S.p[p], nodes(X0, u, X0, X0, X0, X0), rmax, margin, slack, keep);
     }
     void found(torch::Tensor cptr, torch::Tensor cj) { R.found(cptr, cj); }
+    void set_tied(torch::Tensor ptr, torch::Tensor col) { R.set_tied(ptr, col); }
     void forces(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor mass, torch::Tensor f,
                 torch::Tensor stifn, double dt, double alpha, double dtK) {
         check_ready();
@@ -142,14 +167,15 @@ struct Type25Kernels : fexc::T25Base {
     // contact forces, then per pass 22 sums over `out` and the smallest contact time step
     std::vector<double> increment(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor mass, torch::Tensor stifn, torch::Tensor u_prev,
                                   torch::Tensor f_prev, torch::Tensor fcont, double dt, double alpha, double dtK, double path) {
-        check_ready();
+        for (int p = 0; p < npass; p++) TORCH_CHECK(S.p[p].cptr, "fex_contact: candidates of pass ", p, " not set");
+        const int nn = (int)u.size(0);
         fexc::NodeArrays N = nodes(X0, u, v, mass, f_prev, stifn);
         for (auto* t : {&u, &v, &u_prev, &f_prev, &fcont})
-            TORCH_CHECK(t->is_contiguous() && t->numel() == 3 * (int64_t)G.nn, "fex_contact: node arrays");
+            TORCH_CHECK(t->is_contiguous() && t->numel() == 3 * (int64_t)nn, "fex_contact: node arrays");
         fexc::AssemblyArrays B{u_prev.data_ptr<double>(), f_prev.data_ptr<double>(), fcont.data_ptr<double>()};
         Z.path += path;
         std::vector<double> S(1 + npass * (fexc::NOUT + 1), 0.);
-        S[0] = fexc::loop_near(P, S_passes(), G, N, B, Z, dt, alpha, dtK, keep, S.data() + 1);
+        S[0] = fexc::loop_near(P, S_passes(), npass, nn, N, B, Z, dt, alpha, dtK, keep, S.data() + 1);
         return S;
     }
     // the sums of `increment` after the work, for the rows that forces or forces_dev have written
@@ -202,6 +228,7 @@ struct Type7Kernels : fexc::T7Base {
         return R.run(S.p[p], nodes(X0, u, X0, X0, X0, X0), rmax, margin, slack, false);
     }
     void found(torch::Tensor cptr, torch::Tensor cj) { R.found(cptr, cj); }
+    void set_tied(torch::Tensor ptr, torch::Tensor col) { R.set_tied(ptr, col); }
     void forces(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor mass, torch::Tensor f,
                 torch::Tensor stifn, double dt, double alpha, double) {
         check_ready7();
@@ -284,6 +311,7 @@ struct SharingKernels {
 // Python module: the classes Type25Kernels, Type7Kernels and Sharing.
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("motion", &motion);
+    m.def("pair_rows", &pair_rows);
     m.def("moved", &moved);
     m.def("same_bytes", &same_bytes);
     m.def("keep_copy", &keep_copy);
@@ -300,6 +328,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("broad", &Type25Kernels::broad)
         .def("search", &Type25Kernels::search)
         .def("found", &Type25Kernels::found)
+        .def("set_tied", &Type25Kernels::set_tied)
         .def("forces", &Type25Kernels::forces)
         .def("sums", &Type25Kernels::sums)
         .def("near_reset", &Type25Kernels::near_reset)
@@ -326,6 +355,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("broad", &Type7Kernels::broad)
         .def("search", &Type7Kernels::search)
         .def("found", &Type7Kernels::found)
+        .def("set_tied", &Type7Kernels::set_tied)
         .def("forces", &Type7Kernels::forces)
         .def("forces_dev", &Type7Kernels::forces_dev)
         .def_readwrite("split", &Type7Kernels::split);

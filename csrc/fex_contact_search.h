@@ -8,6 +8,8 @@
 // entities are sorted into cells of the mean size of a main entity with its reach, and each main entity looks at the cells that its
 // own box and its own reach cover. A few large faces, or a few solid faces with a large depth, then cost no more than their own volume.
 //
+// Pairs that a tie joins (Tied) are left out where they are found.
+//
 // The boxes compared before t25_test are widened by a small length, so round-off in them loses no pair.
 // References: none (uniform grid with counting sort, elementary algorithm).
 // =======================================================================================
@@ -21,13 +23,20 @@ struct Candidates {
     std::vector<int32_t> cptr, cj;
 };
 
+// Node pairs of ties (tie_groups.py, TiedPairs): the partners of the node a are col[ptr[a]] to col[ptr[a + 1]], increasing; none without ptr
+struct Tied {
+    int nn = 0;
+    const int32_t *ptr = nullptr, *col = nullptr;
+};
+
 // search_pairs: candidates of all secondary entities of a pass.
 //   A, N     pass arrays, node arrays (reads X0, u)
 //   rmax     largest reach of a pair of the pass (pair_reach) [length]
 //   margin   margin of the search, with the largest gap extension of pen_jump 2 [length]
 //   slack    relative slack of the distance in t25_test
 //   keep     TYPE24: the solid face that a node remembers is a candidate at any distance
+//   L        pairs of nodes joined by ties: a pair with a node of each side in L is no candidate
 //   C        out
 // Returns false if a coordinate is not finite; C is not set then.
-bool search_pairs(const PassArrays& A, const NodeArrays& N, double rmax, double margin, double slack, bool keep, Candidates& C);
+bool search_pairs(const PassArrays& A, const NodeArrays& N, double rmax, double margin, double slack, bool keep, const Tied& L, Candidates& C);
 }  // namespace fexc
