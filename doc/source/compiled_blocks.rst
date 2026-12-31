@@ -740,27 +740,27 @@ sums run in another order. No update needs the host, so that models with couplin
       - compiled, 4 threads
     * - Couplings
       - 348.8
-      - 1.6
+      - 1.4
       - 155.3
       - 0.49
     * - Time step of the connectors
       - 37.3
-      - 1.4
+      - 1.2
       - 14.5
       - 0.47
     * - Forces of the connectors
       - 1.3
-      - 0.04
+      - 0.03
       - 1.2
       - 0.05
     * - Shells
       - 114.5
-      - 115.9
+      - 115.1
       - 32.4
       - 29.8
     * - Share of the seats in the increment
       - 71 %
-      - 2.2 %
+      - 1.9 %
       - 82 %
       - 2.8 %
 
