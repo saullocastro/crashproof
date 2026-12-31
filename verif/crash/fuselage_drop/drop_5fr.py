@@ -47,6 +47,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(HERE, 'drop_5fr.json')
 SMALL = os.path.join(HERE, 'small_crush.json')
+STRUT = os.path.join(HERE, 'strut.json')
 PAGE = os.path.join(HERE, *3 * ['..'], 'doc', 'source', 'fuselage_drop.rst')
 G, GAP, END = 9810., 35., 0.3
 MASS = dict(skin=91.6064, stiffeners=54.4765, clips=5.23886, frames=26.52, floor_beams=12.3939, struts=3.55263, long_beams=15.4358, dummies=996.285)
@@ -272,9 +273,36 @@ def small():
     return {'small_ties': table}, percent
 
 
+def struts():
+    r"""Table ``struts`` of the frame bay and the numbers of the sentences about it, from ``strut.json`` (``strut.py``)"""
+    with open(STRUT) as f:
+        q = json.load(f)
+    r = q['runs']
+    say = dict(deck='as the deck', deck_moved='nodes moved by 1e-6 mm', imperfect_1='nodes moved by 0.01 mm, 1', imperfect_2='the same, 2', imperfect_3='the same, 3', node='ties node to surface',
+               single='no node tied twice', single_imperfect='the same, nodes moved by 0.01 mm')
+    show = lambda c, k, n: ['-' if p not in r[c] else '%.*f' % (n, r[c][p][k]) if k in r[c][p] else 'after 57' for p in ('abaqus', 'crashproof', 'added_mass')]
+    head = ['', 'strut starts to fold, ms: Abaqus', 'crashproof', 'with added mass', 'plastic work at 26 ms, J: Abaqus', 'crashproof', 'with added mass']
+    table = rst(head, [[w] + show(c, 'start', 1) + show(c, 'plastic_26', 0) for c, w in say.items()], [28, 12, 12, 12, 12, 12, 12])
+    percent = lambda c, p, k: 100 * (r[c][p][k] / r[c]['abaqus'][k] - 1)
+    starts = [r[c]['crashproof']['start'] for c in say if c != 'node']
+    alone = [v['crashproof']['start'] - v['abaqus']['start'] for c, v in r.items() if c.startswith('strut') and 'start' in v['abaqus']]
+    m, w = q['mass'], q['whole']
+    every = [r[c]['abaqus']['start'] for c in say if c != 'node']
+    n = dict(clips=dict(deck=-percent('deck', 'crashproof', 'clips_10'), single=abs(percent('single', 'added_mass', 'clips_10'))),
+             bay=dict(deck=-percent('deck', 'crashproof', 'plastic_26'), node=abs(percent('node', 'crashproof', 'plastic_26')), tie_3=abs(percent('bay_tie_3', 'crashproof', 'plastic_26')),
+                      later=r['deck']['crashproof']['start'] - r['deck']['abaqus']['start'], node_later=r['node']['crashproof']['start'] - r['node']['abaqus']['start'],
+                      least=min(starts), most=max(starts), abaqus_least=min(every), abaqus_most=max(every)),
+             drop=dict(first=w['early'][0], later=w['early'][1]),
+             alone=dict(cases=len(alone), apart=max(map(abs, alone)), slow_abaqus=q['peak']['slow'][0], slow_here=q['peak']['slow'][1]),
+             mass=dict(tie_3=m['TIE3'][0], tie_3_here=m['TIE3'][1], twice=m['TIE4_TIE5'][0], twice_here=m['TIE4_TIE5'][1], added=w['added'], clips=w['clips'], added_clips=w['added_clips'], energy=w['energy'],
+                       joints=10 * (m['all'][0] - m['all'][1]), sum=w['energy'] + 10 * (m['all'][0] - m['all'][1]), inertia=q['constraint'] / (0.5 * 9.14 ** 2), constraint=10 * q['constraint'],
+                       constraint_double=w['constraint'][0], constraint_single=w['constraint'][1]))
+    return dict(struts=table), n
+
+
 def page(text, q):
     r"""The page with the tables of ``q`` and of the small model between its marks ``.. table NAME`` and ``.. end NAME``"""
-    for n, L in {**tables(q), **small()[0]}.items():
+    for n, L in {**tables(q), **small()[0], **struts()[0]}.items():
         text, k = re.subn(r'(\.\. table %s\n\n).*?(?=\.\. end %s\n)' % (n, n), lambda m: m.group(1) + '\n'.join(L) + '\n', text, flags=re.S)
         if k != 1:
             raise SystemExit('the page has %d places for the table %s' % (k, n))

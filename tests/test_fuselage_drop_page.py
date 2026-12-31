@@ -49,7 +49,7 @@ def test_numbers_in_the_sentences_of_the_page(stored, text):
     body = sentences(text)
     found = set(re.findall(r'(?<![\w.])\d[\d,]*(?:\.\d+)?(?:e-?\d+)?', body))
     found = {x.rstrip(',') for x in found}
-    data = dict(stored, small=drop_5fr.small()[1])
+    data = dict(stored, small=drop_5fr.small()[1], strut=drop_5fr.struts()[1])
     for shown, table, run, key in marks:
         n = len(shown.split('.')[1]) if '.' in shown else 0
         x = data[table][run][key]
@@ -167,6 +167,42 @@ def test_bulk_viscosity_of_the_small_model():
     assert work(z, torch.stack((-2. * x[:, 1], 5. * x[:, 0], z[:, 0]), 1)) == pytest.approx(0.05 * rc * A ** 1.5 * 0.5 ** 3 / 12. * 49., rel=1e-12)
     o = torch.tensor([1., 2., 3.], **f64).expand(4, 3)
     assert work(torch.linalg.cross(o, x), o) < 1e-20
+
+
+def test_cut_of_a_strut_and_a_bay(tmp_path):
+    r"""``strut.py`` on a deck of our own: parts, prescribed nodes, ties; the reader takes the deck of the bay, and its ties add the mass of the rule only with the option"""
+    import run_drop
+    import strut
+    P, E, sets = {}, {}, {}
+    y, z = strut.FOOT
+
+    def plate(name, x, h, size=10.):                                                # 4 x 4 squares in a plane x
+        k = 1000 * (len(sets) + 1)
+        for j in range(5):
+            for i in range(5):
+                P[k + 5 * j + i] = [x, y + size * i, z + size * j]
+        sets[name] = [k + 4 * j + i for j in range(4) for i in range(4)]
+        E.update({k + 4 * j + i: [k + 5 * j + i, k + 5 * j + i + 1, k + 5 * j + i + 6, k + 5 * j + i + 5] for j in range(4) for i in range(4)})
+        thick[name] = h
+    thick = {}
+    for name, x, h in (('clips', 1000., 0.5), ('frames', 1001.5, 1.8), ('skin', 1030., 1.5)):
+        plate(name, x, h, 9. if name == 'frames' else 10.)               # equal meshes would have no negative weights, so no added mass
+    P.update({9000 + k: [900. + 200. * (k in (1, 2)), 1000. + 300. * (k > 1), -1690.] for k in range(4)})
+    E[9000], sets['ground'], thick['ground'] = [9000, 9001, 9002, 9003], [9000], 50.
+    tie = [('TIE3', '*TIE, NAME=TIE3, POSITION TOLERANCE=1., ADJUST=NO, TYPE=SURFACE TO SURFACE, NO ROTATION', 'S', 'M')]
+    q = dict(nodes=P, elements=E, sets={**{p: [] for p in strut.PARTS}, **sets}, thick=thick, ties=tie, surfaces=dict(S=[('frames', 'SNEG')], M=[('clips', 'SPOS')]))
+    o = dict(strut.DEFAULT, model='bay', until='1e-5')
+    keep, held = strut.bay(q, o)
+    assert {p: len(e) for p, e in keep.items() if e} == dict(clips=16, frames=16, skin=16, ground=1) and not any(held.values())
+    path = str(tmp_path / 'bay.inp')
+    with open(path, 'w') as f:
+        f.write('\n'.join(strut.deck(q, o)) + '\n')
+    back = strut.read(path)
+    assert back['ties'][0][0] == 'TIE3' and set(back['elements']) == set(E)
+    mass = [float(run_drop.build(run_drop.arguments([path, str(tmp_path), '--shell', 'shell4fi', '--torch', '--tie-mass', k])).mass.sum()) for k in '01']
+    frame = 2.78e-6 * 1.8 * 36. ** 2
+    assert 0.01 * frame < mass[1] - mass[0] < frame
+    assert 'NODE TO SURFACE' in ''.join(strut.deck(q, dict(o, ties='TIE3'))) and '*TIE' not in ''.join(strut.deck(q, dict(o, only='TIE1')))
 
 
 def test_small_model_runs_and_keeps_its_energy():

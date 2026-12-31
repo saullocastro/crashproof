@@ -345,7 +345,8 @@ body. With ties node to surface Abaqus/Explicit 2021 and crashproof give the vel
 With ``TYPE=SURFACE TO SURFACE`` (Abaqus/Explicit takes node to surface without ``TYPE``) the plates of Abaqus are 3 % too slow for one tie 5 mm apart, 26 % for a chain of two ties and
 70 % if a node is tied twice, and the total energy ``ETOTAL`` drifts. The crashproof ties keep momentum and energy in
 all these cases. The first two numbers come from mass that Abaqus adds to the main nodes: each gets the absolute value of its weight times the secondary mass, and with negative weights
-these are more than the secondary mass. ``model_from_abaqus(tie_added_mass=True)`` repeats it and gives both curves within 0.1 %. The 70 % are not explained.
+these are more than the secondary mass. ``model_from_abaqus(tie_added_mass=True)`` repeats it and gives both curves within 0.1 %. Nodes tied twice
+get more than this rule in Abaqus, and an inertia that it books as constraint work (``ALLCW``, :doc:`fuselage_drop`); its size is not explained.
 
 How the two types differ was measured with the small scenes of ``verif/crash/tie_average`` (:doc:`constraints`). Surface to surface, each secondary node follows an average of the main surface under its
 faces, and the whole offset turns with it where rotations are free; node to surface, it follows the point below it, and the pin is at the face of the main shell. The thin clips of a small crush model take 10 % less plastic work with the first

@@ -272,6 +272,9 @@ take the section "Unreleased".
   Crush, peak force and the vibration after the impact agree now; the plastic work is 1.8 % too low, 15 times the scatter between equal runs, and the cause is not known. `drop_5fr.py` compares the means of two pairs of equal runs.
   The ground force is compared at its first plateau (7 % higher) and at the minimum before its peak (98 against 139 kN, 29 % lower), by a rule without a chosen time, and the largest difference of the curves is named (42 kN at 61 ms). The page compared
   it at 48 and 58 ms (+13 %, -13 %) and missed the largest difference.
+- **What two small models cut out of the fuselage deck say** (`verif/crash/fuselage_drop/strut.py`, section "One strut and one frame bay" of the page): the energy that Abaqus creates in the drop is that of the mass it adds at ties surface to surface
+  (6.6 kg, on the clips as much as they weigh), and this mass explains why the clips take 3 % less plastic work here from the start. A single strut folds as in Abaqus; why the struts of the drop fold earlier is still open.
+  `run_drop.py --tie-mass 1` runs a deck with that mass.
 - **`set_step_bound` failed with an `AttributeError` for a solid whose material has a failure model** (`FailureMaterial`). The wrapped material now decides, as the documentation says.
 - **Decomposed runs with the contact stiffness that follows the increment (`istf=8`, `increment_penalty`: every Abaqus deck with general contact) were wrong.** A process knew only
   its own elements and pairs: the frequency of the elements counted as zero, which made the contact up to three times too stiff, and pairs of other processes at a node were not counted in
