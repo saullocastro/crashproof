@@ -46,6 +46,7 @@ struct Rbe3Arrays {
     const int32_t* uptr;      // (nu + 1) start of each of them in uent
     const int32_t* uent;      // (ne) their entries, increasing
     const double *Wt, *Wr;    // (ne, 3, 3) weights of the translations and rotations
+    const double* wi;         // (ne, 2) weights if all of them are multiples of the unit matrix (no skew, all or no components), else null
     const double *St, *Sr;    // (nc, 3, 3) their sums
     double *A, *L, *Fr;       // (nc, 6, 6), (nc), (nc, 6)
     double *p, *acc;          // (ne, 6) forces on the independent nodes, accelerations of the fit
@@ -126,18 +127,30 @@ FEX_HD inline void solve6(double* M, double* b, int m) {
         }
 }
 
+// weigh: y = W x with the weights of the translations (k = 0) or rotations (k = 1) of entry e.
+FEX_HD inline void weigh(const Rbe3Arrays& R, int e, int k, const double* x, double* y) {
+    if (R.wi)
+        for (int i = 0; i < 3; i++) y[i] = R.wi[2 * (int64_t)e + k] * x[i];
+    else mul3((k ? R.Wr : R.Wt) + 9 * (int64_t)e, x, y);
+}
+
 // geo_terms: s (NGEO) += terms of the geometry of entry e with the arm r.
 FEX_HD inline void geo_terms(const Rbe3Arrays& R, int e, const double* r, double* s) {
-    moments(R.Wt + 9 * (int64_t)e, r, s);
+    if (R.wi) {                                                // moments() without its zeros
+        const double w = R.wi[2 * (int64_t)e], a = r[0] * w, b = r[1] * w, c = r[2] * w;
+        s[1] += c; s[2] -= b; s[3] -= c; s[5] += a; s[6] += b; s[7] -= a;
+        s[9] += r[1] * b + r[2] * c; s[10] += r[2] * c + r[0] * a; s[11] += r[0] * a + r[1] * b;
+        s[12] -= r[1] * a; s[13] -= r[2] * b; s[14] -= r[2] * a;
+    } else moments(R.Wt + 9 * (int64_t)e, r, s);
     s[15] += sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
 }
 
 // fit_terms: s (NFIT) += terms of the right-hand side for the motion dt, dr of entry e.
 FEX_HD inline void fit_terms(const Rbe3Arrays& R, int e, const double* r, const double* dt, const double* dr, double* s) {
     double f[3], m[3], g[3];
-    mul3(R.Wt + 9 * (int64_t)e, dt, f);
+    weigh(R, e, 0, dt, f);
     cross3(r, f, m);
-    mul3(R.Wr + 9 * (int64_t)e, dr, g);
+    weigh(R, e, 1, dr, g);
     for (int c = 0; c < 3; c++) { s[c] += f[c]; s[3 + c] += m[c]; s[6 + c] += g[c]; }
 }
 
@@ -186,8 +199,8 @@ FEX_HD inline void spread(const Rbe3Arrays& R, int c, int e, const double* r, co
     const double L2 = R.L[c] * R.L[c];
     cross3(h + 3, r, q);
     for (int i = 0; i < 3; i++) q[i] += h[i];
-    mul3(R.Wt + 9 * (int64_t)e, q, p);
-    mul3(R.Wr + 9 * (int64_t)e, h + 3, q);
+    weigh(R, e, 0, q, p);
+    weigh(R, e, 1, h + 3, q);
     for (int i = 0; i < 3; i++) p[3 + i] = L2 * q[i];
 }
 

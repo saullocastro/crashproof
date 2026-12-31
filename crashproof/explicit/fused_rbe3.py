@@ -69,11 +69,14 @@ class RBE3Group:
         Wt, Wr = (torch.cat([getattr(r, k) for r in items]).contiguous() for k in ('Wt', 'Wr'))
         St, Sr = (torch.stack([getattr(r, k).sum(0) for r in items]).contiguous() for k in ('Wt', 'Wr'))
         nc, ne = len(items), len(nodes)
+        wi, eye = torch.stack([Wt[:, 0, 0], Wr[:, 0, 0]], 1).contiguous(), torch.eye(3, **f64)
+        plain = torch.equal(Wt, wi[:, 0, None, None] * eye) and torch.equal(Wr, wi[:, 1, None, None] * eye)
         self.A, self.Fr, self.p = torch.zeros(nc, 6, 6, **f64), torch.zeros(nc, 6, **f64), torch.zeros(ne, 6, **f64)
         self._none = torch.zeros(0, **f64)
         self._T = [i32(self.ptr), i32(nodes), i32(np.repeat(np.arange(nc), n)), i32([r.ref for r in items]), i32([r.rot_ref for r in items]),
                    i32(un), i32(np.concatenate(([0], np.cumsum(count)))), i32(order), Wt, Wr, St, Sr, self.A, torch.ones(nc, **f64),
-                   self.Fr, self.p, torch.zeros(ne, 6, **f64)]
+                   self.Fr, self.p, torch.zeros(ne, 6, **f64),
+                   wi if plain else self._none]
         self.held = bool(solver.presc[torch.as_tensor(un, device=dev)].any())         # prescribed independent nodes: reactions
         self.checked = False
         idx = {i for r in items for i in r._tie_idx}

@@ -34,7 +34,7 @@ OTHER = {
     'solver, batch and decomposition themselves': (
         'CrashModel CrashSolver BatchModel BatchSolver DesignView MemberContact JoinedContact Decomposition InterfaceSum SharedNodes NodalDt '
         'DistributedSolver DividedContacts SharedAMS NodalPressureSum GlobalState Monitors StepGraph CompiledStep LazyEnergies DeviceLoads DeviceMonitors '
-        'AmplitudeTable FixedSum Derived NodeBounds RigidGroup CompiledContact KinematicNodes NodalTimeStep '
+        'AmplitudeTable FixedSum Derived NodeBounds RigidGroup RBE3Group CouplingCompliance CompiledContact KinematicNodes NodalTimeStep '
         'ShortIncrement JointSum Motion NotFiniteError'),
     'reader': 'AbaqusWarning AbaqusInfo RadiossInfo SmoothStepAmplitude',
     'attached after the set-up of the solver (levels of output, and tests of the output)': (
@@ -47,6 +47,7 @@ OTHER = {
     'base class': 'YieldFunction Sensor',
     'added with a rigid wall and a rigid body together (rows of the covering design)': 'RigidPredictor',
     'material option of the tests of its module': 'AdiabaticHeating Honeycomb',
+    'joint whose time step needs the constraints that carry its ends (test_connector, test_connector_step)': 'Connectors PointInertia',
     'cut of a fastener, tested with the pretension': 'FastenerCut',
 }
 WAYS = collections.OrderedDict([
