@@ -1,6 +1,6 @@
 r"""Where two borders of shells touch each other, and what a border does on a face, at a corner and after a deletion: Abaqus/Explicit and crashproof
 
-Three decks:
+Four decks:
 
 - ``edges``: pairs of plates of one element that meet with their borders, no node near a face. In the first increment with a force no element is strained, so
   mass times acceleration of the nodes is the contact force: the touch gives the extent of the borders, the shares of the nodes the place of the contact point.
@@ -10,10 +10,11 @@ Three decks:
   along the plate over several elements with friction; ``CUT`` is ``LAND`` with a lower row that is deleted before, ``CUTLEAN`` the same leaning.
 - ``fine``: ``FINE`` and ``FINEST`` are ``LAND`` with elements as
   large as the thickness and half as large, ``TRIA`` with triangles, ``FINETRIA`` with triangles as large as the thickness.
+- ``off``: sheets that slide off the border of a plate with friction: ``FLAT`` with parallel borders, ``SKEW`` turned by 30 degrees, ``UP`` on its own border, leaning by 30 degrees.
 
 Units mm, kg, s. Usage::
 
-    python borders.py FOLDER                 # writes edges.inp, faces.inp and fine.inp
+    python borders.py FOLDER                 # writes edges.inp, faces.inp, fine.inp and off.inp
     abaqus job=NAME double=both interactive      # in the folder, one after the other
     abaqus python ../fuselage_drop/read_odb.py NAME.odb NAME.json
     python borders.py FOLDER compare [node]  # runs crashproof and prints the tables; node: with the contact point at the border node
@@ -177,6 +178,18 @@ def faces(fine=False):
     return s.text(3e-4 if fine else 6e-4, 'TIME INTERVAL=3e-6', friction=.2, extra=extra, damping=.03, viscosity='0.06, 1.2'), s
 
 
+def off():
+    r"""The deck of the sheets that slide off a border"""
+    s = Scenes()
+    a = np.linspace(-20., 20., 9)
+    for k, name in enumerate(('FLAT', 'SKEW', 'UP')):
+        Y = s.part(name + 'T', *grid(a, a), shift=(100. * k, 0., 0.)), s.parts[name + 'T'][1][:, 0] - 100. * k
+        s.B += ['%d, 1, 6' % i for i in Y[0][Y[1] < 6.]]
+        X, Q = lean(12., 10., 30., n=3, m=2) if name == 'UP' else grid(np.linspace(-6., 6., 4), np.linspace(-6., 6., 4))
+        s.part(name, turned(X, 30. * (name == 'SKEW')), Q, shift=(100. * k + 8., .9, .5 + .25 + GAP if name == 'UP' else 1. + GAP), v=(4. * SPEED, 0., -.2 * SPEED))
+    return s.text(1.2e-3, 'TIME INTERVAL=6e-6', friction=.1, viscosity='0.06, 1.2'), s
+
+
 def histories(path, s):
     r"""``{part: {variable: (nodes, times)}}`` of an Abaqus run, with ``t``"""
     with open(path) as f:
@@ -248,7 +261,7 @@ def touch(h, s, name):
 
 
 def main(folder, what='write', point='inside', *names):
-    made = {'edges': edges, 'faces': faces, 'fine': lambda: faces(True)}
+    made = {'edges': edges, 'faces': faces, 'fine': lambda: faces(True), 'off': off}
     if what == 'write':
         for k, f in made.items():
             with open(os.path.join(folder, k + '.inp'), 'w') as g:

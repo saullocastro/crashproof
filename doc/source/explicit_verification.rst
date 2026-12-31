@@ -369,8 +369,8 @@ Shell elements
       - about 40 borders against Abaqus/Explicit 2021 (``verif/crash/contact_border/probe.py``), seven pairs of overlapping plates (``overlap.py``; ``tests/test_border_points.py``)
       - weights within 1e-3 (1e-2 at a slit of 350 degrees) where one node touches; compiled = torch < 1e-13; restart equal in every bit
     * - free borders as bars inside the shell (``EdgeContact(border='inside')``), a node beside a facet, contact thickness of facets and nodes; torch and compiled
-      - 18 pairs of plates that meet with their borders and seven sheets on a plate, four with small elements, in Abaqus/Explicit 2021 (``verif/crash/contact_border/borders.py``, :ref:`numbers <borders-abaqus>`; ``tests/test_border_points.py``)
-      - first force within 0.01 mm in height and 0.03 mm in place; speeds within 75 mm/s of 5000 (one scene 141); the same pairs pass; momentum 1e-11, no contact gives out more than 4e-4 of the energy; compiled = torch < 1e-13. CUDA has not run
+      - 18 pairs of plates that meet with their borders and ten sheets on a plate, four with small elements, in Abaqus/Explicit 2021 (``verif/crash/contact_border/borders.py``, :ref:`numbers <borders-abaqus>`; ``tests/test_border_points.py``)
+      - first force within 0.01 mm in height and 0.03 mm in place; speeds within 75 mm/s of 5000 (one scene 141); the same pairs pass; momentum 1e-11, no contact gives out more than 4e-4 of the energy; sheets that slide off a border: energy balance 1e-4; compiled = torch < 1e-13. CUDA has not run
     * - transverse shear and rotary inertia of S4 (``shear_field='centre'``, ``rotary='scaled'``), torch and compiled
       - nine deformations and 13 shapes of one element, an elastic and a plastic column (``tests/test_shell4fi_abaqus.py``, ``verif/crash/shell_s4``)
       - energy within 0.4 %, inertia 2e-5, half periods 0.1 %; plastic work of the column 1.1 % too high (0.3 % before): the strains, next row
@@ -2104,7 +2104,7 @@ after the contact (mm/s); "former" has the points of the nodes inside the shell 
       - 1.000 / 6
       - 1.000 / 10
 
-Borders on a plate of 5 mm elements (damping 0.03, friction 0.2): mean displacement of the sheet after 0.6 ms, mm (``FINE``: 0.3 ms), and lowest height of its border over the mid-surface of the plate:
+Borders on a plate of 5 mm elements (damping 0.03, friction 0.2): mean displacement of the sheet after 0.6 ms, mm (sliding off: 1.2 ms, no damping, friction 0.1; small elements: 0.3 ms), and lowest height of its border over the mid-surface of the plate:
 
 .. list-table::
     :header-rows: 1
@@ -2134,6 +2134,15 @@ Borders on a plate of 5 mm elements (damping 0.03, friction 0.2): mean displacem
     * - the same, leaning by 45 degrees
       - -1.982, lowest 0.766
       - -2.307, lowest 0.785
+    * - slides off the border of the plate: flat, with parallel borders
+      - 0.671
+      - 0.660
+    * - flat, turned by 30 degrees
+      - 0.648
+      - 0.649
+    * - on its own border, leaning
+      - -0.218
+      - -0.214
     * - elements as large as the thickness
       - 0.692, lowest 0.497
       - 0.691, lowest 0.497
