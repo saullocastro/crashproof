@@ -99,3 +99,62 @@ def test_restart_keeps_the_largest_bound(tmp_path):
         a.step()
         c.step()
     assert a.t == c.t and torch.equal(a.u, c.u)
+
+
+def spring_seat(kind, n=1, k=1e4, c=0., dt_factor=.95):
+    r"""A mass of 100 on ``n`` springs without mass on the reference node of a coupling with four masses of 0.01; the mass moves along them"""
+    from crashproof.explicit.spring import Spring4, Spring13, SpringLaw
+    X = np.array([[-1., -1., 0.], [1., -1., 0.], [1., 1., 0.], [-1., 1., 0.], [0., 0., 0.], [0., 0., 1.]])
+    v = np.zeros((6, 3))
+    v[5, 2] = 1.
+    conn = [[4, 5]] * n
+    B = [Spring4(conn, 0., SpringLaw(k, c))] if kind == 'spring4' else [Spring13(conn, 0., 0., [SpringLaw(k, c)] + [SpringLaw(0.)] * 5)]
+    m = CrashModel(X0=X, rot=np.zeros(6, bool), blocks=B, rigid=[RBE3(4, [(1., [0, 1, 2, 3])])], v0=v,
+                   added_mass=np.array([.01] * 4 + [0., 100.]), T=1e9, dt_factor=dt_factor)
+    if kind == 'spring13':
+        m.rot[5] = True
+        m.blocks.append(PointInertia([5], 1.))
+    return m
+
+
+@pytest.mark.parametrize('fused', [False, True])
+@pytest.mark.parametrize('kind, n, c', [('spring4', 1, 0.), ('spring4', 3, 2.), ('spring13', 1, 0.)])
+def test_spring_on_a_coupling_is_not_grounded(kind, n, c, fused):
+    m = spring_seat(kind, n, c=c)
+    if fused:
+        fuse_lines(m)
+        fuse_rigid(m)
+    s = CrashSolver(m)
+    q = 1. / .04 + 1. / 100.
+    w2, b = n * 1e4 * q, .5 * n * c * q
+    exact = 2. / (np.sqrt(w2 + b * b) + b)
+    assert .999 * exact < s.next_dt() / .95 <= exact * (1 + 1e-9)
+    e0 = s.E['ALLKE']
+    for _ in range(500):
+        s.step()
+    assert s.E['ALLKE'] + s.E['ALLIE'] < 1.1 * e0
+
+
+def test_spring_and_connector_on_one_coupling_add_up():
+    m = spring_seat('spring4')
+    m.blocks.append(Connectors([[4, 5]], k=(0., 0., 1e4)))
+    s = CrashSolver(m)
+    exact = 2. / np.sqrt(2e4 * (1. / .04 + 1. / 100.))
+    assert .9 * exact < s.next_dt() / .95 <= exact * (1 + 1e-9)
+
+
+def test_spring_on_a_plate_counts_the_shells():
+    r"""A stiff spring on a coupling of a shell plate: stable with the increment of the model, whose energy grows with that of the shells alone"""
+    from verif.crash.connectors.seats.bench import seats_model
+    from crashproof.explicit.spring import Spring4, SpringLaw
+    m = seats_model(20, 1, fused=False)
+    nn = len(m.X0)
+    m.blocks[1] = Spring4([[nn - 2, nn - 1]], 0., SpringLaw(1e4))
+    m.X0[nn - 1, 2] += 100.
+    s = CrashSolver(m)
+    shell = float(s.model.blocks[0].stable_dt().min())
+    assert s.next_dt() < .8 * shell
+    e0 = s.E['ALLKE']
+    for _ in range(150):
+        s.step()
+    assert s.E['ALLKE'] + s.E['ALLIE'] < 1.1 * e0

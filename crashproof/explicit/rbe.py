@@ -31,7 +31,7 @@ import torch
 
 from .determinism import index_add
 
-__all__ = ['RBE2', 'RBE3', 'link_ties', 'parse_trarot']
+__all__ = ['RBE2', 'RBE3', 'CouplingCompliance', 'link_ties', 'parse_trarot']
 
 
 def parse_trarot(code):
@@ -940,3 +940,72 @@ class RBE3(_NoAMS, _Ties):
             0.
         """
         return 0.
+
+
+class CouplingCompliance:
+    r"""Accelerations of the reference nodes of couplings for unit forces and moments there
+
+    Parameters
+    ----------
+    couplings : list of RBE3
+        The couplings; one may be listed several times.
+    dev : torch.device
+        Device of the solver.
+    dtype : torch.dtype
+        Precision of the solver.
+
+    Attributes
+    ----------
+    ref : (nc,) long tensor
+        Reference nodes.
+    cn : (nc, k) long tensor
+        Independent nodes, ``-1`` at the end of shorter rows.
+    W : (nc, k, 6, 6) tensor
+        Weights, those of the rotations without the factor of the squared mean distance.
+
+    Notes
+    -----
+    A force `P` at the reference node gives the node `i` the force `W_i G_i A^{-1} P` and the acceleration `M_i^{-1} W_i G_i A^{-1} P`, and the
+    reference node the fit of these: `A^{-1} (\sum_i G_i^T W_i M_i^{-1} W_i G_i) A^{-1} P` in the notation of :class:`RBE3`. The time steps of
+    connectors and springs that stand on a coupling need it, since its reference node has no mass.
+    """
+
+    restart_state = False                                      # follows from the model
+
+    def __init__(self, couplings, dev, dtype):
+        R = couplings
+        cn = np.full((len(R), max((len(r.nodes_np) for r in R), default=1)), -1)
+        W = np.zeros(cn.shape + (6, 6))
+        for i, r in enumerate(R):
+            n = len(r.nodes_np)
+            cn[i, :n], W[i, :n, :3, :3], W[i, :n, 3:, 3:] = r.nodes_np, r.tw_np, r.rw_np
+        self.ref = torch.as_tensor([r.ref for r in R], dtype=torch.long, device=dev)
+        self.cn, self.W = torch.as_tensor(cn, device=dev), torch.as_tensor(W, dtype=dtype, device=dev)
+
+    def __call__(self, solver, inv):
+        r"""Compliances (nc, 6, 6) on the current geometry
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver (reads ``X0``, ``u`` and ``rot``).
+        inv : (nn, 6) tensor
+            Inverse masses and rotary inertias of the nodes for the six components, zero where the motion is prescribed.
+        """
+        x, dt_, dev = solver.X0 + solver.u, self.W.dtype, self.W.device
+        on = self.cn >= 0
+        nd = self.cn.clamp_min(0)
+        r = (x[nd] - x.index_select(0, self.ref)[:, None]) * on[..., None]
+        L = torch.sqrt((r * r).sum(2)).sum(1) / on.sum(1).to(dt_)
+        G = torch.eye(6, dtype=dt_, device=dev).repeat(len(nd), nd.shape[1], 1, 1)
+        z = torch.zeros_like(r[..., 0])
+        G[:, :, :3, 3:] = torch.stack([z, r[..., 2], -r[..., 1], -r[..., 2], z, r[..., 0], r[..., 1], -r[..., 0], z], 2).reshape(r.shape[:2] + (3, 3))
+        sc = torch.ones(len(nd), 6, dtype=dt_, device=dev)
+        sc[:, 3:] = (L * L)[:, None]
+        W = self.W * sc[:, None, :, None]
+        rot = solver.rot[nd].to(dt_)[..., None, None]
+        W = torch.cat([W[:, :, :3], W[:, :, 3:] * rot], 2)
+        WG = W @ G
+        Ai = torch.linalg.inv((G.transpose(2, 3) @ WG).sum(1))
+        T = (WG.transpose(2, 3) @ (inv[nd][..., None] * WG)).sum(1)
+        return Ai @ T @ Ai

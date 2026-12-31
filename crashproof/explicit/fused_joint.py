@@ -504,7 +504,7 @@ class FusedConnectors(_FusedJoint, Connectors):
         kind, idx, body = np.zeros(2 * ne, np.int64), np.zeros(2 * ne, np.int64), np.zeros((2 * ne, 5))
         rows, centre, im, ij, off = map(n, self._bodies(solver))                # by end: first nodes, then second ones
         kind[rows], idx[rows], body[rows] = 1, centre, np.concatenate([im[:, None], ij[:, None], off], 1)
-        ends, cl, cn, W = n(q.ends), n(q.cl), n(q.cn), n(q.W)
+        ends, cl, cn, W = n(q.ends), n(q.cl), n(q.coupling.cn), n(q.coupling.W)
         cref, first, which = np.unique(ends[cl], return_index=True, return_inverse=True)       # connectors may share a coupling
         kind[cl], idx[cl] = 2, which.reshape(-1)
         on = cn[first] >= 0
