@@ -1166,7 +1166,8 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
     directly, ``*VISCOELASTIC, TIME=PRONY`` and ``*MULLINS EFFECT`` ->
     :mod:`crashproof.explicit.hyperelastic`.
 
-    **Step.** One ``*STEP`` with ``*DYNAMIC, EXPLICIT``: time period -> ``T``; ``SCALE
+    **Step.** One ``*STEP`` with ``*DYNAMIC, EXPLICIT``: time period -> ``T``; the fourth entry of the data line, the largest increment, is an
+    upper bound of the increment after ``SCALE FACTOR`` (automatic incrementation only; an error below the ``DT`` of a mass scaling); ``SCALE
     FACTOR`` times 0.9 -> ``dt_factor``; ``DIRECT USER CONTROL`` and ``FIXED TIME
     INCREMENTATION`` cap the increment (approximated); ``*FIXED MASS SCALING`` or ``*VARIABLE
     MASS SCALING`` with ``DT`` and ``TYPE=BELOW MIN`` (whole model) -> ``dt_min_target``;
@@ -1245,7 +1246,7 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
     bulk = (0.06, 1.2)
     T = 1.
     dt_factor = 0.9
-    dt_cap = None
+    dt_cap = dt_max = None
     dt_min_target = 0.
     if step is not None:
         dyn = [k for k in step['keywords'] if k.name == 'DYNAMIC']
@@ -1261,6 +1262,11 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
             T = v[1] if v[1] > 0 else T
             if k.has('SCALE FACTOR'):
                 dt_factor = 0.9 * float(k.p('SCALE FACTOR'))
+            if v[3] > 0 and not k.has('DIRECT USER CONTROL') and not k.has('FIXED TIME INCREMENTATION'):
+                dt_max, dyn_max = v[3], k
+                rep.mapped(k, 'largest increment %g' % dt_max)
+            elif v[3] > 0:
+                rep.ignored(k, 'fourth entry %g: the largest increment belongs to automatic incrementation only' % v[3])
             if k.has('DIRECT USER CONTROL') and v[0] > 0:
                 dt_cap = v[0]
                 rep.approx(k, 'DIRECT USER CONTROL: increment %g used as an upper bound' % v[0])
@@ -1301,6 +1307,10 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
                                    'mass added per element at every increment where the element '
                                    'time step is below DT)' % dt_min_target)
 
+    if dt_max is not None:
+        if dt_max < dt_min_target:
+            rep.error(dyn_max, 'largest increment %g below the DT %g of the mass scaling' % (dt_max, dt_min_target))
+        dt_cap = dt_max if dt_cap is None else min(dt_cap, dt_max)
     if step is not None and any(k.name == 'ADIABATIC' for k in step['keywords']):
         mats.adiabatic = True
     # initial temperatures (before the materials: their initial state)

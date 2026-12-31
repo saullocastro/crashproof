@@ -1200,6 +1200,10 @@ Constraints, walls, loads and contact
       - three plates tied by hand in a chain, stiff springs on the upper one, five kinds of ties
         (``tests/test_nodal_dt.py``)
       - all stiffness arrives at nodes with a mass, to 1e-12; the largest stable increment is 1.09 to 2.5 times the rule, by bisection (before: increment zero)
+    * - largest increment of ``*DYNAMIC, EXPLICIT``
+      - seven strips and a bar, fourth entry 3e-7 s, with ``SCALE FACTOR`` 1 and 0.5; Abaqus/Explicit 2021
+        (``tests/test_abaqus_mass_increment.py``)
+      - 5000 increments of 3e-7 s in both programs; with the factor 0.5 the bound is not scaled (Abaqus takes 2.969e-7 s, half its stable increment)
     * - chained ties
       - secondary node tied to a segment whose nodes are tied themselves, both orders of the ties,
         torch and compiled; Abaqus ``*TIE`` and OpenRadioss ``/INTER/TYPE2`` decks; free edge as no
