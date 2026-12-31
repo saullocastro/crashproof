@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import torch
 
-from crashproof.abaqus import AbaqusInput, _float, _trim, element_face, element_faces
+from crashproof.abaqus import AbaqusInput, _float, _trim, element_face, element_faces, names_the_place
 from crashproof.explicit.from_radioss import _Gravity
 from crashproof.explicit.model import Amplitude, CrashModel, Load, Prescribed
 
@@ -1044,6 +1044,7 @@ def _thickness_points(n, rule):
     return (n + 1) // 2, 'gauss'
 
 
+@names_the_place
 def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10='error',
                       thickness_rule='simpson', hg_visc_energy='end', s4='shell4fi', contact_edges=True,
                       tie_added_mass=False):

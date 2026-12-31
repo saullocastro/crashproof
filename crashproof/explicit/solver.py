@@ -38,6 +38,7 @@ import torch
 
 from crashproof.explicit.determinism import set_deterministic
 from crashproof.explicit.device_loads import DeviceLoads, hook_why_not, hostprop, load_why_not
+from crashproof.explicit.finite import check_input
 from crashproof.explicit.fused_step import LAZY, LazyEnergies
 from crashproof.explicit.joint_sum import start_joints
 from crashproof.explicit.rbe import link_ties
@@ -303,6 +304,7 @@ class CrashSolver:
             self.__dict__['_E'] = value
 
     def __init__(self, model, device='cpu', dtype=torch.float64, device_time=None, cuda_graph=None):
+        self._check_input(model)
         self.model = model
         self.dev = torch.device(device)
         if self.dev.type == 'cuda' and self.dev.index is not None:
@@ -484,6 +486,10 @@ class CrashSolver:
 
     # ---------------------------------------------------------------------------------------
     # hooks of the domain decomposition (crashproof.explicit.distributed); one process: no effect
+    def _check_input(self, model):
+        r"""Refuse numbers that are not finite (a batch and a decomposed run have looked at the whole models before)"""
+        check_input(model)
+
     def _share_masses(self, m, Ir):
         r"""Complete the nodal masses and inertias of the element blocks over the partitions, in place"""
 

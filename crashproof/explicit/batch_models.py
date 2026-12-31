@@ -34,6 +34,7 @@ from .batch_contact import JoinedContact, joinable
 from .determinism import index_add
 from .device_loads import DeviceLoads, hostprop
 from .distributed import _CONSTANT, _PER_ELEMENT, BLOCKS, _torch_class
+from .finite import check_input
 from .handover import StateHook
 from .joint_sum import start_joints
 from .model import Amplitude, CrashModel, Load, Prescribed
@@ -449,6 +450,8 @@ def batch_models(models, names=None, join=True, device_time=False):
     names = [str(k) for k in range(len(models))] if names is None else [str(n) for n in names]
     if len(names) != len(models):
         raise ValueError('names: one per model')
+    for m, n in zip(models, names):
+        check_input(m, n)
     m0 = models[0]
     off = np.cumsum([0] + [m.nn for m in models])
     # a material of two designs: each keeps its own (layered sections are bound to their block)
@@ -982,6 +985,9 @@ class BatchSolver(CrashSolver):
             self.cuda_graph = bool(cuda_graph)
             for v in self.views:
                 v.cuda_graph = self.cuda_graph
+
+    def _check_input(self, model):
+        r"""Nothing: the whole models were looked at before"""
 
     # -- sums per design -------------------------------------------------------------------------
     def _per_design(self, x):

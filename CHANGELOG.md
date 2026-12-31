@@ -258,6 +258,9 @@ take the section "Unreleased".
 - **A run in the device-time mode whose time increment becomes zero or not a number** ends with an error. Before, it did not end.
 
 ### Fixed
+- **Input that is not finite is refused in the set-up**, with the name of the array and the first index (`crashproof.explicit.finite`): coordinates, initial velocities, masses, loads, amplitudes, motions, thicknesses, constants of materials,
+  contacts and hooks; in Abaqus decks with the keyword, its line and the item. A nan in one load gave a run that reached its end after a few increments, or looked healthy. Limits that are infinite on purpose (no failure strain, a tie that does not
+  break) stay allowed.
 - **The contact search in torch** (set-up of `Type25` and `Type24`, every search of `EdgeContact`) took more than 100 GB when one node was far away or one segment or edge very large. The few large ones are now in a list beside the grid. The pairs
   and their order are the same.
 - **A deleted solid that was pressed flat made the forces of its nodes NaN**, and with them the whole model (`Hex8R`, `Tet4`, `Tet10M`, `Penta6`, `TShell8`; in the torch, CPU and CUDA versions). An eroded element goes on moving

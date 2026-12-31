@@ -1227,6 +1227,10 @@ Constraints, walls, loads and contact
       - time step of springs without mass and fasteners or cohesive contacts at common nodes against the largest frequency of the
         assembled system, in both orders of the blocks; 40 increments at rest (``tests/test_short_increment.py``)
       - not above the critical step, not below a fifth of it; constant to 1e-12
+    * - input that is not finite
+      - nan and both infinities in 17 places of a model (coordinates, velocities, masses, loads, amplitudes, motions, thickness, laws, contact, damping)
+        and 6 of an Abaqus deck; infinite limits (``tests/test_finite_input.py``)
+      - refused in the set-up with the array and the first index, or keyword, line and item; the limits are accepted
     * -
       - time step of crushed three-node shells: strip pressed to a tenth of its height in torch, compiled and device-time blocks, the step
         against its definition (``tests/test_shell3.py``); QA tube ``crashtriangles`` with 1, 0.4 and 0.15 times the increment
