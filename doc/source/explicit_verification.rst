@@ -1293,6 +1293,11 @@ Constraints, walls, loads and contact
         energy to failure 0.0 %; mesh A vs B within 1.3 % as in Abaqus. Hat: first failure at
         the same displacement, last +0.8 %, peak reaction +4.7 %, energy −3.1 % (Shell4 vs S4R
         in the plastic hat walls)
+    * - drop test of a fuselage section, 170 000 ``S4`` shells, 30 seats on connectors and distributing couplings (``verif/crash/flying_v``)
+      - the first 3.4 ms after the contact with the ground, against Abaqus/Explicit 2021 in double precision on the same deck: energies, contact impulse, velocities of seats, their bases and
+        nodes of the floor (rms over the time, in parts of the largest change); the lists of tied nodes
+      - internal energy 0.2 %, of frames, skin and floor beams 0.3 %; impulse 2 to 3 %; seats 0.04 %, floor 0.7 %, bases 2.0 % (9.5 % without ``coupling_added_mass``); five of six lists the same, one
+        with 10 nodes of 670 too many
     * - connectors between two nodes (:class:`~crashproof.explicit.connector.Connectors`)
       - ``CARTESIAN``, ``CARDAN``, ``ROTATION``, damping, oblique axes, turning first node, nodes at one place and apart, against
         Abaqus/Explicit 2021 (21 two-node cases, ``verif/crash/connectors/two_node``) and closed formulas (``tests/test_connector.py``)
