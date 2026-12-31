@@ -76,7 +76,9 @@ inline void rot3v(const V* Q, const V* s, V* o) {
 }
 
 // polar_v: rotation of the polar decomposition (polar_rotation), at most 8 iterations.
-// Notes: each lane keeps its value once an iteration has not moved it, whatever its neighbours do.
+// Notes: each lane keeps its value once it has converged, whatever its neighbours do. The iteration converges quadratically: a singular value
+//   1 + d goes to 1 + d^2 / 2, so a lane that has moved by less than 1e-9 is within 1e-17 of the limit and takes no further iteration. To wait for
+//   a step of zero costs up to four more, because round-off keeps moving the last bit.
 // References: Higham, N. J., Computing the polar decomposition, with applications, SIAM J. Sci. Stat. Comput. 7(4), 1160-1174, 1986.
 inline void polar_v(const V* F, V* R) {
     for (int k = 0; k < 9; k++) R[k] = F[k];
@@ -89,7 +91,7 @@ inline void polar_v(const V* F, V* R) {
             for (int j = 0; j < 3; j++) {
                 const int k = 3 * i + j;
                 N[k] = p * R[k] + h * C[3 * j + i];
-                moved |= vabs(N[k] - R[k]) > 1e-16;
+                moved |= vabs(N[k] - R[k]) > 1e-9;
             }
         for (int k = 0; k < 9; k++) R[k] = sel(live, N[k], R[k]);
         live &= moved;
