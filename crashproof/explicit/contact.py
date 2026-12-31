@@ -2194,6 +2194,13 @@ class Type25(_Interface):
     the sign of the product of the two normals) gets the penetration ``g + d`` and the normal of
     the remembered side, so that it is pushed back instead of through.
 
+    **Sheets on both sides.** A node of a sheet between two others is in contact with the nearer one and changes from one to the other. With
+    the side of the last segment, "above the lower sheet", it would count as above the upper one too, get ``g + d`` and be
+    pushed through it. The side goes to a segment without a common node with the last one (another sheet, another wall of a fold) only if the node
+    is behind the plane of the last segment; any other node starts there with the side on which it is. (Until 2027-01 the side always
+    went along: stacks of three and more sheets gained many times their kinetic energy, at any increment.) A node still touches one
+    sheet at a time, so its force changes its sign at the change; see "Contacts of few increments" in the contact page of the documentation.
+
     **Folds** (``crossing='passage'``, not an OpenRadioss option). The rule above fails at a fold of more than 90 degrees: the
     normals of its two walls have a negative product, so a node that changes from one wall to the other, outside of the fold or
     between the walls, is taken for one that crossed. The same happens on one segment when the closest point lies on an edge and the
@@ -2542,9 +2549,15 @@ class Type25(_Interface):
             hs = p.hseg[ip]
             has = (p.side[ip] != 0) & (hs >= 0)
             if bool(has.any()):
-                x = self._x
-                nh = segment_normal(x[p.main[hs.clamp_min(0)]])
+                x, last = self._x, p.main[hs.clamp_min(0)]
+                nh = segment_normal(x[last])
                 side_ref = p.side[ip] * torch.sign((nh * nseg).sum(-1))
+                if self.crossing == 'normal':
+                    # a segment without a common node: another sheet, or the other wall of a fold. The side goes there only with a node
+                    # that is behind its last segment (Notes, Sheets on both sides)
+                    apart = ~(last[:, :, None] == p.main[jm][:, None, :]).any(2).any(1)
+                    s0 = ((p.points(x, ip) - 0.25 * x[last].sum(1)) * nh).sum(-1)
+                    side_ref = torch.where(apart & (s0 * p.side[ip] >= 0), side_now, side_ref)
                 side_ref = torch.where(side_ref == 0, side_now, side_ref)
             else:
                 side_ref = side_now
