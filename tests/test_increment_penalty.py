@@ -92,3 +92,21 @@ def test_a_design_in_a_batch_has_the_stiffness_of_its_own_run(case):
     for v, s in zip(b.views, own):
         assert float((v.u - s.u).abs().max()) < 1e-8 * float(s.u.abs().max())
     assert off < 1e-9
+
+
+def test_device_time_refuses_the_law_of_the_increment():
+    r"""Faces alone with ``istf=8``, compiled: the device-time mode, which CUDA takes without being asked, does not follow the increment. It ran with the stiffness of the
+    set-up, 12 % off in the displacements of this model"""
+    from crashproof.explicit.solver import CrashSolver
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'verif', 'crash', 'matrix'))
+    import matrix
+    import ways
+
+    def new():
+        m = ways.new({**matrix.BASE, 'contact': 'increment'}, 'compiled')
+        del m.contacts[1:]
+        return m
+    ok, why = CrashSolver(new()).device_time_support()
+    assert not ok and 'istf = 8' in why
+    with pytest.raises(ValueError, match='istf = 8'):
+        CrashSolver(new(), device_time=True)
