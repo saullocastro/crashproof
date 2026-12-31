@@ -215,7 +215,7 @@ Supported keywords
       - :class:`~crashproof.explicit.rbe.RBE2`, :class:`~crashproof.explicit.rbe.RBE3`,
         :class:`~crashproof.explicit.tied.TiedType2`: node to surface (also without ``TYPE``) with the shape functions at the projection, ``TYPE=SURFACE TO SURFACE`` with an average over the secondary faces
         (:func:`~crashproof.explicit.tie_groups.surface_average`); ``NO ROTATION`` -> ``free_rotation``, pinned at the face of the main shell (node to surface, ``face``, with the thickness of the face that holds the node) or at its reference surface (surface to surface; the offset of solids turns with the shell);
-        with it ``CONSTRAINT RATIO`` is an error; nodes outside the ``POSITION TOLERANCE`` are not tied (their number is in the report), it counts from face to face, with the thickness of the shells at each place, unless ``NO THICKNESS`` is given; chains of ties, closed ones too (opened by penalties, with a line in the report), nodes tied twice and
+        with it ``CONSTRAINT RATIO`` is an error; nodes outside the ``POSITION TOLERANCE`` (surface to surface, by default a tenth of the mean diagonal of the main faces) are not tied (their number is in the report), it counts from face to face, with the thickness of the shells at each place, unless ``NO THICKNESS`` is given; chains of ties, closed ones too (opened by penalties, with a line in the report), nodes tied twice and
         the pairs that the general contact leaves out: :mod:`~crashproof.explicit.tie_groups`, :doc:`constraints`
     * - ``*BEAM SECTION`` on ``B31``, ``PIPE31`` (``RECT``, ``CIRC``, ``PIPE``,
         ``BOX``, ``I``, ``L``, ``TRAPEZOID``, ``HEX``, ``ARBITRARY``), ``*TRANSVERSE SHEAR STIFFNESS``
@@ -403,6 +403,12 @@ Abaqus 2021 Elements Guide and confirmed with two-node runs of Abaqus/Explicit 2
 The coupling has no mass at its reference node: force and moment of the connector go to the coupled nodes, and the time step counts their masses.
 Abaqus integrates connectors implicitly, crashproof explicitly, so a stiff connector on light nodes can set the increment here and not there;
 with the stiffness of a seat cushion it is far from it. Damped connectors therefore agree to first order in the increment only.
+
+Seats of one row often stand on the same nodes of the floor. Abaqus/Explicit 2021 gives nodes of `k` distributing couplings more mass, about `0.327 (k - 1)`
+of their own; its manuals do not mention it. The number comes from the kinetic energy at the start: 0.3265 for two strips under three seats, 0.3266 for a fuselage section with 30
+seats, where it is 7.8 kg of 3889 kg. The total mass in the status file does not contain it. A coupling that shares no node adds nothing to the translation. ``model_from_abaqus(coupling_added_mass=True)``
+repeats this mass; by default the model keeps its own. In the two strips the velocity of the reference node farthest out then differs from Abaqus by
+about 6 % of its range (rms) in place of 36 %. The rest looks like more rotary inertia, for which no rule was found.
 
 Gravity acts on the point mass. ``*NODE OUTPUT`` of its node writes ``A``, ``V`` and ``U``. The run folder has one interval for all histories, the
 smallest of the ``*OUTPUT, HISTORY`` requests. The work of the connectors is part of ``ALLIE`` (Abaqus puts the viscous part into ``ALLVD``);

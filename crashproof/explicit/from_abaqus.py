@@ -1047,7 +1047,7 @@ def _thickness_points(n, rule):
 @names_the_place
 def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10='error',
                       thickness_rule='simpson', hg_visc_energy='end', s4='shell4fi', contact_edges=True,
-                      tie_added_mass=False):
+                      tie_added_mass=False, coupling_added_mass=False):
     r"""Build a :class:`~crashproof.explicit.model.CrashModel` from an Abaqus/Explicit deck
 
     Parameters
@@ -1092,6 +1092,9 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
     tie_added_mass : bool
         Ties surface to surface give their main nodes more mass than the secondary nodes have, as Abaqus/Explicit does (``add_mass`` of
         :class:`~crashproof.explicit.tied.TiedType2`). Default ``False``: the mass of the model is kept.
+    coupling_added_mass : bool
+        Nodes of several distributing couplings get more mass, 0.3266 of their own for each coupling after the first, as observed in
+        Abaqus/Explicit 2021 (*A mass on a connector* in :doc:`/explicit_abaqus_decks`). Default ``False``: the mass of the model is kept.
 
     Returns
     -------
@@ -1647,6 +1650,9 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
     if rigid_by_ref:
         from crashproof.explicit.rigid import RigidPredictor
         walls.insert(0, RigidPredictor([r for r in rigid if hasattr(r, 'icog')]))
+
+    if coupling_added_mass:
+        added = added + _shared_cloud_mass(rigid, blocks, rep, model_kws, X)
 
     # node sets for output
     info.node_sets = dict(inp.nsets)
@@ -3009,6 +3015,29 @@ def _coupling(inp, kw, scope, rep, rigid):
         rep.mapped(o)
 
 
+#: mass that Abaqus/Explicit 2021 adds to the nodes of a distributing coupling for each earlier coupling with the same node, in parts of the mass of the node (observed, not documented)
+CLOUD_MASS = 0.3266
+
+
+def _shared_cloud_mass(rigid, blocks, rep, kws, X):
+    r"""Added mass (nodes,) of the nodes that several distributing couplings share, from the mass of the shells at them"""
+    from crashproof.explicit.rbe import RBE3
+    count, m = np.zeros(len(X), int), np.zeros(len(X))
+    for r in rigid:
+        if isinstance(r, RBE3):
+            count[np.unique(r.nodes_np)] += 1
+    for b in blocks:
+        if hasattr(b, 't0') and hasattr(b, 'abaqus_label') and b.conn.shape[1] in (3, 4):
+            x = X[b.conn]
+            area = 0.5 * np.linalg.norm(np.cross(x[:, 2] - x[:, 0], x[:, -1] - x[:, 1]), axis=1)      # a triangle: x_2 = x_-1, half of |a x b|
+            np.add.at(m, b.conn, np.repeat((b.material.rho * b.t0 * area / b.conn.shape[1])[:, None], b.conn.shape[1], 1))
+    out = CLOUD_MASS * np.maximum(count - 1, 0) * m
+    kw = next((k for k, _, _ in kws if k.name == 'COUPLING'), None)
+    if out.any():
+        rep.approx(kw, '%d nodes belong to several distributing couplings: %.4g of mass added to them, as observed in Abaqus/Explicit 2021' % ((out > 0).sum(), out.sum()))
+    return out
+
+
 def _surface(inp, name, scope, elem_seg_k, elem_block, rep, kw, X, rigid_k=None):
     r"""Contact :class:`~crashproof.explicit.contact.Surface` of an element-based surface"""
     from crashproof.explicit.contact import Surface
@@ -3524,6 +3553,9 @@ def _tie(inp, kw, scope, rep, rigid, elem_seg_k, X, add_mass=False):
         tm = np.array([elem_seg_k.get(int(e), (0., 0.))[0] for e in mels])
         ds = float(kw.p('POSITION TOLERANCE', 0.) or 0.)
         whole = len(sec)
+        if not kw.has('POSITION TOLERANCE') and sd['type'] != 'NODE' and kind == 'SURFACE TO SURFACE' and len(msegs):
+            P = X[msegs]                                                          # the default of Abaqus: a tenth of the typical diagonal of the main faces
+            ds = 0.1 * float(np.mean(0.5 * (np.linalg.norm(P[:, 2] - P[:, 0], axis=1) + np.linalg.norm(P[:, 3] - P[:, 1], axis=1))))
         paired = ds > 0. and sd['type'] != 'NODE' and kind == 'SURFACE TO SURFACE'
         face = 0.5 * tm                                                           # the pin of a tie without rotations: the face of the main shell
         thick = ds > 0. and not kw.has('NO THICKNESS')                             # the tolerance counts from face to face

@@ -1,6 +1,6 @@
 r"""Drop test of a fuselage section with seats, deck of Abaqus/Explicit, in crashproof: the histories of the deck in a ``.json``
 
-    python run_drop.py DECK OUT [--threads N] [--device cpu|cuda] [--until T] [--shell shell4fi|qeph] [--tie-mass 0|1] [--profile N] [--fresh]
+    python run_drop.py DECK OUT [--threads N] [--device cpu|cuda] [--until T] [--shell shell4fi|qeph] [--tie-mass 0|1] [--coupling-mass 0|1] [--profile N] [--fresh]
 
 ``OUT`` is a folder with ``curves.json``, written anew every ``--write`` seconds of the model, ``status.txt``, ``report.json`` of the reader and
 two restart files in turn. A run that finds restart files continues from the newer one (``--fresh`` starts again) with another end time if wanted.
@@ -39,6 +39,7 @@ def arguments(argv=None):
     p.add_argument('--until', type=float, help='end time; the step time of the deck by default')
     p.add_argument('--shell', default='shell4fi', choices=['shell4fi', 'qeph', 'shell4'], help='element for S4')
     p.add_argument('--tie-mass', type=int, default=1, choices=[0, 1], help='the mass that Abaqus adds to the main nodes of ties surface to surface')
+    p.add_argument('--coupling-mass', type=int, default=1, choices=[0, 1], help='the mass that Abaqus adds to nodes of several distributing couplings')
     p.add_argument('--fresh', action='store_true', help='do not continue from restart files')
     p.add_argument('--restart-every', type=float, default=1800., help='seconds of clock time between two restart files')
     p.add_argument('--write', type=float, default=1e-3, help='model time between two writings of curves.json')

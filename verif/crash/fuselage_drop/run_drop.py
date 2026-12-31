@@ -171,7 +171,7 @@ def build(a):
     from crashproof.explicit.solver import CrashSolver
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', AbaqusWarning)
-        m = model_from_abaqus(a.deck, s4=a.shell, contact_edges=a.edges != 'none', tie_added_mass=bool(a.tie_mass))
+        m = model_from_abaqus(a.deck, s4=a.shell, contact_edges=a.edges != 'none', tie_added_mass=bool(a.tie_mass), coupling_added_mass=bool(getattr(a, 'coupling_mass', 0)))
     if a.edges not in ('borders', 'none'):
         for c in m.contacts:
             if hasattr(c, 'angle'):

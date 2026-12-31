@@ -288,3 +288,25 @@ def test_run_drop_continues_with_its_own_laws(tmp_path):
     q = json.loads((tmp_path / 'one' / 'audit.json').read_text().splitlines()[-1])['contacts'][0]
     assert sum(q['count']['ns'].values()) > 0 and abs(sum(q['given']['ns'].values()) - a['ALLPW']) < 1e-6 * a['ALLKE']
     assert set(q['parts']['ns']) <= {'SKIN > GROUND', 'GROUND > SKIN'}
+
+
+def test_default_tolerance_of_a_tie_surface_to_surface(tmp_path):
+    """Without POSITION TOLERANCE a tie surface to surface reaches a tenth of the diagonal of the main faces from face to face, with the average of these ties, and not node to surface"""
+    n = 5
+
+    def held(gap, tol=''):
+        node = lambda k, z, a: ['%d, %g, %g, %g' % (100 * k + 1 + i + n * j, a + 10. * i, a + 10. * j, z) for j in range(n) for i in range(n)]
+        face = lambda k: ['%d, %d, %d, %d, %d' % tuple([100 * k + 1 + i + 4 * j] + [100 * k + 1 + q for q in (i + n * j, i + 1 + n * j, i + 1 + n * (j + 1), i + n * (j + 1))]) for j in range(4) for i in range(4)]
+        L = ['*NODE'] + node(0, 0., 0.) + node(1, 1. + gap, 0.) + ['*ELEMENT, TYPE=S4, ELSET=LOW'] + face(0) + ['*ELEMENT, TYPE=S4, ELSET=UP'] + face(1)
+        for s in ('LOW', 'UP'):
+            L += ['*SHELL SECTION, ELSET=%s, MATERIAL=M' % s, '1., 5', '*SURFACE, TYPE=ELEMENT, NAME=S' + s, s + (', SPOS' if s == 'LOW' else ', SNEG')]
+        L += ['*TIE, NAME=T, ADJUST=NO, NO ROTATION, TYPE=SURFACE TO SURFACE' + tol, 'SUP, SLOW', '*MATERIAL, NAME=M', '*DENSITY', '2.7e-6', '*ELASTIC', '7e7, 0.3', '*STEP', '*DYNAMIC, EXPLICIT', ', 1e-4', '*END STEP', '']
+        p = tmp_path / 'tie.inp'
+        p.write_text('\n'.join(L))
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            m = model_from_abaqus(str(p))
+        return len(m.abaqus.ties['tie T']['secondary']), m.rigid[0].average is not None
+    d = 0.1 * 10. * 2 ** 0.5                        # 1.414
+    assert held(d - 0.01) == (n * n, True) and held(d + 0.01)[0] == 0
+    assert held(d + 0.01, ', POSITION TOLERANCE=2.') == (n * n, True)

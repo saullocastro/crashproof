@@ -422,3 +422,25 @@ def test_axial_between_nodes_at_one_place(tmp_path):
         p.write_text(axial_deck('AXIAL', **kw))
         with pytest.raises(NotImplementedError, match=what):
             model_from_abaqus(str(p))
+
+
+def test_mass_of_nodes_in_several_couplings(tmp_path):
+    """Nodes of k distributing couplings get 0.3266 (k - 1) of their shell mass with the option, and the report says so; one coupling adds nothing"""
+    from crashproof.explicit.from_abaqus import CLOUD_MASS
+    p = tmp_path / 'cloud.inp'
+
+    def model(sections, **kw):
+        t = seats_deck(sections)
+        p.write_text(t.replace('*NSET, NSET=P1\n3, 4, 5, 6', '*NSET, NSET=P1\n1, 2, 3, 4'))
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            m = model_from_abaqus(str(p), **kw)
+        return m, CrashSolver(m)
+    s3 = [('S0', 'SOFT', ''), ('S1', 'SOFT', ''), ('S2', 'SOFT', '')]
+    (m0, a), (m1, b) = model(s3), model(s3, coupling_added_mass=True)
+    shell = 2.7e-6 * 100. / 4.                      # a quarter of one face; nodes 3 and 4 have two
+    d = m1.added_mass - (0. if m0.added_mass is None else m0.added_mass)
+    np.testing.assert_allclose(d[:4], CLOUD_MASS * shell * np.array([1., 1., 2., 2.]), rtol=1e-12)
+    assert not d[4:].any()
+    assert float(b.mass.sum() - a.mass.sum()) == pytest.approx(6. * CLOUD_MASS * shell, rel=1e-9)
+    assert any('several distributing couplings' in r['message'] for r in m1.abaqus.report)
