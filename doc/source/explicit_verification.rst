@@ -346,6 +346,14 @@ Shell elements
         mid-surface (``tests/test_contact_crossing.py``)
       - kinetic energy kept to 1e-3 (default rule: changes of 4 to 6 % and a penetration of twice the gap at 120 and 150 degrees);
         pushed back with its velocity to 5e-3; compiled = torch < 1e-11; sum of the audit = contact energy to 1e-9
+    * - TYPE25 and TYPE24 with contact on both sides of a sheet, torch and compiled
+      - node between two plates less than two gaps apart, both normals of the upper one; three and four sheets of 6 x 4 shells that collide, nodes in line
+        and moved; node behind its last mesh (``tests/test_contact_stack.py``); the same with 24 x 16 shells (``verif/crash/contact_stack/laws.py``)
+      - kinetic energy at most 1.03 and 1.15 of the start (default law until 2026-12: above 5, contact energy below -10); pushed back with its velocity to
+        5e-3; compiled = torch < 1e-10; two sheets, sheets that touch one after the other, and a tube crushed by three quarters: bit for bit as before
+    * - :class:`~crashproof.explicit.contact_audit.ContactWork`, the warning for a contact that gives out energy
+      - four sheets with an increment that is too long and one that is not; energies of two contacts, with and without device time (``tests/test_contact_stack.py``)
+      - one warning and one event with name, time and size; none; equal to the energies of the contacts
     * - drill penalty of :class:`~crashproof.explicit.shell4fi.Shell4FI` (``drill_model='nodal'``), torch and compiled
       - one element with one drill rotation, six shapes; folding tube and channel, both against Abaqus S4 (``tests/test_shell4fi.py``,
         ``verif/crash/shell4/drill_fold.py``)
@@ -2057,6 +2065,52 @@ The free vibrations of target and plate agree within 0.1 %. The stiffness of the
 difference: over eight moments Abaqus gives 1359 to 1779 mm/s, crashproof 1434 to 1795, the means are 1556 and 1580.
 
 When many nodes touch at once their stiffness is shared one increment late. The pairs get most of that energy back: seven pairs of overlapping plates (``overlap.py``) keep 96 % of the energy of the fall, 90 % before; Abaqus loses nothing there.
+
+Stacked plates against Abaqus
+-----------------------------
+
+``verif/crash/contact_stack/stack.py``: plates of 6 x 4 S4R shells, 5 mm, 1.6 mm steel, 0.1 mm apart, close in with 8 m/s between the first and the last, general contact without
+friction, 0.3 ms. Abaqus/Explicit 2021 in double precision beside the reader of Abaqus decks. Energies over the kinetic energy at the start; the penalty energy is minus
+``ALLPW`` in Abaqus, and ``ALLCT`` less the damping of the contact here (Abaqus books that in ``ALLVD``).
+
+.. list-table::
+    :header-rows: 1
+    :widths: 24 19 19 19 19
+
+    * - Plates, nodes
+      - Kinetic energy at the end, Abaqus
+      - crashproof
+      - Least penalty energy, Abaqus
+      - crashproof
+    * - 2, in line
+      - 0.673
+      - 0.671
+      - 0
+      - -0.076
+    * - 3, in line
+      - 0.955
+      - 0.766
+      - -0.256
+      - -0.027
+    * - 4, in line
+      - 0.958
+      - 0.794
+      - -0.169
+      - -0.067
+    * - 3, each moved by 1.3 and 0.7 mm
+      - 0.867
+      - 0.752
+      - 0.000
+      - -0.022
+    * - 4, each moved by 1.3 and 0.7 mm
+      - 0.844
+      - 0.740
+      - -0.012
+      - -0.054
+
+The total energy at the end is within 1.5 % of the start in all ten runs, and no stack gains kinetic energy in crashproof; in Abaqus three plates in line do, 8 %. In both programs the penalty forces give out some energy in
+contacts of so few increments, in crashproof less than the damping of the contact takes, so that ``ALLCT`` never falls below zero. Two plates agree within 0.3 %. With contact on both sides more energy stays in motion in Abaqus; for the plates in line
+the energy that its contact gives out covers the difference, for the moved ones the reason is not known.
 
 Contact of deleted elements against Abaqus
 ------------------------------------------

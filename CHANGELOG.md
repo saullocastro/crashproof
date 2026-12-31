@@ -8,6 +8,9 @@ take the section "Unreleased".
 
 ### Notes for users of earlier versions of `main`
 
+- **TYPE25 no longer creates energy when a sheet has contact on both sides.** The nodes of a sheet between two others took the side of one neighbour to the other and were pushed through it; three stacked sheets reached 20 times their
+  kinetic energy, at any increment, while the energy balance looked right. **Results of models with the default law change where a node changes between two sheets, or two walls of a fold, that have no common node**: Radioss decks and models made by hand,
+  with TYPE25 and TYPE24. Contact on one side of each sheet keeps every bit. Abaqus decks do not change: their law (`crossing='passage'`) never had the fault. The CUDA kernels have to be built anew.
 - **Shells that `*RIGID BODY` holds take part in the general contact of Abaqus decks**, with the thickness of their section. They were left out without a message, and parts fell through a rigid ground of S4 or S4R; rigid
   elements (R3D4) and rigid solids were there. **Results of decks with such bodies and general contact change.**
 - **A `*CONTACT PAIR` on a surface that is rigid as a whole has the contact stiffness of the other side.** It had none and only damped, so a part lost its energy there and did not come back. **Results of such decks change**; if neither
@@ -313,6 +316,9 @@ take the section "Unreleased".
 
 ### Added
 
+- **A warning for a contact that gives out energy** (`crashproof.explicit.contact_audit.ContactWork`): the energy balance hides this fault. Every history row of `AgentOutput` compares the energy of each contact with that of the model; below -5 %
+  there is one warning for each contact, with name, time and size, and the event `contact_energy`. No additional reading from the device. `contact_work_limit` changes the limit, 0 switches it off. `solver.contact_energies` has the energies.
+- `energies.rst` explains why the balance can be wrong by 20 % after a hard impact although no energy is created: vibration near the highest frequency of the mesh.
 - **The fully integrated shell `Shell4FI` (`S4` of Abaqus decks) runs compiled** with elastic and J2 materials, alone or with failure criteria, and 1 to 15
   points through the thickness: 30 to 50 times faster than in torch on a CPU, and with Johnson-Cook plasticity faster than `ShellQEPH`. `fuse_model` switches it by
   default. Layered sections and anisotropic sheets on this shell stay in torch. The CUDA kernel equals torch in its 69 tests on an A100.

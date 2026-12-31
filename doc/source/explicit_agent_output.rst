@@ -53,7 +53,8 @@ Layout
       - one JSON object per line: ``run_start``, ``warning`` (Python
         warnings of the run), ``erosion``, ``sensor``, ``contact_rebuilds``,
         ``dt_drop``, ``short_increment`` (what sets the increment when it is
-        below 1 % of the first one), ``energy_error``, ``nonfinite``, ``field_frame``,
+        below 1 % of the first one), ``energy_error``, ``contact_energy`` (a contact has given
+        energy to the model, once for each contact: :doc:`contact`), ``nonfinite``, ``field_frame``,
         ``checkpoint``, ``stop``, ``error``, ``run_end``; after ``nonfinite`` (energies that are not finite) the run
         ends in the state ``failed``, with the row of that time as its last one; each with wall time,
         UTC time, level, message, model time, increment and data

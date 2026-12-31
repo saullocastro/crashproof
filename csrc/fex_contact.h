@@ -801,7 +801,9 @@ FEX_HD inline bool in_front(double sd, double d, bool lateral, bool border, doub
 //   With d the distance to the closest point, s the signed distance and g the gap:
 //   shell: p = g - d for d < g. A node on the other side than the remembered one (carried to
 //   this segment by the sign of the product of the two normals) has crossed the mid-surface and
-//   gets p = g + d and the normal of the remembered side, so it is pushed back.
+//   gets p = g + d and the normal of the remembered side, so it is pushed back. A segment without a
+//   node of the last one (a sheet on the other side, the other wall of a fold) gets the side only from a
+//   node that is behind the last one; any other node starts there with the side on which it is.
 //   With P.crossing 1 a node counts as crossed only after it passed the segment: it changed the side in
 //   the increment at a distance not above its relative displacement, or was behind before (side_i = +-2);
 //   then p = g + |s|.
@@ -874,6 +876,20 @@ FEX_HD inline void ns_pair(const T25Params& P, const PassArrays& A, const NodeAr
         double sg = c > 0 ? 1. : (c < 0 ? -1. : 0.);
         side_ref = side_i * sg;
         if (side_ref == 0) side_ref = side_now;
+        if (side_ref != side_now && P.crossing == 0 && !solid) {
+            // another sheet, or the other wall of a fold (no common node): the side goes there only
+            // with a node that is behind its last segment
+            const int32_t* m0 = A.main + 4 * A.hseg[i];
+            bool apart = true;
+            for (int a = 0; a < 4; a++)
+                for (int b = 0; b < 4; b++) apart = apart && m0[a] != m[b];
+            if (apart) {
+                double x0[4][3], s0 = 0.;
+                seg_coords(N, m0, x0, false);
+                for (int c = 0; c < 3; c++) s0 += (xp[c] - 0.25 * (x0[0][c] + x0[1][c] + x0[2][c] + x0[3][c])) * nh[c];
+                if (s0 * side_i >= 0) side_ref = side_now;
+            }
+        }
     }
     bool border2 = (P.ishape == 1) && border && !solid;
     if (P.crossing == 1 && has && !solid) {

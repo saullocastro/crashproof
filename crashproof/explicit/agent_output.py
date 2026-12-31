@@ -33,7 +33,8 @@ monitors became active), ``contact_rebuilds`` (broad-phase rebuilds since the la
 ``dt_drop`` (the increment fell below 1/2, 1/4, ... of the initial one), ``short_increment`` (it fell below 1 % of the
 first one: the element, joint, contact or node that sets it and what to do,
 :mod:`crashproof.explicit.short_increment`), ``energy_error``
-(:math:`|e|` above ``energy_error_event``, then each doubling), ``nonfinite``, ``field_frame``,
+(:math:`|e|` above ``energy_error_event``, then each doubling), ``contact_energy`` (a contact has done net work on the model, once for each:
+:class:`~crashproof.explicit.contact_audit.ContactWork`), ``nonfinite``, ``field_frame``,
 ``stop``, ``error``, ``run_end``.
 
 Example::
@@ -53,6 +54,7 @@ import warnings
 import numpy as np
 import torch
 
+from crashproof.explicit.contact_audit import ContactWork
 from crashproof.explicit.finite import NotFiniteError, check_energies
 from crashproof.results.units import radioss_units, unit_system
 from crashproof.results.writer import ELEMENT_TYPES, RunWriter
@@ -322,6 +324,9 @@ class AgentOutput:
         ``killed`` run folder (main thread only).
     energy_error_event : float
         Magnitude of the energy error that triggers an ``energy_error`` event (0.05).
+    contact_work_limit : float, optional
+        Share of the energy of the model that a contact may give out before a warning and a ``contact_energy`` event
+        (:class:`~crashproof.explicit.contact_audit.ContactWork`, default 0.05; 0: no check).
     thresholds : dict, optional
         Quality-check thresholds (:data:`crashproof.results.metrics.DEFAULT_CHECKS`).
     overwrite : bool
@@ -356,7 +361,7 @@ class AgentOutput:
     def __init__(self, solver, run_dir, hist_dt=None, hist_every=None, fields_dt=None, fields_every=None,
                  fields_at_end=None, probes=(), units=None, inputs=None, status_every=10., arrays=True,
                  float32_fields=False, node_fields=('U', 'V', 'ROT'), element_fields=None, attach=True,
-                 device_check_every=16, capture_warnings=True, handle_signals=True, energy_error_event=0.05,
+                 device_check_every=16, capture_warnings=True, handle_signals=True, energy_error_event=0.05, contact_work_limit=None,
                  thresholds=None, overwrite=False, run_info=None, history_flush=30., strength=None, quasi_static=None):
         s = self.s = solver
         self._old_show, self._old_sig = None, {}         # set by start(); fail() may come before
@@ -411,6 +416,7 @@ class AgentOutput:
         self.dev_every = max(1, int(device_check_every))
         self.capture_warnings, self.handle_signals = capture_warnings, handle_signals
         self.ee_event = energy_error_event
+        self.contact_work = ContactWork(contact_work_limit)
         self.run_info = run_info or {}
         self.started = self.closed = False
         self.stop = False
@@ -763,6 +769,9 @@ class AgentOutput:
             self._nonfinite = True
             w.event('nonfinite', 'non-finite energies: %s' % {k: v for k, v in E.items() if not math.isfinite(v)},
                     level='error', time=t, increment=inc)
+        for q in self.contact_work.look(self.s, E, t, inc):
+            w.event('contact_energy', 'contact %s has given out energy: %.3g, %.3g of the energy of the model' % (q['contact'], q['energy'], q['share']),
+                    level='warning', **q)
         if self.ee_event and math.isfinite(err) and abs(err) > self._ee_level:
             w.event('energy_error', 'energy balance error %.3g exceeds %.3g' % (err, self._ee_level), level='warning',
                     time=t, increment=inc, error=err)

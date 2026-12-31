@@ -290,8 +290,8 @@ class CrashSolver:
             return self.__dict__['_E']
         inc, vals = self.__dict__.get('_E_cache', (-1, None))
         if inc != self.inc or vals is None:
-            x = torch.stack([torch.as_tensor(Et[k], dtype=self.dtype, device=self.dev) for k in _EKEYS])
-            vals = dict(zip(_EKEYS, x.tolist()))
+            x = torch.stack([torch.as_tensor(Et[k], dtype=self.dtype, device=self.dev) for k in _EKEYS] + self._contact_energies_t()).tolist()
+            vals, self._ect = dict(zip(_EKEYS, x)), x[len(_EKEYS):]
             self.__dict__['_E_cache'] = (self.inc, vals)
         return _DevEnergies(self, vals)
 
@@ -388,6 +388,7 @@ class CrashSolver:
             self.dt = model.dt_factor * min(self.dt_elem, self.nodal_dt(self, dte))
             self.dt_prev = self.dt
         self.__dict__['_E'] = dict(ALLWK=0., ALLIE=0., ALLHG=0., ALLKE=0., ALLCT=0., ALLDMD=0., ALLPD=0., ALLCD=0.)
+        self._ect = ()                              # energies of the contacts at the last look at them, read with ALLCT
         self._wk = 0.
         # initial accelerations at t = 0 (undeformed, stress-free start): loads, and the forces
         # of the initial velocities (cycle 0, below)
@@ -744,12 +745,25 @@ class CrashSolver:
             x.after_step(self)
             self.stop |= bool(getattr(x, 'stop', False))
 
+    @property
+    def contact_energies(self):
+        r"""Energy of each contact of the model (list of floats; empty where only their sum is known: a design of a batch, a gathered model)
+
+        They are read together with :attr:`E`, in the device-time mode in the same synchronisation."""
+        self.E['ALLCT']
+        return list(self._ect)
+
+    def _contact_energies_t(self):
+        r"""Energies of the contacts as scalars on the device, for the synchronisation that reads the energies"""
+        return [torch.as_tensor(c.energy_t(), dtype=self.dtype, device=self.dev) for c in self.model.contacts if hasattr(c, 'energy_t')]
+
     def _element_energies(self):
         r"""Energies that are sums over the elements and the contacts, at the end of the last increment"""
         B = self.model.blocks
+        self._ect = [float(c.energy) for c in self.model.contacts]
         return {'ALLIE': float(sum(b.eint.sum() for b in B)) if B else 0.,
                 'ALLHG': float(sum(getattr(b, 'ehg', torch.zeros(1)).sum() for b in B)) if B else 0.,
-                'ALLCT': float(sum(c.energy for c in self.model.contacts)) if self.model.contacts else 0.,
+                'ALLCT': float(sum(self._ect)),
                 'ALLDMD': float(_dissipated(B, 'damage', 0.)),
                 'ALLPD': float(_dissipated(B, 'plastic', 0.)),
                 'ALLCD': float(_dissipated(B, 'creep', 0.))}
@@ -1029,9 +1043,9 @@ class CrashSolver:
         g = D.get('_rigid_group')
         err = g.err.any() if g is not None and g.built else torch.zeros((), dtype=torch.bool, device=self.dev)
         # with the energies, so that they need no reading of their own at the end of the run
-        E = [torch.as_tensor(D['_E_t'][k], dtype=self.dtype, device=self.dev) for k in _EKEYS]
+        E = [torch.as_tensor(D['_E_t'][k], dtype=self.dtype, device=self.dev) for k in _EKEYS] + self._contact_energies_t()
         t, dt, bad, e, *E = torch.stack([D['_t'], D['_dt'], self._bad.to(self.dtype), err.to(self.dtype)] + E).tolist()
-        D['_E_cache'] = (self.inc, dict(zip(_EKEYS, E)))
+        D['_E_cache'], self._ect = (self.inc, dict(zip(_EKEYS, E))), E[len(_EKEYS):]
         if bad:
             raise RuntimeError('device-time mode: an increment started at the end time (the time increment grew '
                                'more than DT_GROWTH = %g times between two host checks)' % DT_GROWTH)
