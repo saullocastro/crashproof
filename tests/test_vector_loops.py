@@ -200,6 +200,33 @@ def test_points_of_shells(kind, N):
         assert float(out[3][..., 0].max()) > 5e-3
 
 
+@pytest.mark.parametrize('k', [dict(), dict(eps_max=.01)])
+def test_points_of_several_elements_together(k):
+    r"""Shell4 updates the points of eight elements together: an element has the same bits whatever elements are beside it in the loop, flowing, elastic or deleted"""
+    X, conn = sheet()                                 # 25 elements: the last group has one
+    rng = np.random.default_rng(3)
+
+    def state(order):
+        b = Shell4(conn[order], 1.6, J2JohnsonCookPlaneStress(E, NU, RHO, hardening(**k)), N=5)
+        s = fields(X, True)
+        s.v[X[:, 0] < 12.] *= 1e-3                    # these elements stay elastic
+        fuse_model(types.SimpleNamespace(blocks=[b]), strict=True)
+        b.setup(s)
+        for _ in range(60):
+            s.u = s.u + 2e-4 * s.v
+            b.forces(s, 2e-4)
+        back = torch.as_tensor(np.argsort(order))
+        return [getattr(b, q)[back] for q in ('sig', 'sv', 'eint', 'edis', 'thk', 'off', 'active', 'fe', 'dte')]
+    ref = state(np.arange(len(conn)))
+    ep = ref[1][..., 0].reshape(len(conn), -1).max(1).values
+    assert float(ep.min()) == 0. and float(ep.max()) > 5e-3
+    if k:
+        assert 0 < int(ref[6].sum()) < len(conn)
+    for order in (rng.permutation(len(conn)), np.arange(len(conn))[::-1].copy()):
+        for x, y in zip(ref, state(order)):
+            assert torch.equal(x, y)
+
+
 PLIES = {'hashin': lambda: PlyDamage(135., 9., .3, 5., 1.6e-6, HashinCriterion(2., 1.2, .06, .15, .08), (.012, .010, .0006, .0012)),
          'viscous': lambda: PlyDamage(135., 9., .3, 5., 1.6e-6, HashinCriterion(2., 1.2, .06, .15, .08, alpha=1.), (.012, .010, .0006, .0012),
                                       eta=(1e-3, 0., 2e-3, 1e-3), shear='tensor', dmax=.95, erosion='progressive'),
