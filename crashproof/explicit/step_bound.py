@@ -283,6 +283,56 @@ def point_solid(block, g, v=None):
 _HG = ((1, 1, -1, -1, -1, -1, 1, 1), (1, -1, -1, 1, -1, 1, 1, -1), (1, -1, 1, -1, 1, -1, 1, -1), (-1, 1, -1, 1, 1, -1, 1, -1))
 
 
+def hourglass_bounds(block, x, b, V, v=None):
+    r"""Hourglass vectors of ``Hex8R`` and bounds of the stiffness and viscosity that its control puts on them
+
+    Parameters
+    ----------
+    block : Hex8R
+        The block, after its ``setup``.
+    x, b : (ne, 8, 3) tensors
+        Positions of the nodes and mean gradients times the volume.
+    V : (ne,) tensor
+        Volume.
+    v : (ne, 8, 3) tensor, optional
+        Velocities of the nodes, for the viscous control. Default ``None``: at rest.
+
+    Returns
+    -------
+    gam : (ne, 4, 8) tensor or None
+        The vectors `\boldsymbol\gamma_k`; None without hourglass control.
+    ks, cv : (ne,) tensors or float
+        Largest stiffness and viscosity: the forces on the nodes are at most those of `k_s` and `c_v` on each vector and direction.
+
+    Notes
+    -----
+    For the physical control the largest row sum of its matrix takes the place of the matrix.
+    """
+    if block.hourglass == 'none':
+        return None, 0., 0.
+    m, rho = block.material, block.material.rho
+    mu = _moduli(block, block.sv)[1]
+    H = torch.tensor(_HG, dtype=x.dtype, device=x.device)
+    g = torch.einsum('kI,eIi->eki', H, x - x[:, :1])
+    gam = H - torch.einsum('eki,eIi->ekI', g, b) / V[:, None, None]
+    c3, rh = V ** (1. / 3.), rho * block.V0 / V
+    if block.hourglass in ('viscous', 'stiffness'):
+        qd = 0. if v is None else torch.sqrt((torch.einsum('ekI,eIi->eki', gam, v) ** 2).sum(2).max(1).values)
+        cv = block.h / 4. * rh * c3 * c3 * (block._c + block.hq * block.h / 4. * qd)
+        ks = block.hs / 4. * m.wave_modulus * c3 if block.hourglass == 'stiffness' else 0.
+    else:
+        nu = m.nu
+        n1, n2, n3 = (4. / 3., 2. / 3., 4. / 9.) if block.icpre else (2. / (1. - nu), 2. * abs(nu) / (1. - nu), 2. * (1. + nu) / 3.)
+        a = block.a0
+        r = 1. / a
+        s2 = (r * r).sum(1, keepdim=True)
+        rows = [s2 - r * r + r * (r.sum(1, keepdim=True) - r), n3 * r * r]
+        rows += [n1 * r * r + n2 * r * torch.roll(r, k, 1) for k in (1, 2)]
+        p = a.prod(1) * (8. / 3.) * torch.cat(rows, 1).max(1).values / 64.
+        ks, cv = mu * p, block.dn * rh * block._c * c3 / 200. * p
+    return gam, ks, cv
+
+
 def hexahedron(block, x, b, V, L, v=None):
     r"""Time steps of ``Hex8R`` (``dt_bound = 'element'``)
 
@@ -325,26 +375,9 @@ def hexahedron(block, x, b, V, L, v=None):
     t = step(one_point(G, lam, mu) * sc, kv * G.diagonal(dim1=1, dim2=2).sum(1) * sc)
     if block.hourglass == 'none':
         return t
-    H = torch.tensor(_HG, dtype=x.dtype, device=x.device)
-    g = torch.einsum('kI,eIi->eki', H, x - x[:, :1])
-    gam = H - torch.einsum('eki,eIi->ekI', g, b) / V[:, None, None]
+    gam, ks, cv = hourglass_bounds(block, x, b, V, v)
     X2 = (torch.einsum('ekI,eIi->eki', gam, b) ** 2).sum((1, 2))
     S = (gam @ gam.transpose(1, 2)).abs().sum(2).max(1).values
-    c3, rh = V ** (1. / 3.), rho * block.V0 / V
-    if block.hourglass in ('viscous', 'stiffness'):
-        qd = 0. if v is None else torch.sqrt((torch.einsum('ekI,eIi->eki', gam, v) ** 2).sum(2).max(1).values)
-        cv = block.h / 4. * rh * c3 * c3 * (block._c + block.hq * block.h / 4. * qd)
-        ks = block.hs / 4. * m.wave_modulus * c3 if block.hourglass == 'stiffness' else 0.
-    else:
-        nu = m.nu
-        n1, n2, n3 = (4. / 3., 2. / 3., 4. / 9.) if block.icpre else (2. / (1. - nu), 2. * abs(nu) / (1. - nu), 2. * (1. + nu) / 3.)
-        a = block.a0
-        r = 1. / a
-        s2 = (r * r).sum(1, keepdim=True)
-        rows = [s2 - r * r + r * (r.sum(1, keepdim=True) - r), n3 * r * r]
-        rows += [n1 * r * r + n2 * r * torch.roll(r, k, 1) for k in (1, 2)]
-        p = a.prod(1) * (8. / 3.) * torch.cat(rows, 1).max(1).values / 64.
-        ks, cv = mu * p, block.dn * rh * block._c * c3 / 200. * p
     u = (0.25 * t * t * ks + 0.5 * t * cv) * im
     be = u * S
     c2 = u * (0.25 * t * t * (3. * lam + 2. * mu) + 1.5 * t * kv) * X2 * sc

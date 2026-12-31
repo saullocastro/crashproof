@@ -274,6 +274,8 @@ def why_not(model):
         out.append('an EnergySensor of blocks that are not in the model')
     if any(getattr(b, '_section_list', None) for b in model.blocks):
         out.append('attached sections (sections.attach_sections): ' + _MONITOR_WHY['Section'])
+    if getattr(model, 'dt_global', None):
+        out.append('the increment from the assembled mesh (dt_global)')
     if model.ams is not None:
         if type(model.ams) is not AMS:
             out.append('mass scaling (%s): only ams.AMS' % type(model.ams).__name__)

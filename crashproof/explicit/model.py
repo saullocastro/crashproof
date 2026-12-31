@@ -204,6 +204,9 @@ class CrashModel:
         with contact interfaces (:mod:`crashproof.explicit.nodal_dt`; element and interface
         stiffness at the nodes, rigid bodies at their main nodes). Default ``None``: element
         (and contact pair) time steps only.
+    dt_global : dict, optional
+        Settings of the increment from the assembled mesh of the solid blocks, written by :func:`~crashproof.explicit.global_step.set_global_step`.
+        Default ``None``: element time steps.
     node_groups : dict, optional
         Node indices (0-based) of the named node sets, filled by
         :func:`~crashproof.explicit.from_abaqus.model_from_abaqus`. Default empty.
@@ -225,6 +228,7 @@ class CrashModel:
     dt_factor: float = 0.9
     dt_min_target: float = 0.
     dt_nodal: str = None
+    dt_global: dict = None
     node_groups: dict = field(default_factory=dict)
 
     def __post_init__(self):
