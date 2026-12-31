@@ -2194,6 +2194,15 @@ Ties surface to surface and node to surface of Abaqus decks (:doc:`constraints`;
     * - compiled against torch
       - one tie and a chain of two, free and tied rotations, with and without the added mass, 150 increments
       - 1e-10; momentum of the push 1e-9
+    * - surfaces with shells of different thickness
+      - both types, thick and thin parts on the main or on the secondary side
+      - only the nodes whose faces are within the tolerance; the pin at the face of the shell that holds the node
+    * - rigid rotation of a solid tied on a shell, ``NO ROTATION``
+      - both types, free parts, 0.5 rad
+      - the offset turns with the shell: within 0.02 mm of the rotation (0.4 mm before for surface to surface), strain energy below 5e-4 of the kinetic energy
+    * - inertia of the arm in a chain
+      - node to surface, ``NO ROTATION``
+      - 1e-9
     * - stability with negative weights
       - three free elastic plates, 3000 increments at the full increment
       - energy without drift (1e-3)

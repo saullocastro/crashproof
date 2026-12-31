@@ -215,7 +215,7 @@ Supported keywords
       - :class:`~crashproof.explicit.rbe.RBE2`, :class:`~crashproof.explicit.rbe.RBE3`,
         :class:`~crashproof.explicit.tied.TiedType2`: node to surface (also without ``TYPE``) with the shape functions at the projection, ``TYPE=SURFACE TO SURFACE`` with an average over the secondary faces
         (:func:`~crashproof.explicit.tie_groups.surface_average`); ``NO ROTATION`` -> ``free_rotation``, pinned at the face of the main shell (node to surface, ``face``, with the thickness of the face that holds the node) or at its reference surface (surface to surface; the offset of solids turns with the shell);
-        with it ``CONSTRAINT RATIO`` is an error; nodes outside the ``POSITION TOLERANCE`` are not tied (their number is in the report), it counts from face to face unless ``NO THICKNESS`` is given; chains of ties, nodes tied twice and
+        with it ``CONSTRAINT RATIO`` is an error; nodes outside the ``POSITION TOLERANCE`` are not tied (their number is in the report), it counts from face to face, with the thickness of the shells at each place, unless ``NO THICKNESS`` is given; chains of ties, nodes tied twice and
         the pairs that the general contact leaves out: :mod:`~crashproof.explicit.tie_groups`, :doc:`constraints`
     * - ``*BEAM SECTION`` on ``B31``, ``PIPE31`` (``RECT``, ``CIRC``, ``PIPE``,
         ``BOX``, ``I``, ``L``, ``TRAPEZOID``, ``HEX``, ``ARBITRARY``), ``*TRANSVERSE SHEAR STIFFNESS``

@@ -303,3 +303,27 @@ def test_main_shells_of_unequal_thickness(tmp_path, extra, panel, pad):
     t = next(t for t in m.rigid if isinstance(t, TiedType2))
     assert len(t.sec) == 25
     assert t._arm.norm(dim=1).numpy() == pytest.approx(0.5 * pad + 0.5 if t.average is not None else 0.5, abs=1e-9)
+
+
+@pytest.mark.parametrize('extra', [', TYPE=SURFACE TO SURFACE, NO ROTATION', ', NO ROTATION'], ids=['averaged', 'node to surface'])
+def test_secondary_shells_of_unequal_thickness(tmp_path, extra):
+    r"""Secondary surface of a strip of 6 mm, which touches the main plate, and one of 0.5 mm, whose face is 2.75 mm away: with a tolerance of 0.2 mm only the 18 nodes of the thick strip are tied
+
+    Before the repair the largest thickness of the secondary surface counted, and all 45 nodes were."""
+    q = lambda b, n, i, j: ', '.join('%d' % (b + i + d + (n + 1) * (j + g)) for d, g in ((0, 0), (1, 0), (1, 1), (0, 1)))
+    row = lambda k, *x: '%d, ' % k + ', '.join('%.12g' % y for y in x)
+    L = ['*Heading', 'strips', '*Node'] + [row(1 + i + 9 * j, 5. * i, 5. * j, 3.5) for j in range(5) for i in range(9)]
+    L += [row(1001 + i + 3 * j, 25. * i - 5., 15. * j - 5., 0.) for j in range(3) for i in range(3)]
+    for name, rows in (('THICK', (0,)), ('THIN', (1, 2, 3))):
+        L += ['*Element, type=S4, elset=%s' % name] + ['%d, ' % (1 + i + 8 * j) + q(1, 8, i, j) for j in rows for i in range(8)]
+    L += ['*Element, type=S4, elset=M'] + ['%d, ' % (1001 + i + 2 * j) + q(1001, 2, i, j) for j in range(2) for i in range(2)]
+    for name, t in (('THICK', 6.), ('THIN', 0.5), ('M', 1.)):
+        L += ['*Shell Section, elset=%s, material=AL' % name, '%g, 5' % t]
+    L += ['*Material, name=AL', '*Density', '2.78e-6,', '*Elastic', '73e6, 0.33', '*Surface, name=M', 'M, SPOS', '*Surface, name=S', 'THICK, SNEG', 'THIN, SNEG',
+          '*Tie, name=T, position tolerance=0.2, adjust=NO' + extra, 'S, M', '*Step, nlgeom=YES', '*Dynamic, Explicit', ', 1.', '*End Step']
+    p = tmp_path / 'a.inp'
+    p.write_text('\n'.join(L) + '\n')
+    m = _model(str(p))
+    CrashSolver(m)
+    t = next(t for t in m.rigid if isinstance(t, TiedType2))
+    assert t.sec.tolist() == list(range(18))

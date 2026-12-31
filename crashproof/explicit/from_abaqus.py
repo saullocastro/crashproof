@@ -3330,18 +3330,26 @@ def _tie(inp, kw, scope, rep, rigid, elem_seg_k, X, add_mass=False):
         else:
             ssegs, sels = inp.surface_segments(r[0], scope)
             sec = np.unique(ssegs)
-            ts = max(elem_seg_k.get(int(e), (0., 0.))[0] for e in sels)
+            tf = np.array([elem_seg_k.get(int(e), (0., 0.))[0] for e in sels])
+            ts = float(tf.max())
         tm = np.array([elem_seg_k.get(int(e), (0., 0.))[0] for e in mels])
         ds = float(kw.p('POSITION TOLERANCE', 0.) or 0.)
         whole = len(sec)
         paired = ds > 0. and sd['type'] != 'NODE' and kind == 'SURFACE TO SURFACE'
         face = 0.5 * tm                                                           # the pin of a tie without rotations: the face of the main shell
-        reach = 0. if kw.has('NO THICKNESS') or not ds > 0. else face + 0.5 * ts                           # the tolerance counts from face to face
+        thick = ds > 0. and not kw.has('NO THICKNESS')                             # the tolerance counts from face to face
+        reach = face + 0.5 * ts if thick else 0.
         average = None
         if paired:
             from crashproof.explicit.tie_groups import surface_average
-            sec, msegs, average = surface_average(X, ssegs, msegs, ds, reach)
+            sec, msegs, average = surface_average(X, ssegs, msegs, ds, face if thick else 0., secondary_thickness=0.5 * tf if thick else 0.)
             tm, reach, face = 0., float(np.max(reach, initial=0.)), float(np.median(face)) if len(face) else 0.         # one segment for each node now; its pin is at the reference surface
+        elif thick and sd['type'] != 'NODE' and tf.min() < ts and len(msegs):      # secondary shells of different thickness: the nodes of the thinner ones reach less far
+            from crashproof.explicit.tie_groups import node_thickness
+            from crashproof.explicit.tied import project_nodes, quad_segments
+            own = 0.5 * node_thickness(ssegs, tf, len(X))[sec]
+            near, _, _, dist = project_nodes(X[sec], X, quad_segments(msegs), ds + reach)
+            sec = sec[(near >= 0) & (dist <= (ds + face[near] + own) * (1 + 1e-9))]
         rigid.append(TiedType2(sec, msegs, paired=paired, average=average, add_mass=add_mass, free_rotation=kw.has('NO ROTATION'), dsearch=ds + reach, t_main=tm, t_sec=ts, ignore=1, face=face,
                                name='tie %s' % kw.p('NAME', '')))
         rigid[-1]._whole = whole

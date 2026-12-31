@@ -14,6 +14,8 @@ take the section "Unreleased".
   side has a deformable element, the reader stops.
 - **Ties of Abaqus decks take the thickness of the main shell face by face**, for the tolerance and for the pin of `NO ROTATION`, in place of the median of the surface. **Results change where the shells of one main surface have
   different thicknesses.** `TiedType2(dsearch=, face=)` also take one number for each main segment.
+- **The tolerance of these ties takes the thickness of the secondary shells node by node**, in place of the largest of the surface: thin parts of it were tied from too far away, without a message. **Results change where the shells of one
+  secondary surface have different thicknesses**: fewer nodes are tied, see the number in the report. New argument `surface_average(secondary_thickness=)`.
 - **Ties without rotations in a chain, node to surface**: the inertia of the pin's arm was lost at nodes on which another tie hangs, up to 40 % of the inertia of the node.
 - **Averaged ties without rotations, solids on shells**: the offset now turns with the shell, as in Abaqus. It stayed fixed in space.
 - **Ties `TYPE=SURFACE TO SURFACE` of Abaqus decks now average the main surface over the secondary faces**, as Abaqus/Explicit 2021 (`TiedType2(average=)`, `crashproof.explicit.tie_groups.surface_average`), and without rotations they are pinned at the

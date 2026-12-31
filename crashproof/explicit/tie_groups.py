@@ -245,7 +245,7 @@ def _in_quads(P, x, tri):
     return N
 
 
-def surface_average(X, secondary, main, tolerance, thickness=0., angle=30.):
+def surface_average(X, secondary, main, tolerance, thickness=0., angle=30., secondary_thickness=0.):
     r"""Tie surface to surface of Abaqus/Explicit: the tied nodes, and their main nodes with weights
 
     Parameters
@@ -260,6 +260,8 @@ def surface_average(X, secondary, main, tolerance, thickness=0., angle=30.):
         Half the sum of the shell thicknesses of the two surfaces, one number or one for each main segment: the tolerance counts between their outer sides. Default 0.
     angle : float, optional
         Largest angle between a secondary face and the main face, degrees. Default 30.
+    secondary_thickness : float or (n,) array, optional
+        More of the same for each secondary segment, where that side has shells of different thickness: added to ``thickness``. Default 0.
 
     Returns
     -------
@@ -299,7 +301,8 @@ def surface_average(X, secondary, main, tolerance, thickness=0., angle=30.):
     if not len(secondary) or not len(main):
         return empty
     far, nn = np.broadcast_to(tolerance + np.asarray(thickness, float), (len(main),)), len(X)          # of each main segment
-    reach = float(far.max())
+    sfar = np.broadcast_to(np.asarray(secondary_thickness, float), (len(secondary),))                       # of each secondary segment
+    reach = float(far.max() + sfar.max())
     unit = lambda v: v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-300)
     Q = X[main]
     mtri, mid, mn = main[:, 2] == main[:, 3], Q.mean(1), unit(np.cross(Q[:, 2] - Q[:, 0], Q[:, 3] - Q[:, 1]))
@@ -307,7 +310,8 @@ def surface_average(X, secondary, main, tolerance, thickness=0., angle=30.):
     tree = cKDTree(mid)
     rows, cols, vals, share, tied = [], [], [], np.zeros(nn), np.zeros(nn, bool)
     for kind, (N, dN) in enumerate(_average_rule()):
-        faces = secondary[(secondary[:, 2] == secondary[:, 3]) == bool(kind)]
+        these = (secondary[:, 2] == secondary[:, 3]) == bool(kind)
+        faces, more = secondary[these], sfar[these]
         own = _own_part(N, kind)
         for first in range(0, len(faces), 2000):
             F = faces[first:first + 2000]
@@ -329,7 +333,7 @@ def surface_average(X, secondary, main, tolerance, thickness=0., angle=30.):
             pair, q = np.nonzero(((S.min(2) <= box) & (S.max(2) >= -box)).all(2))
             C = _in_quads(S[pair, q], np.zeros((len(q), 2)), mtri[m[pair]])
             d = np.abs((((C[:, :, None] * Q[m[pair]]).sum(1) - x[f[pair], q]) * mn[m[pair]]).sum(1))
-            hit = np.nonzero(d <= far[m[pair]] * (1 + 1e-9))[0]
+            hit = np.nonzero(d <= (far[m[pair]] + more[first + f[pair]]) * (1 + 1e-9))[0]
             at = f[pair[hit]] * nq + q[hit]
             order = np.lexsort((d[hit], at))
             hit, at = hit[order], at[order]
@@ -359,7 +363,7 @@ def surface_average(X, secondary, main, tolerance, thickness=0., angle=30.):
         C = project_pairs(X[rest], X[near], near[:, 2] == near[:, 3])
         n = unit(np.cross(X[near[:, 2]] - X[near[:, 0]], X[near[:, 3]] - X[near[:, 1]]))
         h = np.abs(((X[rest] - (C[1][:, :, None] * X[near]).sum(1)) * n).sum(1))
-        ok = (h <= far[at] * (1 + 1e-9)) & (C[1].min(1) >= -1e-9)
+        ok = (h <= (far[at] + node_thickness(secondary, sfar, nn)[rest]) * (1 + 1e-9)) & (C[1].min(1) >= -1e-9)
         tied[rest[ok]] = True
         share[rest[ok]] = 1.
         rows.append(np.repeat(rest[ok], 4)), cols.append(near[ok].ravel()), vals.append(C[1][ok].ravel())
@@ -376,6 +380,13 @@ def surface_average(X, secondary, main, tolerance, thickness=0., angle=30.):
     near[col], weights[col] = H.indices, H.data
     weights /= weights.sum(1, keepdims=True)
     return nodes, main[_closest_segments(X, nodes, main, reach)], (near, weights)
+
+
+def node_thickness(segments, thickness, nn):
+    r"""The largest ``thickness`` (n,) of the segments (n, 4) at each of ``nn`` nodes, 0 at the others"""
+    t = np.zeros(nn)
+    np.maximum.at(t, segments.ravel(), np.repeat(thickness, 4))
+    return t
 
 
 def _own_part(N, triangle):
