@@ -436,7 +436,8 @@ class TiedType2:
     ``add_mass`` repeats this, within 0.1 % of these curves.
 
     With free rotations Abaqus pins the average at the reference surface of the main segments, not at their face as for ties node to surface (observed, ``verif/crash/tie_average``). Then
-    `v_s = \sum_j H_j v_j + \omega_s \times d`: the rotations of the main nodes do not act and get no moment, the secondary node gets `d \times f_s`, and `m_s d^2` joins its inertia. With tied rotations
+    `v_s = \sum_j H_j v_j + \omega_s \times d`: the rotations of the main nodes do not act and get no moment, the secondary node gets `d \times f_s`, and `m_s d^2` joins its inertia. A secondary node without rotations, as those of solids,
+    cannot turn the offset; there it turns with the main segments, as at the other ties. With tied rotations
     `\omega_s = \sum_j H_j \omega_j`, as in the standard formulation.
 
     **Chains** (``chain``). Let the nodes `s` of a tie U hang on nodes `j` that are secondary nodes
@@ -597,8 +598,10 @@ class TiedType2:
         self._check_chain(solver, sec, seg, (np.abs(H) > 1e-9) | (np.abs(H2) > 1e-9))
         check_rigid_ties(solver)
         # rotational coupling: standard formulation, at main nodes with rotations
-        # (not for an average with free rotations: its pin is at the reference surface of the main segments, their rotations do not act)
-        self.rotc = self.spotflag != 4 and not (self.free_rotation and self.average is not None) and bool(solver.rot[self.seg].any())
+        # (not for an average with free rotations: its pin is at the reference surface of the main segments, their rotations do not act,
+        # unless a secondary node has no rotations, as those of solids: its offset can only turn with the main segments)
+        pinned = self.free_rotation and self.average is not None and bool(solver.rot[self.sec].all())
+        self.rotc = self.spotflag != 4 and not pinned and bool(solver.rot[self.seg].any())
         self.rmask = (solver.rot[self.seg] & (self.H != 0)).to(dt_) if self.rotc else None
         # mass transfer (constant) and inertia transfer (updated with the offset each increment)
         self._up = self._upstream(solver)      # ties whose main nodes are secondary nodes of this one

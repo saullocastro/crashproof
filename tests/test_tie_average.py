@@ -222,3 +222,41 @@ def test_two_processes_equal_one(tmp_path):
     assert int(r['ranks']) == 2 and abs(r['u']).max() > 0.
     for k in 'uvw':
         assert np.array_equal(r[k], getattr(s, k).numpy()), k
+
+
+def _spin_deck(path, extra):
+    r"""A solid plate on a shell plate of another mesh, tied half a shell thickness above the reference surface, free"""
+    N, E = ['*Node'], ['*Element, type=S4, elset=A']
+    q = lambda n, i, j: [(i + d) + (n + 1) * (j + g) + 1 for d, g in ((0, 0), (1, 0), (1, 1), (0, 1))]
+    N += ['%d, %g, %g, 0.' % (1 + i + 5 * j, 10. * i, 10. * j) for j in range(5) for i in range(5)]
+    E += ['%d, %d, %d, %d, %d' % (1 + i + 4 * j, *q(4, i, j)) for j in range(4) for i in range(4)]
+    E += ['*Element, type=C3D8R, elset=B']
+    N += ['%d, %.12g, %.12g, %g' % (101 + i + 4 * j + 16 * k, 3. + 34. * i / 3., 3. + 34. * j / 3., 1. + 5. * k) for k in range(2) for j in range(4) for i in range(4)]
+    E += ['%d, ' % (101 + i + 3 * j) + ', '.join('%d' % (100 + 16 * k + c) for k in range(2) for c in q(3, i, j)) for j in range(3) for i in range(3)]
+    L = ['*Heading', 'brick on a shell'] + N + E + ['*Shell Section, elset=A, material=AL', '2., 5', '*Solid Section, elset=B, material=AL', '1.,',
+         '*Material, name=AL', '*Density', '2.78e-6,', '*Elastic', '73e6, 0.33', '*Surface, name=M', 'A, SPOS', '*Surface, name=S', 'B, S1',
+         '*Tie, name=T, position tolerance=0.5, adjust=NO' + extra, 'S, M', '*Step, nlgeom=YES', '*Dynamic, Explicit', ', 1.', '*Bulk Viscosity', '0., 0.', '*End Step']
+    with open(path, 'w') as f:
+        f.write('\n'.join(L) + '\n')
+    return str(path)
+
+
+@pytest.mark.parametrize('extra', [', TYPE=SURFACE TO SURFACE, NO ROTATION', ', TYPE=SURFACE TO SURFACE', ', NO ROTATION'], ids=['averaged, pinned', 'averaged', 'node to surface, pinned'])
+def test_solid_on_shell_turns_as_one_body(tmp_path, extra):
+    r"""Two free tied parts, a solid on a shell, that turn as one body by 0.5 rad: the offset of the solid nodes, which have no rotations, turns too
+
+    Before the repair the averaged tie without rotations kept the offset fixed in space: strain energy 1.7e-3 of the kinetic energy, 0.4 mm out of shape."""
+    from crashproof.explicit.fused_shell import fuse_model
+    from crashproof.explicit.fused_tied import fuse_ties
+    m = _model(_spin_deck(tmp_path / 'a.inp', extra))
+    fuse_model(m)
+    fuse_ties(m, strict=True)
+    s = CrashSolver(m)
+    X, om = s.X0 - s.X0.mean(0), torch.tensor([0., 4000., 0.], dtype=s.dtype)
+    s.v[:], s.w[:] = torch.linalg.cross(om.expand_as(X), X), om * s.rot[:, None]
+    while s.t * 4000. < 0.5:
+        s.step()
+    c, z = np.cos(s.t * 4000.), np.sin(s.t * 4000.)
+    e = X + s.u - X @ torch.tensor([[c, 0., -z], [0., 1., 0.], [z, 0., c]], dtype=s.dtype)
+    assert s.E['ALLIE'] < 5e-4 * s.E['ALLKE']
+    assert float((e - e.mean(0)).norm(dim=1).max()) < 0.02
