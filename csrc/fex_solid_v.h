@@ -479,7 +479,7 @@ inline void hex_dt_batch(const HexParams& P, const HexArrays& S, int e, int nl) 
     for (int l = 0; l < nl; l++) S.dte[e + l] = S.active[e + l] && vol[l] > 0. ? dte[l] : INFINITY;
 }
 
-// PtUpdate: one material point in each lane, for the materials without a vector form: d, so, sn, F and the other values of the lane l in,
+// lane_update: one material point in each lane, for the materials without a vector form: d, so, sn, F and the other values of the lane l in,
 // mat_update or foam_point of the element el, its state sv written where the lane is on.
 // Notes: out sn, dener, dmd and the mask of the failed points. The functions are those of the loop for one element at a time.
 // References: fex_solid.h, mat_update; fex_solid_foam.h, foam_point.
@@ -487,6 +487,37 @@ struct PtUpdate { V dener, dmd; VI failed; };
 inline PtUpdate lane_update(const SolidMat& M, const double* tab, double* sv, long st, int nsv, const int* el, int nl, VI on, const V* d, const V* so,
                             V dt, V alpha, V clen, const V* F, V* sn) {
     PtUpdate r = {V{}, V{}, VI{}};
+    if (M.x.fm && M.type == 1 && !M.x.therm) {
+        // failure criteria on a J2 material: its update for all lanes, the criteria lane by lane
+        V s0[6], sg[6], sm[4], sm1[4], den;
+        double s0l[FEX_VL][6];
+        bool fo[FEX_VL];
+        for (int l = 0; l < FEX_VL; l++) {
+            const int q = l < nl ? l : nl - 1;
+            double sl[6];
+            for (int i = 0; i < 6; i++) sl[i] = so[i][q];
+            fo[l] = fail_start(M.x, sl, sv + st * q, s0l[l]);
+            for (int i = 0; i < 6; i++) s0[i][l] = s0l[l][i];
+        }
+        vgetn<4>(sv, st, nl, sm);
+        j2_v(M, tab, d, s0, sm, dt, alpha, sg, sm1, den);
+        for (int i = 0; i < 6; i++) sn[i] = so[i];
+        for (int l = 0; l < nl; l++) {
+            double* s = sv + st * l;
+            if (on[l]) {
+                double dl[6], sl[6], svm[4], out[6], sv1[MAXSVS], de, dmd;
+                for (int i = 0; i < 6; i++) { dl[i] = d[i][l]; sl[i] = sg[i][l]; }
+                for (int k = 0; k < 4; k++) svm[k] = sm1[k][l];
+                fail_finish(M, tab, dl, s0l[l], fo[l], sl, svm, den[l], s, dt[l], clen[l], out, sv1, de, dmd);
+                for (int k = 0; k < nsv; k++) s[k] = sv1[k];
+                for (int i = 0; i < 6; i++) sn[i][l] = out[i];
+                r.dener[l] = de;
+                r.dmd[l] = dmd;
+            }
+            r.failed[l] = mat_delete(M, s) ? -1 : 0;
+        }
+        return r;
+    }
     for (int i = 0; i < 6; i++) sn[i] = so[i];
     for (int l = 0; l < nl; l++) {
         if (!on[l]) {
