@@ -244,7 +244,7 @@ def tables(q):
 
 
 def small():
-    r"""Tables of the small model: ``small_ring``, ``small_flight`` and ``small_crush`` from ``small_crush.json``"""
+    r"""Tables of the small model: ``small_ring``, ``small_flight``, ``small_crush`` and ``small_ties`` from ``small_crush.json``"""
     with open(SMALL) as f:
         q = json.load(f)
     order = lambda d: sorted(d, key=lambda n: (not n.startswith('as the reader'), n.startswith('Abaqus'), n))
@@ -257,6 +257,11 @@ def small():
     out['small_crush'] = rst(['', 'seeds', 'plastic work, columns, J', 'plastic work, clips, J', 'time of the stop, ms', 'rebound, m/s', 'energy to the contact, J'],
                        [[code(o), str(len(L))] + [span(L, k, n) for k, n in (('plastic_columns', 0), ('plastic_clips', 0), ('stop', 1), ('rebound', 2), ('contact', 0))]
                         for o in order(q['crush']) for L in [q['crush'][o]]], [24, 8, 18, 18, 16, 16, 16])
+    say = {'': 'as in the deck', 'ties=node': 'ties node to surface', 'skin=held': 'lower sheet held', 'skin=held contact=none': 'lower sheet held, no contact'}
+    who = {'former': 'crashproof, former ties', 'crashproof': 'crashproof', 'Abaqus': 'Abaqus'}
+    out['small_ties'] = rst(['', '', 'seeds', 'plastic work, clips, J', 'plastic work, columns, J', 'plastic work, all, J', 'rebound, m/s'],
+                       [[say[o], who[c], str(len(L))] + [span(L, k, n) for k, n in (('plastic_clips', 0), ('plastic_columns', 0), ('plastic', 0), ('rebound', 2))]
+                        for o in ('skin=held contact=none', 'skin=held', '', 'ties=node') for c in who if c in q['ties'][o] for L in [q['ties'][o][c]]], [24, 22, 8, 18, 18, 18, 14])
     return out
 
 

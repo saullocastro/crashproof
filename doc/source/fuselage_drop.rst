@@ -840,11 +840,119 @@ The table was made before the present shear of the S4 and the present stiffness 
 4259 J with the former and 4242 to 4256 J with the present one (Abaqus 4215 J), the rebound 1.49 to 1.63 and 1.55 to 1.64 m/s (1.54 m/s), the stop 44 to 45 ms in both, and the energy to the contact 28 to 30 and 27 to 28 J.
 
 With the :ref:`kinematics of S4 <shell4fi-s4>` the total does not come closer: 4253 to 4268 J with four seeds, the rebound 1.60 to 1.69 m/s. The columns take 3374 to 3389 J (Abaqus 3416 J), the clips 870 to 887 J (796 J). One column alone and
-the profiles without clips agree with Abaqus within 0.2 %, so the rest of this model is not in the strains of the element. Where it is was not found; the clips are the place to look.
+the profiles without clips agree with Abaqus within 0.2 %, so the rest of this model is not in the strains of the element. Most of it is in the ties, as the next paragraphs show.
 
-"As the reader" is the model with viscosity and drill constraint; the run of the fuselage on this page had neither. Without the drill constraint columns and clips take 3 and 6 % more plastic work, and the plate
+"As the reader" is the model with viscosity and drill constraint, and with ties that interpolate at the projection of the node; the run of the fuselage on this page had neither. Without the drill constraint columns and clips take 3 and 6 % more plastic work, and the plate
 stops 7 ms earlier. With :class:`~crashproof.explicit.shell4.ShellQEPH` the plastic work is 14 % less in all, 18 % less in the columns, and further from Abaqus than with
 :class:`~crashproof.explicit.shell4fi.Shell4FI`. Whether these effects have the direction seen in the fuselage was not tested.
+
+.. _small-ties:
+
+**The ties made the clips too strong.** The deck ties *surface to surface*. Abaqus then lets each tied node follow an average of the main surface under its faces, and pins the parts together at the
+reference surface of the main shell (:doc:`constraints`). Crashproof took the point below the node and the face of the main shell, which is what Abaqus does for ties *node to surface*. The model taken apart, both codes in double precision, ranges over the
+seeds:
+
+.. table small_ties
+
+.. list-table::
+    :header-rows: 1
+    :widths: 24 22 8 18 18 18 14
+
+    * - 
+      - 
+      - seeds
+      - plastic work, clips, J
+      - plastic work, columns, J
+      - plastic work, all, J
+      - rebound, m/s
+    * - lower sheet held, no contact
+      - crashproof, former ties
+      - 2
+      - 2686 to 2687
+      - 1656
+      - 4342 to 4344
+      - 1.65
+    * - lower sheet held, no contact
+      - crashproof
+      - 2
+      - 2317 to 2341
+      - 1902 to 1930
+      - 4243 to 4247
+      - 1.39 to 1.52
+    * - lower sheet held, no contact
+      - Abaqus
+      - 2
+      - 2207 to 2303
+      - 1939 to 2048
+      - 4242 to 4255
+      - 1.35 to 1.67
+    * - lower sheet held
+      - crashproof, former ties
+      - 2
+      - 942 to 943
+      - 3351 to 3353
+      - 4293 to 4296
+      - 1.61 to 1.64
+    * - lower sheet held
+      - crashproof
+      - 1
+      - 813
+      - 3447
+      - 4260
+      - 1.48
+    * - lower sheet held
+      - Abaqus
+      - 1
+      - 806
+      - 3433
+      - 4240
+      - 1.56
+    * - as in the deck
+      - crashproof, former ties
+      - 4
+      - 874 to 885
+      - 3372 to 3386
+      - 4254 to 4266
+      - 1.56 to 1.66
+    * - as in the deck
+      - crashproof
+      - 4
+      - 817 to 826
+      - 3407 to 3416
+      - 4231 to 4245
+      - 1.40 to 1.51
+    * - as in the deck
+      - Abaqus
+      - 5
+      - 779 to 802
+      - 3405 to 3418
+      - 4191 to 4212
+      - 1.55 to 1.59
+    * - ties node to surface
+      - crashproof
+      - 4
+      - 874 to 892
+      - 3380 to 3390
+      - 4255 to 4272
+      - 1.55 to 1.66
+    * - ties node to surface
+      - Abaqus
+      - 4
+      - 866 to 890
+      - 3378 to 3389
+      - 4244 to 4270
+      - 1.57 to 1.64
+
+.. end small_ties
+
+- The clips alone, all their nodes on the motion that Abaqus recorded every 0.02 ms: 785.6 J up to 40 ms, Abaqus 787.3 J. The element is not the cause.
+- The first step that differs is that of the ties without any contact. With ties node to surface both codes agree, with contact too.
+- The seeds move Abaqus by 22 J in the clips with these ties and by 24 J with ties node to surface. This does not cover the former difference of about 90 J.
+- What remains is 3.6 % in the clips (28 J in the mean) and 0.7 % in the whole. It comes with the contact of the falling model, after 20 ms, in the webs of the upper clips; with the lower sheet held it is 0.8 % (one run each). It is not explained.
+  The mass that Abaqus adds to the main nodes and tied nodes that leave the whole main surface out of the contact change nothing here. The rebound is now below that of Abaqus; with the former ties it was at the upper end or above.
+- The deck has no friction. The energy to the contact, 23 J against 4 to 6 J, is a matter of booking: Abaqus has the damping of the contact, about 24 J, in ``ALLVD``.
+
+Runs: ``small_crush.py run`` and ``deck`` with ``--set skin=held contact=none``, ``skin=held`` or ``ties=node``.
 
 
 Guesses, not tested

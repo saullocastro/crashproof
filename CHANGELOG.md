@@ -8,6 +8,11 @@ take the section "Unreleased".
 
 ### Notes for users of earlier versions of `main`
 
+- **Ties `TYPE=SURFACE TO SURFACE` of Abaqus decks now average the main surface over the secondary faces**, as Abaqus/Explicit 2021 (`TiedType2(average=)`, `crashproof.explicit.tie_groups.surface_average`), and without rotations they are pinned at the
+  reference surface of the main shell. They were read as node to surface, and the thin clips of a small crush model took 11 % more plastic work than in Abaqus, now 3.6 %. **Results of all Abaqus decks with such ties change.** Abaqus adds mass to the main nodes of these ties;
+  crashproof keeps the mass of the model, `model_from_abaqus(tie_added_mass=True)` repeats it. The compiled ties are the same kernel on CPU and CUDA; CUDA has to be built anew.
+- **`*TIE` without `TYPE` is node to surface**, the default of Abaqus/Explicit; the reader took that of Abaqus/Standard. **`POSITION TOLERANCE` counts from face to face** unless `NO THICKNESS` is given, so more nodes can be tied than before: look at the
+  number in the report. `CONSTRAINT RATIO` with `NO ROTATION` moves the pin and is now an error, not a harmless parameter.
 - **S4 shells of Abaqus decks have the strains of the S4 of Abaqus/Explicit** (`Shell4FI(kinematics='s4')`, `crashproof.explicit.s4_kinematics`): enhanced strains of in-plane bending, curvature from the rotations alone, transverse shear from
   directors at the sides, material axes of the polar decomposition. The plastic work of a folding column is within 0.2 % of Abaqus in nine variants (0.9 to 4.2 % too high before), the strain energy of a folding tube and channel within 0.1 % (1.3 to 2.6 % before). **Results of all Abaqus decks with S4 change.** The default of `Shell4FI` stays.
 - **S3 and S3R of Abaqus decks give a third of their mass to each node**, as Abaqus/Explicit (`Shell3(lumping='equal')`; before in proportion to the angles). **Results of all Abaqus decks with triangles change**; the default of `Shell3` stays.

@@ -2170,6 +2170,37 @@ Linear bulk viscosity of the shells (:ref:`shell-bulk-viscosity`; ``tests/test_s
       - four shells, elastic, plastic, elements that fail, layered; all vector widths; restart
       - 1e-9 or better; the same bits for each vector width and after a restart
 
+Ties surface to surface and node to surface of Abaqus decks (:doc:`constraints`; ``tests/test_tie_average.py``, ``verif/crash/tie_average``), Abaqus/Explicit 2021 in double precision:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 30 40 30
+
+    * - Check
+      - Case
+      - Result
+    * - tied nodes and weights, surface to surface
+      - 31 scenes: skewed, triangular and mixed meshes, borders, corners, holes, folds, inclined faces, tolerance
+      - the same nodes; motion of the tied nodes 5e-7 (more than 5e-2 with the shape functions at the projection)
+    * - tied nodes and weights, node to surface
+      - 5 scenes
+      - the same nodes; 1e-7, on distorted quadrilaterals 1.4e-2 (projection linear in pieces)
+    * - mass and forces of the main nodes
+      - 4 scenes, ``tie_added_mass=True``
+      - 6e-7 and 2e-7; Abaqus adds 18 to 31 % of the mass of the secondary plate, crashproof nothing by default
+    * - place of the pin, tied rotations
+      - given rotations of both plates, both types
+      - 1e-5 of the motion
+    * - compiled against torch
+      - one tie and a chain of two, free and tied rotations, with and without the added mass, 150 increments
+      - 1e-10; momentum of the push 1e-9
+    * - stability with negative weights
+      - three free elastic plates, 3000 increments at the full increment
+      - energy without drift (1e-3)
+    * - clips of a small crush model
+      - :ref:`plastic work, four seeds <small-ties>`
+      - 817 to 826 J (874 to 885 J before), Abaqus 779 to 802 J; the rest is not explained
+
 Linear bulk viscosity of beams and trusses (:ref:`line-bulk-viscosity`; ``tests/test_line_viscosity.py``, ``verif/crash/line_viscosity``), Abaqus/Explicit 2021 in double precision:
 
 .. list-table::

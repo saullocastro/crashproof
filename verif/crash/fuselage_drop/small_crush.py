@@ -11,12 +11,15 @@ Usage::
     python small_crush.py ringdeck DECK.inp [--set viscosity=0]             # the free clip as a deck
     python small_crush.py run OUT.json [--seed K] [--set NAME=VALUE ...]    # one run in crashproof, 12 minutes on one thread; the flight: --until 0.12
     python small_crush.py store RUN.json [...]                              # small_crush.json for the page
+    python small_crush.py storeties RUN.json [...]                          # the runs of the ties in small_crush.json
     python small_crush.py ring [OUT.json] [--set NAME=VALUE ...]            # one free clip that vibrates, some seconds
     python small_crush.py abaqus RUN.json OUT.json --set viscosity=0        # a file of read_odb.py of one of the two decks, for store
 
 ``--set`` changes an attribute of all shells (``dn``, 0 by the reader, ``drilling``) or, with ``contact.`` before the name, of the contact.
 ``viscosity=0`` changes the coefficient of the bulk viscosity of all shells (:mod:`crashproof.explicit.shell_viscosity`; 0.06 by the reader), ``membrane=0.06`` and
 ``bending=0.06`` replace it by only one of its two parts (:class:`BulkViscosity`), ``s4=qeph`` or ``s4=shell4`` takes another element, ``step=5e-7`` another largest increment.
+Three options take the model apart, for ``deck`` and ``run``: ``ties=node`` makes the ties node to surface, ``skin=held`` holds the lower sheet, so that the
+model is crushed without its contact with the ground, and ``contact=none`` (with it) leaves the contact out.
 
 Notes
 -----
@@ -45,6 +48,7 @@ RING = 0.048                   # time of the free clip, s
 STEP = 1e-6                    # largest increment, s: that of the elements here is up to 1.9e-6, above the limit of the contact of skin and ground at the first touch
 MOVING = ('skin', 'sheet', 'columns', 'clips', 'dummies')
 VIBRATE = ('clips', 'columns')
+APART = ('ties=node', 'skin=held', 'contact=none')        # options of the deck
 THICKNESS = dict(skin=1.5, sheet=1.7, columns=1.8, clips=0.5, dummies=104.5, ground=50.)
 
 
@@ -107,8 +111,8 @@ def coefficient(lines, b1):
     return lines if b1 is None else lines[:i] + ['%g, 0.' % float(b1)] + lines[i + 1:]
 
 
-def deck(seed=0, until=T):
-    r"""Lines of the deck; seed: of the random shifts of the nodes of the columns, 0 for none; until: end time, s"""
+def deck(seed=0, until=T, options=()):
+    r"""Lines of the deck; seed: of the random shifts of the nodes of the columns, 0 for none; until: end time, s; options: those of :data:`APART`, others are left alone"""
     q, face = parts()
     if seed:
         r = np.random.default_rng(seed)
@@ -139,7 +143,16 @@ def deck(seed=0, until=T):
           '*SURFACE BEHAVIOR, PRESSURE-OVERCLOSURE=HARD', '*INITIAL CONDITIONS, TYPE=VELOCITY'] + ['%s, 3, -9140' % n for n in MOVING]
     L += ['*BOUNDARY', 'ground, 1, 6', '*CONTACT', '*CONTACT INCLUSIONS, ALL EXTERIOR', '*CONTACT PROPERTY ASSIGNMENT', ', , CONTACT1']
     step = decks.step(until, MOVING, ['*DLOAD', ', GRAV, 9810, 0, 0, -1'], n=round(until / 5e-4), contact='ground_BOTH', nodes=VIBRATE + ('dummies',))
-    return L + [x + ', ALLPD' if x == 'ALLIE, ALLKE' else x for x in step]
+    L += [x + ', ALLPD' if x == 'ALLIE, ALLKE' else x for x in step]
+    if 'ties=node' in options:
+        L = [x.replace('TYPE=SURFACE TO SURFACE', 'TYPE=NODE TO SURFACE') for x in L]
+    if 'skin=held' in options:
+        L.remove('skin, 3, -9140')
+        L.insert(L.index('*BOUNDARY') + 1, 'skin, 1, 6')
+    if 'contact=none' in options:
+        i = next(k for k, x in enumerate(L) if x.startswith('*CONTACT OUTPUT'))
+        del L[i:i + 2], L[L.index('*CONTACT'):L.index(', , CONTACT1') + 1]
+    return L
 
 
 class BulkViscosity:
@@ -249,8 +262,8 @@ def run(seed=0, options=(), until=None, compiled=True):
         warnings.simplefilter('ignore')
         path = os.path.join(d, 'small.inp')
         with open(path, 'w') as f:
-            f.write('\n'.join(deck(seed)) + '\n')
-        given = dict(o.split('=') for o in options)
+            f.write('\n'.join(deck(seed, options=options)) + '\n')
+        given = dict(o.split('=') for o in options if o not in APART)
         largest = float(given.pop('step', STEP))
         m = model_from_abaqus(path, s4=given.pop('s4', 'shell4fi'))
     names = {k.split(':')[0].lower(): b for k, b in m.abaqus.blocks.items()}
@@ -422,9 +435,34 @@ def abaqus(path, options=()):
                 plastic={n: list(1e-6 * value(v['ALLPD'])) for n, v in sets.items()})
 
 
+def ends(q):
+    r"""Plastic work of columns, clips and all, energy to the contact (J), rebound (m/s) and stop (ms) of a file of ``run`` or ``abaqus``"""
+    n = {'plastic_' + p: q['plastic'][p][-1] for p in ('columns', 'clips')}
+    n.update(seed=q['seed'], plastic=q['energies']['ALLPD'][-1], contact=q['energies']['ALLCT'][-1], rebound=max(q['velocity']),
+             stop=1e3 * q['time'][next(i for i, v in enumerate(q['velocity']) if v > 0.)])
+    return {k: float('%.4g' % v) for k, v in n.items()}
+
+
+def store_ties(paths):
+    r"""``ties`` of ``small_crush.json`` anew: ``{options of the deck: {'crashproof' or 'Abaqus': [numbers of a seed, ...]}}`` from files of ``run`` and ``abaqus``. ``'former'``, crashproof with
+    point interpolation for the ties surface to surface, stays: the reader does not make these ties any more"""
+    with open(os.path.join(HERE, 'small_crush.json')) as f:
+        out = json.load(f)
+    old, new = out.get('ties', {}), {}
+    for path in sorted(paths):
+        with open(path) as f:
+            q = json.load(f)
+        o = q['options']
+        new.setdefault(' '.join(x for x in o if x in APART), {}).setdefault('Abaqus' if o[:1] == ['Abaqus'] else 'crashproof', []).append(ends(q))
+    out['ties'] = {k: dict(v, **{c: x for c, x in old.get(k, {}).items() if c == 'former'}) for k, v in new.items()}
+    with open(os.path.join(HERE, 'small_crush.json'), 'w') as f:
+        json.dump(out, f, separators=(',', ':'), sort_keys=True)
+
+
 def store(paths):
-    r"""``small_crush.json``: ``ring`` {options: [[ms, share, share of the viscosity], ...]}, ``flight`` {options and kind: [[ms, J], ...]} and ``crush`` {options: [numbers of a seed, ...]}, from files of ``run`` and ``ring``"""
-    out = dict(ring={}, crush={}, flight={})
+    r"""``small_crush.json``: ``ring`` {options: [[ms, share, share of the viscosity], ...]}, ``flight`` {options and kind: [[ms, J], ...]} and ``crush`` {options: [numbers of a seed, ...]}, from files of ``run`` and ``ring``. ``ties`` stays as it is, see :func:`store_ties`"""
+    with open(os.path.join(HERE, 'small_crush.json')) as f:
+        out = dict(ring={}, crush={}, flight={}, ties=json.load(f)['ties'])
     for path in sorted(paths):
         with open(path) as f:
             q = json.load(f)
@@ -440,36 +478,33 @@ def store(paths):
                     kinds, kind = ('shake',), 'all vibration'
                 x = part('clips', kinds) + part('columns', kinds)
                 out['flight'][name + ', ' + kind] = [[float(a), float('%.4g' % x[(t >= a - 5.01) & (t <= a + 5.01)].mean())] for a in np.arange(35., t[-1], 20.)]
-        n = {'plastic_' + p: q['plastic'][p][-1] for p in ('columns', 'clips')}
-        n.update(seed=q['seed'], plastic=q['energies']['ALLPD'][-1], contact=q['energies']['ALLCT'][-1], rebound=max(q['velocity']),
-                 stop=float(t[next(i for i, v in enumerate(q['velocity']) if v > 0.)]))
-        out['crush'].setdefault(name, []).append({k: float('%.4g' % v) for k, v in n.items()})
+        out['crush'].setdefault(name, []).append(ends(q))
     with open(os.path.join(HERE, 'small_crush.json'), 'w') as f:
         json.dump(out, f, separators=(',', ':'), sort_keys=True)
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('what', choices=['deck', 'ringdeck', 'run', 'ring', 'abaqus', 'store'])
+    p.add_argument('what', choices=['deck', 'ringdeck', 'run', 'ring', 'abaqus', 'store', 'storeties'])
     p.add_argument('out', nargs='*')
     p.add_argument('--seed', type=int, default=0)
-    p.add_argument('--set', nargs='+', default=[], dest='options')
+    p.add_argument('--set', nargs='*', default=[], dest='options')
     p.add_argument('--until', type=float)
     p.add_argument('--torch', action='store_true', help='no compiled kernels')
     a = p.parse_args(argv)
-    if a.what == 'store':
-        store(a.out)
+    if a.what in ('store', 'storeties'):
+        (store if a.what == 'store' else store_ties)(a.out)
         return 0
     if a.what == 'abaqus':
         with open(a.out[1], 'w') as f:
-            json.dump(abaqus(a.out[0], a.options), f)
+            json.dump(dict(abaqus(a.out[0], a.options), seed=a.seed), f)
         return 0
     a.out = a.out[0] if a.out else None
     if a.what in ('deck', 'ringdeck'):
         if not a.out:
             p.error('deck needs the name of the file')
         with open(a.out, 'w') as f:
-            f.write('\n'.join(coefficient(deck(a.seed, a.until or T) if a.what == 'deck' else ringdeck(a.until or RING), dict(o.split('=') for o in a.options).get('viscosity'))) + '\n')
+            f.write('\n'.join(coefficient(deck(a.seed, a.until or T, a.options) if a.what == 'deck' else ringdeck(a.until or RING), dict(o.split('=') for o in a.options).get('viscosity'))) + '\n')
         return 0
     if a.what == 'ring':
         q = ring(a.options, a.until or RING)

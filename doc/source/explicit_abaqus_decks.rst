@@ -213,9 +213,9 @@ Supported keywords
     * - ``*COUPLING`` + ``*KINEMATIC`` / ``*DISTRIBUTING``, ``*MPC`` (``BEAM``,
         ``TIE``), ``*TIE``
       - :class:`~crashproof.explicit.rbe.RBE2`, :class:`~crashproof.explicit.rbe.RBE3`,
-        :class:`~crashproof.explicit.tied.TiedType2`: node to surface also for ``TYPE=SURFACE TO SURFACE``; ``NO ROTATION`` ->
-        ``free_rotation``, pinned at the face of the main shell (``face``; ``CONSTRAINT RATIO`` is an error); nodes outside the ``POSITION TOLERANCE`` are not tied (their number is in the report), nodes up to half an element beside the main surface
-        are (:func:`~crashproof.explicit.tie_groups.surface_pairs`); chains of ties, nodes tied twice and
+        :class:`~crashproof.explicit.tied.TiedType2`: node to surface (also without ``TYPE``) with the shape functions at the projection, ``TYPE=SURFACE TO SURFACE`` with an average over the secondary faces
+        (:func:`~crashproof.explicit.tie_groups.surface_average`); ``NO ROTATION`` -> ``free_rotation``, pinned at the face of the main shell (node to surface, ``face``) or at its reference surface (surface to surface);
+        with it ``CONSTRAINT RATIO`` is an error; nodes outside the ``POSITION TOLERANCE`` are not tied (their number is in the report), it counts from face to face unless ``NO THICKNESS`` is given; chains of ties, nodes tied twice and
         the pairs that the general contact leaves out: :mod:`~crashproof.explicit.tie_groups`, :doc:`constraints`
     * - ``*BEAM SECTION`` on ``B31``, ``PIPE31`` (``RECT``, ``CIRC``, ``PIPE``,
         ``BOX``, ``I``, ``L``, ``TRAPEZOID``, ``HEX``, ``ARBITRARY``), ``*TRANSVERSE SHEAR STIFFNESS``
@@ -342,9 +342,14 @@ Abaqus reported on squares and on a rectangle, and leaves triangles alone).
 
 Ties surface to surface in Abaqus. The small decks of ``verif/crash/fuselage_drop`` push tied plates that then move as one
 body. With ties node to surface Abaqus/Explicit 2021 and crashproof give the velocity of the impulse over the mass (within 1e-3).
-With ``TYPE=SURFACE TO SURFACE``, the default of Abaqus, the plates of Abaqus are 3 % too slow for one tie 5 mm apart, 26 % for a chain of two ties and
+With ``TYPE=SURFACE TO SURFACE`` (Abaqus/Explicit takes node to surface without ``TYPE``) the plates of Abaqus are 3 % too slow for one tie 5 mm apart, 26 % for a chain of two ties and
 70 % if a node is tied twice, and the total energy ``ETOTAL`` drifts. The crashproof ties keep momentum and energy in
-all these cases, so a comparison with an Abaqus run that has such ties cannot be closer than that error.
+all these cases. The first two numbers come from mass that Abaqus adds to the main nodes: each gets the absolute value of its weight times the secondary mass, and with negative weights
+these are more than the secondary mass. ``model_from_abaqus(tie_added_mass=True)`` repeats it and gives both curves within 0.1 %. The 70 % are not explained.
+
+How the two types differ was measured with the small scenes of ``verif/crash/tie_average`` (:doc:`constraints`). Surface to surface, each secondary node follows an average of the main surface under its
+faces, and the whole offset turns with it where rotations are free; node to surface, it follows the point below it, and the pin is at the face of the main shell. The thin clips of a small crush model take 10 % less plastic work with the first
+(:ref:`the small model <small-ties>`). One difference is left: a node to surface tie of a node beside the border of the main surface takes the weights of the border in Abaqus, crashproof extrapolates.
 
 Large decks. ``verif/crash/fuselage_drop/run_drop.py`` runs a drop-test deck with the compiled kernels, restart files, a status line and the curves
 for a comparison. It searches the contact by distance (``rebuild_every=0`` of :class:`~crashproof.explicit.contact.Type25`), since a search in a model of
