@@ -313,7 +313,7 @@ def test_column_that_folds_against_abaqus():
     import column
     with open(os.path.join(os.path.dirname(column.__file__), 'column.json')) as f:
         r = json.load(f)['plastic']
-    q = column.run('plastic', shear_field='assumed', rotary='area')
+    q = column.run('plastic', kinematics='qbat', shear_field='assumed', rotary='area')
     for k, rel in (('ALLVD', 0.06), ('ALLPD', 0.005), ('ALLIE', 0.01)):
         assert np.interp(r['time'][15:], q['time'], q[k]) == pytest.approx(np.array(r[k][15:]), rel=rel), k
     assert column.run('plastic', 0.)['ALLVD'][-1] == 0.

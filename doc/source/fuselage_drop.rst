@@ -839,6 +839,9 @@ small crush model it changes the plastic work of the columns by more than the se
 The table was made before the present shear of the S4 and the present stiffness of the contact pairs (:mod:`~crashproof.explicit.increment_penalty`). The stiffness does not matter here: with four seeds each the total plastic work is 4233 to
 4259 J with the former and 4242 to 4256 J with the present one (Abaqus 4215 J), the rebound 1.49 to 1.63 and 1.55 to 1.64 m/s (1.54 m/s), the stop 44 to 45 ms in both, and the energy to the contact 28 to 30 and 27 to 28 J.
 
+With the :ref:`kinematics of S4 <shell4fi-s4>` the total does not come closer: 4253 to 4268 J with four seeds, the rebound 1.60 to 1.69 m/s. The columns take 3374 to 3389 J (Abaqus 3416 J), the clips 870 to 887 J (796 J). One column alone and
+the profiles without clips agree with Abaqus within 0.2 %, so the rest of this model is not in the strains of the element. Where it is was not found; the clips are the place to look.
+
 "As the reader" is the model with viscosity and drill constraint; the run of the fuselage on this page had neither. Without the drill constraint columns and clips take 3 and 6 % more plastic work, and the plate
 stops 7 ms earlier. With :class:`~crashproof.explicit.shell4.ShellQEPH` the plastic work is 14 % less in all, 18 % less in the columns, and further from Abaqus than with
 :class:`~crashproof.explicit.shell4fi.Shell4FI`. Whether these effects have the direction seen in the fuselage was not tested.

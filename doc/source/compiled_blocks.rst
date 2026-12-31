@@ -502,7 +502,7 @@ damaged moduli (``set_dt_delete(damaged=True)``) stays in torch. Both are checke
 .. _compiled-shell4fi:
 
 The fully integrated shell :class:`~crashproof.explicit.shell4fi.Shell4FI` (``S4`` of Abaqus decks) has a kernel of its own,
-``csrc/fex_shell_fi.h``, for the elastic and the J2 materials (Johnson-Cook, tabulated, heated, alone or in a FailureMaterial) with 1
+``csrc/fex_shell_fi.h`` (with ``kinematics='s4'`` the strains and forces of ``csrc/fex_shell_fi_s4.h``), for the elastic and the J2 materials (Johnson-Cook, tabulated, heated, alone or in a FailureMaterial) with 1
 to 15 points through the thickness. Layered sections and anisotropic sheets on it stay in torch with the reason. On the CPU each thread
 works on 2, 4 or 8 elements at a time, as the vector registers of the processor allow; the choice is made at run time and changes
 no bit of the result. Time per element, increment and thread, in microseconds, 5 points through the thickness, Johnson-Cook

@@ -133,10 +133,82 @@ strain energy for given deformations in microjoule (``verif/crash/shell_s4/eleme
       - 21.00
       - 12.08
 
-The rest of 0.4 % is a slenderness factor of Abaqus that is left out. The rotary inertia is `m (A/12 + R\,t^2/12)`. The Abaqus 2021 Theory Guide documents the shear field and `R` ("Finite-strain shell element formulation");
+The rest of 0.4 % is a slenderness factor of Abaqus, which only ``kinematics='s4'`` has. The rotary inertia is `m (A/12 + R\,t^2/12)`. The Abaqus 2021 Theory Guide documents the shear field and `R` ("Finite-strain shell element formulation");
 the part `A/12` is only observed, in 13 shapes. A free plate that twists has a half period of 89.5 us in both codes (79.3 before), and the middle node of a clamped plate 6.97 against 6.98 us (6.52). An elastic column that buckles
-follows the kinetic energy of its snaps within 5 % up to 2 ms (20 % before). The element time step does not change. Open: the plastic work of the same column made of aluminium is 1.1 % too high (0.3 % before); no other option of
-the element explains it. S4R has the same rotary inertia in Abaqus, S3R more than ours; :class:`~crashproof.explicit.shell4.Shell4` and :class:`~crashproof.explicit.shell3.Shell3` are not changed.
+follows the kinetic energy of its snaps within 5 % up to 2 ms (20 % before). The element time step does not change. S4R has the same rotary inertia in Abaqus. S3R has `m (A/12 + R\,t^2/12)` with the shortest side as `L` in `R`,
+observed in five shapes, and a third of the mass at each node; the reader sets the masses (``lumping='equal'``), the rotary inertia of Shell3 stays `m (2A/9 + t^2/12)`, up to 1.9 times as much; :class:`~crashproof.explicit.shell4.Shell4` and :class:`~crashproof.explicit.shell3.Shell3` are not changed.
+
+.. _shell4fi-s4:
+
+Kinematics of S4
+~~~~~~~~~~~~~~~~
+
+With the two options above an aluminium column that folds still took 1.1 % more plastic work than in Abaqus/Explicit. The rest was in the strains. ``kinematics='s4'``, which the reader of Abaqus decks takes for S4, has the
+strains of that element (:mod:`crashproof.explicit.s4_kinematics`, with the equations and what of them is documented). Four things differ from the default:
+
+- In-plane bending. S4 adds a lateral strain of 0.29 times the bending strain, whatever Poisson's ratio is, and softens the mode on skew and tapered elements. Without it a square is `1/(1 - \nu^2)`, 12 %, too stiff.
+- Curvature comes from the rotations alone. On a warped element the default couples it with the membrane.
+- Transverse shear is measured between each side and a director that turns with the nodes, on the initial thickness.
+- The axes of a point follow the polar decomposition, and the membrane strain is logarithmic also within an increment.
+
+One element whose nodes follow a given motion, largest error of the nodal forces and moments against Abaqus (``verif/crash/shell_s4/given_motion.py``):
+
+.. list-table::
+    :header-rows: 1
+
+    * - motion
+      - default with ``shear_field='centre'``
+      - ``'s4'``
+    * - stretch, shear, biaxial, bending, drill (1 to 2 % strain)
+      - below 1e-4
+      - below 1e-4
+    * - in-plane bending; on a skew element
+      - 0.12; 0.69
+      - 0.0035; 0.002
+    * - twist
+      - 0.022
+      - 0.0014
+    * - transverse shear; after 20 % stretch
+      - 0.020; 0.26
+      - 1e-7; 4e-4
+    * - bending of a warped element
+      - 0.31
+      - 1e-8
+    * - twist of a skew element
+      - 0.20
+      - 0.067
+    * - in-plane bending of a warped element
+      - 0.16
+      - 0.050
+    * - bending, then rotation by a finite angle
+      - 8e-5
+      - 0.005
+    * - patch of four elements, one node moved in the plane, one out of it (``patch.py``): twist; in-plane bending
+      - 0.20; 0.071
+      - 0.017; 0.002
+    * - ten elements of the folding column, their real motion: plastic strain
+      - 0.4 to 2.9 %
+      - below 0.1 %
+
+.. list-table:: Plastic work of the column after 3 ms, J
+    :header-rows: 1
+
+    * - variant
+      - default
+      - ``'s4'``
+      - Abaqus
+    * - as it is
+      - 1343.7
+      - 1328.5
+      - 1328.8
+    * - nine variants of thickness points, density, hardening, viscosity, Poisson's ratio
+      - +0.9 to +4.2 %
+      - -0.2 to 0.0 %
+      -
+
+Left out: a term of the transverse shear on quadrilaterals that are neither parallelograms nor symmetric trapezoids, whose coefficients the manual does not give (up to 2.5 % of the shear forces on moderately distorted elements).
+Not explained either: twist on skew, in-plane bending on warped elements, the rotation after bending, and the nodal moments of the patch, up to 8 % off in bending. The compiled element takes 1.7 % more time per increment than with the default.
+The notebook :doc:`notebooks/ex_s4_given_motion` runs the comparison.
 
 .. _shell4fi-drill:
 
@@ -145,7 +217,7 @@ Where a wall folds this choice is not small: at a corner the rotation of a node 
 beside it. ``drilling=1.`` with ``drill_model='nodal'`` adds the penalty that the Abaqus 2021 Theory Guide gives for its shells of finite
 strain (sections on S4 and S4R): an elastic moment at each node against the difference between its rotation and that of the element. The reader of Abaqus
 decks takes it for S4, with the factor of ``*SECTION CONTROLS``. Folding of a square tube and an open channel (50 x 50 x 120 mm, 1.2 mm, elements of 4 mm, crushed by 60 mm at 10 m/s, with
-``verif/crash/shell4/drill_fold.py``; energies in J):
+``verif/crash/shell4/drill_fold.py``; energies in J, the column without the penalty with ``kinematics='qbat'``, which gives 907, 2609 and 424 with it):
 
 .. list-table::
     :header-rows: 1
@@ -157,7 +229,7 @@ decks takes it for S4, with the factor of ``*SECTION CONTROLS``. Folding of a sq
       - without
     * - 1.8 ms, before any contact
       - 896
-      - 907 (+1.3 %)
+      - 896 (0.0 %)
       - 715 (-20 %)
     * - of it in the drill penalty
       - 116
@@ -165,14 +237,14 @@ decks takes it for S4, with the factor of ``*SECTION CONTROLS``. Folding of a sq
       - 0
     * - 6 ms, end
       - 2544
-      - 2609 (+2.6 %)
+      - 2544 (0.0 %)
       - 12 % less
     * - 0.9 ms, elements of 2 mm
       - 420
-      - 424 (+0.9 %)
+      - 421 (+0.2 %)
       - 387 (-8 %)
 
-With the factor 0.001 Abaqus itself has 678 J at 1.8 ms. The penalty is a property of the element, not of the metal: it has no yield limit, it holds 13 to
+With the factor 0.001 Abaqus itself has 678 J at 1.8 ms, crashproof 679. The penalty is a property of the element, not of the metal: it has no yield limit, it holds 13 to
 16 % of the strain energy here and half as much on the finer mesh. **The triangles S3 and S3R have it too.** The manuals describe S3R as an S4R with two nodes made one (Theory Guide, degenerate elements), and
 say that the shells of finite strain always have the constraint (*Section controls*); its size for a triangle is not given. Measured on 34 single elements of Abaqus 2021: a drill rotation gives the first node of the
 connectivity twice the moment of the other two,

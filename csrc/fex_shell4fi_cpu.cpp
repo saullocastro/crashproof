@@ -4,7 +4,7 @@
 // A torch C++ extension (module fex_shell4fi_cpu) built by crashproof/ext_build.py from this binding and the
 // loops fex_shell_fi_loops*.cpp, with -ffp-contract=off (the same bits for every instruction set). Python
 // class ShellBlock(elem, params, state) with the methods of fex_shell_cpu.cpp and
-//   state   [Ng, Mg, Qg, Nel, edamp, taud] (FiArrays); params the settings of make_params, then nofilter
+//   state   [Ng, Mg, Qg, Nel, edamp, taud, s4] (FiArrays); params the settings of make_params, then nofilter
 //   isa     'avx512', 'avx2' or 'base': instruction set of the loops, the best one of the processor at the start;
 //           'scalar': the instance for one element, which CUDA compiles (tests)
 // Each element writes only its own rows and each node sums in a fixed order: the result does not depend on

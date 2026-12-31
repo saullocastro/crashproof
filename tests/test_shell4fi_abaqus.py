@@ -23,7 +23,7 @@ def test_strain_energy_of_the_modes(compiled):
 
 def test_former_field_is_stiffer():
     r"""The interpolated field, still the default of the element: twice the stiffness of the hourglass of the deflection"""
-    got = element.energies(shear_field='assumed')
+    got = element.energies(kinematics='qbat', shear_field='assumed')
     assert got['deflection_hourglass'] == pytest.approx(2. * element.ENERGY['deflection_hourglass'], rel=5e-3)
     assert got['shear'] == pytest.approx(element.ENERGY['shear'], rel=4e-3)
 
@@ -66,13 +66,14 @@ def test_snaps_of_an_elastic_column():
 
 
 def test_plastic_work_of_a_column():
-    r"""The same column with plasticity: 1.1 % too much plastic work, not explained (the former options gave 0.3 %, see ``test_shell_viscosity.py``).
-    There is no contact, and points in the thickness, thickness change, viscosity and inertia are not the reason (``column.py variants``)"""
+    r"""The same column with plasticity: the plastic work within 0.2 % with the kinematics of S4, 1.1 % too much with ``kinematics='qbat'``"""
     import column
     with open(os.path.join(VERIF, 'shell_viscosity', 'column.json')) as f:
         r = json.load(f)['plastic']
     q = column.run('plastic')
-    assert np.interp(r['time'][15:], q['time'], q['ALLPD']) == pytest.approx(np.array(r['ALLPD'][15:]), rel=0.015)
+    assert np.interp(r['time'][15:], q['time'], q['ALLPD']) == pytest.approx(np.array(r['ALLPD'][15:]), rel=0.003)
+    q = column.run('plastic', kinematics='qbat', shear_field='centre')
+    assert q['ALLPD'][-1] / r['ALLPD'][-1] == pytest.approx(1.011, abs=0.003)
 
 
 @pytest.mark.parametrize('value, ithick', [('', True), (', POISSON=0.', False), (', POISSON=MATERIAL', True), (', POISSON=0.3', True), (', POISSON=ELASTIC', True)])
@@ -89,6 +90,13 @@ def test_reader_keeps_the_thickness_with_poisson_zero(value, ithick, tmp_path):
 
 
 def test_plastic_work_with_constant_thickness():
-    r"""The column with ``POISSON=0``: 2.5 % less plastic work in Abaqus, which the reader ignored (then 3.7 % too much, now 0.9 %)"""
+    r"""The column with ``POISSON=0``: 2.5 % less plastic work in Abaqus, which the reader ignored (then 3.7 % too much, now 0.2 % too little)"""
     import column
-    assert column.run('plastic', variant='constant thickness')['ALLPD'][-1] == pytest.approx(column.VARIANTS['constant thickness'][2], rel=0.015)
+    assert column.run('plastic', variant='constant thickness')['ALLPD'][-1] == pytest.approx(column.VARIANTS['constant thickness'][2], rel=0.004)
+
+
+@pytest.mark.parametrize('variant', ['3 points', 'a tenth of the density', 'no hardening', 'no Poisson effect'])
+def test_plastic_work_of_the_variants(variant):
+    r"""Changes of the deck that changed the difference before (0.9 to 4.2 %): all within 0.2 %"""
+    import column
+    assert column.run('plastic', variant=variant)['ALLPD'][-1] == pytest.approx(column.VARIANTS[variant][2], rel=0.003)

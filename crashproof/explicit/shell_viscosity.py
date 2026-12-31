@@ -243,7 +243,9 @@ def viscous_resultants(block, x, y, A, de, dk, dt, j=None):
     Not in the manuals, but measured on single elements of Abaqus 2021 (``verif/crash/shell_viscosity``): S4 evaluates both at each of its four
     Gauss points, with 0.98 times the length `L_e`. The part of the area strain rate that varies in the element, that of in-plane bending, comes
     with the factor 0.71, once in the rate and once in the force, here `n_g \propto \bar e + 0.71^2 (e_g - \bar e)`. The factor holds for
-    rectangles; in a parallelogram with an angle of 53 degrees it was 0.43.
+    rectangles; in a parallelogram with an angle of 53 degrees it was 0.43. It is no
+    constant of the viscosity: the direct strains of S4 are enhanced, their sum has the factor `(1 - 0.29)\rho`, 0.71 and 0.426 for these two
+    shapes. With ``kinematics='s4'`` the strains have it already and nothing is added here.
 
     Different from Abaqus: the wave speed is the elastic one. Abaqus takes effective moduli of the increment, which lowers `c_d` to 0.76 of it
     where the whole section flows plastically.
@@ -265,7 +267,8 @@ def viscous_resultants(block, x, y, A, de, dk, dt, j=None):
         q, w = torch.stack((n, m), 1), torch.stack((A * e, A * k), 1)
     else:
         mean = ((j * e).sum(1) / A)[:, None]
-        n, m = cn[:, None] * (mean + S4_VARIATION ** 2 * (e - mean)), cm[:, None] * k
+        v = 1. if getattr(block, 'kinematics', 'qbat') == 's4' else S4_VARIATION ** 2
+        n, m = cn[:, None] * (mean + v * (e - mean)), cm[:, None] * k
         q, w = torch.cat((n, m), 1), torch.cat((j * e, j * k), 1)
     work = (0.5 * (block._qbv + q) * w).sum(1)
     block._qbv = q

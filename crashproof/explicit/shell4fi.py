@@ -23,7 +23,7 @@ import torch
 from .plane_stress import shell_equivalent_strain_rate
 from .shell4 import Shell4, section_points, _accepts, _check_rule, dmg_dt_factor
 from .determinism import index_add
-from . import shell_viscosity
+from . import s4_kinematics, shell_viscosity
 from .section_shear import bind_section, check_factor
 
 __all__ = ['Shell4FI']
@@ -118,6 +118,10 @@ class Shell4FI:
         ``'centre'``: the value of the centre and a softer hourglass part, as S4 of Abaqus/Explicit. See Notes.
     rotary : str
         ``'area'`` (default): `m (A_0/f + t^2/12)`, `f` the ``inertia_factor``. ``'scaled'``: that of Abaqus/Explicit, about `m (A_0/12 + L^2/16)` for thin shells. See Notes.
+    kinematics : str
+        ``'qbat'`` (default): the equations of the Notes. ``'s4'``: strains, axes and transverse shear of S4 of Abaqus/Explicit
+        (:mod:`crashproof.explicit.s4_kinematics`), which the reader of Abaqus decks takes; ``inplane_shear``, ``rotation_correction``, ``shear_sampling``,
+        ``gauss_axes`` and ``shear_field`` then have no meaning, and the drilling stiffness, if any, is ``drill_model='nodal'``.
 
     Attributes
     ----------
@@ -128,6 +132,9 @@ class Shell4FI:
         Hourglass energy: zero (no hourglass control), kept for the block interface.
     edamp : (ne,) tensor
         Work of the numerical damping (included in ``eint``).
+    s4 : (ne, 44) tensor or None
+        State of ``kinematics='s4'``: initial metric, directors and shear strains of the sides
+        (:data:`crashproof.explicit.s4_kinematics.COLUMNS`).
     taud : (ne, 4) tensor
         Drilling stresses of the Gauss points; with ``drill_model='nodal'`` the drilling moments of the nodes.
     edrill : (ne,) tensor
@@ -326,7 +333,7 @@ class Shell4FI:
     def __init__(self, conn, t, material, N=5, shear_factor=5. / 6., ithick=False,
                  inplane_shear='membrane', rotation_correction='full', drilling=0., dn=0.001,
                  inertia_factor=12., wave_speed=None, shear_sampling='centre', gauss_axes='element',
-                 thickness_rule='trapezoid', drill_model='point', shear_field='assumed', rotary='area'):
+                 thickness_rule='trapezoid', drill_model='point', shear_field='assumed', rotary='area', kinematics='qbat'):
         self.conn = np.asarray(conn, dtype=np.int64)
         self.ne = len(self.conn)
         if self.ne and bool((self.conn[:, 2] == self.conn[:, 3]).any()):
@@ -360,7 +367,11 @@ class Shell4FI:
             raise ValueError("shear_field must be 'assumed' or 'centre'")
         if rotary not in ('area', 'scaled'):
             raise ValueError("rotary must be 'area' or 'scaled'")
-        self.shear_field, self.rotary = shear_field, rotary
+        if kinematics not in ('qbat', 's4'):
+            raise ValueError("kinematics must be 'qbat' or 's4'")
+        if kinematics == 's4' and self.drilling > 0. and drill_model != 'nodal':
+            raise ValueError("kinematics='s4' needs drill_model='nodal'")
+        self.shear_field, self.rotary, self.kinematics = shear_field, rotary, kinematics
         self.dn = float(dn)
         self.inertia_factor = float(inertia_factor)
         self.frame = 'bisector'
@@ -428,6 +439,9 @@ class Shell4FI:
         Rg = torch.einsum('epij,ejk->epik', g['Q'][:, :4], g['R'])
         bind_section(self, Rg.reshape(ne * 4, 3, 3))
         self._kdr = self.drilling_stiffness() if self.drilling > 0. and self.drill_model == 'nodal' else None
+        self.s4 = None
+        if self.kinematics == 's4':
+            s4_kinematics.setup(self)
         self._set_dt_factor()
         self._setup_dt_options()
 
@@ -637,6 +651,12 @@ class Shell4FI:
         the Notes of :class:`Shell4FI` for the formulation.
         """
         c = self.c
+        if self.kinematics == 's4':
+            xe, fg, mg = s4_kinematics.forces(self, s, dt)
+            index_add(s.fint, c.flatten(), fg.reshape(-1, 3))
+            index_add(s.mint, c.flatten(), mg.reshape(-1, 3))
+            self._delete_small_dt(xe)
+            return
         xe = (s.X0 + s.u)[c]
         # eroded elements keep their initial geometry (no force; avoids degenerate frames)
         xe = torch.where(self.active[:, None, None], xe, s.X0[c])

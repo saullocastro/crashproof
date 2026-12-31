@@ -21,7 +21,7 @@ struct FiBlockBase : ShellBlockBase {
     FiBlockBase(std::vector<torch::Tensor> elem, std::vector<double> p, std::vector<torch::Tensor> state)
         : ShellBlockBase(elem, std::vector<double>(p.begin(), p.end() - 1)), G(state) {
         TORCH_CHECK(P.kind == 3 && P.m.type <= 1 && !P.fm && lay != 5, "fex_shell4fi: settings of the block");
-        TORCH_CHECK(G.size() == 6, "fex_shell4fi: expected 6 state tensors");
+        TORCH_CHECK(G.size() == 7, "fex_shell4fi: expected 7 state tensors");
         const int64_t ne = P.ne, n[6] = {12 * ne, 12 * ne, 8 * ne, 12 * ne, ne, 4 * ne};
         double** const d[6] = {&F.Ng, &F.Mg, &F.Qg, &F.Nel, &F.edamp, &F.taud};
         for (int i = 0; i < 6; i++) {
@@ -29,6 +29,9 @@ struct FiBlockBase : ShellBlockBase {
                         "fex_shell4fi: state tensor ", i);
             *d[i] = G[i].data_ptr<double>();
         }
+        TORCH_CHECK(G[6].numel() == 0 || (G[6].is_contiguous() && G[6].scalar_type() == torch::kFloat64 && G[6].numel() == 44 * ne),
+                    "fex_shell4fi: state of the kinematics 's4'");
+        F.s4 = G[6].numel() ? G[6].data_ptr<double>() : nullptr;
         TORCH_CHECK(T[5].numel() == 12 * ne * P.N && T[6].numel() == 4 * ne * P.N * P.nsv && T[9].numel() == 8 * ne,
                     "fex_shell4fi: state of the points");
         TORCH_CHECK(P.dn == 0. || F.Ng != F.Nel, "fex_shell4fi: Nel is the array of Ng");

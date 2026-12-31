@@ -313,12 +313,18 @@ def test_drill_model_is_checked():
             Shell4FI([[0, 1, 2, 3]], 1., mat(), **kw)
 
 
-def test_folding_profiles_against_abaqus_s4():
+def test_folding_profiles_against_abaqus_s4(monkeypatch):
     r"""Two steel profiles folded by 6 mm as an Abaqus deck of S4 (``verif/crash/shell4/drill_fold.py``; no contact yet). Internal energy and drill energy (ALLAE)
-    of Abaqus/Explicit 2021 at 0.6 ms: 3.563e8 and 2.08e7 microjoule; with 0.001 times the drill stiffness 3.250e8"""
+    of Abaqus/Explicit 2021 at 0.6 ms: 3.563e8 and 2.08e7 microjoule; with 0.001 times the drill stiffness 3.250e8 and 1.668e6.
+    The bound of 1 % on the drill energy holds for the kinematics 'qbat' only: there the energy is a sixteenth of that of Abaqus"""
     sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'shell4'))
     import drill_fold
     r = drill_fold.run(drill_fold.deck(crush=6.), n=1)[-1]
     assert abs(r[1] / 3.563e8 - 1.) < 0.015 and abs(r[2] / 2.08e7 - 1.) < 0.04
+    r0 = drill_fold.run(drill_fold.deck(crush=6., drill=1e-3), n=1)[-1]
+    assert abs(r0[1] / 3.250e8 - 1.) < 0.008                    # 1.9 % with the kinematics 'qbat'
+    assert 0.5 * 1.668e6 < r0[2] < 1.668e6                     # ALLAE of Abaqus, that also holds its stabilisation of the transverse shear
+    former = Shell4FI.__init__
+    monkeypatch.setattr(Shell4FI, '__init__', lambda self, *a, **kw: former(self, *a, **dict(kw, kinematics='qbat')))
     r0 = drill_fold.run(drill_fold.deck(crush=6., drill=1e-3), n=1)[-1]
     assert abs(r0[1] / 3.250e8 - 1.) < 0.02 and r0[2] < 1e-2 * r[2]

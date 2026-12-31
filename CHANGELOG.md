@@ -8,6 +8,9 @@ take the section "Unreleased".
 
 ### Notes for users of earlier versions of `main`
 
+- **S4 shells of Abaqus decks have the strains of the S4 of Abaqus/Explicit** (`Shell4FI(kinematics='s4')`, `crashproof.explicit.s4_kinematics`): enhanced strains of in-plane bending, curvature from the rotations alone, transverse shear from
+  directors at the sides, material axes of the polar decomposition. The plastic work of a folding column is within 0.2 % of Abaqus in nine variants (0.9 to 4.2 % too high before), the strain energy of a folding tube and channel within 0.1 % (1.3 to 2.6 % before). **Results of all Abaqus decks with S4 change.** The default of `Shell4FI` stays.
+- **S3 and S3R of Abaqus decks give a third of their mass to each node**, as Abaqus/Explicit (`Shell3(lumping='equal')`; before in proportion to the angles). **Results of all Abaqus decks with triangles change**; the default of `Shell3` stays.
 - **The pair stiffness of the general contact of Abaqus decks follows a law measured on single contact pairs of Abaqus/Explicit 2021** (`crashproof.explicit.increment_penalty`, for `Type25(istf=8)` and `EdgeContact(increment_penalty=True)`).
   It counts the Poisson ratio, the shape of the elements, the place on the face and all pairs that share a node; the former formula fitted squares with a Poisson ratio of zero. Where the stiffness of a pair changes, its
   energy stays exactly. Borders without a `partner` now share the capacity of their nodes among themselves. **Results of all Abaqus decks with general contact change**: a plate leaves a fine target with 1487 mm/s (2304 before, Abaqus 1347,

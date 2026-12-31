@@ -571,6 +571,13 @@ Loads, mass scaling, state and output
       - yes
       - no (refused)
       - Design checks; ``test_failure_index``
+    * - Strains and transverse shear of the S4 of Abaqus/Explicit
+      - --
+      - ``*ELEMENT, TYPE=S4``
+      - ``kinematics='s4'`` of :class:`~crashproof.explicit.shell4fi.Shell4FI`
+      - yes (CUDA not run yet)
+      - yes
+      - 64 given motions, a folded column; ``test_s4_kinematics``
     * - Linear bulk viscosity of shells, membrane and bending
       - --
       - ``*BULK VISCOSITY``, ``*SECTION CONTROLS``; on by default
