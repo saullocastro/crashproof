@@ -87,6 +87,10 @@ class Clock:
                 for k in names:
                     if hasattr(o, k):
                         self.wrap(o, k, key)
+        for c in m.contacts:                                # parts of the contact, named after its class
+            for k in ('_rebuild', '_broad_fused', '_broad', '_build_gather', '_make_lists', '_increment_near', '_step_near', '_need_rebuild', '_update_deleted', '_follow_increment'):
+                if hasattr(c, k):
+                    self.wrap(c, k, '  %s.%s' % (type(c).__name__.replace('Fused', ''), k))
 
     def wrap(self, o, name, key):
         f = getattr(o, name)
@@ -122,7 +126,7 @@ def one(folder, case, cores, passive):
         s.step()
     sec = time.perf_counter() - t
     parts = {k: 1e3 * v / n for k, v in c.t.items()}
-    parts['rest'] = 1e3 * sec / n - sum(parts.values())
+    parts['rest'] = 1e3 * sec / n - sum(v for k, v in parts.items() if k[0] != ' ')
     active = [int(sum((p.hseg >= 0).sum() if hasattr(p, 'hseg') and p.hseg is not None else 0 for p in getattr(q, 'passes', []))) for q in s.model.contacts]
     pages = {}
     with open('/proc/self/numa_maps') as f:
@@ -197,10 +201,10 @@ def table(path):
     for key, b in best.items():
         T = sorted(b)
         print('\n%s %s %s' % key)
-        print('%-20s' % 'threads' + ''.join('%9d' % k for k in T) + '    gain')
+        print('%-34s' % 'threads' + ''.join('%9d' % k for k in T) + '    gain')
         rows = [('all', {k: min(b[k]['ms']) for k in T}), ('  (largest repeat)', {k: max(b[k]['ms']) for k in T})] + [(p, {k: b[k]['parts'].get(p, 0.) for k in T}) for p in b[T[-1]]['parts']]
         for name, v in rows:
-            print('%-20s' % name + ''.join('%9.3f' % v[k] for k in T) + ('%8.2f' % (v[T[0]] / v[T[-1]]) if v[T[-1]] else ''))
+            print('%-34s' % name + ''.join('%9.3f' % v[k] for k in T) + ('%8.2f' % (v[T[0]] / v[T[-1]]) if v[T[-1]] else ''))
 
 
 if __name__ == '__main__':
