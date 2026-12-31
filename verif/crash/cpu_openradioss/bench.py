@@ -119,7 +119,18 @@ def openradioss(a, code, case, threads, cores):
                 check=dict(t=last[0], IE=val('INTERNAL ENERGY'), KE=val('KINETIC ENERGY'), CE=val('CONTACT ENERGY'), u=last[head.index('PERCENTAGE ADDED MASS') + 5:][:3]))
 
 
-def crashproof(deck, case, threads, scale=None, profile=False):
+def pin(threads):
+    r"""Give each of the ``threads`` busiest threads of this process a core of its own (OMP_PROC_BIND puts all of them on one core here)"""
+    cores = sorted(os.sched_getaffinity(0))
+    used = {}
+    for t in os.listdir('/proc/self/task'):
+        with open('/proc/self/task/%s/stat' % t) as f:
+            used[int(t)] = int(f.read().rsplit(')', 1)[1].split()[11])
+    for t, c in zip(sorted(used, key=used.get, reverse=True)[:threads], cores):
+        os.sched_setaffinity(t, {c})
+
+
+def crashproof(deck, case, threads, scale=None, bind=True):
     r"""In a process of its own (``--one``)"""
     import warnings
     import torch
@@ -163,6 +174,8 @@ def crashproof(deck, case, threads, scale=None, profile=False):
                 timed(o, name, key)
     while s.t < WINDOW[0] * T:
         s.step()
+        if bind and s.inc == 40:
+            pin(threads)
     parts.clear()
     n0, x0, t0 = s.inc, s.t, time.perf_counter()
     while s.t < WINDOW[1] * T:
@@ -194,7 +207,7 @@ def main(argv=None):
     p.add_argument('--codes', nargs='+', default=['or-dp', 'or-sp', 'crashproof'])
     a = p.parse_args(argv)
     if a.one:
-        print('RESULT ' + json.dumps(crashproof(a.deck, a.one, a.threads[0], a.scale)))
+        print('RESULT ' + json.dumps(crashproof(a.deck, a.one, a.threads[0], a.scale, not a.free)))
         return
     a.work = os.path.abspath(a.work or tempfile.mkdtemp(prefix='or_'))
     for rep in range(a.repeat):
@@ -217,9 +230,9 @@ def main(argv=None):
                                 rad_decks.abq.write(folder, twin, END[case]) if twin else rad_decks.write(folder, case, END[case])
                             if a.prepare:
                                 continue
-                            env = dict(os.environ, PYTHONPATH=ROOT, OMP_NUM_THREADS=str(k), **({} if a.free else dict(OMP_PROC_BIND='close', OMP_PLACES='threads')))
+                            env = dict(os.environ, PYTHONPATH=ROOT, OMP_NUM_THREADS=str(k), KMP_AFFINITY='none')
                             cmd = ['taskset', '-c', cores, sys.executable, os.path.abspath(__file__), a.out, '--one', case, '--deck', deck, '--threads', str(k)]
-                            cmd += ['--scale', code.split('@')[1]] if '@' in code else []
+                            cmd += (['--scale', code.split('@')[1]] if '@' in code else []) + (['--free'] if a.free else [])
                             r = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
                             if r.returncode:
                                 raise RuntimeError(r.stderr[-1500:])
