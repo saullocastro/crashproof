@@ -70,6 +70,7 @@ struct Presc {
 
 // predict: v1 = v + dtavg a, w1 = (w + dtavg wdot) rot, then the prescribed dofs; returns the work of the overwriting.
 // Notes: amp[g] is the amplitude of the group g at the middle of the increment (velocity) or at its end (displacement).
+//   Here and below, empty arrays of the rotations (a model without nodes that rotate, no prescribed rotation) leave out their part.
 // References: solver.py, CrashSolver.step, _apply_prescribed (torch reference).
 double predict(CT v_, CT a_, CT w_, CT wd_, CT rot_, CT mass_, CT Ir_, CT u_, CT th_, CT v1_, CT w1_, double dtavg, double dt,
                const Presc& P, const std::vector<double>& amp) {
@@ -77,6 +78,10 @@ double predict(CT v_, CT a_, CT w_, CT wd_, CT rot_, CT mass_, CT Ir_, CT u_, CT
     const double *v = rd(v_), *a = rd(a_), *w = rd(w_), *wd = rd(wd_), *m = rd(mass_), *J = rd(Ir_), *u = rd(u_), *th = rd(th_);
     const bool* rot = rd<bool>(rot_);
     double *v1 = wr(v1_), *w1 = wr(w1_);
+    if (!w_.numel()) {
+#pragma omp parallel for schedule(static) if (nn > NPAR)
+        for (int64_t i = 0; i < 3 * nn; i++) v1[i] = v[i] + dtavg * a[i];
+    } else
 #pragma omp parallel for schedule(static) if (nn > NPAR)
     for (int64_t n = 0; n < nn; n++) {
         const double r = rot[n] ? 1. : 0.;
@@ -112,6 +117,7 @@ void advance(CT u_, CT v_, CT th_, CT w_, CT u1_, CT th1_, double dt, const std:
     const int64_t nn = u_.size(0);
     const double *u = rd(u_), *v = rd(v_), *th = rd(th_), *w = rd(w_);
     double *u1 = wr(u1_), *th1 = wr(th1_);
+    const bool rot = w_.numel() > 0;
     std::vector<double*> z;
     for (const auto& t : zero) {
         TORCH_CHECK(t.numel() == 3 * nn, "fex_step: shape of a force array");
@@ -121,7 +127,7 @@ void advance(CT u_, CT v_, CT th_, CT w_, CT u1_, CT th1_, double dt, const std:
     for (int64_t b = 0; b < (nn + BLOCK - 1) / BLOCK; b++) {
         const int64_t i0 = 3 * b * BLOCK, i1 = std::min(3 * nn, i0 + 3 * BLOCK);
         for (int64_t i = i0; i < i1; i++) u1[i] = u[i] + dt * v[i];
-        for (int64_t i = i0; i < i1; i++) th1[i] = th[i] + dt * w[i];
+        if (rot) for (int64_t i = i0; i < i1; i++) th1[i] = th[i] + dt * w[i];
         for (double* q : z) std::fill(q + i0, q + i1, 0.);
     }
 }
@@ -133,6 +139,14 @@ void accelerations(CT fe_, CT fc_, CT fi_, CT me_, CT mc_, CT mi_, CT m_, CT J_,
     const double *fe = rd(fe_), *fc = rd(fc_), *fi = rd(fi_), *me = rd(me_), *mc = rd(mc_), *mi = rd(mi_), *m = rd(m_), *J = rd(J_);
     const bool* rot = rd<bool>(rot_);
     double *a = wr(a_), *wd = wr(wd_);
+    if (!wd_.numel()) {
+#pragma omp parallel for schedule(static) if (nn > NPAR)
+        for (int64_t n = 0; n < nn; n++) {
+            const double ms = m[n] > 0 ? m[n] : 1.;
+            for (int64_t i = 3 * n; i < 3 * n + 3; i++) a[i] = (fe[i] + fc[i] - fi[i]) / ms;
+        }
+        return;
+    }
 #pragma omp parallel for schedule(static) if (nn > NPAR)
     for (int64_t n = 0; n < nn; n++) {
         const double ms = m[n] > 0 ? m[n] : 1., Js = J[n] > 0 ? J[n] : 1., r = rot[n] ? 1. : 0.;
@@ -155,7 +169,7 @@ void overwrite(CT fe_, CT fc_, CT fi_, CT me_, CT mc_, CT mi_, CT m_, CT J_, CT 
     for (int64_t b = 0; b < (nn + BLOCK - 1) / BLOCK; b++) {
         const int64_t i0 = 3 * b * BLOCK, i1 = std::min(3 * nn, i0 + 3 * BLOCK);
         std::fill(rf + i0, rf + i1, 0.);
-        std::fill(rm + i0, rm + i1, 0.);
+        if (rm_.numel()) std::fill(rm + i0, rm + i1, 0.);
     }
     std::fill(P.acc.begin(), P.acc.end(), 0.);
     for (size_t g = 0; g < P.kind.size(); g++)
@@ -181,12 +195,22 @@ std::pair<double, double> sums(CT v_, CT a_, CT w_, CT wd_, CT m_, CT J_, CT mas
     const double *f[4], *mo[4];
     for (int k = 0; k < 4; k++) { f[k] = rd(F[k]); mo[k] = rd(M[k]); }
     const bool* mask = rd<bool>(mask_);
+    const bool rot = w_.numel() > 0;
     std::vector<double> s(4 * nb);
     const double h = 0.5 * dt;
 #pragma omp parallel for schedule(static) if (nn > NPAR)
     for (int64_t b = 0; b < nb; b++) {
         double kt = 0., kr = 0., wt = 0., wr_ = 0.;
-        for (int64_t n = b * BLOCK; n < std::min(nn, (b + 1) * BLOCK); n++) {
+        for (int64_t n = b * BLOCK; !rot && n < std::min(nn, (b + 1) * BLOCK); n++) {
+            double x = 0.;
+            for (int64_t i = 3 * n; i < 3 * n + 3; i++) {
+                const double p = v[i] + h * a[i];
+                x += p * p;
+                wt += 0.5 * (f[0][i] + f[1][i] + f[2][i] + f[3][i]) * (dt * v[i]);
+            }
+            if (mask[n]) kt += m[n] * x;
+        }
+        for (int64_t n = b * BLOCK; rot && n < std::min(nn, (b + 1) * BLOCK); n++) {
             double x = 0., y = 0.;
             for (int64_t i = 3 * n; i < 3 * n + 3; i++) {
                 const double p = v[i] + h * a[i], q = w[i] + h * wd[i];
