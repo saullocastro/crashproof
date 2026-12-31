@@ -270,6 +270,48 @@ with the matrix, which the compiled blocks apply without assembling it. Between 
 **What is left to the safety factor** (``dt_factor``, 0.9 by default; keep it): the estimate itself, which approaches the eigenvalue from below. A margin of 2 % covers the largest error of 940 random starts, 1.8 %. Also the stress
 part of the tangent stiffness and the springs of penalty ties, as for the element steps.
 
+**Large crushes with contact.** ``verif/crash/global_step/crush.py``, general contact with friction 0.2, compared with the element steps and with Abaqus/Explicit 2021 in double precision. The eigenvalue is
+that of `\boldsymbol M^{-1}\boldsymbol A` at the increment before the safety factor, iterated to convergence at 41 times of the run; up to 1 the elements are stable without the factor.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 30 14 16 14 26
+
+    * - Case
+      - Increments, element / mesh
+      - Internal energy, J, element / mesh / Abaqus
+      - Largest eigenvalue, element / mesh
+      - Displacements of all nodes, mm rms, mesh and Abaqus from the element steps
+    * - Tube of 57,600 ``C3D8R``, 100 mm long, pushed by 60 mm
+      - 62,320 / 56,308
+      - 17,322 / 17,322 / 19,069
+      - 0.67 / 0.98
+      - 0.007, 0.73 (largest 61)
+    * - Block that hits and slides on another, 150 m/s
+      - 2188 / 1593
+      - 1087 / 1087 / 1071
+      - 0.43 / 0.98
+      - 0.009, 0.10 (largest 14)
+    * - Block through a plate, 785 and 786 elements deleted
+      - 2161 / 1670
+      - 742.4 / 741.4 / @PLATEIE@
+      - 0.38 / 0.98
+      - 0.74, @PLATEU@ (largest 80)
+    * - Tube of ``C3D10M``, 60 mm long, pushed by 40 mm
+      - 68,662 / 40,701
+      - 13,365 / 13,364 / 12,021
+      - 0.24 / 0.98
+      - 0.002, 1.0 (largest 41)
+
+The energy balance closes as well as with element steps (3e-4 of the energy in the impacts, 1e-6 in the tubes). The forces of the tubes are the same to 0.1 kN of 300. The difference to Abaqus does not come from the increment: late
+in the crush the tube of bricks carries 21 % less force than there, and that of tetrahedra 24 % more. The elements differ; Abaqus has 9.5 % of the energy of the first tube in its hourglass control, crashproof 2.5 %.
+
+``attack.py`` tries to break the option on @NATT@ small models: factor 1, 100 to 500 m/s, thin layers, distorted cells, five times the bulk viscosity, turning bodies, a soft body, estimates only every 1000 increments. None became unstable; the largest eigenvalue was
+0.986. It found one fault, repaired since: bodies that nearly touch at the start met in an increment that did not know the contact, and gained up to 1 % of energy.
+
+**Why it is off by default.** It is stable, but contact takes most of the gain. Once surfaces lie on each other the stiffness of the pairs, not that of the elements, sets the increment, and the tube of bricks saves only 10 % of its increments, no time.
+Use it where the solids set the increment and little is in contact, most of all with thin layers or a few small elements.
+
 The option is refused with the nodal time step, with mass scaling to an increment, in batches and in decomposed runs. The device-time mode of CUDA is off with it. Its sums depend in the last digit on the number of
 threads, so two runs agree to the bit only with the same number.
 
