@@ -1,6 +1,6 @@
 r"""Ties surface to surface: weights, masses and place of the pin against scenes of Abaqus/Explicit 2021 (``verif/crash/tie_average``), compiled tie against torch"""
+import importlib.util
 import os
-import sys
 import warnings
 
 import numpy as np
@@ -8,8 +8,10 @@ import pytest
 import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'verif', 'crash', 'tie_average'))
-import scenes  # noqa: E402
+# by its path: verif/crash/contact_force has a scenes.py too, and in one run of all tests the first one imported would serve both
+_spec = importlib.util.spec_from_file_location('tie_average_scenes', os.path.join(os.path.dirname(HERE), 'verif', 'crash', 'tie_average', 'scenes.py'))
+scenes = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(scenes)
 
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
 from crashproof.explicit.tied import TiedType2  # noqa: E402

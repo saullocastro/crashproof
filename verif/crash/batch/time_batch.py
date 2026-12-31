@@ -20,6 +20,7 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 sys.path[:0] = [ROOT, os.path.join(ROOT, 'notebooks', 'data', 'tube_study')]
+import tube  # noqa: E402  now, while its folder comes first: verif/crash/shell4 has a tube.py too
 
 
 def plate(n, t):
@@ -49,7 +50,7 @@ def designs(name, kind, K):
     what, size = name.split(':')
     models = []
     for t in np.linspace(1.4, 2., K + 1)[1:]:
-        m = plate(int(size), t) if what == 'plate' else __import__('tube').build(t, 60., size=float(size)).model
+        m = plate(int(size), t) if what == 'plate' else tube.build(t, 60., size=float(size)).model
         if kind != 'torch':
             fuse_model(m)
         if kind == 'all':
