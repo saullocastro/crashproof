@@ -30,5 +30,6 @@
 {"shell": "shell4", "mat": "j2", "solid": "hex", "smat": "arrudaboyce", "line": "spring4-massless", "joint": "fasteners", "kin": "rigid", "contact": "type25", "load": "displacement", "wall": "plane-moving", "hook": "shell-viscosity", "delete": "dt-delete", "sensor": "stop", "dt": "mass-scaling", "output": "agent", "end": 0.3},
  {"shell": "shell4", "mat": "j2", "solid": "tet4-nodal", "smat": "j2", "dt": "element-bound", "load": "force", "delete": "eps_max"},
  {"shell": "shell3", "mat": "j2", "solid": "tet10", "smat": "j2", "dt": "element-bound", "contact": "type24"},
-{"shell": "shell4", "mat": "j2", "solid": "penta6", "smat": "mullins", "line": "spring4-massless", "joint": "cohesive-contact", "kin": "tied", "contact": "increment", "load": "force-smooth", "hook": "dynamic", "delete": "dt-delete", "dt": "nodal", "output": "section", "end": 0.3}
+{"shell": "shell4", "mat": "j2", "solid": "penta6", "smat": "mullins", "line": "spring4-massless", "joint": "cohesive-contact", "kin": "tied", "contact": "increment", "load": "force-smooth", "hook": "dynamic", "delete": "dt-delete", "dt": "nodal", "output": "section", "end": 0.3},
+{"shell": "shell4", "mat": "laminate", "solid": "cohesive8", "smat": "jcfail", "line": "spring13", "joint": "tie-rupture", "kin": "rigid-moved", "contact": "increment-apart", "load": "force", "delete": "eps_max", "sensor": "gate-load", "dt": "ams", "output": "agent", "end": 0.3}
 ]
