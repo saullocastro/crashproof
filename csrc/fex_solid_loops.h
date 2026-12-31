@@ -14,7 +14,9 @@ void loop_hex(const HexParams& P, const HexArrays& S, double dt, double alpha);
 inline bool mat_v_ok(const SolidMat& M, int nsv) {
     return !M.x.fm && !M.x.therm && (M.type == 0 || (M.type == 1 && nsv >= 4));
 }
-#define FEX_HV_DECL(ns) namespace ns { void loop_hex(const HexParams& P, const HexArrays& S, double dt, double alpha); \
+#define FEX_HV_DECL(ns) namespace ns { void loop_gs_hex(const HexParams& P, const HexArrays& S, int what, double* rec, double t, double* m); \
+                                       void loop_gs_pt(const PtParams& P, const PtArrays& S, int what, double* rec, double t, double* m); \
+                                       void loop_hex(const HexParams& P, const HexArrays& S, double dt, double alpha); \
                                        void loop_hex_dt(const HexParams& P, const HexArrays& S); \
                                        void loop_pt(const PtParams& P, const PtArrays& S, double dt, double alpha, int phase); \
                                        void loop_pt_dt(const PtParams& P, const PtArrays& S); \

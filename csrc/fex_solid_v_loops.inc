@@ -5,6 +5,7 @@ namespace FEX_HV_NS {
 #include "fex_solid_v.h"
 #include "fex_solid_pt_v.h"
 #include "fex_solid_tsh_v.h"
+#include "fex_global_step_v.h"
 template <int MAT>
 static void loop_mat(const HexParams& P, const HexArrays& S, double dt, double alpha) {
 #pragma omp parallel for schedule(static)
@@ -72,6 +73,21 @@ void loop_tsh_dt(const TshParams& P, const TshArrays& S) {
         const int e = b * FEX_VL;
         tsh_dt_batch(P, S, e, P.ne - e < FEX_VL ? P.ne - e : FEX_VL);
     }
+}
+// loop_gs_hex, loop_gs_pt: what 0 stores the parts of the assembled matrix, 1 bounds their drift (m), 2 multiplies (fex_global_step_v.h)
+void loop_gs_hex(const HexParams& P, const HexArrays& S, int what, double* rec, double t, double* m) {
+    gs_loop(P.ne, m, [&](int e, int nl, double* q) { if (what == 2) gs_hex_times(S, e, nl, rec); else gs_hex(P, S, e, nl, rec, t, what == 0, q); });
+}
+template <int NEN, int NG>
+static void loop_gs(const PtParams& P, const PtArrays& S, int what, double* rec, double t, double* m) {
+    gs_loop(P.ne, m, [&](int e, int nl, double* q) {
+        if (what == 2) gs_pt_times<NEN, NG>(S, e, nl, rec); else gs_pt<NEN, NG>(P, S, e, nl, rec, t, what == 0, q);
+    });
+}
+void loop_gs_pt(const PtParams& P, const PtArrays& S, int what, double* rec, double t, double* m) {
+    if (P.kind == 0) loop_gs<4, 1>(P, S, what, rec, t, m);
+    else if (P.kind == 1) loop_gs<10, 4>(P, S, what, rec, t, m);
+    else loop_gs<6, 6>(P, S, what, rec, t, m);
 }
 }  // namespace FEX_HV_NS
 }  // namespace fexv

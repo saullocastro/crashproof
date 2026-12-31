@@ -104,6 +104,32 @@ struct SbHg {
     double h, hq, hs, dn, nu, wave, cs;
 };
 
+// sb_hourglass: bounds ks and cv of the stiffness and viscosity of the hourglass control (kind 0 to 2) on an hourglass vector and direction.
+// Parameters: qd largest square of gamma_k . v; the others as in sb_hex.
+// References: step_bound.py, hourglass_bounds.
+template <class T>
+FEX_HD inline void sb_hourglass(const SbHg& P, T qd, T V, T V0, const T* a, double mu, double rho, T& ks, T& cv) {
+    const T c3 = sb_cbrt(V), rh = rho * V0 / V;
+    ks = 0. * V;
+    cv = 0. * V;
+    if (P.kind <= 1) {
+        cv = (P.h / 4.) * rh * (c3 * c3) * (P.cs + P.hq * P.h / 4. * vsqrt(qd));
+        if (P.kind == 1) ks = (P.hs / 4.) * P.wave * c3;
+    } else {
+        const double n1 = P.icpre ? 4. / 3. : 2. / (1. - P.nu), n2 = P.icpre ? 2. / 3. : 2. * fabs(P.nu) / (1. - P.nu),
+                     n3 = P.icpre ? 4. / 9. : 2. * (1. + P.nu) / 3.;
+        const T p = a[0] * a[1] * a[2] * (8. / 3.), ia[3] = {1. / a[0], 1. / a[1], 1. / a[2]}, si = ia[0] + ia[1] + ia[2];
+        T m = 0. * V;                                   // largest row sum of phys_M
+        for (int i = 0; i < 3; i++) {
+            m = vmax(m, ia[(i + 1) % 3] * ia[(i + 1) % 3] + ia[(i + 2) % 3] * ia[(i + 2) % 3] + ia[i] * (si - ia[i]));
+            for (int j = 0; j < 3; j++) if (j != i) m = vmax(m, n1 * ia[i] * ia[i] + n2 * ia[i] * ia[j]);
+            m = vmax(m, n3 * ia[i] * ia[i]);
+        }
+        ks = mu * p * m * (1. / 64.);
+        cv = P.dn * rh * P.cs * c3 * (1. / 200.) * p * m * (1. / 64.);
+    }
+}
+
 // sb_hex: step of a Hex8R element on the positions x, with its hourglass control.
 // Parameters:
 //   x, v  (8, 3) positions and velocities;  b  (8, 3) mean gradients times the volume V;  V0  initial volume
@@ -169,24 +195,8 @@ FEX_HD inline T sb_hex(const SbHg& P, const T x[8][3], const T v[8][3], const T 
         }
         S = vmax(S, r);
     }
-    const T c3 = sb_cbrt(V), rh = rho * V0 / V;
-    T ks = 0. * V, cv = 0. * V;                         // stiffness and viscosity of an hourglass vector of unit length
-    if (P.kind <= 1) {
-        cv = (P.h / 4.) * rh * (c3 * c3) * (P.cs + P.hq * P.h / 4. * vsqrt(qd));
-        if (P.kind == 1) ks = (P.hs / 4.) * P.wave * c3;
-    } else {
-        const double n1 = P.icpre ? 4. / 3. : 2. / (1. - P.nu), n2 = P.icpre ? 2. / 3. : 2. * fabs(P.nu) / (1. - P.nu),
-                     n3 = P.icpre ? 4. / 9. : 2. * (1. + P.nu) / 3.;
-        const T p = a[0] * a[1] * a[2] * (8. / 3.), ia[3] = {1. / a[0], 1. / a[1], 1. / a[2]}, si = ia[0] + ia[1] + ia[2];
-        T m = 0. * V;                                   // largest row sum of phys_M
-        for (int i = 0; i < 3; i++) {
-            m = vmax(m, ia[(i + 1) % 3] * ia[(i + 1) % 3] + ia[(i + 2) % 3] * ia[(i + 2) % 3] + ia[i] * (si - ia[i]));
-            for (int j = 0; j < 3; j++) if (j != i) m = vmax(m, n1 * ia[i] * ia[i] + n2 * ia[i] * ia[j]);
-            m = vmax(m, n3 * ia[i] * ia[i]);
-        }
-        ks = mu * p * m * (1. / 64.);
-        cv = P.dn * rh * P.cs * c3 * (1. / 200.) * p * m * (1. / 64.);
-    }
+    T ks, cv;
+    sb_hourglass(P, qd, V, V0, a, mu, rho, ks, cv);
     const T u = (0.25 * t * t * ks + 0.5 * t * cv) * im, be = u * S;
     const T c2 = u * (0.25 * t * t * (3. * lam + 2. * mu) + 1.5 * t * kv) * X2 * sc;
     const T phi = 0.5 * (1. + be) + vsqrt(0.25 * (1. - be) * (1. - be) + c2);

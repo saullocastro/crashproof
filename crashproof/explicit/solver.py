@@ -920,7 +920,7 @@ class CrashSolver:
             return self.dt_const
         start_joints(self)
         d = np.inf
-        nod, glob, rest = self.nodal_dt, self.global_step, np.inf
+        nod, glob, rest, worst = self.nodal_dt, self.global_step, np.inf, np.inf
         dte = {}
         for i, b in self._dt_order():                              # joints last, as current_dt: they read the steps of the elements
             if hasattr(b, 'stable_dt_current'):
@@ -931,15 +931,18 @@ class CrashSolver:
                 x = None
                 y = self._dt_block0[i]
             d = min(d, y)
-            if glob is not None and i not in glob.ids:
-                rest = min(rest, y)
+            if glob is not None:
+                if i in glob.ids:
+                    worst = min(worst, y)
+                else:
+                    rest = min(rest, y)
             if nod is not None and i in nod.blocks:
                 dte[i] = b.stable_dt() if x is None else x
         dte = [dte[i] for i in sorted(dte)]
         d = self._min_dt(d)
         self.dt_elem = d
         if glob is not None:
-            d = min(rest, glob(self, [self._dt_last[i] for i in glob.ids]))
+            d = min(rest, glob(self, [self._dt_last[i] for i in glob.ids], worst))
         if nod is not None:
             d = min(d, nod(self, dte))
         for c in self.model.contacts:

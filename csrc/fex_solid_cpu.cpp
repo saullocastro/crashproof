@@ -49,6 +49,19 @@ struct Isa {
 #endif
 typedef Isa<fexv::PtLoop, void (*)(const fexv::PtParams&, const fexv::PtArrays&)> PtIsa;
 
+// global_step: what 0 stores the parts of the assembled matrix of GlobalStep (crashproof/explicit/global_step.py) at the increment t, 1 returns the
+// bounds (delta^2, g) of their drift, 2 adds the product with v to out. rec: record of fex_global_step_v.h, nd numbers per element.
+// Notes: the scalar loops have no instance of their own; the base vector loops take their place.
+#ifdef __x86_64__
+#define FEX_GS(f) (isa.name == "avx512" ? fexv::hv_avx512::f : (isa.name == "avx2" ? fexv::hv_avx2::f : fexv::hv_base::f))
+#else
+#define FEX_GS(f) fexv::hv_base::f
+#endif
+static double* gs_check(const torch::Tensor& rec, int ne, int nd) {
+    TORCH_CHECK(rec.is_contiguous() && rec.dtype() == torch::kFloat64 && rec.numel() == (long)((ne + 7) / 8) * 8 * nd, "fex_solid: record of global_step");
+    return rec.data_ptr<double>();
+}
+
 struct HexBlock : fexv::HexBlockBase {
     Isa<void (*)(const fexv::HexParams&, const fexv::HexArrays&, double, double), void (*)(const fexv::HexParams&, const fexv::HexArrays&)> isa;
     HexBlock(std::vector<torch::Tensor> T, std::vector<double> p)
@@ -69,6 +82,14 @@ struct HexBlock : fexv::HexBlockBase {
         fexv::HexArrays S = with_nodes(X0, u, v, X0);
         const fexv::HexParams& P = this->P;
         isa.now.dt(P, S);
+    }
+    std::pair<double, double> global_step(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor out, torch::Tensor rec, double t, int what) {
+        fexv::HexArrays S = with_nodes(X0, u, v, out);
+        const fexv::HexParams& P = this->P;
+        double m[2] = {0., 1.};
+        FEX_GS(loop_gs_hex)(P, S, what, gs_check(rec, P.ne, 33), t, m);
+        if (what == 2) fexv::loop_gather3(S.nlist, S.nptr, S.nadj, S.fe, S.fint, S.nb);
+        return {m[0], m[1]};
     }
 };
 
@@ -153,6 +174,15 @@ struct TetBlock : fexv::TetBlockBase {
         point(P, S, Q, R);
         isa.now.dt(Q, R);
     }
+    std::pair<double, double> global_step(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor out, torch::Tensor rec, double t, int what) {
+        fexv::PtParams Q;
+        fexv::PtArrays R;
+        point(this->P, with_nodes(X0, u, v, out), Q, R);
+        double m[2] = {0., 1.};
+        FEX_GS(loop_gs_pt)(Q, R, what, gs_check(rec, Q.ne, 3 * (Q.kind == 0 ? 4 : (Q.kind == 1 ? 40 : 36)) + 3), t, m);
+        if (what == 2) fexv::loop_gather3(R.nlist, R.nptr, R.nadj, R.fe, R.fint, R.nb);
+        return {m[0], m[1]};
+    }
 };
 
 struct PtBlock : fexv::PtBlockBase {
@@ -164,6 +194,14 @@ struct PtBlock : fexv::PtBlockBase {
         const fexv::PtParams& P = this->P;
         fexv::loop_pt(isa.now.loop, P, S, dt, alpha);
         fexv::loop_gather3(S.nlist, S.nptr, S.nadj, S.fe, S.fint, S.nb);
+    }
+    std::pair<double, double> global_step(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor out, torch::Tensor rec, double t, int what) {
+        fexv::PtArrays R = with_nodes(X0, u, v, out);
+        const fexv::PtParams& Q = this->P;
+        double m[2] = {0., 1.};
+        FEX_GS(loop_gs_pt)(Q, R, what, gs_check(rec, Q.ne, 3 * (Q.kind == 0 ? 4 : (Q.kind == 1 ? 40 : 36)) + 3), t, m);
+        if (what == 2) fexv::loop_gather3(R.nlist, R.nptr, R.nadj, R.fe, R.fint, R.nb);
+        return {m[0], m[1]};
     }
     // forces_part: part 1 or 2 of the forces with nodal pressure (loop_pt); dtv [dt, alpha].
     // Notes: the caller completes the nodal pressures (tensor 25) of a decomposed run in between.
@@ -202,6 +240,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("forces_dev", &HexBlock::forces_dev)
         .def("set_designs", &HexBlock::set_designs)
         .def("dt", &HexBlock::dt)
+        .def("global_step", &HexBlock::global_step)
         .def_property("isa", [](const HexBlock& b) { return b.isa.name; }, [](HexBlock& b, const std::string& s) { b.isa.set(s); });
     pybind11::class_<CohBlock>(m, "CohBlock", pybind11::module_local())
         .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
@@ -220,6 +259,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("forces_dev", &TetBlock::forces_dev)
         .def("set_designs", &TetBlock::set_designs)
         .def("dt", &TetBlock::dt)
+        .def("global_step", &TetBlock::global_step)
         .def_property("isa", [](const TetBlock& b) { return b.isa.name; }, [](TetBlock& b, const std::string& s) { b.isa.set(s); });
     pybind11::class_<PtBlock>(m, "PtBlock", pybind11::module_local())
         .def(pybind11::init<std::vector<torch::Tensor>, std::vector<double>>())
@@ -228,5 +268,6 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("set_designs", &PtBlock::set_designs)
         .def("forces_part", &PtBlock::forces_part)
         .def("dt", &PtBlock::dt)
+        .def("global_step", &PtBlock::global_step)
         .def_property("isa", [](const PtBlock& b) { return b.isa.name; }, [](PtBlock& b, const std::string& s) { b.isa.set(s); });
 }

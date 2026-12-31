@@ -77,10 +77,49 @@ def test_estimate_against_the_eigenvalues_of_the_mesh(case, thin):
     exact = float(critical(*assembled(b, s))[0])
     f = estimator(b, s)
     te = b.stable_dt()
-    g = f(s, [te])
+    g = f(s, [te], float(te.min()))
     print('%-14s %.1f  worst element %.3f  assembled %.3f of the critical increment' % (case, thin, float(te.min()) / exact, g / exact))
     assert g < exact * (1. + 1e-6)
     assert g > (.75 if case == 'tet4-nodal' else .9) * exact                    # nodal pressures are bounded by those of the elements
+
+
+@pytest.mark.parametrize('law', ('elastic', 'plastic'))
+@pytest.mark.parametrize('case', SOLIDS)
+def test_compiled_parts(case, law):
+    r"""Product with a random vector, drift and growth of the coefficients of the compiled blocks against torch, for every instruction set; one
+    element deleted before the estimate and one after it, block of a length that no vector divides"""
+    cls, k = SOLIDS[case]
+    X, conn = grid(cls, 3 if cls is Hex8R else 2, shake=.05)
+    conn = conn[:-1]
+    mat = ElasticSolid(70., .3, RHO) if law == 'elastic' else J2JohnsonCookSolid(70., .3, RHO, JohnsonCookHardening(.2, .3, .4))
+    rng = np.random.default_rng(2)
+    move, vel, y = (torch.as_tensor(a * rng.uniform(-1., 1., X.shape)) for a in (.1, 30., 1.))
+    out = {}
+    for isa in ('torch', 'base', 'avx2', 'avx512'):
+        m = types.SimpleNamespace(blocks=[cls(conn, copy.deepcopy(mat), **k)])
+        if isa != 'torch':
+            assert fuse_solids(m)[0] == 1
+        b, s = m.blocks[0], solver(X)
+        b.setup(s)
+        if isa != 'torch':
+            try:
+                b._blk.isa = isa
+            except RuntimeError:                                                # not on this processor
+                continue
+        f = estimator(b, s)
+        s.v = vel.clone()
+        b.active[1] = False
+        f._estimate(s, 4e-4)
+        y1 = f._times(y)
+        s.u, s.v = move.clone(), 1.5 * vel
+        b.active[2] = False
+        out[isa] = y1, torch.tensor(f._bound(s)), torch.tensor(f.q0)
+    assert set(out) >= {'torch', 'base'}
+    for isa, r in out.items():
+        for p, q in zip(r, out['torch']):
+            assert float((p - q).abs().max()) < 1e-11 * float(q.abs().max()), isa
+        assert all(torch.equal(p, q) for p, q in zip(r[:2], out['base'][:2])) or isa == 'torch'
+    assert float(out['base'][1][0]) > .01 and float(out['base'][1][1]) >= 1.
 
 
 @pytest.mark.parametrize('case', ('hex-viscous', 'hex-stiff20', 'hex-physical', 'tet4', 'tet10', 'penta6'))
@@ -91,7 +130,7 @@ def test_drift_bounds_a_changed_mesh(case):
     b, s = cls(conn, ElasticSolid(70., .3, RHO), **k), solver(X)
     b.setup(s)
     f = estimator(b, s, every=10 ** 9, check=1, drift=1e9)
-    first = f(s, [b.stable_dt()])
+    first = f(s, [b.stable_dt()], 1e-4)
     rng = np.random.default_rng(5)
     for a in (.003, .01, .03):
         s.u = torch.as_tensor(a * 5. * rng.uniform(-1., 1., X.shape) + X * (-2. * a, a, 0.))
@@ -115,12 +154,52 @@ def crush(cls, n=4, jc=True, fail=False, contact=False, every=None, factor=.9, f
     if fail:
         from crashproof.explicit.failure import FailureMaterial, JohnsonCookFailure
         mat = FailureMaterial(mat, [JohnsonCookFailure(fail, ifail_so=1)])
-    z = X[:, 2]
-    zero = lambda i: Prescribed(np.where(i)[0], (0, 1, 2), 0.)
+    z, top = X[:, 2], 1.
+    zero = lambda i: Prescribed(np.where(i)[0], (0, 1, 2))
     m = CrashModel(X, blocks=[cls(conn, mat, **k)], T=T, dt_factor=factor,
-                   prescribed=[zero(z < 1e-6), Prescribed(np.where(z > z.max() - 1e-6)[0], (0, 1, 2), (0., 0., -v))])
+                   prescribed=[zero(z < top), Prescribed(np.where(z > z.max() - top)[0], (0, 1, 2), 'velocity', (0., 0., -v))])
     if every:
         assert set_global_step(m, every=every) == 1
     if fuse:
-        assert fuse_solids(m) == 1
+        assert fuse_solids(m)[0] == 1
     return m
+
+
+def exact(s, t):
+    r"""Largest eigenvalue of `M^{-1} A(t)` at the state of the solver, iterated until nothing changes: the increment is stable up to 1"""
+    f = GlobalStep(s)
+    f.store(s, t)
+    return f.largest(kmax=400, tol=1e-7)
+
+
+def energy(s):
+    return s.E['ALLKE'] + s.E['ALLIE'] + s.E['ALLCT'] - s.E['ALLWK']
+
+
+RUNS = {'hex': (Hex8R, dict(v=12.)), 'hex-physical': (Hex8R, dict(hourglass='physical', v=12.)), 'hex-elastic': (Hex8R, dict(v=2., jc=False)),
+        'hex-erosion': (Hex8R, dict(v=12., fail=.2)), 'tet4': (Tet4, dict(v=12.)), 'tet10': (Tet10M, dict(n=1, v=3.)), 'penta6': (Penta6, dict(v=9.))}
+
+
+@pytest.mark.parametrize('fuse', (False, True))
+@pytest.mark.parametrize('case', RUNS)
+def test_crushed_block(case, fuse):
+    r"""Every 7th increment against the converged eigenvalue of the state it starts from; the energies of the run with element steps in fewer increments"""
+    cls, k = RUNS[case]
+    k = dict(dict(n=3, T=.3, fuse=fuse), **k)
+    E, n, top = [], [], 0.
+    for every in (None, 100):
+        s = CrashSolver(crush(cls, every=every, **k))
+        while s.t < s.model.T * (1. - 1e-9):
+            if every and s.inc % 7 == 6:
+                s.next_dt()                                                     # the increment of the state at hand, which step() takes
+                top = max(top, exact(s, s.dt / s.model.dt_factor))
+            s.step()
+        E.append((s.E['ALLIE'], energy(s)))
+        n.append(s.inc)
+        if 'fail' in k:
+            assert not bool(s.model.blocks[0].active.all())
+    g = s.global_step
+    print('%-13s increments %d and %d, largest eigenvalue %.4f, internal energy %.5g and %.5g, balance %.1e and %.1e of it, %d estimates with %d products'
+          % (case, *n, top, E[0][0], E[1][0], E[0][1] / E[0][0], E[1][1] / E[1][0], g.estimates, g.products))
+    assert .7 < top <= 1. and n[1] < .8 * n[0]
+    assert E[1][0] == pytest.approx(E[0][0], rel=5e-3) and abs(E[1][1]) < 3e-3 * E[1][0]
