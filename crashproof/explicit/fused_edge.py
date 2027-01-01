@@ -215,7 +215,7 @@ class FusedEdgeContact(EdgeContact):
     def _all_arrays(self, solver, new, o, F):
         r"""Arrays of the kernels for all pairs"""
         p, (_, geo, sk, _) = self.passes[0], self._lists
-        return [t.contiguous() for t in (solver.X0, solver.u, solver.v, contact_masses(solver), p.gs, p.ks, p.length, p.state)] + [new, o, geo, F, self.stifn, sk]
+        return [t.contiguous() for t in (solver.X0, solver.u, solver.v, kept_masses(solver), p.gs, p.ks, p.length, p.state)] + [new, o, geo, F, self.stifn, sk]
 
     def _dev_arrays(self, view, F):
         r"""Arrays of the kernels of the device-time mode"""

@@ -668,7 +668,7 @@ class CompiledContact:
     def _announce(self, solver, dt):
         if getattr(self, '_kz', None) is None or (getattr(self, 'cohesive_links', None) and not self._LINKS):
             return super()._announce(solver, dt)
-        a = [t.contiguous() for t in (solver.X0, solver.u, solver.v, contact_masses(solver))] + [float(dt), float(self._alpha(dt)), nominal_increment(solver)]
+        a = [t.contiguous() for t in (solver.X0, solver.u, solver.v, kept_masses(solver))] + [float(dt), float(self._alpha(dt)), nominal_increment(solver)]
         if self.dev.type == 'cpu':
             near = self._running == 'near'
             a += [self._motion.step if near else 0., near]
@@ -702,7 +702,7 @@ class CompiledContact:
         self._gather_lists()
         f = torch.empty(self.nn, 3, dtype=self.dtype, device=self.dev)
         self._kz.forces(solver.X0.contiguous(), solver.u.contiguous(), solver.v.contiguous(),
-                        contact_masses(solver).contiguous(), f, self.stifn, float(dt), float(self._alpha(dt)), nominal_increment(solver))
+                        kept_masses(solver), f, self.stifn, float(dt), float(self._alpha(dt)), nominal_increment(solver))
         return f
 
     def _friction_loss(self, S, wfr):
