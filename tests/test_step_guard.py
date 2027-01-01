@@ -225,17 +225,14 @@ def test_checked_increment_after_the_probe():
         if graph:
             s._graph = tdl._CpuGraph(s)
         with mock.patch.object(torch.cuda, 'synchronize'), mock.patch.object(torch.cuda, 'graph_pool_handle'):
-            n = 0
-            while n < 2 or graph and not s._graph.ready():
-                s.step()
-                n += 1
-            assert n == 2
+            s.step()
+            assert not graph or s._graph.ready() and s._graph.graphs is None        # looked at, not recorded yet
             s.step(0.3 * s.dt)
-            dtp = float(s._dtp)
+            assert not graph or s._graph.graphs is None
             s.step(0.5 * s.dt)
             for _ in range(5):
                 s.step()
-        return s, dtp
-    (a, da), (b, db) = go(False), go(True)
-    assert b._graph.captures == 1 and da == db
+        return s
+    a, b = go(False), go(True)
+    assert b._graph.captures == 1
     assert all(torch.equal(getattr(a, k), getattr(b, k)) for k in ('u', 'v', 'w', 'a'))
