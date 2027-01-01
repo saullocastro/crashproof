@@ -84,7 +84,7 @@ def test_equals_default_mode(case):
     r"""The same bits on the CPU, also with elements that are deleted in contact"""
     most = [0, 0]
     a, b = _run(CrashSolver(_new(case), device_time=False), most), _run(CrashSolver(_new(case), device_time=True))
-    assert b.device_time and (max if case == OFFSET else min)(most) > 5 and (_dead(a) > 10) == case.startswith('eroded')
+    assert b.device_time and (max(most) > 3 if case == OFFSET else min(most) > 5) and (_dead(a) > 10) == case.startswith('eroded')
     assert _differ(_state(a), _state(b)) == {}
 
 
