@@ -82,6 +82,21 @@ def test_increment_can_be_replayed(case):
     assert _differ(_state(a), _state(s), 1e-10) == {}
 
 
+@pytest.mark.skipif(not torch.cuda.is_available(), reason='no CUDA')
+@pytest.mark.parametrize('case', list(CASES))
+def test_cuda(case):
+    r"""Device time and its graphs on CUDA: the same bits with reproducible sums, and the default mode of the CPU to 1e-8 of the displacements"""
+    from crashproof.explicit.determinism import set_deterministic
+    prev = set_deterministic(True)
+    try:
+        s = [_run(CrashSolver(_new(case), device='cuda', device_time=True, cuda_graph=q)) for q in (False, True)]
+    finally:
+        set_deterministic(prev)
+    a = _run(CrashSolver(_new(case), device_time=False))
+    assert s[1]._graph.replays > 0.5 * s[1].inc and torch.equal(s[0].u, s[1].u) and torch.equal(s[0].v, s[1].v)
+    assert a.inc == s[0].inc and _dead(a) == _dead(s[0]) and float((a.u - s[0].u.cpu()).abs().max()) < 1e-8 * float(a.u.abs().max())
+
+
 def test_contact_phase_recorded_again_keeps_the_arms_of_the_ties():
     r"""Larger lists of a contact make the graph of the contact forces and accelerations new, and that one alone. The arms of a tie with a face distance then stopped to turn: 3e-4 of the
     accelerations in the same increment"""
