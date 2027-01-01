@@ -81,6 +81,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("forces_dev", &ShellBlock::forces_dev)
         .def("set_designs", &ShellBlock::set_designs)
         .def("set_viscosity", &ShellBlock::set_viscosity)
+        .def("set_hourglass", &ShellBlock::set_hourglass)
         .def("dt", &ShellBlock::dt)
         .def_property("isa", [](const ShellBlock& b) { return b.isa; }, &ShellBlock::set_isa);
 }

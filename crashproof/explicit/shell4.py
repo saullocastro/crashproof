@@ -24,7 +24,7 @@ import torch
 
 from .plane_stress import ElasticPlaneStress, shell_equivalent_strain_rate
 from .determinism import index_add
-from . import shell_viscosity
+from . import s4r_hourglass, shell_viscosity
 from .section_shear import bind_section, check_factor, dt_factor
 from .step_bound import laminate_factor
 
@@ -33,6 +33,26 @@ __all__ = ['Shell4', 'ShellQEPH', 'thickness_rule', 'section_points', 'ElasticPl
 
 
 # ---------------------------------------------------------------------------------------------
+def scaled_gyration2(x, A, t):
+    r"""Rotary inertia of a node over its mass in S4 and S4R of Abaqus/Explicit, `A/12 + R\,t^2/12`; see the Notes of :class:`Shell4`, Masses
+
+    Parameters
+    ----------
+    x : (ne, 4, 3) tensor
+        Initial positions of the nodes.
+    A, t : (ne,) tensors
+        Initial area and thickness.
+
+    Returns
+    -------
+    (ne,) tensor
+        Squared radius of gyration, length^2.
+    """
+    a, b = 0.25 * (x[:, 1] + x[:, 2] - x[:, 0] - x[:, 3]), 0.25 * (x[:, 2] + x[:, 3] - x[:, 0] - x[:, 1])
+    L = 2. * torch.linalg.cross(a, b).norm(dim=1) / torch.maximum(a.norm(dim=1), b.norm(dim=1))
+    return A / 12. + t * t / 12. * (16. + (0.75 * L * L / (t * t)) ** 4) ** 0.25
+
+
 def _blocks_of(model, blocks, ok, what):
     r"""Indices of the blocks of ``model`` (all or ``blocks``) for which ``ok(block)``; a named
     block that fails ``ok`` raises ``ValueError`` (``what``: the option)"""
@@ -459,6 +479,12 @@ class Shell4:
         the increment (default) or the mean of its two ends, which is the work they do in the
         discrete energy balance; see Notes. The motion is the same. Read at :meth:`setup`, so it
         can also be set as an attribute of the blocks made by a reader.
+    hourglass : {'radioss', 'abaqus'}
+        Hourglass control: that of ``hm``, ``hf`` and ``hr`` (default), or the one of S4R in Abaqus/Explicit with its transverse shear
+        (:mod:`crashproof.explicit.s4r_hourglass`), which does not use these coefficients. The reader of Abaqus decks sets ``'abaqus'`` for S4R, with
+        ``ishell=4``, without which a warped element that rotates gathers hourglass energy; see Notes.
+    rotary : {'area', 'scaled'}
+        Rotary inertia of the nodes: that of OpenRadioss (default) or of S4R in Abaqus/Explicit; see Notes (masses).
 
     Attributes
     ----------
@@ -477,6 +503,8 @@ class Shell4:
         Current thickness.
     hgf : (ne, 3) tensor
         Elastic part of the hourglass forces of the modes ``x``, ``y``, ``z``.
+    hga : (ne, 12) tensor or None
+        State of the control of S4R (``hourglass='abaqus'``), see :func:`crashproof.explicit.s4r_hourglass.setup`.
     active : (ne,) bool tensor
         Elements not eroded.
     off : (ne,) tensor
@@ -650,10 +678,17 @@ class Shell4:
     (``Ply(..., npt=2)`` with ``rule='gauss'`` gives the exact elastic bending stiffness of
     the ply).
 
+    *Control of S4R* (``hourglass='abaqus'``). Stiffnesses against the hourglass patterns in the plane and of the rotations, of which 90 % relax within some
+    hundred increments and which fall to a tenth while the material flows, and an elastic transverse shear that varies over the element. Laws, and what
+    of them is documented and what observed: :func:`~crashproof.explicit.s4r_hourglass.hourglass`, :func:`~crashproof.explicit.s4r_hourglass.flow_factor`.
+    With ``ishell=1`` the hourglass rate of a warped element in rigid rotation is not zero (`\gamma \cdot z \ne 0`), with either control; the
+    warping correction of ``ishell=4`` takes it out. In Abaqus such an element spins freely.
+
     **Masses** (:meth:`masses`): lumped, `m_I = \rho t A_0 / 4` and the isotropic rotary
     inertia `I_I = m_I (A_0/9 + t^2/12)`, the "inertia stability" choice of the Radioss Theory
     Manual (Mechanical Properties: `f = 9` for the four-node shells other than QBAT), equal for
-    the three axes.
+    the three axes. ``rotary='scaled'`` (S4R of Abaqus/Explicit): `I_I = m_I (A_0/12 + R\,t^2/12)`, `R = [16 + (\tfrac34 L^2/t^2)^4]^{1/4}`, `L` the area over the longer line between
+    the middles of opposite sides (:func:`scaled_gyration2`; `R` is documented, `A_0/12` observed).
 
     **Time step** (:meth:`stable_dt`): `\Delta t_e = L_c / c` with
     `L_c = \max(A / \max(d_{13}, d_{24}), \min(l_{12}, l_{23}, l_{34}, l_{41}, d_{13}, d_{24}))`
@@ -827,7 +862,7 @@ class Shell4:
     def __init__(self, conn, t, material, N=5, ishell=1, hm=0.01, hf=0.01, hr=0.01,
                  shear_factor=5. / 6., ithick=False, frame='bisector', rotation_correction='full',
                  hg_energy='trapezoid', wave_speed=None, drilling=0., drill_geometry=None,
-                 thickness_rule='trapezoid', hg_visc_energy='end'):
+                 thickness_rule='trapezoid', hg_visc_energy='end', hourglass='radioss', rotary='area'):
         self.conn = np.asarray(conn, dtype=np.int64)
         self.ne = len(self.conn)
         self.t0 = np.broadcast_to(np.asarray(t, float), (self.ne,)).copy()
@@ -854,6 +889,11 @@ class Shell4:
         if hg_visc_energy not in ('end', 'trapezoid'):
             raise ValueError('hg_visc_energy must be end or trapezoid')
         self.hg_visc_energy = hg_visc_energy
+        if hourglass not in ('radioss', 'abaqus'):
+            raise ValueError("hourglass must be 'radioss' or 'abaqus'")
+        if rotary not in ('area', 'scaled'):
+            raise ValueError("rotary must be 'area' or 'scaled'")
+        self.hourglass, self.rotary = hourglass, rotary
         self.wave_speed = math.sqrt(material.E / material.rho) if wave_speed is None else float(wave_speed)
         self._pass_epsd = _accepts(material.update, 'epsd')
         self._pass_charlen = _accepts(material.update, 'charlen')
@@ -879,6 +919,10 @@ class Shell4:
     #: factor of the element time steps of a layered section in which bending or shear governs (ne,), or None
     #: (:func:`~crashproof.explicit.section_shear.dt_factor`)
     _dt_f = None
+    #: hourglass control and rotary inertia, see the parameters (class attributes for blocks without them: ShellQEPH)
+    hourglass = 'radioss'
+    rotary = 'area'
+    _khg = hga = None
     #: linear bulk viscosity (:mod:`crashproof.explicit.shell_viscosity`): coefficient, points of an element that have it
     b_lin = 0.
     bv_section = 1
@@ -947,6 +991,8 @@ class Shell4:
         shell_viscosity.setup(self)
         # ply axes fixed in the corotational frame of the initial geometry
         bind_section(self, R0)
+        if self.hourglass == 'abaqus':
+            s4r_hourglass.setup(self)
         self._set_dt_factor()
         self._setup_dt_options()
 
@@ -1044,12 +1090,17 @@ class Shell4:
         """
         t = self.thk
         me = self.material.rho * t * self.A0 * scale / 4.
-        Ie = me * (self.A0 / 9. + t * t / 12.)
+        Ie = me * self.gyration2()
         m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         Ir = torch.zeros_like(m)
         index_add(m, self.c.flatten(), me[:, None].expand(-1, 4).flatten())
         index_add(Ir, self.c.flatten(), Ie[:, None].expand(-1, 4).flatten())
         return m, Ir
+
+    def gyration2(self):
+        r"""Rotary inertia of a node over its mass, (ne,) tensor, length^2 (``rotary``; see the Notes, Masses)"""
+        t = self.thk
+        return self.A0 / 9. + t * t / 12. if self.rotary == 'area' else scaled_gyration2(self.X0[self.c], self.A0, t)
 
     def char_length(self, xe=None):
         r"""Characteristic length `L_c` of each element (initial geometry by default); see the
@@ -1167,7 +1218,7 @@ class Shell4:
         _, bx, by, _, _, _, _ = Shell4.geometry(self, xe)
         G = ((bx * bx).sum(1), (by * by).sum(1), (bx * by).sum(1))
         t = self.thk
-        rot = 1. / (self.A0 / 9. + t * t / 12.)
+        rot = 1. / self.gyration2()
         sec = self.material
         c, s = sec._angles(self.ne, self.thk)
         r, ok, _ = dmg_dt_factor(sec, self.sv, c, s, self.wN, G, sec.Gts, self.kshear, rot)
@@ -1188,7 +1239,7 @@ class Shell4:
         G = ((bx * bx).sum(1), (by * by).sum(1), (bx * by).sum(1))
         sec = self.material
         c, s = sec._angles(self.ne, self.thk)
-        rot = 1. / (self.A0 / 9. + self.thk ** 2 / 12.)
+        rot = 1. / self.gyration2()
         return float(dmg_dt_factor(sec, self.sv, c, s, self.wN, G, sec.Gts, self.kshear, rot)[2][0])
 
     def _delete_small_dt(self, xe):
@@ -1237,6 +1288,8 @@ class Shell4:
         kxy = (by * wy - bx * wx).sum(1)
         gxz = gzx + wy.mean(1)
         gyz = gzy - wx.mean(1)
+        if self._khg is not None:
+            gxz, gyz = s4r_hourglass.centre_shear(self, vz, wx, wy, xl, yl)
         de = torch.stack((exx, eyy, exy), 1) * dt
         dk = torch.stack((kxx, kyy, kxy), 1) * dt
         dg = torch.stack((gxz, gyz), 1) * dt
@@ -1273,6 +1326,10 @@ class Shell4:
         fz = A[:, None] * (Qn[:, 0:1] * bx + Qn[:, 1:2] * by)
         mx = -A[:, None] * (Mn[:, 1:2] * by + Mn[:, 2:3] * bx) - 0.25 * (A * Qn[:, 1])[:, None]
         my = A[:, None] * (Mn[:, 0:1] * bx + Mn[:, 2:3] * by) + 0.25 * (A * Qn[:, 0])[:, None]
+        if self._khg is not None:
+            fz, mx, my = s4r_hourglass.shear_forces(self, Qn, A, xl, yl)
+            mx = mx - A[:, None] * (Mn[:, 1:2] * by + Mn[:, 2:3] * bx)
+            my = my + A[:, None] * (Mn[:, 0:1] * bx + Mn[:, 2:3] * by)
         # hourglass
         hx, hy, hz, hrx, hry, e_hg = self._hourglass(vx, vy, vz, wx, wy, xl, yl, bx, by, A, dt)
         fx, fy, fz = fx + hx, fy + hy, fz + hz
@@ -1423,7 +1480,9 @@ class Shell4:
         dmd = getattr(self.material, 'last_dmd', None)
         if dmd is not None:       # damage part of edis (ductile damage)
             self.edmd = self.edmd + t * A * (self.wN[None, :] * dmd.reshape(ne, N)).sum(1) * act
-        self.sig = sig
+        sig0, self.sig = self.sig, sig
+        if self._khg is not None:
+            s4r_hourglass.flow_factor(self, sig0, deps)
         if hasattr(self.material, 'delete_flag'):
             failed = self.material.delete_flag(self.sv.reshape(ne * N, -1)).reshape(ne, N).any(1)
             f0 = 0. if getattr(self.material, 'erosion', 'progressive') == 'immediate' else 0.8
@@ -1453,6 +1512,8 @@ class Shell4:
     def _hourglass(self, vx, vy, vz, wx, wy, xl, yl, bx, by, A, dt):
         r"""Hourglass forces (element axes) and the hourglass energy increment; see the Notes of
         :class:`Shell4`"""
+        if self.hourglass == 'abaqus':
+            return s4r_hourglass.hourglass(self, vx, vy, vz, wx, wy, xl, yl, bx, by, A, dt)
         Gm = self.Gam[None, :]
         gam = Gm - (Gm * xl).sum(1, keepdim=True) * bx - (Gm * yl).sum(1, keepdim=True) * by
         on = (self.active & ~self.tri).to(self.dtype) * self.off

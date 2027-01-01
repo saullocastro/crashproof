@@ -142,7 +142,7 @@ struct PlyMat {
 //   proj     1: Belytschko-Leviathan projection of warped QEPH elements
 //   hm, hf, hr   Shell4 hourglass coefficients
 //   kshear   transverse shear factor (0 for QEPH with N = 1)
-//   dn, dm   QEPH hourglass and membrane damping
+//   dn, dm   QEPH hourglass and membrane damping; Shell4: dn 1 rotary inertia 'scaled'
 //   wave     wave speed of the time step; dtdamp = max(dn, dm) (QEPH)
 //   drill    factor of the drilling penalty (Shell4.drilling; 0: none)
 //   zhu      1: drilling rotations of Zhu and Zacharia (ShellQEPH drilling_model = 'zhu'),
@@ -226,6 +226,7 @@ struct ShellArrays : fexb::DesignRows {
     double *tau, *Nres, *Mres, *Qres, *hg, *eint, *ehg, *edis, *estab, *fe, *dte;
     double *mdr, *edrill, *hgd, *hgv;
     double *kbv = nullptr, *qbv = nullptr, *evd = nullptr;   // bulk viscosity (fex_shell_bv.h), null: none
+    double *khg = nullptr, *hga = nullptr;                   // hourglass control and shear of S4R (fex_shell_hg.h), null: that of hm, hf, hr
     const double *dtf;             // (ne,) factor of the time steps of a layered section (Shell4._dt_section), null: none
     const double* kdr;             // drilling stiffness of each element (Shell4.drill_geometry = 'initial'),
                                    // null: on the current area and thickness
@@ -1406,6 +1407,7 @@ FEX_HD inline bool resultants(const ShellParams& P, const ShellArrays& S, int e,
 // =======================================================================================
 
 #include "fex_shell_bv.h"   // bulk_viscosity, for the three elements
+#include "fex_shell_hg.h"   // s4r_hourglass, for bt_element
 
 // Local geometry of the QEPH element (ShellQEPH._geom).
 struct QGeom {
@@ -1567,6 +1569,20 @@ FEX_HD inline double lam_gc(double gxx, double gyy, double gxy, const double* C)
     return cubic_max(I1, I2, I3);
 }
 
+// scaled_gyration2: rotary inertia of a node over its mass in S4R of Abaqus/Explicit, A / 12 + R t^2 / 12.
+// Notes: x0 initial positions, A initial area; R = (16 + (3/4 L^2 / t^2)^4)^(1/4), L = 2 |x,xi x x,eta| / max(|x,xi|, |x,eta|) at the centre.
+// References: shell4.py, scaled_gyration2 (torch reference).
+FEX_HD inline double scaled_gyration2(const double x0[4][3], double A, double t) {
+    double a[3], b[3];
+    for (int i = 0; i < 3; i++) {
+        a[i] = 0.25 * (x0[1][i] + x0[2][i] - x0[0][i] - x0[3][i]);
+        b[i] = 0.25 * (x0[2][i] + x0[3][i] - x0[0][i] - x0[1][i]);
+    }
+    const double c0 = a[1] * b[2] - a[2] * b[1], c1 = a[2] * b[0] - a[0] * b[2], c2 = a[0] * b[1] - a[1] * b[0];
+    const double L2 = 4. * (c0 * c0 + c1 * c1 + c2 * c2) / dmax(a[0] * a[0] + a[1] * a[1] + a[2] * a[2], b[0] * b[0] + b[1] * b[1] + b[2] * b[2]);
+    return A / 12. + t * t / 12. * sqrt(sqrt(16. + sq(sq(0.75 * L2 / (t * t)))));
+}
+
 // dmg_dt_factor: factor 1 / sqrt(r) of the element time step on the damaged moduli
 // (Shell4._dmg_factor): r the ratio of the largest membrane eigenvalue of the element (centre
 // derivatives bx, by of the current geometry) with the damaged and the undamaged section
@@ -1581,7 +1597,7 @@ FEX_HD inline double lam_gc(double gxx, double gyy, double gxy, const double* C)
 // References:
 //   shell4.py, dmg_dt_factor and Shell4._dmg_factor (torch reference).
 FEX_HD inline double dmg_dt_factor(const ShellParams& P, const ShellArrays& S, int e, const double* bx,
-                                   const double* by, double A0) {
+                                   const double* by, double A0, const double x0[4][3]) {
     double gxx = 0., gyy = 0., gxy = 0.;
     for (int a = 0; a < 4; a++) {
         gxx += bx[a] * bx[a];
@@ -1610,7 +1626,9 @@ FEX_HD inline double dmg_dt_factor(const ShellParams& P, const ShellArrays& S, i
     double hg = 0.5 * (gxx - gyy);
     double g2 = 0.5 * (gxx + gyy) + sqrt(hg * hg + gxy * gxy);
     double t = S.thk[e];
-    double rts = P.kshear * gts * (g2 + 1. / (4. * s * (A0 / 9. + t * t / 12.))) / l0;
+    double gyr = A0 / 9. + t * t / 12.;
+    if (P.kind == 0 && P.dn > 0.) gyr = scaled_gyration2(x0, A0, t);
+    double rts = P.kshear * gts * (g2 + 1. / (4. * s * gyr)) / l0;
     if (!(r >= rts)) r = rts;
     if (!(r >= P.dtfloor)) r = P.dtfloor;
     if (!(r <= 1.)) r = 1.;
@@ -1660,7 +1678,7 @@ FEX_HD inline double dt_options(const ShellParams& P, const ShellArrays& S, int 
         dte0 = bt_charlen(P, xl, yl, A0) / P.wave;
     }
     if (S.dtf) dte0 = dte0 * S.dtf[e];
-    if ((LAY == 1 || LAY == 2) && P.dtdam) dte = dte * dmg_dt_factor(P, S, e, bx, by, A0);
+    if ((LAY == 1 || LAY == 2) && P.dtdam) dte = dte * dmg_dt_factor(P, S, e, bx, by, A0, x0);
     return P.dtrel > 0. ? dmax(P.dtdel, P.dtrel * dte0) : P.dtdel;
 }
 
@@ -2370,7 +2388,7 @@ FEX_HD inline double bt_charlen(const ShellParams& P, const double* xl, const do
 //   (1984); Belytschko and Tsay (1983) for the hourglass modes.
 // PART: 0 the whole element. 1 and 2, for bt_group on the CPU: up to the strain increments, which go with the geometry into B and nothing else is written;
 //   the rest from B, with the sums Rg over the points (see resultants).
-struct BtState { double R[3][3], wl[4][3], bx[4], by[4], xl[4], yl[4], zr[4], vx[4], vy[4], vz[4], wx[4], wy[4], de[3], dk[3], dg[2], A; };
+struct BtState { double R[3][3], wl[4][3], bx[4], by[4], xl[4], yl[4], zr[4], vx[4], vy[4], vz[4], wx[4], wy[4], de[3], dk[3], dg[2], A, s0[3 * MAXN]; };
 struct BtRefs {                    // the same members, as references to variables of bt_element
     double (&R)[3][3], (&wl)[4][3], (&bx)[4], (&by)[4], (&xl)[4], (&yl)[4], (&zr)[4], (&vx)[4], (&vy)[4], (&vz)[4], (&wx)[4], (&wy)[4], (&de)[3], (&dk)[3],
         (&dg)[2];
@@ -2419,6 +2437,7 @@ FEX_HD inline void bt_element(const ShellParams& P, const ShellArrays& S, int e,
     kyy = -kyy;
     hxx = exx; hyy = eyy;
     double gxz = gzx + mwy / 4., gyz = gzy - mwx / 4.;
+    if (S.khg) s4r_centre_shear(xl, yl, vz, wx, wy, S.khg[7 * e + 2], gxz, gyz);
     de[0] = exx * dt; de[1] = eyy * dt; de[2] = exy * dt;
     dk[0] = kxx * dt; dk[1] = kyy * dt; dk[2] = kxy * dt;
     dg[0] = gxz * dt; dg[1] = gyz * dt;
@@ -2461,6 +2480,7 @@ FEX_HD inline void bt_element(const ShellParams& P, const ShellArrays& S, int e,
         if constexpr (PART == 1) {
             move(*B, L);
             B->A = A;
+            if (S.khg) s4r_keep(P, S, e, B->s0);
             return;
         } else {
             move(L, *B);
@@ -2470,7 +2490,14 @@ FEX_HD inline void bt_element(const ShellParams& P, const ShellArrays& S, int e,
     double Nn[3], Mn[3], Qn[2];
     PlasticFactors pf;
     const double lcf = LAY >= 3 ? bt_charlen(P, xl, yl, A) : 0.;
+    constexpr bool PLIES = LAY == 1 || LAY == 2;
+    const double t0 = S.thk[e];
+    double s0[PART == 0 && !PLIES ? 3 * MAXN : 1];
+    const double* old = s0;                                     // stresses at the start of the increment, for s4r_flow_factor
+    if constexpr (PART == 2) old = B->s0;
+    else if constexpr (!PLIES) { if (S.khg) s4r_keep(P, S, e, s0); }
     bool act = resultants<LAY>(P, S, e, de, dk, dg, A, dt, alpha, Nn, Mn, Qn, pf, 0, lcf, Rg);
+    if constexpr (!PLIES) { if (S.khg && act) s4r_flow_factor(P, S, e, old, de, dk, t0); }
     double fa = act ? 1. : 0.;
     if (S.kbv) {
         double n, m;
@@ -2485,8 +2512,16 @@ FEX_HD inline void bt_element(const ShellParams& P, const ShellArrays& S, int e,
         mx[a] = -A * (Mn[1] * by[a] + Mn[2] * bx[a]) - 0.25 * (A * Qn[1]);
         my[a] = A * (Mn[0] * bx[a] + Mn[2] * by[a]) + 0.25 * (A * Qn[0]);
     }
-    // hourglass (Shell4._hourglass)
-    {
+    if (S.khg) {
+        for (int a = 0; a < 4; a++) {
+            fz[a] = 0.;
+            mx[a] = -A * (Mn[1] * by[a] + Mn[2] * bx[a]);
+            my[a] = A * (Mn[0] * bx[a] + Mn[2] * by[a]);
+        }
+        s4r_shear_forces(xl, yl, Qn, A * S.khg[7 * e + 2], fz, mx, my);
+        const double on = (act && S.conn[4 * e + 2] != S.conn[4 * e + 3] ? 1. : 0.) * S.off[e];
+        s4r_hourglass(S, e, vx, vy, vz, wx, wy, xl, yl, bx, by, A, on, dt, fx, fy, fz, mx, my);
+    } else {                   // hourglass (Shell4._hourglass)
         const PSMat& M = P.m;
         bool tri = S.conn[4 * e + 2] == S.conn[4 * e + 3];
         double sgx = 0., sgy = 0.;

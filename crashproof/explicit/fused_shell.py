@@ -528,6 +528,9 @@ class _FusedShellMixin:
         self._T.append(torch.zeros(0, **f64) if self._dt_f is None else self._dt_f.to(**f64).contiguous())   # Shell4._dt_section
         self._blk = _ext(dev).ShellBlock(self._T, self._params(extra))
         self._bind_viscosity()
+        if getattr(self, 'hga', None) is not None:                                         # crashproof.explicit.s4r_hourglass
+            self._blk.set_hourglass(self._khg, self.hga)
+            self._T = self._T + [self._khg, self.hga]
         self._u_ref, self._u_ver = None, -1
 
     def _bind_viscosity(self):
@@ -594,7 +597,7 @@ class _FusedShellMixin:
         return [1 if self._qeph else 0, self.ne, self.N, int(getattr(self.material, 'nsv', 0)), self.ishell,
              0 if self.frame == 'bisector' else 1, rot, 0 if self.hg_energy == 'trapezoid' else 1,
              1 if self.ithick else 0, 1 if getattr(self, 'projection', False) else 0,
-             self.hm, self.hf, self.hr, self.kshear, getattr(self, 'dn', 0.), getattr(self, 'dm', 0.),
+             self.hm, self.hf, self.hr, self.kshear, getattr(self, 'dn', 1. if getattr(self, 'rotary', 'area') == 'scaled' else 0.), getattr(self, 'dm', 0.),
              self.wave_speed, getattr(self, 'dt_damping', 0.)]
 
     def forces(self, s, dt):

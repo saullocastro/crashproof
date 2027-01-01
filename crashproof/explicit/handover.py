@@ -56,7 +56,8 @@ dataset                                 content
 ``elements/shell/stabilisation``        (ne, 12) stresses of the physical stabilisation of ShellQEPH (``hgs``), with
                                         ``stabilisation_energy`` (ne,), their part of the internal energy, and
                                         ``drilling`` (ne, 7), the stresses of its drilling model ``'zhu'``;
-                                        ``drilling_moment`` (ne, 4), those of the drilling stiffness (``mdr``)
+                                        ``drilling_moment`` (ne, 4), those of the drilling stiffness (``mdr``), and
+                                        ``hourglass_s4r`` (ne, 12), those of the hourglass control of S4R (``hga``)
                                         (optional, crashproof only)
 ``elements/beam/id`` (ne,)              beam element identifiers
 ``elements/beam/force_local`` (ne, 3)   axial force and shears ``N V2 V3`` in the beam
@@ -870,6 +871,9 @@ class StateHook:
             b.sv[r, :, 0] = torch.as_tensor(d['epsp'], dtype=dt, device=dev)
         if 'hourglass' in d and hasattr(b, 'hgf'):
             b.hgf[r] = torch.as_tensor(d['hourglass'], dtype=dt, device=dev).reshape(-1, 3)
+        if 'hourglass_s4r' in d and getattr(b, 'hga', None) is not None:
+            h = torch.as_tensor(d['hourglass_s4r'], dtype=dt, device=dev).reshape(-1, 12)
+            b.hga[r] = torch.cat((h[:, :10], torch.where(h[:, 10:] > 0., h[:, 10:], 1.)), 1)        # factor 0: written by another element
         if 'stabilisation' in d and hasattr(b, 'hgs'):
             b.hgs[r] = torch.as_tensor(d['stabilisation'], dtype=dt, device=dev).reshape(-1, 12)
         if 'drilling' in d and hasattr(b, 'hgd'):
@@ -1187,8 +1191,8 @@ def state_from_solver(solver, source='crashproof', contact=True, missing='error'
             # zeros for shells without stiffness hourglass forces (keeps the rows aligned)
             new['hourglass'] = (b.hgf.detach().cpu().numpy() if hasattr(b, 'hgf')
                                 else np.zeros((b.ne, 3)))
-            for key, a in (('stabilisation', 'hgs'), ('stabilisation_energy', 'estab'), ('drilling', 'hgd'), ('drilling_moment', 'mdr')):
-                if hasattr(b, a):                              # zeros for the other blocks: _append
+            for key, a in (('stabilisation', 'hgs'), ('stabilisation_energy', 'estab'), ('drilling', 'hgd'), ('drilling_moment', 'mdr'), ('hourglass_s4r', 'hga')):
+                if getattr(b, a, None) is not None:                              # zeros for the other blocks: _append
                     new[key] = getattr(b, a).detach().cpu().numpy()
         elif k == 'truss':
             new = {key: getattr(b, a).detach().cpu().numpy() for key, a in _TRUSS if hasattr(b, a)}

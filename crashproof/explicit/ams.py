@@ -332,7 +332,7 @@ class AMS:
             if 'ShellQEPH' in names:
                 rf = (b.A0 + t0 * t0) / 12.
             else:
-                rf = b.A0 / 9. + t0 * t0 / 12.
+                rf = b.gyration2()
             return dict(m=m, c=6., shell=True, rot_factor=rf, kfac=AMS._plane_stress_factor(b))
         if 'Shell3' in names:
             t0 = torch.as_tensor(b.t0, dtype=b.dtype, device=b.dev)
