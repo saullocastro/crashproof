@@ -18,7 +18,7 @@ state, which is then put back. The two must be the same. The tensor of a fault h
 ``value``   a tensor of the state has other values after the repetition than after the same phase run by Python, with everything that was
             kept from earlier increments for unchanged tensors computed again
 ``result``  the run ends in another state than in the device-time mode without recording (``ways.judge``)
-``single``  a tensor of the state is in single precision, and was not in the default mode
+``single``  a tensor of the state is in single precision (the default type of torch stays single here, as in the programs of users)
 
 What only CUDA does (the branches ``if x.is_cuda``, the kernels in the ``.cu`` files) is not seen.
 """
@@ -72,7 +72,10 @@ class Recorder(TorchDispatchMode):
 
     def add(self, op):
         self.ops.append(op)
-        self.at.append(where())
+        at = where()
+        if at.startswith('determinism.py'):
+            at += ' < ' + where(skip=('determinism.py',))
+        self.at.append(at)
 
 
 class Copies(TorchFunctionMode):
@@ -208,10 +211,11 @@ class GuardGraph(tdl._CpuGraph):
             step_graph.StepGraph._capture(self, phase, pool)
         for what, at in reads.found:
             self.note('read', '%s at %s' % (what, at))
+        for at in sorted({at for at in rec.at if ' < ' in at}):
+            self.note('read', 'bincount of the reproducible index_add on CUDA (set_deterministic) at %s' % at)
+        for p in singles(self.s):
+            self.note('single', p)
         return rec
-
-    def _watch(self, phase):
-        return contextlib.nullcontext()                        # the reads are noted here, not refused
 
     def _capture(self, phase, pool):
         x = Snapshot(self.s)
@@ -319,13 +323,12 @@ def check(row):
         for b in s.model.blocks:
             if getattr(b, 'isa', None) in ('avx2', 'avx512', 'base'):
                 b.isa = 'scalar'                               # as CUDA: the vector loops of the solids also keep the time steps
-        before = singles(s)
         s._to_device_time()
         s._graph = g = GuardGraph(s)
         with mock.patch.object(torch.cuda, 'synchronize'), mock.patch.object(torch.cuda, 'graph_pool_handle'):
             H = []
             ways.go(s, H)
-        for p in singles(s) - before:
+        for p in singles(s):
             g.note('single', p, '-')
         status, text = 'ran', '%d increments, %d repeated, %d looks' % (s.inc, g.replays, g.looks)
         if not g.looks:
@@ -372,7 +375,6 @@ def main():
     if a.table:
         sys.exit(table(a.table))
     warnings.simplefilter('ignore')
-    torch.set_default_dtype(torch.float64)
     torch.set_num_threads(1)
     if a.row:
         rows = [json.loads(a.row)]

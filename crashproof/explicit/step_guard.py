@@ -8,9 +8,9 @@ not run again. So a phase that is recorded must not
 - read a number of the device on the host: the number of the recording would stay in the graph, and the read costs a synchronisation;
 - bind a tensor of the state to a new one that is not a slot of the graph: the graph would go on with the old one.
 
-:class:`HostReads` finds the first kind of fault while a phase runs, :func:`tensors` and :func:`unseen` the second one. The step graph uses
-them in the increments that it records, so that a fault has the name of the operation or of the attribute, and its line, in place of a
-CUDA error or of a wrong result. ``verif/crash/matrix/guard.py`` uses them on the CPU for the features of the solver.
+:class:`HostReads` finds the first kind of fault while a phase runs, :func:`outside` the tensors of the second kind, as far as operations of
+torch take them (not those that only a compiled kernel takes). The step graph uses them in the increments that it records, so that a fault
+has the name of the operation or of the attribute in place of a CUDA error or of a wrong result. ``verif/crash/matrix/guard.py`` uses them on the CPU for the features of the solver.
 """
 import os
 import sys
@@ -21,9 +21,9 @@ import torch
 from torch.overrides import TorchFunctionMode
 from torch.utils._python_dispatch import TorchDispatchMode
 
-__all__ = ['HostReads', 'host_read', 'tensors', 'unseen', 'where']
+__all__ = ['HostReads', 'held', 'host_read', 'outside', 'tensors', 'where']
 
-_HERE = os.path.dirname(os.path.abspath(__file__))
+_HERE, _TORCH = os.path.dirname(os.path.abspath(__file__)), os.path.dirname(torch.__file__)
 #: operations whose result, or its size, is known to the host only after the device has finished
 _READS = {'aten::' + k for k in ('_local_scalar_dense', 'is_nonzero', 'nonzero', 'nonzero_numpy', 'argwhere', 'equal', 'masked_select',
                                  '_unique', '_unique2', 'unique_dim', 'unique_consecutive', 'unique_dim_consecutive', 'bincount',
@@ -33,15 +33,18 @@ _INDEX = {'aten::' + k for k in ('index', 'index_put', 'index_put_', '_index_put
 _METHODS = {'tolist', 'numpy', '__array__', 'cpu'}
 
 
-def where():
-    r"""``'file.py:line (function)'`` of the innermost line of the package (without this file) that runs, or of the innermost line of all"""
-    f = first = sys._getframe(1)
+def where(skip=()):
+    r"""``'file.py:line (function)'`` of the innermost line of the package that runs (without this file and the step graph), or else
+    of the innermost line outside torch; ``skip``: names of further files to pass over"""
+    f, first = sys._getframe(1), None
     while f is not None:
         p = f.f_code.co_filename
-        if os.path.dirname(p) == _HERE and os.path.basename(p) not in ('step_guard.py', 'step_graph.py'):
+        if os.path.dirname(p) == _HERE and os.path.basename(p) not in ('step_guard.py', 'step_graph.py') + tuple(skip):
             break
+        if first is None and os.path.dirname(p) != _HERE and not p.startswith(_TORCH):
+            first = f
         f = f.f_back
-    f = f or first
+    f = f or first or sys._getframe(1)
     return '%s:%d (%s)' % (os.path.basename(f.f_code.co_filename), f.f_lineno, f.f_code.co_name)
 
 
@@ -94,6 +97,10 @@ class _Operations(TorchDispatchMode):
         what = host_read(func._schema.name, args, kwargs or {})
         if what:
             self.owner.note(what, args[0])
+        for x in args:
+            for t in x if isinstance(x, (list, tuple)) else (x,):
+                if isinstance(t, torch.Tensor):
+                    self.owner.taken[id(t)] = t
         return func(*args, **(kwargs or {}))
 
 
@@ -113,6 +120,8 @@ class HostReads:
     ----------
     found : list of (str, str)
         What was read, and its line (:func:`where`).
+    taken : dict
+        ``{id: tensor}`` of the tensors that the operations of torch took; those that only a compiled kernel takes are not there.
     off : bool
         Set to ``True`` while a compiled kernel runs, which may read its tensors on the CPU.
 
@@ -135,7 +144,7 @@ class HostReads:
 
     def __init__(self, phase, strict=True, everywhere=False):
         self.phase, self.strict, self.everywhere = phase, strict, everywhere
-        self.found, self.off = [], False
+        self.found, self.taken, self.off = [], {}, False
 
     def note(self, what, x, cpu=True):
         if self.off or not (self.everywhere and cpu or isinstance(x, torch.Tensor) and x.device.type != 'cpu'):
@@ -170,7 +179,7 @@ def _inside(x):
     return None
 
 
-def tensors(solver, other=None):
+def tensors(solver, other=None, links=None):
     r"""All tensors that are reached from a solver through attributes, dicts, lists and tuples of the package
 
     Parameters
@@ -179,20 +188,26 @@ def tensors(solver, other=None):
         The solver.
     other : dict, optional
         Filled with the numbers, strings and ``None`` that are found, in the same form.
+    links : dict, optional
+        Filled with ``{id(container): (holder, key, container)}``, where each container was found.
 
     Returns
     -------
     dict
         ``{(id(container), key): (path, container, key, tensor)}`` with a readable ``path``.
     """
-    out, seen, todo = {}, set(), [('solver', solver)]
+    out, seen, todo = {}, set(), [('solver', solver, None, None)]
     while todo:
-        path, o = todo.pop()
+        path, o, holder, at = todo.pop()
         if id(o) in seen:
             continue
         seen.add(id(o))
         items = _inside(o)
-        for k, v in items or ():
+        if items is None:
+            continue
+        if links is not None and holder is not None:
+            links[id(o)] = (holder, at, o)
+        for k, v in items:
             if isinstance(o, (dict, list, tuple)):
                 p = '%s[%r]' % (path, k)
             else:
@@ -203,23 +218,44 @@ def tensors(solver, other=None):
                 if other is not None:
                     other[(id(o), k)] = (p, o, k, v)
             else:
-                todo.append((p, v))
+                todo.append((p, v, o, k))
     return out
 
 
-def unseen(before, after, slots):
-    r"""Names of the tensors that were replaced between two calls of :func:`tensors` and are not in ``slots``
+def held(o, k):
+    r"""What the container ``o`` of :func:`tensors` holds under ``k`` now, ``None`` for nothing"""
+    if isinstance(o, (list, tuple)):
+        return o[k] if k < len(o) else None
+    return (o if isinstance(o, dict) else vars(o)).get(k)
+
+
+def outside(found, links, taken, slots):
+    r"""The tensors of ``taken`` that are in the state of a solver but are not slots of its step graph
 
     Parameters
     ----------
-    before, after : dict
-        Results of :func:`tensors`.
+    found, links : dict
+        Result of :func:`tensors` and its ``links``, from before a phase.
+    taken : dict
+        :attr:`HostReads.taken` of the phase.
     slots : set of (int, hashable)
-        Keys ``(id(container), key)`` of the slots of the step graph.
+        Keys ``(id(container), key)`` of the slots.
 
     Returns
     -------
-    list of str
-        Their paths, sorted.
+    list of (str, object, hashable, object)
+        Path, container, key and what it held: the tensors, and the containers on the way to them. While :func:`held` gives the same objects, a
+        graph of the phase reads what Python would read.
     """
-    return sorted({x[0] for k, x in after.items() if k in before and before[k][3] is not x[3] and k not in slots})
+    out = {}
+    for key, (p, o, k, t) in found.items():
+        if key in slots or id(t) not in taken:
+            continue
+        out[key] = (p, o, k, t)
+        while id(o) in links:
+            h, at, x = links[id(o)]
+            if (id(h), at) in out:
+                break
+            out[(id(h), at)] = (p, h, at, x)
+            o = h
+    return list(out.values())

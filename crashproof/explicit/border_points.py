@@ -310,8 +310,7 @@ class AtPoints:
         to, rows = self._table
         x = (p.w[:, :, None] * f[p.at][:, None]).reshape(-1, 3)
         x = torch.cat([x, x.new_zeros(1, 3)])
-        f = f.clone()
-        f[p.at] = 0.
+        f = f.index_fill(0, p.at, 0.)                           # a number given to an index is a copy from the host, which a CUDA graph refuses
         t = self.real.fcont
         t += f
         y = t[to]

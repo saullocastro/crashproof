@@ -29,6 +29,7 @@ from crashproof.explicit.restart import load_restart, save_restart  # noqa: E402
 from crashproof.explicit.sensors import GatedContact, SensorAmplitude, TimeSensor  # noqa: E402
 from crashproof.explicit.solver import CrashSolver  # noqa: E402
 from crashproof.explicit.step_graph import StepGraph  # noqa: E402
+from crashproof.explicit.step_guard import host_read, where  # noqa: E402
 from crashproof.results import Run  # noqa: E402
 
 cuda = pytest.mark.skipif(not torch.cuda.is_available(), reason='needs a GPU')
@@ -122,7 +123,8 @@ class _Recorder(TorchDispatchMode):
 
     def __torch_dispatch__(self, func, types, args=(), kwargs=None):
         name = func._schema.name
-        assert name not in ('aten::_local_scalar_dense', 'aten::nonzero', 'aten::equal', 'aten::masked_select'), 'host read: ' + name
+        what = host_read(name, args, kwargs or {})
+        assert what is None, 'host read: %s at %s' % (what, where())
         out = func(*args, **(kwargs or {}))
         if not self.native:
             self.ops.append((func, args, kwargs or {}, out))

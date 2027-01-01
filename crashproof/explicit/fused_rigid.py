@@ -396,7 +396,7 @@ class FusedRigidBody(RigidBody):
 
     def kinetic_energy_t(self):
         r"""Kinetic energy as a device scalar (no synchronisation)"""
-        return self.ke if isinstance(self.ke, torch.Tensor) else torch.tensor(float(self.ke))
+        return self.ke if isinstance(self.ke, torch.Tensor) else torch.tensor(float(self.ke), dtype=torch.float64)
 
     def history(self, solver):
         r"""As :meth:`RigidBody.history` (checks the convergence flag)
