@@ -1327,6 +1327,11 @@ Constraints, walls, loads and contact
         energy to failure 0.0 %; mesh A vs B within 1.3 % as in Abaqus. Hat: first failure at
         the same displacement, last +0.8 %, peak reaction +4.7 %, energy −3.1 % (Shell4 vs S4R
         in the plastic hat walls)
+    * - compiled rigid elements, gravity and largest increment (:class:`~crashproof.explicit.fused_rbe2.FusedRBE2`, :mod:`crashproof.explicit.fused_gravity`)
+      - two RBE2 with a mass on each, under three gravities, one of a part of the elements: all and some components, a skew, held and driven independent
+        nodes, damping, a tie, an RBE3 between them, start velocities with a largest increment that acts, against the torch classes (``tests/test_fused_rbe2_gravity.py``)
+      - 60 increments: motion, reactions and energies within 1e-10 of the largest value; default and device-time mode and an increment recorded and
+        repeated bit for bit on the CPU (with damping 1e-10 between the first two), 1 and 3 threads too; restart files between torch, compiled and both modes. Not run on CUDA
     * - compiled couplings (:class:`~crashproof.explicit.fused_rbe3.FusedRBE3`)
       - two couplings that share nodes, with skewed weights, reference nodes with and without mass and rotary inertia, free rotations, prescribed
         independent nodes, damping, a tie on both kinds of nodes, an RBE2 between them, against the torch class; default and device-time mode on the CPU
