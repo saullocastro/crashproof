@@ -12,6 +12,8 @@ import warnings
 
 import torch
 
+from .c3d8r_hourglass import CONTROL
+
 __all__ = ['set_step_bound', 'settle_bounds', 'why_no_bound', 'one_point', 'trace_norm', 'step', 'point_solid', 'hexahedron', 'laminate_factor']
 
 
@@ -134,6 +136,8 @@ def settle_bounds(model):
     from .tied_rupture import TiedType2Rupture
     from .truss import Truss
     from .tshell import TShell8
+    if getattr(model, 'designs', None) is not None:             # a batch: each design has chosen, and equal choices were joined
+        return
     auto = [b for b in model.blocks if getattr(b, 'dt_bound', None) == 'auto' or getattr(b, '_dt_auto', None) == getattr(b, 'dt_bound', 0)]
     if not auto:
         return
@@ -346,7 +350,8 @@ def hourglass_bounds(block, x, b, V, v=None):
 
     Notes
     -----
-    For the physical control the largest row sum of its matrix takes the place of the matrix.
+    For the physical control the largest row sum of its matrix takes the place of the matrix; for ``'enhanced'`` it is multiplied by the
+    largest row sum of the cosines between the natural axes.
     """
     if block.hourglass == 'none':
         return None, 0., 0.
@@ -360,6 +365,15 @@ def hourglass_bounds(block, x, b, V, v=None):
         qd = 0. if v is None else torch.sqrt((torch.einsum('ekI,eIi->eki', gam, v) ** 2).sum(2).max(1).values)
         cv = block.h / 4. * rh * c3 * c3 * (block._c + block.hq * block.h / 4. * qd)
         ks = block.hs / 4. * m.wave_modulus * c3 if block.hourglass == 'stiffness' else 0.
+    elif block.hourglass in ('abaqus', 'abaqus_stiffness'):
+        ks, cv = CONTROL * mu * (b * b).sum((1, 2)) / V, 0.
+    elif block.hourglass == 'enhanced':
+        ax = torch.einsum('eIi,Ij->eij', x, block.dN0)
+        r = 1. / ax.norm(dim=1)
+        cos = (ax.transpose(1, 2) @ ax).abs() * r[:, :, None] * r[:, None, :]
+        rows = [(r * r).sum(1, keepdim=True) - r * r + r * (r.sum(1, keepdim=True) - r)]
+        rows += [(2. * r * r + 2. * abs(m.nu) * r * torch.roll(r, k, 1)) / (1. - m.nu) for k in (1, 2)]
+        ks, cv = mu * V / 192. * torch.cat(rows, 1).max(1).values * cos.sum(2).max(1).values, 0.
     else:
         nu = m.nu
         n1, n2, n3 = (4. / 3., 2. / 3., 4. / 9.) if block.icpre else (2. / (1. - nu), 2. * abs(nu) / (1. - nu), 2. * (1. + nu) / 3.)

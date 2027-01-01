@@ -174,7 +174,7 @@ struct SolidMat {
 };
 
 // Hex8R settings (constant over a run).
-//   hg       0 'viscous', 1 'stiffness', 2 'physical', 3 'none'
+//   hg       0 'viscous', 1 'stiffness', 2 'physical', 3 'none', 4 'abaqus', 5 'abaqus_stiffness', 6 'enhanced' (fex_hex_hg.h)
 //   su       0 'corotational', 1 'jaumann';  grad  0 'fb', 1 'centre'
 //   bvf      0 'radioss', 1 'abaqus', + 2 for bv_energy 'trapezoid';  len  0 'fb', 1 'radioss'
 //   h, hq, hs, dn, icpre   hourglass coefficients;  b_lin, b_quad  bulk viscosity
@@ -1810,6 +1810,8 @@ FEX_HD inline bool mat_delete(const SolidMat& M, const double* sv1) {
 namespace sb {
 #include "fex_simd.h"
 FEX_HD inline double sb_cbrt(double a) { return pow(a, 1. / 3.); }
+#include "fex_hex_hg.h"
+#include "fex_c3d10m.h"
 #include "fex_step_bound.h"
 }  // namespace sb
 // sb_lam: Lame constant of the bound of the time step, not negative, for the NG points of an element with the state sv (step_bound.py, _moduli).
@@ -2082,6 +2084,15 @@ FEX_HD inline double hg_modulus(double G, double hgmin, const double* deps, cons
     return fmin(Ge, G);
 }
 
+// hard_slope: slope of the yield stress over the plastic strain of a J2 material in the state sv.
+// References: c3d8r_hourglass.py, hardening_factor (torch reference).
+FEX_HD inline double hard_slope(const SolidMat& M, const double* tab, const double* sv) {
+    double q = rate_factor(M, sv[1]), s, H;
+    if (M.x.therm) q = q * thermal_factor(M, sv[4]);
+    flow(M, tab, sv[0], q, s, H);
+    return H;
+}
+
 // hex_defgrad: deformation gradient of element e (Hex8R.deformation_gradient).
 // Parameters:
 //   x   (8, 3) current positions;  E1  (9,) element frame;  F  out, (9,) row-major
@@ -2267,8 +2278,17 @@ FEX_HD inline void hex_element(const HexParams& P, const HexArrays& S, int e, do
         for (int i = 0; i < 3; i++) fe[a][i] = St[3 * i] * b1[a][0] + St[3 * i + 1] * b1[a][1] + St[3 * i + 2] * b1[a][2];
     double dEh = 0.;
     if (P.hg != 3) {
-        // shear modulus of the hourglass stiffness increment (Hex8R._hg_modulus)
-        double Ghg = P.hgpl == 1 ? hg_modulus(M.G, P.hgmin, deps, sold, snew, dener, act) : M.G;
+        // shear modulus of the hourglass stiffness increment (Hex8R._hg_modulus; fex_hex_hg.h)
+        double Ghg = M.G;
+        const int nh = P.hg >= 4 ? (P.hg == 6 ? 25 : 37) : 12;
+        double* hg = S.hgs + nh * e;
+        if (P.hg >= 4) {
+            double& x = hg[nh - 1];
+            const double m = P.nsv ? sb::hh_modulus<double>(M.G, deps, sold, snew) : 1.;
+            const bool J2 = M.type == 1 && !FO;
+            if (act) x = P.hg == 6 ? sb::hh_hard<double>(M.E, M.G, J2 ? hard_slope(M, S.tab, sv) : 0., P.nsv ? sv[0] : 0., m, x, J2 && M.htype == 1) : sb::hh_flow<double>(m, x);
+            Ghg = M.G * (P.hg == 6 ? fmax(x, sb::HH_FLOOR_ENHANCED) : x);
+        } else if (P.hgpl == 1) Ghg = hg_modulus(M.G, P.hgmin, deps, sold, snew, dener, act);
         double gam[4][8], gx[4][3];
         for (int k = 0; k < 4; k++) {
             double G[8];
@@ -2294,9 +2314,44 @@ FEX_HD inline void hex_element(const HexParams& P, const HexArrays& S, int e, do
                 for (int a = 0; a < 8; a++) s += gam[k][a] * vl[a][i];
                 qd[i][k] = s * actf;
             }
-        double* hg = S.hgs + 12 * e;
         double Qf[3][4];
-        if (P.hg == 0 || P.hg == 1) {
+        if (P.hg == 4 || P.hg == 5) {
+            double bb = 0., p[12];
+            for (int a = 0; a < 8; a++) for (int i = 0; i < 3; i++) bb += b1[a][i] * b1[a][i];
+            for (int n = 0; n < 12; n++) p[n] = qd[n / 4][n % 4] * dt;
+            dEh = sb::hh_relax<double>(E1, sb::HH_CONTROL * M.G * bb / V1s, Ghg / M.G, sb::HH_NOISE * M.G * V1s, act ? sb::HH_DECAY : 1., P.hg == 4, p, hg, hg + 12, hg + 24);
+            for (int n = 0; n < 12; n++) Qf[n / 4][n % 4] = hg[n];
+        } else if (P.hg == 6) {
+            double g[9], a3[3], q[12], o[12], acc2 = 0.;
+            for (int i = 0; i < 3; i++)
+                for (int j = 0; j < 3; j++) {
+                    double s = 0.;
+                    for (int a = 0; a < 8; a++) s += x1[a][i] * nat(a, j);
+                    g[3 * i + j] = act ? s / 8. : (i == j ? 1. : 0.);
+                }
+            for (int j = 0; j < 3; j++) a3[j] = sqrt(g[j] * g[j] + g[3 + j] * g[3 + j] + g[6 + j] * g[6 + j]);
+            for (int j = 0; j < 3; j++)
+                for (int k = 0; k < 4; k++) {           // gamma_k . v along the unit natural axes: E1^T v turned back
+                    double s = 0.;
+                    for (int i = 0; i < 3; i++) s += g[3 * i + j] * (E1[3 * i] * qd[0][k] + E1[3 * i + 1] * qd[1][k] + E1[3 * i + 2] * qd[2][k]);
+                    q[4 * j + k] = s * dt / a3[j];
+                }
+            sb::hh_enhanced<double>(M.G, M.nu, Ghg / M.G, a3, V1s, q, o);
+            double Qg[3][4];
+            for (int j = 0; j < 3; j++)
+                for (int k = 0; k < 4; k++) {
+                    const int n = 4 * j + k;
+                    const double old = hg[n];
+                    hg[n] = old + o[n] / a3[j];
+                    sb::hh_work<double>(old, hg[n], a3[j] * q[n], sb::HH_NOISE * M.G * V1s, hg[12 + n]);
+                    acc2 += 0.5 * (old + hg[n]) * a3[j] * q[n];
+                }
+            for (int i = 0; i < 3; i++)
+                for (int k = 0; k < 4; k++) Qg[i][k] = g[3 * i] * hg[k] + g[3 * i + 1] * hg[4 + k] + g[3 * i + 2] * hg[8 + k];
+            for (int i = 0; i < 3; i++)                 // in the element frame, as the other controls
+                for (int k = 0; k < 4; k++) Qf[i][k] = E1[i] * Qg[0][k] + E1[3 + i] * Qg[1][k] + E1[6 + i] * Qg[2][k];
+            dEh = acc2;
+        } else if (P.hg == 0 || P.hg == 1) {
             double cv = (P.h / 4.) * rho * pow(V1s, 2. / 3.);
             double ks = P.hg == 1 ? (P.hs / 4.) * M.wave * pow(V1s, 1. / 3.) : 0.;
             if (P.hgpl == 1) ks = ks * (Ghg / M.G);

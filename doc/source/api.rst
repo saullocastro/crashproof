@@ -138,6 +138,8 @@ Initial state, control and output
     crashproof.explicit.s4_kinematics
     crashproof.explicit.offset_surface
     crashproof.explicit.s4r_hourglass
+    crashproof.explicit.c3d8r_hourglass
+    crashproof.explicit.c3d10m
     crashproof.explicit.shell_viscosity
     crashproof.explicit.line_viscosity
     crashproof.explicit.step_bound

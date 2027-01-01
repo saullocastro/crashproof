@@ -113,6 +113,8 @@ class _PointSolid:
     #: bound of the time step: 'standard', 'element' or 'auto' (:mod:`crashproof.explicit.step_bound`)
     dt_bound = 'standard'
 
+    _keep_increment, _inc = False, None
+
     def __init__(self, conn, material, stress_update='jaumann', bulk_viscosity=(0.06, 1.2),
                  bv_form='abaqus', volumetric='point', erosion='any', bv_energy='end'):
         self.conn = np.asarray(conn, dtype=np.int64).reshape(-1, self.nen)
@@ -279,6 +281,8 @@ class _PointSolid:
         sig_new, sv_new, dener = mat.update(deps.reshape(ne * ng, 6), sig_old.reshape(ne * ng, 6),
                                             self.sv.reshape(ne * ng, -1), dt, **kw)
         sig_new = sig_new.reshape(ne, ng, 6)
+        if self._keep_increment:                     # for the hourglass control of C3D10M
+            self._inc = (deps, sig_new - sig_old)
         sv_new = sv_new.reshape(ne, ng, -1)
         dener = dener.reshape(ne, ng)
         keep = act[:, None, None]
@@ -940,7 +944,8 @@ def external_faces(conn, X):
     Parameters
     ----------
     conn : (ne, nen) int array
-        Connectivity of :class:`Tet4` (4), :class:`Penta6` (6) or :class:`Tet10M` (10).
+        Connectivity of :class:`Tet4` (4), :class:`Penta6` (6), :class:`Tet10M` (10) or
+        :class:`~crashproof.explicit.c3d10m.C3D10M` (11, the internal node has no face).
     X : (nn, 3) array
         Nodal coordinates (for the orientation check).
 
@@ -961,6 +966,8 @@ def external_faces(conn, X):
     triangular segments are created for each tetra10 element face", Radioss Reference Guide).
     """
     conn = np.asarray(conn, np.int64)
+    if conn.shape[1] == 11:
+        conn = conn[:, :10]
     ne, nen = conn.shape
     lf = _local_faces(nen)
     segs, elem = [], []
@@ -1042,7 +1049,7 @@ def face_stiffness(segs, elem, X, V, K, nen):
     """
     xf = np.asarray(X, float)[segs]
     S = 0.5 * np.linalg.norm(np.cross(xf[:, 2] - xf[:, 0], xf[:, 3] - xf[:, 1]), axis=1)
-    Ve = np.asarray(V, float)[elem] / (8. if nen == 10 else 1.)
+    Ve = np.asarray(V, float)[elem] / (8. if nen in (10, 11) else 1.)
     return K * S ** 2 / Ve
 
 

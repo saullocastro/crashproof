@@ -15,6 +15,11 @@ from .step_bound import _moduli, _viscosity, hourglass_bounds, why_no_bound
 __all__ = ['GlobalStep', 'set_global_step']
 
 
+def _estimated(b):
+    r"""Whether a block is in the estimate: not the element C3D10M, whose hourglass stiffness is not in its operator"""
+    return not hasattr(b, 'bv_section') and why_no_bound(b) is None and getattr(b, 'nen', 0) != 11
+
+
 def set_global_step(model, every=200, check=10, drift=0.03, margin=0.02):
     r"""Take the increment of a model from the assembled mesh of its solid blocks
 
@@ -53,9 +58,9 @@ def set_global_step(model, every=200, check=10, drift=0.03, margin=0.02):
     """
     if model.ams is not None or model.dt_nodal is not None or model.dt_min_target:
         raise ValueError('set_global_step: not with mass scaling to an increment or the nodal time step')
-    blocks = [b for b in model.blocks if not hasattr(b, 'bv_section') and why_no_bound(b) is None]
+    blocks = [b for b in model.blocks if _estimated(b)]
     if not blocks:
-        raise ValueError('set_global_step: no solid block with elastic or J2 points')
+        raise ValueError('set_global_step: no solid block with elastic or J2 points (C3D10M keeps the step of its elements)')
     for b in blocks:
         if hasattr(b, 'time_step'):
             b.time_step = 'current'                         # the changes of the element steps guard the time between two evaluations of the drift
@@ -130,7 +135,7 @@ class GlobalStep:
 
     def __init__(self, solver, every=200, check=10, drift=0.03, margin=0.02):
         self.every, self.check, self.drift, self.margin = every, check, drift, margin
-        self.ids = [i for i, b in enumerate(solver.model.blocks) if not hasattr(b, 'bv_section') and why_no_bound(b) is None]
+        self.ids = [i for i, b in enumerate(solver.model.blocks) if _estimated(b)]
         # blocks between nodes that have their mass from others (cohesive elements, springs): their stiffness is added
         self.massless = [i for i, b in enumerate(solver.model.blocks) if i not in self.ids
                          and not float(b.masses(torch.ones_like(solver._dt_last[i]))[0].abs().max()) > 0.]

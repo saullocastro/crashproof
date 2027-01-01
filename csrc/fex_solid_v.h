@@ -428,6 +428,8 @@ inline void frame_v(const V* J0i, const V* E0, VI on, const V X[7][3], V* E) {
 }
 
 inline V sb_cbrt(V a) { return vexp((1. / 3.) * vlog(a)); }
+#include "fex_hex_hg.h"
+#include "fex_c3d10m.h"
 #include "fex_step_bound.h"
 // sb_lam_v: Lame constant of the bound of the time step for NG points per element (sb_lam).
 inline V sb_lam_v(const SolidMat& M, const double* sv, int nsv, int NG, int nl) {
@@ -600,7 +602,7 @@ inline void hex_batch(const HexParams& P, const HexArrays& S, int e, int nl, dou
             H1[3 * i + j] = t;
         }
     V E1[9], J0i[9], E0[9], d[6], so[6], sn[6];
-    const bool frame = P.su == 0 || P.hg != 3;
+    const bool frame = P.su == 0 || (P.hg != 3 && P.hg != 6);
     if (frame) {
         vgetn<9>(S.J0ci + 9L * e, 9, nl, J0i);
         vgetn<9>(S.E0 + 9L * e, 9, nl, E0);
@@ -699,18 +701,69 @@ inline void hex_batch(const HexParams& P, const HexArrays& S, int e, int nl, dou
     V F[7][3], dEh = V{};                               // forces on the modes
     if (P.hg != 3) {
         V Ghg = V{} + M.G;
-        if (P.hgpl == 1 && MAT) Ghg = hg_modulus_v(M.G, P.hgmin, d, so, sn, dener, on);
+        const int nh = P.hg >= 4 ? (P.hg == 6 ? 25 : 37) : 12;
+        double* hg = S.hgs + (long)nh * e;
+        if (P.hg >= 4) {
+            V x0[1], x[1];
+            vgetn<1>(hg + nh - 1, nh, nl, x0);
+            const V m = MAT ? hh_modulus<V>(M.G, d, so, sn) : one;
+            if (P.hg == 6) {
+                V ep = V{}, H = V{};
+                if (MAT && M.type == 1) {
+                    V s[2];
+                    vgetn<2>(S.sv + (long)P.nsv * e, P.nsv, nl, s);
+                    ep = s[0];
+                    if (MAT == 1) {
+                        V y;
+                        flow_v(M, S.tab, ep, M.htype ? s[1] : M.c == 0. ? one : 1. + M.c * vlog(vmax(s[1], V{} + M.eps_dot0) / M.eps_dot0), y, H);
+                    } else for (int l = 0; l < FEX_VL; l++) H[l] = hard_slope(M, S.tab, S.sv + (long)P.nsv * (e + (l < nl ? l : nl - 1)));
+                }
+                x[0] = hh_hard<V>(M.E, M.G, H, ep, m, x0[0], MAT && M.type == 1 && M.htype == 1);
+            } else x[0] = hh_flow<V>(m, x0[0]);
+            x[0] = sel(on, x[0], x0[0]);
+            vputn<1>(hg + nh - 1, nh, nl, x);
+            Ghg = M.G * (P.hg == 6 ? vmax(x[0], V{} + HH_FLOOR_ENHANCED) : x[0]);
+        } else if (P.hgpl == 1 && MAT) Ghg = hg_modulus_v(M.G, P.hgmin, d, so, sn, dener, on);
         V qd[12], Q[12], ho[12], hn[12];                // [4 i + k]: axis i of the frame, mode k
         for (int k = 0; k < 4; k++) {
             V g[3], r[3];
             for (int i = 0; i < 3; i++) g[i] = X[3 + k][i] * iV;
             for (int i = 0; i < 3; i++) r[i] = W[3 + k][i] - vdot(H1 + 3 * i, g);
-            for (int i = 0; i < 3; i++) qd[4 * i + k] = (E1[i] * r[0] + E1[3 + i] * r[1] + E1[6 + i] * r[2]) * f;
+            if (P.hg == 6) for (int i = 0; i < 3; i++) qd[4 * i + k] = r[i] * f;                // global axes
+            else for (int i = 0; i < 3; i++) qd[4 * i + k] = (E1[i] * r[0] + E1[3 + i] * r[1] + E1[6 + i] * r[2]) * f;
         }
-        double* hg = S.hgs + 12L * e;
-        const V c3 = vexp((1. / 3.) * vlog(Vs));        // V^(1/3)
-        if (P.hg != 0) vgetn<12>(hg, 12, nl, ho);
-        if (P.hg <= 1) {
+        const V c3 = P.hg < 3 ? vexp((1. / 3.) * vlog(Vs)) : one;       // V^(1/3)
+        V ax[9], a3[3];
+        if (P.hg != 0) vgetn<12>(hg, nh, nl, ho);
+        if (nh == 37) {
+            V r[24], p[12], bb = V{};                   // relaxing forces, their work
+            vgetn<24>(hg + 12, nh, nl, r);
+            for (int k = 0; k < 6; k++) for (int i = 0; i < 3; i++) bb += B[k][i] * B[k][i];
+            for (int n = 0; n < 12; n++) {
+                p[n] = qd[n] * dt;
+                hn[n] = ho[n];
+            }
+            dEh = hh_relax<V>(E1, HH_CONTROL * M.G * (8. * bb) * iV, Ghg / M.G, HH_NOISE * M.G * Vs, sel(on, V{} + HH_DECAY, one), P.hg == 4, p, hn, r, r + 12) / dt;
+            for (int n = 0; n < 12; n++) Q[n] = hn[n];
+            vputn<24>(hg + 12, nh, nl, r);
+        } else if (P.hg == 6) {
+            V q[12], o[12], w[12];
+            vgetn<12>(hg + 12, nh, nl, w);
+            for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) ax[3 * i + j] = sel(on, 0.125 * X[j][i], V{} + (i == j ? 1. : 0.));
+            for (int j = 0; j < 3; j++) a3[j] = vsqrt(ax[j] * ax[j] + ax[3 + j] * ax[3 + j] + ax[6 + j] * ax[6 + j]);
+            for (int j = 0; j < 3; j++) {
+                const V ia = dt / a3[j];
+                for (int k = 0; k < 4; k++) q[4 * j + k] = (ax[j] * qd[k] + ax[3 + j] * qd[4 + k] + ax[6 + j] * qd[8 + k]) * ia;
+            }
+            hh_enhanced<V>(M.G, M.nu, Ghg / M.G, a3, Vs, q, o);
+            for (int n = 0; n < 12; n++) {
+                hn[n] = ho[n] + o[n] / a3[n / 4];
+                hh_work<V>(ho[n], hn[n], a3[n / 4] * q[n], HH_NOISE * M.G * Vs, w[n]);
+                dEh += 0.5 * (ho[n] + hn[n]) * a3[n / 4] * q[n] / dt;
+            }
+            for (int i = 0; i < 3; i++) for (int k = 0; k < 4; k++) Q[4 * i + k] = ax[3 * i] * hn[k] + ax[3 * i + 1] * hn[4 + k] + ax[3 * i + 2] * hn[8 + k];
+            vputn<12>(hg + 12, nh, nl, w);
+        } else if (P.hg <= 1) {
             const V cv = (P.h / 4.) * rho * (c3 * c3), ks = (P.hs / 4.) * M.wave * c3 * (P.hgpl == 1 ? Ghg / M.G : one) * dt * f;
             for (int n = 0; n < 12; n++) {
                 const V Qv = cv * (cs + P.hq * P.h / 4. * vabs(qd[n])) * qd[n];
@@ -743,11 +796,11 @@ inline void hex_batch(const HexParams& P, const HexArrays& S, int e, int nl, dou
                     Q[4 * i + k] = Q1[i][k] * 0.125;
                 }
         }
-        if (P.hg != 0) vputn<12>(hg, 12, nl, hn);
+        if (P.hg != 0) vputn<12>(hg, nh, nl, hn);
         for (int k = 0; k < 4; k++) {
             const V ql[3] = {Q[k], Q[4 + k], Q[8 + k]};
             for (int i = 0; i < 3; i++) {
-                const V r = vdot(E1 + 3 * i, ql) * f;
+                const V r = (P.hg == 6 ? ql[i] : vdot(E1 + 3 * i, ql)) * f;
                 F[3 + k][i] = r;
                 for (int j = 0; j < 3; j++) St[3 * i + j] -= r * (X[3 + k][j] * iV);
             }

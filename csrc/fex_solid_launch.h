@@ -46,10 +46,13 @@ void launch_pt4(const PtParams& P, const PtArrays& S, double dt, double alpha, c
                 int be, cudaStream_t st);
 void launch_pt10(const PtParams& P, const PtArrays& S, double dt, double alpha, const double* dtv, int phase,
                  int be, cudaStream_t st);
+void launch_pt11(const PtParams& P, const PtArrays& S, double dt, double alpha, const double* dtv, int phase,
+                 int be, cudaStream_t st);
 void launch_pt6(const PtParams& P, const PtArrays& S, double dt, double alpha, const double* dtv, int phase,
                 int be, cudaStream_t st);
 void launch_pt4_dt(const PtParams& P, const PtArrays& S, int be, cudaStream_t st);
 void launch_pt10_dt(const PtParams& P, const PtArrays& S, int be, cudaStream_t st);
+void launch_pt11_dt(const PtParams& P, const PtArrays& S, int be, cudaStream_t st);
 void launch_pt6_dt(const PtParams& P, const PtArrays& S, int be, cudaStream_t st);
 
 }  // namespace fexv

@@ -52,7 +52,8 @@ def connectivity(block):
     """
     c = getattr(block, 'c', None)
     c = getattr(block, 'conn', None) if c is None else c
-    return np.zeros((0, 2), np.int64) if c is None else _np(c).astype(np.int64)
+    c = np.zeros((0, 2), np.int64) if c is None else _np(c).astype(np.int64)
+    return c[:, :10] if getattr(block, 'elem_type', None) == 'tet10' else c                   # without the internal node of C3D10M
 
 
 def _plastic_index(material):

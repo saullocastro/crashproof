@@ -25,6 +25,7 @@ import numpy as np
 import torch
 
 from ..hex8 import NXI, NETA, NZETA, FACES, shape_tables, det3, polar_rotation
+from . import c3d8r_hourglass as c3d8r
 from .determinism import index_add
 from .step_bound import hexahedron
 
@@ -209,10 +210,13 @@ class Hex8R:
         ``wave_modulus``, ``nsv``, ``sv0``, ``delete_flag``, ``update``), e.g.
         :class:`ElasticSolid` or :class:`~crashproof.explicit.solid_materials.J2JohnsonCookSolid`;
         ``G`` and ``nu`` are needed by ``hourglass = 'physical'``.
-    hourglass : {'viscous', 'stiffness', 'physical', 'none'}
+    hourglass : {'viscous', 'stiffness', 'physical', 'none', 'abaqus', 'abaqus_stiffness', 'enhanced'}
         Hourglass control, see Notes. ``'viscous'`` (default) is that of OpenRadioss
         ``Isolid = 1``; ``'stiffness'`` the stiffness form plus the viscous form;
-        ``'physical'`` the physical stabilisation of OpenRadioss ``Isolid = 24`` (HEPH).
+        ``'physical'`` the physical stabilisation of OpenRadioss ``Isolid = 24`` (HEPH). The last three are the controls of C3D8R of Abaqus/Explicit (``RELAX STIFFNESS``,
+        ``STIFFNESS``, ``ENHANCED``), see :mod:`crashproof.explicit.c3d8r_hourglass`; Abaqus decks use them.
+        With ``'stiffness'`` and ``'physical'`` the stiffness falls in plastic flow while the stored force stays, so a folding element can give back more energy than it took
+        (34 J in one brick of a crushed tube with 23000 J); the last three cannot.
     h : float
         Viscous hourglass coefficient (``/PROP/SOLID`` ``h``, default 0.1). Used by
         ``'viscous'`` and ``'stiffness'``.
@@ -276,7 +280,8 @@ class Hex8R:
         State variables of the material.
     hgs : (ne, 3, 4) tensor
         Elastic generalised hourglass forces (stiffness form) or hourglass stress integrals
-        (physical form), corotational frame.
+        (physical form), corotational frame. With the controls of C3D8R a row per element: 12 forces, for ``'abaqus'`` and ``'abaqus_stiffness'`` the 12 relaxing forces of an elastic
+        element, the work of the 12 forces, and the factor of the flow (37 or 25 numbers).
     V : (ne,) tensor
         Current volume.
     active : (ne,) bool tensor
@@ -509,7 +514,7 @@ class Hex8R:
         self.bv_energy = bv_energy
         self.ne = len(self.conn)
         self.material = material
-        if hourglass not in ('viscous', 'stiffness', 'physical', 'none'):
+        if hourglass not in ('viscous', 'stiffness', 'physical', 'none') + c3d8r.KINDS:
             raise ValueError(hourglass)
         if stress_update not in ('corotational', 'jaumann'):
             raise ValueError(stress_update)
@@ -595,6 +600,9 @@ class Hex8R:
         z = lambda *s: torch.zeros(*s, dtype=dt, device=dev)
         self.sig, self.sig_loc = z(ne, 6), z(ne, 6)
         self.hgs = z(ne, 3, 4)
+        if self.hourglass in c3d8r.KINDS:                                         # forces (the part that stays, the part that relaxes), their work, the factor of the flow
+            self.hgs = z(ne, 25 if self.hourglass == 'enhanced' else 37)
+            self.hgs[:, -1] = 1.
         self.eint, self.ehg, self.evd, self.edis = z(ne), z(ne), z(ne), z(ne)
         self.edmd = z(ne)      # damage part of edis (materials with last_dmd: ductile damage)
         self._q_old = z(ne)    # bulk viscosity pressure of the last increment (bv_energy 'trapezoid')
@@ -878,7 +886,15 @@ class Hex8R:
         fe = torch.einsum('eij,eaj->eai', St, b1)
         # hourglass
         if self.hourglass != 'none':
-            Ghg = self._hg_modulus(deps, sig_old, sig_new, dener, act)
+            if self.hourglass in c3d8r.KINDS:
+                m = c3d8r.effective_modulus(mat.G, deps, sig_new - sig_old) if getattr(mat, 'nsv', 0) else torch.ones_like(V1s)
+                old = self.hgs[:, -1]
+                x = c3d8r.hardening_factor(mat, self.sv, m, old) if self.hourglass == 'enhanced' else c3d8r.flow_factor(m, old)
+                x = torch.where(act, x, old)
+                self.hgs = torch.cat((self.hgs[:, :-1], x[:, None]), 1)
+                Ghg = x.clamp(min=c3d8r.FLOOR_ENHANCED) if self.hourglass == 'enhanced' else mat.G * x
+            else:
+                Ghg = self._hg_modulus(deps, sig_old, sig_new, dener, act)
             fh, dEh = self._hourglass(x1, b1, V1s, ve, E1, rho, dt, act, Ghg)
             fe = fe + fh
             self.ehg = self.ehg + dEh
@@ -913,6 +929,31 @@ class Hex8R:
             Q = Qv + self.hgs
             dE = dt * ((Qv + 0.5 * (hold + self.hgs)) * qd).sum((1, 2))
             Qf = Q
+        elif self.hourglass in ('abaqus', 'abaqus_stiffness'):
+            p = qd * dt
+            el = (c3d8r.CONTROL * mat.G * (b1 * b1).sum((1, 2)) / V1)[:, None, None] * p
+            Q0, r0 = hold[:, :12].reshape(-1, 3, 4), hold[:, 12:24].reshape(-1, 3, 4)   # force, relaxing force of an elastic element
+            k1, d = (1. - c3d8r.STAYS, c3d8r.DECAY) if self.hourglass == 'abaqus' else (0., 1.)
+            dr = (d - 1.) * r0 * actf + k1 * math.sqrt(d) * el
+            glob = lambda y: torch.einsum('eij,ejk->eik', E1, y)                  # the work is kept for the components in the global axes
+            Q1 = Q0 + (Ghg / mat.G)[:, None, None] * ((1. - k1) * el + dr)
+            G1 = glob(Q1)
+            Qg, W = c3d8r.positive_work(glob(Q0), G1, glob(p), hold[:, 24:36].reshape(-1, 3, 4), c3d8r.NOISE * mat.G * V1)
+            Qf = Q1 + torch.einsum('eji,ejk->eik', E1, Qg - G1)
+            self.hgs = torch.cat((Qf.reshape(-1, 12), (r0 + dr).reshape(-1, 12), W.reshape(-1, 12), hold[:, 36:]), 1)
+            dE = dt * (0.5 * (Q0 + Qf) * qd).sum((1, 2))
+        elif self.hourglass == 'enhanced':
+            q = dt * torch.einsum('eka,eai->eik', gam, ve) * actf                 # hourglass displacements, global axes
+            g = torch.einsum('eai,ak->eik', x1, self.dN0)                         # natural axes of the element, columns
+            g = torch.where(act[:, None, None], g, torch.eye(3, dtype=g.dtype, device=g.device))
+            a = g.norm(dim=1)
+            p = torch.einsum('eij,eik->ejk', g, q)
+            dS = c3d8r.enhanced_stiffness(mat, Ghg, a, V1, p / a[:, :, None]) / a[:, :, None]
+            S0 = hold[:, :12].reshape(-1, 3, 4)
+            S1, W = c3d8r.positive_work(S0, S0 + dS, p, hold[:, 12:24].reshape(-1, 3, 4), c3d8r.NOISE * mat.G * V1)
+            self.hgs = torch.cat((S1.reshape(-1, 12), W.reshape(-1, 12), hold[:, 24:]), 1)
+            fl = torch.einsum('eij,ejk,eka->eai', g, S1, gam)
+            return fl * actf, (0.5 * (S0 + S1) * p).sum((1, 2)) * act
         else:                                                                     # physical
             r = qd / 8.
             G = Ghg if torch.is_tensor(Ghg) else mat.G

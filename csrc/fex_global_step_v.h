@@ -69,7 +69,10 @@ inline void gs_hex(const HexParams& P, const HexArrays& S, int e, int nl, double
     const V kv = P.m.rho * V0 / Vs * Lc * (P.b_lin * P.cs + P.b_quad * P.b_quad * Lc * ad);
     const SbHg H = {P.hg, P.icpre, P.h, P.hq, P.hs, P.dn, P.m.nu, P.m.wave, P.cs};
     vgetn<3>(S.a0 + 3L * e, 3, nl, a0);
-    if (P.hg != 3) sb_hourglass(H, qd, Vs, V0, a0, P.m.G, P.m.rho, ks, cv);
+    V ax[9], bb = V{};
+    for (int i = 0; i < 3; i++) for (int k = 0; k < 3; k++) ax[3 * i + k] = 0.125 * X[k][i];
+    for (int k = 0; k < 6; k++) for (int i = 0; i < 3; i++) bb += 8. * (B[k][i] * B[k][i]);
+    if (P.hg != 3) sb_hourglass(H, qd, Vs, V0, a0, P.m.G, P.m.rho, ks, cv, ax, bb);
     gs_coef(t, sb_lam_v(P.m, S.sv + (long)P.nsv * e, P.nsv, 1, nl), P.m.G, kv, ks, cv, c);
     V on = V{};
     for (int l = 0; l < nl; l++) on[l] = S.active[e + l] && vol[l] > 0. ? 1. : 0.;

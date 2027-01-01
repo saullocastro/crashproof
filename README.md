@@ -32,7 +32,7 @@ class and the test of each, is the page "Features at a glance" of the documentat
   C0 triangle (`Ish3n` 1/2); N points through the thickness, thickness change, erosion; layered
   composite sections.
 - Solid-shell (`Isolid 15`, assumed strain), one-point hexahedron with viscous, stiffness or physical
-  (HEPH) hourglass control, tetrahedra with 4 and 10 nodes, wedge, 8-node cohesive element (bilinear
+  (HEPH) hourglass control or those of Abaqus C3D8R, tetrahedra with 4 and 10 nodes (also C3D10M of Abaqus), wedge, 8-node cohesive element (bilinear
   mixed-mode law), corotational resultant and integrated (fibre) beams, trusses, axial and beam-type
   springs, penalty joints.
 - Materials: J2 Johnson-Cook (shells and solids, rate term), tabulated J2 (`PLAS_TAB`), failure

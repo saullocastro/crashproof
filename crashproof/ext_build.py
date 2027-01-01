@@ -77,10 +77,10 @@ _CCF = ['-DFEX_HAVE_CCF3D']
 MODULES = {
     'cpu': (['fex_cpu.cpp', 'fex_cpu_loops.cpp'], _CCF, True),
     'cuda': (['fex_cuda.cpp'] + ['fex_cuda_k%s.cu' % k for k in 'ngojcs'], _CCF, False),
-    'solid_cpu': (['fex_solid_cpu.cpp', 'fex_solid_loops3d.cpp', 'fex_solid_loops_pt4.cpp', 'fex_solid_loops_pt10.cpp',
+    'solid_cpu': (['fex_solid_cpu.cpp', 'fex_solid_loops3d.cpp', 'fex_solid_loops_pt4.cpp', 'fex_solid_loops_pt10.cpp', 'fex_solid_loops_pt11.cpp',
                    'fex_solid_loops_pt6.cpp', 'fex_solid_v_loops.cpp', 'fex_solid_v_loops_avx2.cpp', 'fex_solid_v_loops_avx512.cpp'],
                   ['-ffp-contract=off', '-fno-tree-vectorize'], True),
-    'solid_cuda': (['fex_solid_cuda.cpp', 'fex_solid_k3d.cu', 'fex_solid_kpt4.cu', 'fex_solid_kpt10.cu',
+    'solid_cuda': (['fex_solid_cuda.cpp', 'fex_solid_k3d.cu', 'fex_solid_kpt4.cu', 'fex_solid_kpt10.cu', 'fex_solid_kpt11.cu',
                     'fex_solid_kpt6.cu', 'fex_solid_kfoam.cu'], [], False),
     'shell_cpu': (['fex_shell_cpu.cpp'] + ['fex_shell_loops%d.cpp' % k for k in range(6)]
                   + ['fex_shell_tloops%d.cpp' % k for k in (0, 2, 4, 5)]

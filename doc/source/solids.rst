@@ -41,6 +41,30 @@ Elastic blocks keep the initial step, so their results do not change.
 element frames to an orthotropic material.
 
 
+.. _c3d8r-hourglass:
+
+Hourglass control of C3D8R
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Blocks of C3D8R from Abaqus decks have the control of Abaqus/Explicit 2021 (:mod:`crashproof.explicit.c3d8r_hourglass`). The Elements Guide of Abaqus (Section controls) names the controls and says that the default is a
+stiffness that relaxes, and that ``ENHANCED`` uses the coefficients of an assumed strain; the numbers and the behaviour in plastic flow are not documented. They were measured with single bricks whose nodes all
+move as prescribed. All of the following is observed:
+
+- ``RELAX STIFFNESS`` (default) and ``STIFFNESS``: one stiffness for all twelve patterns, `G \sum_I |\boldsymbol b_I|^2 / (120 V)` on `\boldsymbol\gamma\cdot\Delta\boldsymbol u`. A tenth of the default stays, the rest relaxes with the number of
+  the increments, `e^{-n/1000}`. The former control of crashproof was 3.5 times as stiff on a cube and did not relax.
+- ``ENHANCED``: the elastic stiffness of the assumed strain element in the natural axes of the element, as ``'physical'``, but softer for the trilinear patterns.
+- During plastic flow the increments of the stiffness are multiplied by a factor that follows the flow with a delay of some increments: down to 0.1 for the first two, to the hardening slope over Young's modulus, at least 0.02, for ``ENHANCED``.
+- The work of each of the twelve forces never becomes negative: a force that would give back more than it took is reset. Without this rule coarse meshes gain energy and fail.
+  It acts in elastic elements as well: a cantilever with one ``ENHANCED`` brick through its depth is 9 % stiffer than beam theory, in Abaqus and here.
+
+**Increments.** ``RELAX STIFFNESS`` relaxes with the number of the increments, not with the time. Two runs of one deck with increments of different length differ: a folding strip with two bricks over the thickness
+took 11 % less energy with 2.4 times as many increments. This is a property of the control of Abaqus; ``ENHANCED`` and ``STIFFNESS`` do not have it.
+
+.. code-block:: python
+
+    from crashproof.explicit.hex8r import Hex8R
+    block = Hex8R(conn, material, hourglass='enhanced')        # the default of a model made by hand is 'viscous'
+
 Solid-shell
 -----------
 
@@ -161,6 +185,26 @@ selective mass scaling (:mod:`~crashproof.explicit.ams`) and the ``/INIBRI``
 initial state.
 
 
+.. _c3d10m:
+
+The element C3D10M
+~~~~~~~~~~~~~~~~~~
+
+:class:`~crashproof.explicit.c3d10m.C3D10M` is the modified ten-node tetrahedron of Abaqus/Explicit, whose formulation is not published. Unit displacements of single elements show what it is: four hexahedral quarters, each with a corner,
+three mid-edge nodes, the centres of three faces and an internal node, and with one point that has the mean gradient of the quarter. The centre of a face is `\tfrac25` of the sum of its mid-edge nodes minus
+`\tfrac1{15}` of the sum of its corners. The internal node is free and has 5/64 of the mass. Only the trilinear pattern of a quarter needs an hourglass stiffness, which is small.
+
+The reader adds the internal nodes after those of the deck. In a model made by hand:
+
+.. code-block:: python
+
+    from crashproof.explicit.c3d10m import C3D10M, add_internal_nodes
+    block = C3D10M(conn, material)                             # conn: ten nodes per element
+    X, parents = add_internal_nodes([block], X)                # before the CrashModel is made
+
+``Tet10M`` has the internal node too, but fixed to the mean of the mid-edge nodes, which makes it 27 to 54 % stiffer in folding strips with two and one elements over the thickness. :func:`~crashproof.explicit.global_step.set_global_step` does not
+take C3D10M.
+
 References
 ----------
 
@@ -195,7 +239,7 @@ Closer bound of the time step
 
 The increment of an explicit analysis must stay below `2/\omega_{max}` of the mesh, and the largest frequency of a mesh is at most that of its worst
 element taken alone. The standard steps bound the frequency of the element by a Cauchy-Schwarz sum, which is simple and too careful: by 1.2 for a tetrahedron of a
-regular mesh and by 2 for a ten-node tetrahedron. With ``dt_bound = 'element'`` (:mod:`crashproof.explicit.step_bound`; the default of ``Tet10M``, off for the others) a block takes
+regular mesh and by 2 for a ten-node tetrahedron. With ``dt_bound = 'element'`` (:mod:`crashproof.explicit.step_bound`; the default of ``Tet10M`` and ``C3D10M``, off for the others) a block takes
 
 - ``Hex8R`` and ``Tet4``: the exact frequency of the element, the largest root of a cubic in the invariants of `\sum_I \boldsymbol b_I \boldsymbol b_I^T`;
 - ``Tet10M`` and ``Penta6``: a bound from the matrices of the divergence and of the gradient at the points, 5 % above the exact one or less for good shapes;
@@ -303,8 +347,9 @@ that of `\boldsymbol M^{-1}\boldsymbol A` at the increment before the safety fac
       - 0.24 / 0.98
       - 0.002, 1.0 (largest 41)
 
-The energy balance closes as well as with element steps (3e-4 of the energy in the impacts, 1e-6 in the tubes). The forces of the tubes are the same to 0.1 kN of 300. The difference to Abaqus does not come from the increment: late
-in the crush the tube of bricks carries 21 % less force than there, and that of tetrahedra 24 % more. The elements differ; Abaqus has 9.5 % of the energy of the first tube in its hourglass control, crashproof 2.5 %.
+The energy balance closes as well as with element steps (3e-4 of the energy in the impacts, 1e-6 in the tubes). The forces of the tubes are the same to 0.1 kN of 300. The table was made before
+crashproof had the elements of Abaqus (bricks with the ``'physical'`` control and ``Tet10M``), and the difference to Abaqus in it came from them. With the hourglass controls of C3D8R (:ref:`c3d8r-hourglass`) and with :ref:`C3D10M <c3d10m>` the same tubes take
+19,136 and 12,039 J with element steps, 0.35 and 0.15 % from Abaqus.
 
 ``attack.py`` tries to break the option on 21 small models: factor 1, 100 to 500 m/s, thin layers, distorted cells, five times the bulk viscosity, turning bodies, a soft body, estimates only every 1000 increments. None became unstable; the largest eigenvalue was
 0.986. It found one fault, repaired since: bodies that nearly touch at the start met in an increment that did not know the contact, and gained up to 1 % of energy.

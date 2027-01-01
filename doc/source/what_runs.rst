@@ -245,6 +245,27 @@ Solid elements
       - yes
       - yes
       - yes
+    * - ``hex-abaqus``
+      - yes
+      - yes
+      - yes
+      - yes
+      - yes
+      - yes
+    * - ``hex-enhanced``
+      - yes
+      - yes
+      - yes
+      - yes
+      - yes
+      - yes
+    * - ``c3d10m``
+      - yes
+      - yes
+      - yes
+      - yes
+      - yes
+      - yes
     * - ``hex-axes``
       - yes
       - yes

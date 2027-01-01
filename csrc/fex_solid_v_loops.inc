@@ -54,6 +54,7 @@ static void loop_tet(const PtParams& P, const PtArrays& S, double dt, double alp
 void loop_pt(const PtParams& P, const PtArrays& S, double dt, double alpha, int phase) {
     if (P.kind == 0) loop_tet<4, 1>(P, S, dt, alpha, phase);
     else if (P.kind == 1) loop_tet<10, 4>(P, S, dt, alpha, phase);
+    else if (P.kind == 3) loop_tet<11, 4>(P, S, dt, alpha, phase);
     else loop_tet<6, 6>(P, S, dt, alpha, phase);
 }
 void loop_pt_dt(const PtParams& P, const PtArrays& S) {
@@ -62,6 +63,7 @@ void loop_pt_dt(const PtParams& P, const PtArrays& S) {
         const int e = b * FEX_VL, nl = P.ne - e < FEX_VL ? P.ne - e : FEX_VL;
         if (P.kind == 0) tet_dt_batch<4, 1>(P, S, e, nl);
         else if (P.kind == 1) tet_dt_batch<10, 4>(P, S, e, nl);
+        else if (P.kind == 3) tet_dt_batch<11, 4>(P, S, e, nl);
         else tet_dt_batch<6, 6>(P, S, e, nl);
         vend();
     }

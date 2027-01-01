@@ -571,7 +571,40 @@ Solid, cohesive and line elements
       - 2e-4 (Abaqus C3D8R)
     * -
       - cantilever
-      - 1e-3 (Abaqus C3D8R, enhanced hourglass control)
+      - 1e-3 (Abaqus C3D8R, ``'physical'`` against enhanced hourglass control, two
+        elements through the depth)
+    * -
+      - hourglass controls of Abaqus decks (:ref:`c3d8r-hourglass`): the elastic
+        cantilever with one and two elements through the depth, tip over the whole
+        history (``verif/crash/hex8r``)
+      - Abaqus C3D8R: ``ENHANCED`` 2e-4 and 2e-5 (``'physical'`` 9e-2 with one
+        element), ``STIFFNESS`` 2e-5, ``RELAX STIFFNESS`` 2e-3 with two elements
+        (with one the end to 2e-3 and the way to it to 9e-2: the relaxation goes
+        with the number of increments)
+    * -
+      - single elements with prescribed motion, elastic and in flow, and folding
+        strips (``verif/crash/solid_element``)
+      - forces after large plastic strain 3e-4 to 1.4e-3 (Abaqus C3D8R); internal energy
+        of folding strips, Johnson-Cook: four elements over the thickness 3e-3, two
+        -2 to +1 %, one -12 to +3 % (``RELAX STIFFNESS`` with the increments of
+        Abaqus; with its own, longer ones +11 and +30 %). Two runs of Abaqus with
+        nodes moved by 0.01 mm differ by up to 0.4, 5 and 8 %
+    * -
+      - crushed thick-walled tube of bricks, 60 %, self-contact
+        (``verif/crash/global_step/crush.py``)
+      - internal energy +0.35 % (Abaqus C3D8R; before the controls of Abaqus -9.2 %);
+        half scale +2.1 % (-22 %); two runs of Abaqus with nodes moved
+        by 0.01 mm differ by 0.4 %
+    * - :class:`~crashproof.explicit.c3d10m.C3D10M`
+      - single elements with prescribed motion, straight and curved, elastic and in flow
+      - stiffness 1e-3; forces in large plastic strain 1e-2 (Abaqus C3D10M)
+    * -
+      - folding strips, one and two elements over the thickness, Johnson-Cook
+      - internal energy 1e-3 (Abaqus C3D10M; Tet10M +47 and +27 %); elastic, equal to 1e-3 up
+        to half of the way, -22 % at the end
+    * -
+      - crushed thick-walled tube, self-contact (``verif/crash/global_step/crush.py``)
+      - internal energy 1.5e-3, half scale 2e-3 (Tet10M +11 and +27 %)
     * - :class:`~crashproof.explicit.tshell.TShell8`
       - thin limit (`L/t` 10 to 1000), thick limit
       - no locking; equal to :class:`~crashproof.explicit.hex8r.Hex8R`
@@ -1768,7 +1801,8 @@ difference over the history divided by the largest absolute Abaqus value.
         (``verif/crash/abaqus_followup``)
       - plate displacement and velocity, top-centre displacement of each
         column; ALLIE, ALLKE; ALLPD (end 13185 and 13350 mJ)
-      - C3D4 / Tet4 2.3e-2, 2.6e-2, 3.7e-2; C3D10M / Tet10M 2.5e-2,
+      - C3D4 / Tet4 2.3e-2, 2.6e-2, 3.7e-2; C3D10M / Tet10M (now
+        :class:`~crashproof.explicit.c3d10m.C3D10M`, 3.0e-2) 2.5e-2,
         1.5e-2, 1.9e-2; C3D6 / Penta6 2.5e-2, 2.4e-2, 4.2e-2 (peak plate
         displacement 1.8, 1.1, 2.1 %; rebound velocity +4.0, -4.7, +5.3 %);
         1.6e-2, 1.1e-2; 1.4e-2

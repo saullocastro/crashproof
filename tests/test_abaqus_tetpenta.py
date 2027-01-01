@@ -3,7 +3,7 @@ r"""Tetrahedra and wedges in the Abaqus reader (:mod:`crashproof.abaqus`,
 
 - the faces ``S1``-``S4`` / ``S1``-``S5`` point out of positive elements; a ten-node face gives
   its four flat triangles;
-- ``C3D4`` / ``C3D10M`` / ``C3D6`` with ``*SOLID SECTION`` -> Tet4 / Tet10M / Penta6 (report
+- ``C3D4`` / ``C3D10M`` / ``C3D6`` with ``*SOLID SECTION`` -> Tet4 / C3D10M / Penta6 (report
   entries), lumped masses as the blocks, element-face surfaces, ``*DSLOAD`` and ``*DLOAD`` on
   their faces, general contact over their exterior faces with the stiffness of
   :func:`~crashproof.explicit.tetpenta.face_stiffness`;
@@ -20,6 +20,7 @@ import torch
 from crashproof.abaqus import TET_FACES, WEDGE_FACES, element_face, element_faces
 from crashproof.explicit.from_abaqus import AbaqusWarning, model_from_abaqus
 from crashproof.explicit.solver import CrashSolver
+from crashproof.explicit.c3d10m import C3D10M, add_internal_nodes
 from crashproof.explicit.tetpenta import (Penta6, Tet4, Tet10M, box_mesh, external_faces,
                                           face_stiffness)
 
@@ -61,7 +62,7 @@ STEP = """
 , 2e-6
 """
 
-KINDS = [('C3D4', 'tet4', Tet4), ('C3D10M', 'tet10', Tet10M), ('C3D6', 'penta6', Penta6)]
+KINDS = [('C3D4', 'tet4', Tet4), ('C3D10M', 'tet10', C3D10M), ('C3D6', 'penta6', Penta6)]
 
 
 def _part(name, et, X, conn, extra=''):
@@ -139,14 +140,14 @@ def test_tet_wedge_blocks_report_masses_surfaces(tmp_path):
     from crashproof.explicit.pressure import Pressure
     m = build(tmp_path, _deck())
     inp = m.abaqus.input
-    assert [type(b) for b in m.blocks] == [Tet4, Tet10M, Penta6]
+    assert [type(b) for b in m.blocks] == [Tet4, C3D10M, Penta6]
     msg = {r['message'] for r in m.abaqus.report_all() if r['keyword'] == '*SOLID SECTION'}
     assert 'C3D4 -> Tet4 (constant strain tetrahedron)' in msg
-    assert any('C3D10M -> Tet10M (composite tetrahedron, not C3D10M)' in x for x in msg)
+    assert any('C3D10M -> C3D10M (four quarters with one point, an internal node)' in x for x in msg)
     assert any(x.startswith('C3D6 -> Penta6') and 'C3D6R' in x for x in msg)
     acts = {r['message']: r['action'] for r in m.abaqus.report_all()}
     assert acts['C3D4 -> Tet4 (constant strain tetrahedron)'] == 'mapped'
-    assert acts['C3D10M -> Tet10M (composite tetrahedron, not C3D10M)'] == 'approximated'
+    assert acts['C3D10M -> C3D10M (four quarters with one point, an internal node)'] == 'mapped'
     assert not m.abaqus.errors()
     s = CrashSolver(m)
     # the model mass is that of the three blocks: 3 * rho * 2 mm^3
@@ -217,6 +218,7 @@ def test_deck_equals_hand_built_model(tmp_path, et, kind, cls):
     m1 = build(tmp_path, text)
     blk = cls(conn, ElasticSolid(210000., 0.3, 7.85e-9), stress_update='jaumann',
               bulk_viscosity=(0.06, 1.2), bv_form='abaqus')
+    X, _ = add_internal_nodes([blk], X)
     m2 = CrashModel(X0=X, blocks=[blk], prescribed=[Prescribed(bot, (0, 1, 2), 'fixed')],
                     loads=[Load(top, 0, 5., SmoothStepAmplitude(t=np.array([0., T]),
                                                                 f=np.array([0., 1.])))], T=T)

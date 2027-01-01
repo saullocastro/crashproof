@@ -291,7 +291,7 @@ def test_elements_sections_materials(tmp_path):
     assert tuple(pd.Gc) == (12., 10., 0.6, 1.2) and tuple(pd.eta) == (1e-5, 2e-5, 3e-5, 4e-5)
     assert pd.criterion.alpha_ft == 0.5
     hx = b['Hex8R']
-    assert isinstance(hx, Hex8R) and hx.hourglass == 'physical' and hx.stress_update == 'jaumann'
+    assert isinstance(hx, Hex8R) and hx.hourglass == 'enhanced' and hx.stress_update == 'jaumann'
     assert isinstance(hx.material, J2JohnsonCookSolid)
     h = hx.material.h
     assert (h.a, h.b, h.n, h.c, h.eps_dot0) == (300., 500., 0.3, 0.014, 1.)
@@ -643,7 +643,7 @@ def test_deck_equals_hand_built_model(tmp_path):
           '*Boundary', 'CLAMP, ENCASTRE', '*Step', '*Dynamic, Explicit', ', %g' % T,
           '*Cload, amplitude=R', 'TIP, 3, 25.', '*End Step']
     m1 = build(tmp_path, '\n'.join(s))
-    blk = Hex8R(conn, ElasticSolid(210000., 0.3, 7.85e-9), hourglass='physical',
+    blk = Hex8R(conn, ElasticSolid(210000., 0.3, 7.85e-9), hourglass='enhanced',
                 stress_update='jaumann', bulk_viscosity=(0.06, 1.2), bv_form='abaqus')
     m2 = CrashModel(X0=X, blocks=[blk], prescribed=[Prescribed(clamp, (0, 1, 2), 'fixed')],
                     loads=[Load(tip, 2, 25., SmoothStepAmplitude(t=np.array([0., T]),

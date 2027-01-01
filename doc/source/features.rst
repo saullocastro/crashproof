@@ -96,7 +96,7 @@ Elements
       - Solids; ``test_tetpenta``
     * - 10-node composite tetrahedron
       - ``/TETRA10``
-      - ``C3D10M`` (approximated)
+      - ``C3D10`` (approximated, on request)
       - :class:`~crashproof.explicit.tetpenta.Tet10M`
       - yes
       - yes
@@ -599,6 +599,20 @@ Loads, mass scaling, state and output
       - yes (CUDA not run yet)
       - yes
       - single elements, a plate, a tube; ``test_s4r_hourglass``
+    * - Hourglass control of C3D8R
+      - --
+      - ``C3D8R``, ``HOURGLASS=RELAX STIFFNESS``, ``STIFFNESS``, ``ENHANCED``
+      - ``Hex8R(..., hourglass='abaqus' | 'abaqus_stiffness' | 'enhanced')``; :mod:`crashproof.explicit.c3d8r_hourglass`
+      - yes (CUDA not run yet)
+      - yes
+      - single elements, folding strips, a crushed tube; ``test_abaqus_solid_elements``
+    * - Ten-node tetrahedron C3D10M
+      - --
+      - ``C3D10M``
+      - :class:`~crashproof.explicit.c3d10m.C3D10M`
+      - yes (CUDA not run yet)
+      - yes
+      - single elements, folding strips, a crushed tube; ``test_abaqus_solid_elements``
     * - Linear bulk viscosity of shells, membrane and bending
       - --
       - ``*BULK VISCOSITY``, ``*SECTION CONTROLS``; on by default

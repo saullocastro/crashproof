@@ -1,6 +1,7 @@
 r"""Closer bound of the time step (dt_bound = 'element', crashproof/explicit/step_bound.py): against the eigenvalues of single elements and
 of small meshes, stiffness and damping matrices taken from the forces of the blocks themselves"""
 import math
+import copy
 import types
 
 import numpy as np
@@ -23,7 +24,7 @@ HEX = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1]
 SOLIDS = {'hex-viscous': (Hex8R, {}), 'hex-stiffness': (Hex8R, dict(hourglass='stiffness')), 'hex-physical': (Hex8R, dict(hourglass='physical')),
           'hex-stiff20': (Hex8R, dict(hourglass='stiffness', hs=1.)), 'hex-none': (Hex8R, dict(hourglass='none')),
           'tet4': (Tet4, {}), 'tet4-nodal': (Tet4, dict(pressure='nodal')), 'tet10': (Tet10M, {}), 'tet10-mean': (Tet10M, dict(volumetric='mean')),
-          'penta6': (Penta6, {})}
+          'penta6': (Penta6, {}), **{'hex-' + k: (Hex8R, dict(hourglass=k, stress_update='jaumann')) for k in ('abaqus', 'abaqus_stiffness', 'enhanced')}}
 
 
 def cells(cls, n, seed=0, size=5., flat=1.):
@@ -170,7 +171,7 @@ def test_eigenvalue_bounds():
 
 STATE = {'hex-viscous': (Hex8R, {}), 'hex-stiffness': (Hex8R, dict(hourglass='stiffness', stress_update='jaumann', hg_plastic='elastic')),
          'hex-physical': (Hex8R, dict(hourglass='physical')), 'tet4': (Tet4, {}), 'tet4-nodal': (Tet4, dict(pressure='nodal')), 'tet10': (Tet10M, {}),
-         'penta6': (Penta6, {})}
+         'penta6': (Penta6, {}), **{k: SOLIDS[k] for k in ('hex-abaqus', 'hex-abaqus_stiffness', 'hex-enhanced')}}
 
 
 @pytest.mark.parametrize('law', ('radioss', 'hypo', 'elastic'))
@@ -386,3 +387,20 @@ def test_batch_with_contact(fuse, mode):
         q = s.views[d]
         assert o.E['ALLCT'] > 0. and m.blocks[0].dt_bound == 'element'
         torch.testing.assert_close(q.u, o.u, rtol=1e-9, atol=1e-12)
+
+
+def test_batch_keeps_the_choice_of_its_designs():
+    r"""A beam, which a batch evaluates on its own, does not take the closer bound from the tetrahedra; with mass scaling they got other masses than alone"""
+    from crashproof.explicit.batch_models import BatchSolver
+    from crashproof.explicit.beam import Beam
+    from crashproof.explicit.solver import CrashSolver
+
+    def new():
+        m = tetrahedra(v=-20.)
+        m.blocks.append(Beam(np.array([[0, 1]]), 2., 1., 1., 2., 70., .3, RHO))
+        m.rot = np.ones(len(m.X0), bool)
+        m.dt_min_target = 3. * CrashSolver(copy.deepcopy(m)).dt
+        return m
+    o, s = CrashSolver(new()), BatchSolver([new(), new()])
+    assert {b.dt_bound for m in (o.model, s.model) for b in m.blocks if isinstance(b, Tet10M)} == {'element'}
+    assert torch.equal(s.mass[:o.nn], o.mass) and torch.equal(s.mass[o.nn:], o.mass)
