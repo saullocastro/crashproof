@@ -208,7 +208,7 @@ _KNOWN = {
                       'plastic_strain_index', 'last_dmd', 'damage_index', 'erosion', '_abaqus_ductile',
                       'abaqus_name'},
     DuctileDamage: {'mech', 'dmax', 'combination', 'viscosity', 'delete', 'nsv', 'i_D', 'i_W', 'ifail_so',
-                    'pthk'},
+                    'pthk', 'one_left'},
     DuctileInitiation: {'rates', 'curves', '_dev'},
     ShearInitiation: {'rates', 'curves', '_dev', 'ks'},
     JohnsonCookInitiation: {'d', 't_melt', 't_ref', 'eps_dot0'},

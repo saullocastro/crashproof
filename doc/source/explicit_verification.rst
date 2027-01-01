@@ -372,6 +372,9 @@ Shell elements
     * - contact points of border nodes inside the shell (``border='inside'``), torch and compiled
       - about 40 borders against Abaqus/Explicit 2021 (``verif/crash/contact_border/probe.py``), seven pairs of overlapping plates (``overlap.py``; ``tests/test_border_points.py``)
       - weights within 1e-3 (1e-2 at a slit of 350 degrees) where one node touches; compiled = torch < 1e-13; restart equal in every bit
+    * - stiffness of a pair in its first increment, and with the bulk viscosity (``first_touch='shared'``, ``viscous_penalty``); torch, compiled, device time on the CPU
+      - Abaqus/Explicit 2021: 32 pairs of overlapping plates whose gaps differ by parts of the way of one increment, plates of 11 sizes with bulk viscosity 0, 0.06 and 0.12, 21 cases in which the plate sets the increment (:ref:`numbers <phase-abaqus>`; ``tests/test_first_increment.py``)
+      - stiffness within 2e-5; mean speeds within 10 of 5000 mm/s, before 78; compiled = torch < 1e-12, device time = default mode. CUDA has not run
     * - free borders as bars inside the shell (``EdgeContact(border='inside')``), a node beside a facet, contact thickness of facets and nodes; torch and compiled
       - 18 pairs of plates that meet with their borders and ten sheets on a plate, four with small elements, in Abaqus/Explicit 2021 (``verif/crash/contact_border/borders.py``, :ref:`numbers <borders-abaqus>`; ``tests/test_border_points.py``)
       - first force within 0.01 mm in height and 0.03 mm in place; speeds within 75 mm/s of 5000 (one scene 141); the same pairs pass; momentum 1e-11, no contact gives out more than 4e-4 of the energy; sheets that slide off a border: energy balance 1e-4; compiled = torch < 1e-13. CUDA has not run
@@ -2101,6 +2104,46 @@ drill penalty (:ref:`numbers <shell4fi-drill>`). With elements of 6 and 10 mm no
 
 A border that slides over a border at 45 degrees (``slide45``, scene S) ends at -0.50 / -0.70 mm and -863 / -153 mm/s, in Abaqus at -0.50 / -0.70 mm and -862 / -153 mm/s. With the contact points at the border nodes
 (``border='node'`` in both contacts) it is -0.89 / -0.31 mm: the nodes touch while the borders are still half a thickness apart. The same on a fold (scene F): -0.55 / -0.11 mm in both programs, -0.40 / -0.39 mm with ``'node'``.
+
+.. _phase-abaqus:
+
+The place of the touch within the increment
+-------------------------------------------
+
+``verif/crash/contact_border/phase.py``: speed of the falling part after the contact, mm/s, mean and standard deviation over starts that differ by parts of the way of one increment, Abaqus/Explicit 2021. "Former" began every pair with the
+stiffness of a pair alone, and had one stiffness for all bulk viscosities.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 40 20 20 20
+
+    * - Scene
+      - Abaqus
+      - crashproof
+      - former
+    * - equal plates, one on the other, 16 starts
+      - -25, 64
+      - -21, 50
+      - -76, 99
+    * - plates that overlap by half, 16 starts
+      - -715, 25
+      - -713, 32
+      - -793, 58
+    * - upright sheet, border made by a deletion, 4 heights
+      - 1819, 53
+      - 1876, 12
+      -
+    * - the same, leaning by 45 degrees
+      - -1352, 51
+      - -1359, 48
+      -
+
+The mean is the measure: one single start says little. Pairs of single borders (deck ``edges`` of ``borders.py``) agree within 4 mm/s of 5000, or 26 where two strips cross, if both programs take the same increment. The increment of crashproof is
+4 % shorter than that of Abaqus in this deck, its pairs are stiffer for it, and the speeds are up to 79 mm/s too high; the former, too high stiffness had covered a part of this. Borders that lie exactly over each other and are parallel have up to
+1.5 times the stiffness of Abaqus (80 mm/s in ``L90``). This is open.
+
+In the last two the deleted row is soft. With the stiff one of ``borders.py`` (``CUT``, ``CUTLEAN``) the sheet gets an impulse while the row tears, in three to ten increments and before any contact, and turns. That impulse depends on the increment, in
+Abaqus too: with a fifth of the increment the speeds of ``CUT`` and ``CUTLEAN`` go from -835 to -277 and from 3119 to 4375 mm/s there. These two scenes say nothing about the border.
 
 .. _borders-abaqus:
 

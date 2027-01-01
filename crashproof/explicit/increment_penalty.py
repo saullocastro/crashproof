@@ -37,7 +37,15 @@ The nodal forces keep the bilinear weights. The loads follow every increment, do
 **Change of a stiffness.** A pair that goes from `k` to `k'` gets the penetration `e'` with `k' e'(e' + c_0) = k\,e\,(e + c_0)`, `c_0` the closing displacement of this increment: the energy that is stored and the
 work that the old force does in this increment stay, so the balance of the pair is exact (:class:`~crashproof.explicit.contact.Type25`, ``penetration_jump='shift'``).
 
-**First increment of a pair.** A new pair starts with `k_0`; its load counts from the next increment on. A node that comes into the gap in the middle of an increment has a penetration `e` below its closing displacement
+**Bulk viscosity** (``viscous``). `\omega_{max}^2` of a shell counts with its linear bulk viscosity `b_1`, divided by `(\sqrt{1 + b_1^2} - b_1)^2`. This is the factor by which the damping shortens the stable increment in the
+Abaqus 2021 Analysis Guide, "Explicit dynamic analysis"; that the contact follows it is observed: with `b_1` = 0, 0.06 and 0.12 the stiffness of pairs agrees within 2e-5 in the 21 of 33 runs with 11 sizes of plates in which the plate sets the increment, and in overlapping plates with nodes and
+borders. The numbers above hold for the default 0.06; without the factor pairs are 12.7 % too stiff at `b_1` = 0.
+
+**First increment of a pair, shared** (``at_touch``, ``first_touch='shared'`` of the contacts, set by the reader of Abaqus decks). Abaqus has the shared stiffness in the first increment already: two plates that fall flat on each other show the
+same force over penetration in all increments of the contact. Here a pass before the sharing evaluates the pairs without a force and writes those that begin to the history, with `k_0`; the sharing counts them, and the forces take them as new pairs
+with the shared `k`. The energy lost where a pair begins in the middle of an increment and that gained where it ends are then equal on average.
+
+**First increment of a pair, alone** (default of models made by hand). A new pair starts with `k_0`; its load counts from the next increment on. A node that comes into the gap in the middle of an increment has a penetration `e` below its closing displacement
 `c`, stores `\tfrac12 k e^2` and takes `\tfrac12 k e c`. The difference is lost, on average as much as a pair gives out too much when it opens in the middle of an increment. With `k_0` in place of the shared `k` more is lost
 (8 % of the energy of two plates that fall flat on each other); the share of the difference, `\tfrac12 (k_0 - k)\,e\,(c - e)`, comes back with the change of the stiffness.
 

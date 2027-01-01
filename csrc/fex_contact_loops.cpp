@@ -28,13 +28,16 @@ void loop_secondary(const T25Params& P, const PassArrays& A, const NodeArrays& N
     if (keep) secondary<true>(P, A, N, dt, alpha, dtK);
     else secondary<false>(P, A, N, dt, alpha, dtK);
 }
-// t25_gather for all model nodes.
+// t25_announce for all secondary entities; keep: TYPE24.
 void loop_announce(const T25Params& P, const PassArrays& A, const NodeArrays& N, double dt, double alpha, double dtK, bool keep) {
 #pragma omp parallel for schedule(dynamic, 64)
-    for (int i = 0; i < A.nsec; i++)
-        if (keep) t25_announce<true>(P, A, N, i, dt, alpha, dtK);
-        else t25_announce<false>(P, A, N, i, dt, alpha, dtK);
+    for (int i = 0; i < A.nsec; i++) {
+        const double d0 = fexb::inc_of<3>(A, A.dtv, i, 0, dt), d1 = fexb::inc_of<3>(A, A.dtv, i, 1, alpha), d2 = fexb::inc_of<3>(A, A.dtv, i, 2, dtK);
+        if (keep) t25_announce<true>(P, A, N, i, d0, d1, d2);
+        else t25_announce<false>(P, A, N, i, d0, d1, d2);
+    }
 }
+// t25_gather for all model nodes.
 void loop_gather(const GatherArrays& G, const PassArrays* ps, const NodeArrays& N) {
 #pragma omp parallel for schedule(static)
     for (int n = 0; n < G.nn; n++) t25_gather(G, ps, N, n);

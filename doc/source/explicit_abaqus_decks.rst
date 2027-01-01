@@ -186,7 +186,10 @@ Supported keywords
         ``ENERGY``, ``SOFTENING=LINEAR`` or ``EXPONENTIAL``, ``DEGRADATION``,
         ``MAX DEGRADATION``, ``ELEMENT DELETION`` of ``*SECTION CONTROLS``
       - :class:`~crashproof.explicit.ductile.DuctileDamage` on isotropic
-        plastic shells and solids (not in composite sections);
+        plastic shells and solids (not in composite sections); a shell is deleted
+        when one place in its plane has at most one section point left
+        (``one_left=True``, Abaqus 2021 Materials Guide, "Element deletion driven
+        by material failure in Abaqus/Explicit");
         ``*DAMAGE STABILIZATION`` ignored, as Abaqus/Explicit does (it gives
         the same history with and without it)
     * - ``*DAMAGE INITIATION, CRITERION=HASHIN``, ``*DAMAGE EVOLUTION,

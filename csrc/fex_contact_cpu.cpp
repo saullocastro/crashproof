@@ -189,6 +189,14 @@ struct Type25Kernels : fexc::T25Base {
         } else
             for (int p = 0; p < npass; p++) fexc::loop_announce(P, S.p[p], N, dt, alpha, dtK, keep);
     }
+    // the same for all pairs with dtv = [dt, alpha, dtK] in a tensor, as fex_contact_cuda
+    void announce_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor mass, torch::Tensor dtv) {
+        check_table(dtv);
+        const double* q = dtv.data_ptr<double>();
+        for (int p = 0; p < npass; p++) S.p[p].dtv = S.p[p].des ? q : nullptr;
+        announce(X0, u, v, mass, q[0], q[1], q[2], 0., false);
+        for (int p = 0; p < npass; p++) S.p[p].dtv = nullptr;
+    }
     // the sums of `increment` after the work, for the rows that forces or forces_dev have written
     std::vector<double> sums() const {
         std::vector<double> s(npass * (fexc::NOUT + 1), 0.);
@@ -346,6 +354,7 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("near_counts", &Type25Kernels::near_counts)
         .def("increment", &Type25Kernels::increment)
         .def("announce", &Type25Kernels::announce)
+        .def("announce_dev", &Type25Kernels::announce_dev)
         .def("forces_dev", &Type25Kernels::forces_dev)
         .def_readwrite("keep", &Type25Kernels::keep);
     pybind11::class_<SharingKernels>(m, "Sharing", pybind11::module_local())

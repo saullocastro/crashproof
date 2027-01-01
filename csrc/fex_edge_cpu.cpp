@@ -68,6 +68,12 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("announce", [](std::vector<torch::Tensor> D, std::vector<torch::Tensor> I, std::vector<double> par, double dt) {
         fexe::announce_edges(fexe::arrays(D, I, par), D[7].data_ptr<double>(), dt);
     });
+    m.def("announce_dev", [](std::vector<torch::Tensor> D, std::vector<torch::Tensor> I, std::vector<double> par, torch::Tensor dtv, torch::Tensor count) {
+        fexe::Arrays A = fexe::arrays(D, I, par);
+        fexe::check_dev(dtv, count);
+        A.m = std::min(A.m, (int)count.data_ptr<int32_t>()[0]);
+        fexe::announce_edges(A, D[7].data_ptr<double>(), dtv.data_ptr<double>()[0]);
+    });
     // the increment dtv (1,) and the number of pairs count (1,) in tensors, as fex_edge_cuda: the lists may hold more rows
     m.def("step_dev", [](std::vector<torch::Tensor> D, std::vector<torch::Tensor> I, std::vector<double> par, torch::Tensor dtv, torch::Tensor count) {
         fexe::Arrays A = fexe::arrays(D, I, par);

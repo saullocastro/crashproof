@@ -68,6 +68,8 @@ class EdgeContact(_Interface):
     border : str
         ``'node'`` (default): a free border lies at its nodes, and its thickness acts along the normal of the shell only. ``'inside'``: it is a round bar half a thickness inside the
         shell, as in the general contact of Abaqus/Explicit (:mod:`~crashproof.explicit.border_points`); for use with ``Type25(border='inside')``.
+    first_touch, viscous_penalty
+        As :class:`~crashproof.explicit.contact.Type25`, with ``increment_penalty``; with a ``partner`` its ``first_touch`` counts.
     idel : int
         1 (default): edges of deleted elements leave the contact. 0: no.
     new_borders : bool

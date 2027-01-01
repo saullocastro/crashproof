@@ -2258,6 +2258,10 @@ class Type25(_Interface):
         Abaqus/Explicit (:mod:`~crashproof.explicit.border_points`; needs ``istf=8``). A node beside a facet then touches the round bar half a thickness inside its border.
     node_thickness : str
         Contact thickness of a node between facets of several thicknesses: ``'max'`` (default) the largest, ``'min'`` the smallest, as in the general contact of Abaqus/Explicit.
+    first_touch : {'alone', 'shared'}
+        ``istf=8``: stiffness with which a pair begins, that of a pair alone (default) or the one shared with all pairs at its nodes, as in Abaqus/Explicit (:mod:`~crashproof.explicit.increment_penalty`).
+    viscous_penalty : bool
+        ``istf=8``: the stiffness follows the linear bulk viscosity of the shells, as in Abaqus/Explicit. Default ``False``: that for 0.06.
 
     Notes
     -----

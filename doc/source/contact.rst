@@ -255,6 +255,13 @@ from the nodal masses, the increment and the frequency of the elements at the co
 * *Sharing.* A face takes what its nodes carry at the place of the contact, and all pairs at a node, those of its faces and borders included, share its capacity. Many nodes on one light face
   therefore push it no harder than one node may. The shares follow in every increment when pairs come and go, and the energy of a pair stays when its stiffness changes.
 
+Plates touch for four or five increments only, so it matters how a pair begins. In Abaqus it has its shared stiffness from the first increment on; ``first_touch='shared'`` does this, with a look at the new pairs before the stiffnesses are shared.
+With the stiffness of a pair alone, the default of models made by hand, two plates that fall flat on each other meet 2.6 times too hard in the first increment. ``viscous_penalty=True`` lets the stiffness follow the linear bulk viscosity of the shells
+(0.06 in most decks, where nothing changes). The reader of Abaqus decks sets both.
+
+The speed after such a contact depends on the place of the touch within the increment: overlapping plates leave with -106 to 93 mm/s of 5000 in Abaqus when the gap is changed by less than the way of one increment. Compare means over such starts, not single
+runs (``verif/crash/contact_border/phase.py``).
+
 The law was measured in Abaqus/Explicit 2021 with the contact forces of single nodes (``verif/crash/contact_force/pairs.py``). Its manuals give the idea and the damping, 3 % of critical, but not the numbers. The reader of
 Abaqus decks sets it; everything else keeps `E t`. In the device-time mode the
 increment of the same step comes from the device (:ref:`compiled-general-contact`). The increment that counts is the one that the model would take by itself. An increment that is cut, given in ``solver.step(dt)``, or shared with other designs of

@@ -513,7 +513,7 @@ class DuctileDamage(object):
 
         Examples
         --------
-        >>> d = DuctileDamage([(DuctileInitiation([[0.1]]), None)], one_left=True)
+        >>> d = DuctileDamage([(DuctileInitiation([[0.1, 0.]]), None)], one_left=True)
         >>> [round(d.through(n).pthk, 3) for n in (1, 2, 5)]
         [1.0, -0.25, -0.7]
         """
