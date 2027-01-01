@@ -194,6 +194,13 @@ Supported keywords
     * - ``*DAMAGE INITIATION, CRITERION=QUADS`` + ``*DAMAGE EVOLUTION``
         (``BK``, ``POWER LAW``, mode independent)
       - :class:`~crashproof.explicit.cohesive.BilinearTractionSeparation`
+    * - ``DENSITY`` of ``*SHELL SECTION`` (mass per area)
+      - added to the mass of the material, as density of the elements; also for the shells of a ``*RIGID BODY``; an error on ``SC8R``
+    * - Other parameters of ``*SHELL SECTION``, ``*SOLID SECTION``, ``*BEAM SECTION``, ``*MASS`` and ``*ROTARY INERTIA``
+      - ignored with a warning: ``LAYUP``, ``THICKNESS MODULUS`` and ``STACK DIRECTION`` (they concern other elements or are names), ``ORIENTATION`` of isotropic shells,
+        ``TEMPERATURE`` and ``CONTROLS`` of beams, ``ALPHA`` (mass proportional damping) and ``COMPOSITE`` (Abaqus/Standard) of masses. Errors: ``NODAL THICKNESS``,
+        ``SHELL THICKNESS``, ``SYMMETRIC``, ``TEMPERATURE`` and a nonzero ``OFFSET`` of shells, ``TYPE=ANISOTROPIC`` and ``ORIENTATION`` of masses, all others. On elements of a rigid body
+        the parameters that change mass or contact are errors, the rest is ignored with a warning
     * - ``*NONSTRUCTURAL MASS`` (``UNITS=TOTAL MASS``, ``MASS PER VOLUME``, ``MASS PER AREA``; ``DISTRIBUTION``) on shells and solids
       - density of the elements, by the ratio of nonstructural to structural mass; ``MASS PER LENGTH``, beams, trusses, cohesive elements and
         rigid bodies are errors

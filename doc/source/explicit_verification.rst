@@ -1204,6 +1204,11 @@ Constraints, walls, loads and contact
       - seven strips and a bar, fourth entry 3e-7 s, with ``SCALE FACTOR`` 1 and 0.5; Abaqus/Explicit 2021
         (``tests/test_abaqus_mass_increment.py``)
       - 5000 increments of 3e-7 s in both programs; with the factor 0.5 the bound is not scaled (Abaqus takes 2.969e-7 s, half its stable increment)
+    * - ``DENSITY`` of ``*SHELL SECTION``
+      - single elements (S4R, S4, S3R; three shapes), a falling element, three strips that vibrate (S4, S4R, S4R with two plies), elements with
+        ``*NONSTRUCTURAL MASS`` on top and in rigid bodies; Abaqus/Explicit 2021 (``verif/crash/section_mass``, ``tests/test_abaqus_section_mass.py``)
+      - Abaqus gives the element with ``DENSITY`` and the one with the density `\rho + q/t` equal node masses, rotary inertias, increments and contact histories, to all digits written;
+        masses of the models equal to six digits; tip deflection within 1.4e-3 (S4), 7.1e-3 (S4R) and 4.8e-3 (plies) of its largest value
     * - ``*NONSTRUCTURAL MASS``
       - six cantilevers (S4, S4R, S3R, C3D8R) with the three units, both distributions and two definitions on one set, from an initial velocity;
         Abaqus/Explicit 2021 (``tests/test_abaqus_mass_increment.py`` checks the masses)

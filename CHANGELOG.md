@@ -8,6 +8,9 @@ take the section "Unreleased".
 
 ### Notes for users of earlier versions of `main`
 
+- **`DENSITY` of `*SHELL SECTION` in Abaqus decks is read**: a mass per area in addition to that of the material. It was ignored with a warning. **Results of decks with it change** (mass, rotary inertia, increment, contact stiffness, gravity).
+  Shells of a `*RIGID BODY` get it too, and the mass of their plies (`COMPOSITE`), which was lost without a message: **results of decks with plies in a rigid body change.** Parameters of sections in rigid bodies, and `ORIENTATION` of isotropic shells,
+  were left out silently and are named now; those of rigid bodies that change mass or contact (`OFFSET`, `NODAL THICKNESS`, `SHELL THICKNESS`, `SYMMETRIC`) are errors. `TYPE=ISOTROPIC` of `*MASS` is accepted.
 - **`*NONSTRUCTURAL MASS` of Abaqus decks is read** for shells and solids: `TOTAL MASS` (in proportion to mass or volume), `MASS PER VOLUME` and `MASS PER AREA`. It was an unsupported keyword, left out with a warning with `strict=False`.
   **Results of decks with it change**; the other forms are refused by name.
 - **The largest increment of `*DYNAMIC, EXPLICIT` (fourth entry of its data line) is an upper bound of the increment**, as in Abaqus. The reader ignored it without a message. **Results of Abaqus decks change where this entry is below the stable increment.**
