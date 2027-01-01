@@ -48,6 +48,14 @@ def torch_step(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _default_type():
+    r"""``check_batch`` makes double precision the default type of torch, which would hide numbers in single precision in all later tests"""
+    prev = torch.get_default_dtype()
+    yield
+    torch.set_default_dtype(prev)
+
+
+@pytest.fixture(autouse=True)
 def _deterministic():
     r"""Reproducible sums on CUDA (no effect on the CPU)"""
     prev = set_deterministic(True)
