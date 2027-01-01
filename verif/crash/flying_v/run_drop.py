@@ -1,6 +1,6 @@
 r"""Drop test of a fuselage section with seats, deck of Abaqus/Explicit, in crashproof: the histories of the deck in a ``.json``
 
-    python run_drop.py DECK OUT [--threads N] [--device cpu|cuda] [--until T] [--shell shell4fi|qeph] [--tie-mass 0|1] [--coupling-mass 0|1] [--profile N] [--fresh]
+    python run_drop.py DECK OUT [--threads N] [--device cpu|cuda] [--until T] [--shell shell4fi|qeph] [--tie-mass 0|1] [--coupling-mass 0|1] [--device-time] [--graph] [--profile N] [--fresh]
 
 ``OUT`` is a folder with ``curves.json``, written anew every ``--write`` seconds of the model, ``status.txt``, ``report.json`` of the reader and
 two restart files in turn. A run that finds restart files continues from the newer one (``--fresh`` starts again) with another end time if wanted.
@@ -14,6 +14,9 @@ two restart files in turn. A run that finds restart files continues from the new
 Nodes and contact forces are written at the interval of the first history request, energies at that of ``*ENERGY OUTPUT``, in the units of the deck.
 ``ALLIE`` contains ``ALLAE`` and not ``ALLVD``, as in Abaqus. ``ALLCT`` is the energy of contact with friction: Abaqus splits it in ``ALLFD``,
 ``-ALLPW`` and ``-ALLCW``. ``ETOTAL = ALLKE + ALLIE + ALLVD + ALLCT - ALLWK``. ``ALLCN`` is the energy of the springs of the seats, a part of ``ALLIE``.
+
+``--device-time`` keeps the time increment on the device, ``--graph`` also replays the increments from CUDA graphs (``--device cuda``). Both are strict: a
+model with a part that stays in torch is an error that names it. The host then reads the time only when a history, a file or a status line may be due.
 """
 import argparse
 import glob
@@ -36,6 +39,8 @@ def arguments(argv=None):
     p.add_argument('out')
     p.add_argument('--threads', type=int, default=int(os.environ.get('NP', 0)) or None)
     p.add_argument('--device', default='cpu')
+    p.add_argument('--device-time', action='store_true', help='the time increment stays on the device; an error if a part of the model has no compiled version')
+    p.add_argument('--graph', action='store_true', help='--device-time with CUDA graphs')
     p.add_argument('--until', type=float, help='end time; the step time of the deck by default')
     p.add_argument('--shell', default='shell4fi', choices=['shell4fi', 'qeph', 'shell4'], help='element for S4')
     p.add_argument('--tie-mass', type=int, default=1, choices=[0, 1], help='the mass that Abaqus adds to the main nodes of ties surface to surface')
@@ -163,6 +168,10 @@ class Every:
     def __init__(self, dt, t):
         self.dt, self.n = dt, int(t / dt + 1e-9) + 1
 
+    @property
+    def next(self):
+        return self.n * self.dt
+
     def __call__(self, t):
         if t < self.n * self.dt * (1 - 1e-9):
             return False
@@ -227,7 +236,7 @@ def main(argv=None):
     t_restart = t_line = time.time()
     inc_line = s.inc
     while s.t < s.model.T * (1 - 1e-12):
-        s.step()
+        _drop.advance(s, a.status, at_node.next, at_energy.next, at_write.next)
         if at_node(s.t):
             c.signals()
         if at_energy(s.t):

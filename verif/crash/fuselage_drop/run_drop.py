@@ -1,6 +1,6 @@
 r"""A drop-test deck of Abaqus/Explicit in crashproof, with the curves of the run in a small ``.json``
 
-    python run_drop.py DECK OUT [--shell shell4fi|qeph|shell4] [--drilling 1] [--viscosity 0] [--tie-mass 1] [--threads N] [--until T] [--device cpu|cuda] [--jumps blend|shift] [--crossing normal|passage] [--edges borders|none|ANGLE] [--exclusion surface|pair] [--audit] [--profile N]
+    python run_drop.py DECK OUT [--shell shell4fi|qeph|shell4] [--drilling 1] [--viscosity 0] [--tie-mass 1] [--threads N] [--until T] [--device cpu|cuda] [--jumps blend|shift] [--crossing normal|passage] [--edges borders|none|ANGLE] [--exclusion surface|pair] [--audit] [--device-time] [--graph] [--profile N]
 
 ``OUT`` is a folder: ``curves.json``, written anew at every field output, ``status.txt``, ``report.json`` of the reader and two restart
 files in turn. A run that finds restart files in ``OUT`` continues from the newer one (``--fresh`` starts again); the options that
@@ -16,6 +16,9 @@ negative of the energy of the contact springs and dampers, ``ETOTAL = ALLKE + AL
 ``drift`` of the status line, the change of ``ETOTAL`` since the start in percent of ``ALLIE``.
 
 The sets of ``--motion`` and ``--peeq`` are the shell sections of the deck by default, ``--ground`` is the part that is held.
+
+``--device-time`` keeps the time increment on the device, ``--graph`` also replays the increments from CUDA graphs (``--device cuda``). Both are strict: a
+model with a part that stays in torch is an error that names it. The host then reads the time only when a history, a file or a status line may be due.
 """
 import argparse
 import glob
@@ -39,6 +42,8 @@ def arguments(argv=None):
     p.add_argument('--threads', type=int, default=int(os.environ.get('NP', 0)) or None)
     p.add_argument('--until', type=float, help='end time; the step time of the deck by default')
     p.add_argument('--device', default='cpu')
+    p.add_argument('--device-time', action='store_true', help='the time increment stays on the device; an error if a part of the model has no compiled version')
+    p.add_argument('--graph', action='store_true', help='--device-time with CUDA graphs')
     p.add_argument('--torch', action='store_true', help='no compiled kernels')
     p.add_argument('--fresh', action='store_true', help='do not continue from restart files')
     p.add_argument('--restart-every', type=float, default=1800., help='seconds of clock time between two restart files')
@@ -130,6 +135,8 @@ class Clock:
         m = solver.model
         for b in m.blocks:
             self.wrap(b, 'forces', 'shells' if hasattr(b, 'conn') and hasattr(b, 'abaqus_label') else 'penalty ties, gravity')
+            if hasattr(b, 'forces_dev'):
+                self.wrap(b, 'forces_dev', 'shells' if hasattr(b, 'conn') and hasattr(b, 'abaqus_label') else 'penalty ties, gravity')
             for k in ('stable_dt', 'stable_dt_current'):
                 if hasattr(b, k):
                     self.wrap(b, k, 'time step')
@@ -138,6 +145,9 @@ class Clock:
                 self.wrap(r, k, 'couplings' if 'RBE' in type(r).__name__ else 'ties')
         for c in m.contacts:
             self.wrap(c, 'forces', 'contact, with search')
+            for k in ('pre_dev', 'rebuild_dev', 'post_dev'):
+                if hasattr(c, k):
+                    self.wrap(c, k, 'contact, with search')
             self.wrap(c, '_rebuild', '   search of candidates')
             for k in ('_need_rebuild', '_update_deleted', '_kernels', '_reduce', '_assemble_fused'):
                 if hasattr(c, k):
@@ -186,16 +196,39 @@ def build(a):
         kept = []
         fuse_model(m, report=kept)
         fuse_rigid(m, report=kept)             # rigid bodies, couplings and ties
-        fuse_contacts(m)
+        fuse_contacts(m, report=kept)
         for q in kept:
             print('stays in torch:', *q[1:])
+    device_time = a.device_time or a.graph
+    if device_time:
+        if a.torch or getattr(a, 'audit', False):
+            raise SystemExit('--device-time and --graph: not with %s' % ('--torch' if a.torch else '--audit, which reads the contact after every increment'))
+        if kept:
+            raise SystemExit('--device-time and --graph: %s' % '; '.join('%s stays in torch (%s)' % (q[1], q[2]) for q in kept))
     for c in m.contacts:                       # a search costs 20 increments: only when the nodes have moved
         c.rebuild_every, c.margin_user = 0, a.margin
         c.penetration_jump, c.jump_shift, c.crossing = True, a.jumps == 'shift', a.crossing
         c.exclusion = a.exclusion
     if a.until:
         m.T = a.until
-    return CrashSolver(m, device=a.device)
+    try:
+        return CrashSolver(m, device=a.device, device_time=True if device_time else None, cuda_graph=a.graph)
+    except ValueError as e:
+        if device_time and ('device-time' in str(e)):
+            raise SystemExit('--device-time and --graph: %s' % e)
+        raise
+
+
+def advance(s, status, *times):
+    """Increments until one of the ``times`` may have been reached or a status line is due: one, or in the device-time mode as many as surely fit before (an
+    increment grows less than ``DT_GROWTH`` times in between, as the solver assumes), because every look at the time makes the host wait"""
+    n = 1
+    if s.device_time:
+        from crashproof.explicit.solver import DT_GROWTH
+        n = int((min(*times, s.model.T) - s.t) / (DT_GROWTH * s.dt_prev)) - 1 if s.inc else 1
+        n = max(1, min(n, status - s.inc % status))
+    for _ in range(n):
+        s.step()
 
 
 def audit(s, c):
@@ -291,7 +324,7 @@ def main(argv=None):
     inc_line = s.inc
     ok = True
     while s.t < s.model.T * (1 - 1e-12):
-        s.step()
+        advance(s, a.status, next_h, next_f)
         if s.t >= next_h * (1 - 1e-9):
             c.history()
             next_h += a.history
