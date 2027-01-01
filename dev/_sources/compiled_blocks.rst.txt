@@ -19,7 +19,7 @@ solver is created::
     solver = CrashSolver(model, device='cuda')
 
 What is not covered stays in torch, and the two kinds work in one model. The
-following have no compiled version: quadratic beams, kinematic joints, RBE2 and RBE3, ``Type11`` contacts, rigid walls, pressure loads and selective mass scaling. The compiled code is always
+following have no compiled version: quadratic beams, kinematic joints, RBE2, ``Type11`` contacts, rigid walls, pressure loads and selective mass scaling. The compiled code is always
 in double precision. :ref:`performance-compiled-inventory` has the same coverage as
 tables of blocks and materials, next to the timings.
 
@@ -337,14 +337,20 @@ On the CPU six parts of the increment have loops of their own besides the kernel
   same bit for bit. ``ALLKE`` and ``ALLWK`` are added in fixed blocks of 1,024 nodes: they do not depend on the number of threads and
   differ from the torch sums by round-off. The energies of the elements and contacts are added when somebody reads them.
   ``solver.compiled_step = False`` keeps the torch operations.
-- **Hexahedra** (``csrc/fex_solid_v.h``). :class:`~crashproof.explicit.hex8r.Hex8R` with ``gradient='fb'`` and elastic or Johnson-Cook J2 points,
-  without failure model and heating, takes 2, 4 or 8 elements at a time. The mean gradients come from the closed form of their
-  integrals (Flanagan and Belytschko 1981), the exact values that the torch reference gets from 2 x 2 x 2 points. Other settings run one element at a time.
-- **Tetrahedra** (``csrc/fex_solid_pt_v.h``). :class:`~crashproof.explicit.tetpenta.Tet4` with both pressures and :class:`~crashproof.explicit.tetpenta.Tet10M`, for the same
-  materials. The gradient vectors of ``Tet10M`` stay in the two factors of its projection, so that the sums over the nodes run once for each of the four functions
-  of the projection. The time step is written with the forces, as for the hexahedra.
+- **Hexahedra** (``csrc/fex_solid_v.h``). :class:`~crashproof.explicit.hex8r.Hex8R` with every setting takes 2, 4 or 8 elements at a time. Its sums over the eight nodes become sums over seven modes (the node signs of the
+  hexahedron), for which the gradients, the hourglass vectors and the forces have few terms. The mean gradients are the closed form of their
+  integrals (Flanagan and Belytschko 1981), the exact values that the torch reference gets from 2 x 2 x 2 points. The rotation of the corotational update
+  is iterated until a step moves it by less than 1e-9; the error is squared in each step, so it is then below round-off.
+- **Tetrahedra and wedges** (``csrc/fex_solid_pt_v.h``). :class:`~crashproof.explicit.tetpenta.Tet4` with both pressures, :class:`~crashproof.explicit.tetpenta.Tet10M` and
+  :class:`~crashproof.explicit.tetpenta.Penta6`. The gradient vectors of ``Tet10M`` stay in the two factors of its projection, so that the sums over the nodes run once for each of the four functions
+  of the projection.
+- **Solid-shells** (``csrc/fex_solid_tsh_v.h``). :class:`~crashproof.explicit.tshell.TShell8` with its points over the thickness.
+- **Materials of the solids.** Elastic and J2 points with Johnson-Cook or tabulated hardening are vectors, also under failure criteria, whose own formulas run point by point. Foams, honeycombs, hyperelastic and
+  viscoelastic points run one by one between the vector parts of the element. All solids write their time step with the forces. Times: :ref:`solid-speed`.
+- **Increment from the assembled mesh** (``csrc/fex_global_step_v.h``). The products and the growth bound of :ref:`global-time-step`.
 - **Points of shells** (``csrc/fex_shell_pts.h``). ``Shell4``, ``ShellQEPH`` and ``Shell3`` with Johnson-Cook J2 plasticity update the points of
-  an element together, with the return of the compiled ``Shell4FI``. Their geometry and hourglass control stay as they are.
+  an element together, with the return of the compiled ``Shell4FI``. Their geometry and hourglass control stay as they are. ``Shell4`` hands over the points of eight
+  consecutive elements at once: five points of one element would leave three of eight lanes empty. An element has the same bits whatever elements are beside it.
 - **Damaged plies** (same file). The plies of a layered section with :class:`~crashproof.explicit.ply_damage.PlyDamage` (Hashin or Puck) go through
   their law together, bit for bit as one after the other. The law has some forty divisions, which take as long in a vector as one by one, so modes that have
   not started are left out. The other ply materials run one ply at a time.
@@ -720,6 +726,50 @@ are rebound. The compiled tie
 (:class:`~crashproof.explicit.fused_tied.FusedTiedType2`) halves the time of
 the compiled model with torch ties and makes the device-time mode possible.
 
+.. _compiled-couplings:
+
+**Couplings (RBE3).** :func:`~crashproof.explicit.fused_rigid.fuse_rigid` also switches the interpolation elements to
+:class:`~crashproof.explicit.fused_rbe3.FusedRBE3` (``csrc/fex_rbe3.h``, in the rigid-body extension). All couplings that follow each other in
+``model.rigid`` are one call: matrices and forces per coupling, accelerations per independent node, fit per coupling. Couplings may share
+nodes. The torch class multiplies 6x6 matrices for each node; the loops write the 3x3 blocks out. The results agree to round-off, since the
+sums run in another order. No update needs the host, so that models with couplings run in the device-time mode.
+
+.. list-table:: 30 seats on a plate of 170 000 S4 shells, CPU, ms per increment (``verif/crash/connectors/seats/bench.py``)
+    :header-rows: 1
+
+    * - Part
+      - torch, 1 thread
+      - compiled, 1 thread
+      - torch, 4 threads
+      - compiled, 4 threads
+    * - Couplings
+      - 348.8
+      - 1.4
+      - 155.3
+      - 0.49
+    * - Time step of the connectors
+      - 37.3
+      - 1.2
+      - 14.5
+      - 0.47
+    * - Forces of the connectors
+      - 1.3
+      - 0.03
+      - 1.2
+      - 0.05
+    * - Shells
+      - 114.5
+      - 115.1
+      - 32.4
+      - 29.8
+    * - Share of the seats in the increment
+      - 71 %
+      - 1.9 %
+      - 82 %
+      - 2.8 %
+
+A seat is a mass of 100 kg on a connector whose first node is held by a coupling of 200 to 400 shell nodes.
+
 
 .. _explicit-compiled-lines:
 
@@ -954,7 +1004,7 @@ Compiled joints
 
 One spot weld or fastener in torch keeps the whole model out of the device-time mode and of CUDA graphs.
 A cohesive interface between two layers does the same.
-:mod:`~crashproof.explicit.fused_joint` (``csrc/fex_joint.h``, ``csrc/fex_cohcon.h``) compiles the joints between surfaces;
+:mod:`~crashproof.explicit.fused_joint` (``csrc/fex_joint.h``, ``csrc/fex_cohcon.h``, ``csrc/fex_connector.h``) compiles the joints between surfaces;
 :func:`~crashproof.explicit.fused_shell.fuse_model` switches them with the line blocks.
 
 .. list-table::
@@ -970,12 +1020,19 @@ A cohesive interface between two layers does the same.
     * - ``Fasteners`` (``*FASTENER``)
       - all options of ``FastenerLaw``, several layers, pretension of a :class:`~crashproof.explicit.pretension.FastenerCut`
       - a subclass of ``FastenerLaw``
+    * - ``Connectors`` (``CONN3D2`` outside ``*FASTENER``)
+      - all rotational parts, damping, the time step for every kind of end
+      - --
     * - ``Spring4``, ``Spring13`` without mass (``SPRINGA``, ``DASHPOTA``)
       - all laws
       - --
     * - ``CohesiveContact`` (``*COHESIVE BEHAVIOR``)
       - all options: every ``offset``, ``frame_terms``, ``combine_dt``; the coupled ``Type7``, given or automatic
       - another law than ``BilinearTractionSeparation``; a coupled ``Type24`` or ``Type25``
+
+**Time step of the connectors.** Four passes (``csrc/fex_conn_dt.h``): the compliance of the reference node of each coupling that carries a
+connector, the bounds of each connector, their sums at the nodes that carry them, and, after the elements, the steps from the largest sum.
+The bound is that of :class:`~crashproof.explicit.connector.Connectors`. The bounds of the elements at the nodes of the joints are taken in the same extension.
 
 **Loops.** A tie is one loop over the secondary nodes. A fastener takes two: over its couplings (rotation, centre and inertia of
 each cloud of nodes), then over the connectors, which distribute their force and moment to the clouds. Each joint writes its

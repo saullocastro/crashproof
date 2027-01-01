@@ -1,0 +1,6 @@
+﻿crashproof.explicit.connector
+=============================
+
+.. automodule:: crashproof.explicit.connector
+    :members:
+    :show-inheritance:

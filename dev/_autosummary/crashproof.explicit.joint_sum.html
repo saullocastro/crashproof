@@ -864,6 +864,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tie_groups.html">crashproof.explicit.tie_groups</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.connector.html">crashproof.explicit.connector</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall_shapes.html">crashproof.explicit.rwall_shapes</a></li>
@@ -888,6 +889,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe3.html">crashproof.explicit.fused_rbe3</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
 </ul>
 <ul class="nav bd-sidenav">
@@ -906,6 +908,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.global_step.html">crashproof.explicit.global_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1091,6 +1094,26 @@ Analysis, 2nd ed., Cambridge University Press, Section 6.1 (Gershgorin discs).</
 <p class="rubric">Notes</p>
 <p>See the Notes of <a class="reference internal" href="#module-crashproof.explicit.joint_sum" title="crashproof.explicit.joint_sum"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.joint_sum</span></code></a>. All tensors are made again in every increment, within the evaluation of the time
 steps, and none is an attribute of a block or of the solver: CUDA graphs keep them in their own memory.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.joint_sum.JointSum.elements">
+<span class="sig-name descname"><span class="pre">elements</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.joint_sum.JointSum.elements" title="Link to this definition">#</a></dt>
+<dd><p>Bound <span class="math notranslate nohighlight">\(\lambda^E_I\)</span> of the elements at each node, evaluated once after their time steps</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver, after the time steps of its elements.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(nn,) tensor</dt><dd><p>Zero at the nodes without joints.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.joint_sum.JointSum.nodal">
 <span class="sig-name descname"><span class="pre">nodal</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">springs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.joint_sum.JointSum.nodal" title="Link to this definition">#</a></dt>
@@ -1314,6 +1337,7 @@ evaluated here, so that a block that is asked alone (<code class="docutils liter
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.joint_sum.JointSum"><code class="docutils literal notranslate"><span class="pre">JointSum</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.joint_sum.JointSum.elements"><code class="docutils literal notranslate"><span class="pre">JointSum.elements()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.joint_sum.JointSum.nodal"><code class="docutils literal notranslate"><span class="pre">JointSum.nodal()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.joint_sum.JointSum.start"><code class="docutils literal notranslate"><span class="pre">JointSum.start()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.joint_sum.JointSum.steps"><code class="docutils literal notranslate"><span class="pre">JointSum.steps()</span></code></a></li>

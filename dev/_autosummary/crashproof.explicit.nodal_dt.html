@@ -864,6 +864,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tie_groups.html">crashproof.explicit.tie_groups</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.connector.html">crashproof.explicit.connector</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall_shapes.html">crashproof.explicit.rwall_shapes</a></li>
@@ -888,6 +889,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe3.html">crashproof.explicit.fused_rbe3</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
 </ul>
 <ul class="nav bd-sidenav">
@@ -906,6 +908,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.global_step.html">crashproof.explicit.global_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1087,6 +1090,15 @@ c = \lambda_{max}\Big(\sum_j \frac{T_j T_j^T}{t_j}\Big) \sum_i t_i ,\]</div>
 alike with <span class="math notranslate nohighlight">\(R_j\)</span> into <span class="math notranslate nohighlight">\(\kappa_j\)</span>. A reference node at the weighted centre gives <span class="math notranslate nohighlight">\(c = 1\)</span> and the
 normalised weights of the element; an eccentric one, which moves more than the nodes it follows,
 gives <span class="math notranslate nohighlight">\(c &gt; 1\)</span>. The moment that a tie puts on a reference node is not followed further.</p>
+<p><strong>Chains.</strong> The main nodes of a tie may be secondary nodes of the next one
+(<a class="reference internal" href="crashproof.explicit.tie_groups.html#crashproof.explicit.tie_groups.group_ties" title="crashproof.explicit.tie_groups.group_ties"><code class="xref py py-func docutils literal notranslate"><span class="pre">group_ties()</span></code></a>). The transfers are then made one after the other in the order of
+<code class="docutils literal notranslate"><span class="pre">model.rigid</span></code>, from the nodes farthest from the masses on, so that all the stiffness arrives at nodes with a mass; one transfer
+for all ties left stiffness at nodes that have none, and the time step was zero. Along a path of ties with tied rotations the offsets add
+up, <span class="math notranslate nohighlight">\(|u + \theta \times (d_1 + d_2)|^2 \le (1/m + (|d_1| + |d_2|)^2 / I)(\ldots)\)</span>, so <span class="math notranslate nohighlight">\(\kappa\)</span> is the sum over the
+paths of <span class="math notranslate nohighlight">\(w\, k^c (|d_1| + |d_2|)^2\)</span>. Where a tie leaves the rotations of its secondary nodes free, the moment
+<span class="math notranslate nohighlight">\(\kappa_s\)</span> stays there: <span class="math notranslate nohighlight">\(|a + b|^2 \le 2 |a|^2 + 2 |b|^2\)</span> separates the parts, <span class="math notranslate nohighlight">\(k^c_s\)</span> is doubled, and the main nodes that the node
+hangs on respect <span class="math notranslate nohighlight">\(\Delta t \le \sqrt{2 / (2 \kappa_s / I_s)}\)</span> too. Sets of ties without a chain are
+treated as before.</p>
 <p>This is a derivation from the lumped masses used here, not a statement of the Radioss manuals; it was
 not compared with OpenRadioss.</p>
 <p class="rubric">References</p>

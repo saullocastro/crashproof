@@ -864,6 +864,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tie_groups.html">crashproof.explicit.tie_groups</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.connector.html">crashproof.explicit.connector</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall_shapes.html">crashproof.explicit.rwall_shapes</a></li>
@@ -888,6 +889,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe3.html">crashproof.explicit.fused_rbe3</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
 </ul>
 <ul class="nav bd-sidenav">
@@ -906,6 +908,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.global_step.html">crashproof.explicit.global_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1619,6 +1622,28 @@ nodes of the wall that belong to a rigid body keep the rule of the lumped mass.<
 
 </dd></dl>
 
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.ams.touch_dt">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.ams.</span></span><span class="sig-name descname"><span class="pre">touch_dt</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">last</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.ams.touch_dt" title="Link to this definition">#</a></dt>
+<dd><p>Time step that the contacts need when their pairs in reach touch (<a class="reference internal" href="#crashproof.explicit.ams.AMS.touch_dt" title="crashproof.explicit.ams.AMS.touch_dt"><code class="xref py py-meth docutils literal notranslate"><span class="pre">AMS.touch_dt()</span></code></a>)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver, at the end of an increment.</p>
+</dd>
+<dt><strong>last</strong><span class="classifier">tuple, optional</span></dt><dd><p>The last result, returned again as long as no contact has searched its pairs since. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>tuple</dt><dd><p>The numbers of the searches, and the time step before the safety factor (<code class="docutils literal notranslate"><span class="pre">inf</span></code> without a pair in reach).</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
 </section>
 
 
@@ -1689,6 +1714,7 @@ nodes of the wall that belong to a rigid body keep the rule of the lumped mass.<
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ams.AMS.wall_impulse"><code class="docutils literal notranslate"><span class="pre">AMS.wall_impulse()</span></code></a></li>
 </ul>
 </li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.ams.touch_dt"><code class="docutils literal notranslate"><span class="pre">touch_dt()</span></code></a></li>
 </ul>
   </nav></div>
 

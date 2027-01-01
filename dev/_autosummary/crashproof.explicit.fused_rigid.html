@@ -862,6 +862,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tie_groups.html">crashproof.explicit.tie_groups</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.connector.html">crashproof.explicit.connector</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall_shapes.html">crashproof.explicit.rwall_shapes</a></li>
@@ -886,6 +887,7 @@
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe3.html">crashproof.explicit.fused_rbe3</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
 </ul>
 <ul class="nav bd-sidenav">
@@ -904,6 +906,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.global_step.html">crashproof.explicit.global_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1394,7 +1397,8 @@ solver before its first increment: the state is in the group, drop the bodies’
 <p>In place, for objects of exactly the class <a class="reference internal" href="crashproof.explicit.rigid.html#crashproof.explicit.rigid.RigidBody" title="crashproof.explicit.rigid.RigidBody"><code class="xref py py-class docutils literal notranslate"><span class="pre">RigidBody</span></code></a>. With
 <code class="docutils literal notranslate"><span class="pre">ties</span></code> the tied interfaces without rupture also become
 <a class="reference internal" href="crashproof.explicit.fused_tied.html#crashproof.explicit.fused_tied.FusedTiedType2" title="crashproof.explicit.fused_tied.FusedTiedType2"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedTiedType2</span></code></a>
-(<a class="reference internal" href="crashproof.explicit.fused_tied.html#crashproof.explicit.fused_tied.fuse_ties" title="crashproof.explicit.fused_tied.fuse_ties"><code class="xref py py-func docutils literal notranslate"><span class="pre">fuse_ties()</span></code></a>).</p>
+(<a class="reference internal" href="crashproof.explicit.fused_tied.html#crashproof.explicit.fused_tied.fuse_ties" title="crashproof.explicit.fused_tied.fuse_ties"><code class="xref py py-func docutils literal notranslate"><span class="pre">fuse_ties()</span></code></a>). The couplings <a class="reference internal" href="crashproof.explicit.rbe.html#crashproof.explicit.rbe.RBE3" title="crashproof.explicit.rbe.RBE3"><code class="xref py py-class docutils literal notranslate"><span class="pre">RBE3</span></code></a> become
+<a class="reference internal" href="crashproof.explicit.fused_rbe3.html#crashproof.explicit.fused_rbe3.FusedRBE3" title="crashproof.explicit.fused_rbe3.FusedRBE3"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedRBE3</span></code></a>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
@@ -1408,7 +1412,7 @@ solver before its first increment: the state is in the group, drop the bodies’
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
-<dt>int</dt><dd><p>Number of bodies and interfaces switched.</p>
+<dt>int</dt><dd><p>Number of bodies, couplings and interfaces switched.</p>
 </dd>
 </dl>
 </dd>

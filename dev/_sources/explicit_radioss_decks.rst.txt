@@ -70,6 +70,11 @@ motion. With ``strict=False`` they are reported as warnings and listed in
 ``model.radioss.unsupported``; the run is then a different model, and the
 list says how.
 
+The thickness of a shell is that of its element card, else that of the property. ``Thick`` of
+``/PART`` is a *virtual* thickness: by the Reference Guide it counts for the gap of the interfaces
+only, so a part can touch as if it were thicker or thinner without a change of its mass, its
+section or its contact stiffness. A note in ``model.radioss.notes`` names each part that has one.
+
 Flags left at 0 in a deck take the value of ``/DEF_SHELL`` or
 ``/DEF_SOLID``, else the default that the OpenRadioss starter of the
 verification release prints for them (e.g. ``Ishell 1``, ``Ish3n 2``,

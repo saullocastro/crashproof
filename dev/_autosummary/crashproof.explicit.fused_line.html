@@ -864,6 +864,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tie_groups.html">crashproof.explicit.tie_groups</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.connector.html">crashproof.explicit.connector</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall_shapes.html">crashproof.explicit.rwall_shapes</a></li>
@@ -888,6 +889,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe3.html">crashproof.explicit.fused_rbe3</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
 </ul>
 <ul class="nav bd-sidenav">
@@ -906,6 +908,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.global_step.html">crashproof.explicit.global_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1202,14 +1205,14 @@ with it, <a class="reference internal" href="crashproof.explicit.failure.html#cr
 <dl class="py function">
 <dt class="sig sig-object py" id="crashproof.explicit.fused_line.fuse_lines">
 <span class="sig-prename descclassname"><span class="pre">crashproof.explicit.fused_line.</span></span><span class="sig-name descname"><span class="pre">fuse_lines</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">strict</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_line.fuse_lines" title="Link to this definition">#</a></dt>
-<dd><p>Switch the trusses, beams, springs, fasteners, ties with rupture and cohesive interfaces of a model to their compiled versions, in place</p>
+<dd><p>Switch the trusses, beams, springs, connectors, fasteners, ties with rupture and cohesive interfaces of a model to their compiled versions, in place</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>model</strong><span class="classifier">CrashModel</span></dt><dd><p>Model, before the solver is created.</p>
 </dd>
 <dt><strong>strict</strong><span class="classifier">bool, optional</span></dt><dd><p>Raise <code class="docutils literal notranslate"><span class="pre">NotImplementedError</span></code> for a block of these types (<code class="docutils literal notranslate"><span class="pre">Truss</span></code>, <code class="docutils literal notranslate"><span class="pre">Beam</span></code>, <code class="docutils literal notranslate"><span class="pre">FibreBeam</span></code>, <code class="docutils literal notranslate"><span class="pre">Spring4</span></code>,
-<code class="docutils literal notranslate"><span class="pre">Spring13</span></code>, <code class="docutils literal notranslate"><span class="pre">Fasteners</span></code>, <code class="docutils literal notranslate"><span class="pre">TiedType2Rupture</span></code>, <code class="docutils literal notranslate"><span class="pre">CohesiveContact</span></code>) without compiled version. Default <code class="docutils literal notranslate"><span class="pre">False</span></code>: such blocks stay in torch.</p>
+<code class="docutils literal notranslate"><span class="pre">Spring13</span></code>, <code class="docutils literal notranslate"><span class="pre">Fasteners</span></code>, <code class="docutils literal notranslate"><span class="pre">TiedType2Rupture</span></code>, <code class="docutils literal notranslate"><span class="pre">CohesiveContact</span></code>, <code class="docutils literal notranslate"><span class="pre">Connectors</span></code>) without compiled version. Default <code class="docutils literal notranslate"><span class="pre">False</span></code>: such blocks stay in torch.</p>
 </dd>
 </dl>
 </dd>

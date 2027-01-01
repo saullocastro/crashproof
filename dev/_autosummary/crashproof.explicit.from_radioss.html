@@ -864,6 +864,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tie_groups.html">crashproof.explicit.tie_groups</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.connector.html">crashproof.explicit.connector</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall_shapes.html">crashproof.explicit.rwall_shapes</a></li>
@@ -888,6 +889,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe3.html">crashproof.explicit.fused_rbe3</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
 </ul>
 <ul class="nav bd-sidenav">
@@ -906,6 +908,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.global_step.html">crashproof.explicit.global_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1288,7 +1291,11 @@ latest-20260615 as printed by its starter (checked with input versions 2019 and 
 <code class="docutils literal notranslate"><span class="pre">iplas</span> <span class="pre">=</span> <span class="pre">1</span></code>), <code class="docutils literal notranslate"><span class="pre">hm</span> <span class="pre">=</span> <span class="pre">hf</span> <span class="pre">=</span> <span class="pre">hr</span> <span class="pre">=</span> <span class="pre">0.01</span></code>, <code class="docutils literal notranslate"><span class="pre">dn</span> <span class="pre">=</span> <span class="pre">0.015</span></code> (QEPH), shear factor 5/6,
 <code class="docutils literal notranslate"><span class="pre">Isolid</span></code> 1, <code class="docutils literal notranslate"><span class="pre">Iframe</span></code> 1, <code class="docutils literal notranslate"><span class="pre">h</span></code> 0.1, <code class="docutils literal notranslate"><span class="pre">qa</span></code> 1.1, <code class="docutils literal notranslate"><span class="pre">qb</span></code> 0.05. <code class="docutils literal notranslate"><span class="pre">N</span> <span class="pre">=</span> <span class="pre">0</span></code> (global
 integration) is replaced by <code class="docutils literal notranslate"><span class="pre">n0_points</span></code> points. <code class="docutils literal notranslate"><span class="pre">/SHFRA/V4</span></code> selects the <code class="docutils literal notranslate"><span class="pre">'v4'</span></code> frame of
-the 4-node shells. Thickness: element card, else <code class="docutils literal notranslate"><span class="pre">/PART</span></code> <code class="docutils literal notranslate"><span class="pre">Thick</span></code>, else the property.
+the 4-node shells. Thickness: element card, else the property.
+<code class="docutils literal notranslate"><span class="pre">Thick</span></code> of <code class="docutils literal notranslate"><span class="pre">/PART</span></code> is a virtual thickness (Reference Guide, <code class="docutils literal notranslate"><span class="pre">/PART</span></code>): it replaces that of the property in
+the gap of the interfaces and in the default search distance of <code class="docutils literal notranslate"><span class="pre">/INTER/TYPE2</span></code>, where the element card gives
+none; mass, section and contact stiffness (<code class="docutils literal notranslate"><span class="pre">E</span> <span class="pre">t</span></code>) do not see it. On beams, trusses and springs it takes the
+place of <code class="docutils literal notranslate"><span class="pre">sqrt(S)</span></code> in the gap (springs: <code class="docutils literal notranslate"><span class="pre">/INTER/TYPE11</span></code> only).
 Materials: <code class="docutils literal notranslate"><span class="pre">/MAT/ELAST</span></code> (<code class="docutils literal notranslate"><span class="pre">LAW1</span></code>) and <code class="docutils literal notranslate"><span class="pre">/MAT/PLAS_JOHNS</span></code> (<code class="docutils literal notranslate"><span class="pre">LAW2</span></code>, both <code class="docutils literal notranslate"><span class="pre">Iflag</span></code>
 forms, rate term, <code class="docutils literal notranslate"><span class="pre">EPS_p_max</span></code> erosion) through
 <a class="reference internal" href="crashproof.explicit.plane_stress.html#module-crashproof.explicit.plane_stress" title="crashproof.explicit.plane_stress"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.plane_stress</span></code></a> (shells) and <a class="reference internal" href="crashproof.explicit.solid_materials.html#module-crashproof.explicit.solid_materials" title="crashproof.explicit.solid_materials"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.solid_materials</span></code></a>

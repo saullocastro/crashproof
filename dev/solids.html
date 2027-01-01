@@ -1092,11 +1092,207 @@ and damping the critical step of a square quasi-isotropic element is 10 % shorte
 the damaged time step of plies.</p>
 <p><strong>The standard step of layered shells is not a bound of the element either.</strong> For one elongated unidirectional <code class="docutils literal notranslate"><span class="pre">Shell4</span></code> it is up to 1.18 times the critical step of the element alone (whole stiffness and damping,
 25 random shapes). The factor 0.9 of the solver and the neighbours of the element cover part of it.</p>
-<p><strong>A bound of the whole mesh</strong> would gain more. Abaqus/Explicit starts with element estimates and changes to a global estimate of the largest frequency
-of the model, from the current dilatational wave speed, once that is accurate enough and worth its cost; it is not used, among others, with material damping, dashpots, thick
-shells or adaptive meshing (Abaqus 2021, Analysis Guide, <em>Explicit dynamic analysis</em>). The same section has an improved element length, on by default, for solids and plane-stress elements. What a global estimate could
-still bring here is the ratio of the increments in <a class="reference internal" href="performance.html#performance-cpu-abaqus"><span class="std std-ref">CPU against Abaqus/Explicit</span></a>. It is not built: a power iteration approaches the largest frequency from below, so it needs a margin, and a new contact raises the
-frequency within one increment.</p>
+<p>The step of the whole mesh gains more: <a class="reference internal" href="#global-time-step"><span class="std std-ref">Increment from the assembled mesh</span></a>.</p>
+</section>
+<section id="increment-from-the-assembled-mesh">
+<span id="global-time-step"></span><h2>Increment from the assembled mesh<a class="headerlink" href="#increment-from-the-assembled-mesh" title="Link to this heading">#</a></h2>
+<p>The neighbours of an element hinder the shape in which it would vibrate fastest, so the largest frequency of a mesh is lower than that of its worst element. For a block of
+equal cubes the assembled mesh allows 1.36 times the increment of one element alone, and 1.76 times with one thin layer in it. The option <a class="reference internal" href="_autosummary/crashproof.explicit.global_step.html#module-crashproof.explicit.global_step" title="crashproof.explicit.global_step"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.global_step</span></code></a>,
+off by default, takes this increment for <code class="docutils literal notranslate"><span class="pre">Hex8R</span></code>, <code class="docutils literal notranslate"><span class="pre">Tet4</span></code>, <code class="docutils literal notranslate"><span class="pre">Tet10M</span></code> and <code class="docutils literal notranslate"><span class="pre">Penta6</span></code> with elastic or Johnson-Cook J2 points, also with a failure model:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.global_step</span><span class="w"> </span><span class="kn">import</span> <span class="n">set_global_step</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">model_from_abaqus</span><span class="p">(</span><span class="s1">'drop.inp'</span><span class="p">)</span>
+<span class="n">set_global_step</span><span class="p">(</span><span class="n">model</span><span class="p">)</span>               <span class="c1"># before the blocks are compiled and the solver is made</span>
+<span class="n">solver</span> <span class="o">=</span> <span class="n">CrashSolver</span><span class="p">(</span><span class="n">model</span><span class="p">)</span>
+<span class="n">solver</span><span class="o">.</span><span class="n">run</span><span class="p">()</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solver</span><span class="o">.</span><span class="n">global_step</span><span class="o">.</span><span class="n">estimates</span><span class="p">,</span> <span class="s1">'estimates with'</span><span class="p">,</span> <span class="n">solver</span><span class="o">.</span><span class="n">global_step</span><span class="o">.</span><span class="n">products</span><span class="p">,</span> <span class="s1">'products'</span><span class="p">)</span>
+</pre></div>
+</div>
+<p><strong>How it works.</strong> Every 200 increments, and earlier when the mesh has deformed enough, a Lanczos iteration finds the largest eigenvalue of
+<span class="math notranslate nohighlight">\(\boldsymbol M^{-1}\boldsymbol A(\Delta t)\)</span>, in which <span class="math notranslate nohighlight">\(\boldsymbol A\)</span> holds the elastic stiffness, the bulk viscosity and the hourglass control at the increment itself. It takes 15 to 30 products
+with the matrix, which the compiled blocks apply without assembling it. Between two estimates a bound of the growth, evaluated every 10 increments, shortens the increment.
+<a class="reference internal" href="_autosummary/crashproof.explicit.global_step.html#crashproof.explicit.global_step.GlobalStep" title="crashproof.explicit.global_step.GlobalStep"><code class="xref py py-class docutils literal notranslate"><span class="pre">GlobalStep</span></code></a> has the equations and what is proved and what is not.</p>
+<p><strong>What it must not miss.</strong></p>
+<ul class="simple">
+<li><p><em>Plastic flow and damage</em> soften the material: the elastic constants are the upper bound. The stiffer compressed state of the logarithmic pressure law is followed.</p></li>
+<li><p><em>Deleted elements</em> leave their mass at the nodes, and the frequency falls.</p></li>
+<li><p><em>Contacts</em> add their stiffness before they touch. Without that a cube falling on a block gained 15 % of its energy at the first touch, now 3 to 4 %, as with element steps.</p></li>
+<li><p><em>Cohesive elements, fasteners and springs without mass</em> add their stiffness. With the smaller one of the two steps instead, two blocks joined by a stiff layer gained a thousand times their energy.</p></li>
+<li><p><em>Shells and other blocks with mass</em> keep their element steps, and the smallest step counts. In a model of thin shells and coarse solids the option gains nothing.</p></li>
+</ul>
+<p><strong>What is left to the safety factor</strong> (<code class="docutils literal notranslate"><span class="pre">dt_factor</span></code>, 0.9 by default; keep it): the estimate itself, which approaches the eigenvalue from below. A margin of 2 % covers the largest error of 940 random starts, 1.8 %. Also the stress
+part of the tangent stiffness and the springs of penalty ties, as for the element steps.</p>
+<p>The option is refused with the nodal time step, with mass scaling to an increment, in batches and in decomposed runs. The device-time mode of CUDA is off with it. Its sums depend in the last digit on the number of
+threads, so two runs agree to the bit only with the same number.</p>
+<p>Abaqus/Explicit does the same by default: it starts with element estimates and changes to a global estimate of the largest frequency, from the current dilatational wave speed, once that is accurate
+enough; it is not used, among others, with material damping, dashpots, thick shells or adaptive meshing (Abaqus 2021, Analysis Guide, <em>Explicit dynamic analysis</em>).</p>
+</section>
+<section id="what-a-solid-element-costs">
+<span id="solid-speed"></span><h2>What a solid element costs<a class="headerlink" href="#what-a-solid-element-costs" title="Link to this heading">#</a></h2>
+<p>Nanoseconds per element for one whole increment, before and after every solid went into the vector loops. Blocks of 46,656 bricks, or about as many other cells (7,986 ten-node
+tetrahedra), stretched by their ends. Two Xeon Gold 5218, double precision, medians of three repetitions on free cores of one socket; most of them within 3 % before
+and within 10 % after, when the node had more load. <code class="docutils literal notranslate"><span class="pre">verif/crash/solid_speed/features.py</span></code> repeats the table for these and 20 more combinations.</p>
+<div class="pst-scrollable-table-container"><table class="table" id="id1">
+<caption><span class="caption-text">1 thread, before / after</span><a class="headerlink" href="#id1" title="Link to this table">#</a></caption>
+<colgroup>
+<col style="width: 28.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Element</p></th>
+<th class="head"><p>elastic</p></th>
+<th class="head"><p>Johnson-Cook</p></th>
+<th class="head"><p>tabulated hardening</p></th>
+<th class="head"><p>Johnson-Cook with failure</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Hex8R</span></code>, Abaqus settings (C3D8R)</p></td>
+<td><p>448 / 329</p></td>
+<td><p>557 / 409</p></td>
+<td><p>2158 / 388</p></td>
+<td><p>2470 / 525</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Hex8R</span></code>, Radioss Isolid 24</p></td>
+<td><p>1418 / 341</p></td>
+<td><p>1808 / 406</p></td>
+<td><p>1633 / 404</p></td>
+<td><p>1928 / 552</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Tet4</span></code></p></td>
+<td><p>103 / 87</p></td>
+<td><p>199 / 148</p></td>
+<td><p>380 / 129</p></td>
+<td><p>667 / 371</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Tet10M</span></code></p></td>
+<td><p>759 / 757</p></td>
+<td><p>1189 / 1040</p></td>
+<td><p>3906 / 912</p></td>
+<td><p>5309 / 1686</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Penta6</span></code></p></td>
+<td><p>1813 / 493</p></td>
+<td><p>3236 / 769</p></td>
+<td><p>2162 / 631</p></td>
+<td><p>–</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">TShell8</span></code>, 3 points</p></td>
+<td><p>2986 / 426</p></td>
+<td><p>3753 / 541</p></td>
+<td><p>3205 / 495</p></td>
+<td><p>–</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="pst-scrollable-table-container"><table class="table" id="id2">
+<caption><span class="caption-text">8 threads, before / after</span><a class="headerlink" href="#id2" title="Link to this table">#</a></caption>
+<colgroup>
+<col style="width: 28.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+<col style="width: 18.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Element</p></th>
+<th class="head"><p>elastic</p></th>
+<th class="head"><p>Johnson-Cook</p></th>
+<th class="head"><p>tabulated hardening</p></th>
+<th class="head"><p>Johnson-Cook with failure</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Hex8R</span></code>, Abaqus settings (C3D8R)</p></td>
+<td><p>68 / 49</p></td>
+<td><p>82 / 59</p></td>
+<td><p>312 / 56</p></td>
+<td><p>356 / 88</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Hex8R</span></code>, Radioss Isolid 24</p></td>
+<td><p>208 / 51</p></td>
+<td><p>260 / 60</p></td>
+<td><p>237 / 58</p></td>
+<td><p>276 / 91</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Tet4</span></code></p></td>
+<td><p>20 / 15</p></td>
+<td><p>32 / 23</p></td>
+<td><p>52 / 21</p></td>
+<td><p>92 / 52</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Tet10M</span></code></p></td>
+<td><p>130 / 134</p></td>
+<td><p>174 / 164</p></td>
+<td><p>518 / 154</p></td>
+<td><p>659 / 245</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Penta6</span></code></p></td>
+<td><p>252 / 68</p></td>
+<td><p>436 / 114</p></td>
+<td><p>301 / 98</p></td>
+<td><p>–</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">TShell8</span></code>, 3 points</p></td>
+<td><p>423 / 66</p></td>
+<td><p>520 / 90</p></td>
+<td><p>456 / 81</p></td>
+<td><p>–</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Whole runs of four decks of <code class="docutils literal notranslate"><span class="pre">verif/crash/cpu_abaqus</span></code> (elastic bricks; plastic bricks, tetrahedra and ten-node tetrahedra), 8 threads, seconds, medians of three with a spread of up to 14 %. The internal energies agree to 1e-5 or better in the plastic decks, and to 3e-3 in the elastic one, which vibrates:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 24.0%" />
+<col style="width: 19.0%" />
+<col style="width: 19.0%" />
+<col style="width: 19.0%" />
+<col style="width: 19.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Deck</p></th>
+<th class="head"><p>before</p></th>
+<th class="head"><p>after</p></th>
+<th class="head"><p>with <code class="docutils literal notranslate"><span class="pre">set_step_bound</span></code></p></th>
+<th class="head"><p>with <code class="docutils literal notranslate"><span class="pre">set_global_step</span></code></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">hex_el</span></code></p></td>
+<td><p>4.15</p></td>
+<td><p>2.32</p></td>
+<td><p>2.68</p></td>
+<td><p>1.91</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">hex_pl</span></code></p></td>
+<td><p>8.32</p></td>
+<td><p>5.01</p></td>
+<td><p>5.17</p></td>
+<td><p>3.75</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tet_pl</span></code></p></td>
+<td><p>2.86</p></td>
+<td><p>1.79</p></td>
+<td><p>1.78</p></td>
+<td><p>1.31</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tet10_pl</span></code></p></td>
+<td><p>4.21</p></td>
+<td><p>3.36</p></td>
+<td><p>2.39</p></td>
+<td><p>1.66</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Three things made the solids slow. Settings and materials outside the vector loops cost up to seven times as much. The time step built the geometry of the element a second time. And after some of the vector loops
+the upper halves of the registers stayed in use, which slowed the code that follows them, up to five times.</p>
 </section>
 </section>
 
@@ -1152,6 +1348,8 @@ frequency within one increment.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#tetrahedra-and-wedges">Tetrahedra and wedges</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#references">References</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#closer-bound-of-the-time-step">Closer bound of the time step</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#increment-from-the-assembled-mesh">Increment from the assembled mesh</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#what-a-solid-element-costs">What a solid element costs</a></li>
 </ul>
   </nav></div>
 

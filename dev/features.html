@@ -1300,9 +1300,9 @@ beam, tabulated hardening.</p>
 <td><p>not mapped</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">*COUPLING</span></code> + <code class="docutils literal notranslate"><span class="pre">*DISTRIBUTING</span></code></p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.rbe.html#crashproof.explicit.rbe.RBE3" title="crashproof.explicit.rbe.RBE3"><code class="xref py py-class docutils literal notranslate"><span class="pre">RBE3</span></code></a></p></td>
-<td><p>no</p></td>
-<td><p>yes, repeated</p></td>
-<td><p>Constraints; <code class="docutils literal notranslate"><span class="pre">test_rbe</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>yes, repeated; compiled version not run on CUDA</p></td>
+<td><p>Constraints; <code class="docutils literal notranslate"><span class="pre">test_rbe</span></code>, <code class="docutils literal notranslate"><span class="pre">test_fused_rbe3</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>Tied interface</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/INTER/TYPE2</span></code></p></td>
@@ -1320,7 +1320,15 @@ beam, tabulated hardening.</p>
 <td><p>yes, repeated</p></td>
 <td><p>Constraints; <code class="docutils literal notranslate"><span class="pre">test_tied_rupture</span></code>, <code class="docutils literal notranslate"><span class="pre">test_radioss_type2</span></code>, <code class="docutils literal notranslate"><span class="pre">test_fused_joint</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>Mesh-independent fasteners</p></td>
+<tr class="row-odd"><td><p>Connectors between two nodes</p></td>
+<td><p>–</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">CONN3D2</span></code> with <code class="docutils literal notranslate"><span class="pre">CARTESIAN</span></code>, <code class="docutils literal notranslate"><span class="pre">CARDAN</span></code>, <code class="docutils literal notranslate"><span class="pre">ROTATION</span></code></p></td>
+<td><p><a class="reference internal" href="_autosummary/crashproof.explicit.connector.html#crashproof.explicit.connector.Connectors" title="crashproof.explicit.connector.Connectors"><code class="xref py py-class docutils literal notranslate"><span class="pre">Connectors</span></code></a></p></td>
+<td><p>yes</p></td>
+<td><p>yes, not run on CUDA</p></td>
+<td><p>Constraints; <code class="docutils literal notranslate"><span class="pre">test_connector</span></code>, <code class="docutils literal notranslate"><span class="pre">test_connector_step</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Mesh-independent fasteners</p></td>
 <td><p>–</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">*FASTENER</span></code>, <code class="docutils literal notranslate"><span class="pre">*CONNECTOR</span> <span class="pre">BEHAVIOR</span></code></p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.fastener.html#crashproof.explicit.fastener.Fasteners" title="crashproof.explicit.fastener.Fasteners"><code class="xref py py-class docutils literal notranslate"><span class="pre">Fasteners</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.fastener.html#crashproof.explicit.fastener.FastenerLaw" title="crashproof.explicit.fastener.FastenerLaw"><code class="xref py py-class docutils literal notranslate"><span class="pre">FastenerLaw</span></code></a></p></td>
@@ -1328,7 +1336,7 @@ beam, tabulated hardening.</p>
 <td><p>yes, repeated</p></td>
 <td><p>Constraints; <code class="docutils literal notranslate"><span class="pre">test_fastener</span></code>, <code class="docutils literal notranslate"><span class="pre">test_fastener_reader</span></code>, <code class="docutils literal notranslate"><span class="pre">test_fused_joint</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>Bolt pretension</p></td>
+<tr class="row-odd"><td><p>Bolt pretension</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/PRELOAD</span></code>, <code class="docutils literal notranslate"><span class="pre">/PRELOAD/AXIAL</span></code></p></td>
 <td><p>refused, with the routes</p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.pretension.html#crashproof.explicit.pretension.PretensionSection" title="crashproof.explicit.pretension.PretensionSection"><code class="xref py py-class docutils literal notranslate"><span class="pre">PretensionSection</span></code></a></p></td>
@@ -1336,7 +1344,7 @@ beam, tabulated hardening.</p>
 <td><p>yes, repeated</p></td>
 <td><p>Constraints; <code class="docutils literal notranslate"><span class="pre">test_pretension</span></code>, <code class="docutils literal notranslate"><span class="pre">test_fused_joint</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>Rigid walls: plane, cylinder, sphere, parallelogram</p></td>
+<tr class="row-even"><td><p>Rigid walls: plane, cylinder, sphere, parallelogram</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/RWALL</span></code></p></td>
 <td><p>–</p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.rwall.html#crashproof.explicit.rwall.RigidWallPlane" title="crashproof.explicit.rwall.RigidWallPlane"><code class="xref py py-class docutils literal notranslate"><span class="pre">RigidWallPlane</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.rwall_shapes.html#crashproof.explicit.rwall_shapes.RigidWallCylinder" title="crashproof.explicit.rwall_shapes.RigidWallCylinder"><code class="xref py py-class docutils literal notranslate"><span class="pre">RigidWallCylinder</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.rwall_shapes.html#crashproof.explicit.rwall_shapes.RigidWallSphere" title="crashproof.explicit.rwall_shapes.RigidWallSphere"><code class="xref py py-class docutils literal notranslate"><span class="pre">RigidWallSphere</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.rwall_shapes.html#crashproof.explicit.rwall_shapes.RigidWallParallelogram" title="crashproof.explicit.rwall_shapes.RigidWallParallelogram"><code class="xref py py-class docutils literal notranslate"><span class="pre">RigidWallParallelogram</span></code></a></p></td>
@@ -1344,7 +1352,7 @@ beam, tabulated hardening.</p>
 <td><p>yes, repeated</p></td>
 <td><p>Constraints; <code class="docutils literal notranslate"><span class="pre">test_rwall</span></code>, <code class="docutils literal notranslate"><span class="pre">test_rwall_shapes</span></code>, <code class="docutils literal notranslate"><span class="pre">test_device_loads</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>Penalty contact, node to surface and self-contact</p></td>
+<tr class="row-odd"><td><p>Penalty contact, node to surface and self-contact</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/INTER/TYPE7</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">*CONTACT</span> <span class="pre">PAIR</span></code></p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.contact.html#crashproof.explicit.contact.Type7" title="crashproof.explicit.contact.Type7"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type7</span></code></a></p></td>
@@ -1352,7 +1360,7 @@ beam, tabulated hardening.</p>
 <td><p>yes</p></td>
 <td><p>Constraints; <code class="docutils literal notranslate"><span class="pre">test_contact</span></code>, <code class="docutils literal notranslate"><span class="pre">test_fused_contact7</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>Penalty contact, stiffness-based, with edges</p></td>
+<tr class="row-even"><td><p>Penalty contact, stiffness-based, with edges</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/INTER/TYPE25</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">*CONTACT</span></code></p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.contact.html#crashproof.explicit.contact.Type25" title="crashproof.explicit.contact.Type25"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type25</span></code></a></p></td>
@@ -1360,7 +1368,7 @@ beam, tabulated hardening.</p>
 <td><p>yes</p></td>
 <td><p>Constraints; <code class="docutils literal notranslate"><span class="pre">test_contact</span></code>, <code class="docutils literal notranslate"><span class="pre">test_fused_contact</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>Edge-to-edge contact</p></td>
+<tr class="row-odd"><td><p>Edge-to-edge contact</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/INTER/TYPE11</span></code></p></td>
 <td><p>–</p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.contact_extra.html#crashproof.explicit.contact_extra.Type11" title="crashproof.explicit.contact_extra.Type11"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type11</span></code></a></p></td>
@@ -1368,7 +1376,7 @@ beam, tabulated hardening.</p>
 <td><p>yes</p></td>
 <td><p>Constraints; <code class="docutils literal notranslate"><span class="pre">test_contact_extra</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>Node to surface with offset</p></td>
+<tr class="row-even"><td><p>Node to surface with offset</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/INTER/TYPE24</span></code></p></td>
 <td><p>–</p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.contact_extra.html#crashproof.explicit.contact_extra.Type24" title="crashproof.explicit.contact_extra.Type24"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type24</span></code></a></p></td>
@@ -1376,7 +1384,7 @@ beam, tabulated hardening.</p>
 <td><p>yes</p></td>
 <td><p>Constraints; <code class="docutils literal notranslate"><span class="pre">test_contact_extra</span></code>, <code class="docutils literal notranslate"><span class="pre">test_fused_contact7</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>Cohesive contact</p></td>
+<tr class="row-odd"><td><p>Cohesive contact</p></td>
 <td><p>–</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">*COHESIVE</span> <span class="pre">BEHAVIOR</span></code></p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.cohesive_contact.html#crashproof.explicit.cohesive_contact.CohesiveContact" title="crashproof.explicit.cohesive_contact.CohesiveContact"><code class="xref py py-class docutils literal notranslate"><span class="pre">CohesiveContact</span></code></a></p></td>
@@ -1595,7 +1603,15 @@ beam, tabulated hardening.</p>
 <td><p>yes, with contacts refused</p></td>
 <td><p>eigenvalues of single elements and small meshes; <code class="docutils literal notranslate"><span class="pre">test_step_bound</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>Transverse shear stiffness of a layered shell from its plies</p></td>
+<tr class="row-odd"><td><p>Increment from the assembled mesh of the solids (<a class="reference internal" href="solids.html#global-time-step"><span class="std std-ref">Increment from the assembled mesh</span></a>)</p></td>
+<td><p>–</p></td>
+<td><p>the global estimator, on by default there</p></td>
+<td><p><a class="reference internal" href="_autosummary/crashproof.explicit.global_step.html#crashproof.explicit.global_step.set_global_step" title="crashproof.explicit.global_step.set_global_step"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_global_step()</span></code></a></p></td>
+<td><p>yes on the CPU; with CUDA in torch (not run yet)</p></td>
+<td><p>no</p></td>
+<td><p>eigenvalues of meshes, crushed blocks, contact; <code class="docutils literal notranslate"><span class="pre">test_global_step</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Transverse shear stiffness of a layered shell from its plies</p></td>
 <td><p>–</p></td>
 <td><p>composite shell sections, <code class="docutils literal notranslate"><span class="pre">*TRANSVERSE</span> <span class="pre">SHEAR</span> <span class="pre">STIFFNESS</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">shear_factor='section'</span></code>; <a class="reference internal" href="_autosummary/crashproof.explicit.section_shear.html#module-crashproof.explicit.section_shear" title="crashproof.explicit.section_shear"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.section_shear</span></code></a></p></td>
@@ -1603,7 +1619,7 @@ beam, tabulated hardening.</p>
 <td><p>yes</p></td>
 <td><p>sandwich beam with shear; <code class="docutils literal notranslate"><span class="pre">test_section_shear</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>Delamination and core shear in the strength assessment</p></td>
+<tr class="row-odd"><td><p>Delamination and core shear in the strength assessment</p></td>
 <td><p>–</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">TSHR13</span></code>, <code class="docutils literal notranslate"><span class="pre">TSHR23</span></code> (stresses)</p></td>
 <td><p>rules <code class="docutils literal notranslate"><span class="pre">'interlaminar'</span></code>, <code class="docutils literal notranslate"><span class="pre">'core_shear'</span></code>; <a class="reference internal" href="_autosummary/crashproof.explicit.interlaminar.html#crashproof.explicit.interlaminar.TransverseShear" title="crashproof.explicit.interlaminar.TransverseShear"><code class="xref py py-class docutils literal notranslate"><span class="pre">TransverseShear</span></code></a></p></td>
@@ -1611,7 +1627,7 @@ beam, tabulated hardening.</p>
 <td><p>no (refused)</p></td>
 <td><p>Pagano (1969); <code class="docutils literal notranslate"><span class="pre">test_interlaminar</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>Quasi-static assessment</p></td>
+<tr class="row-even"><td><p>Quasi-static assessment</p></td>
 <td><p>–</p></td>
 <td><p>–</p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.quasi_static.html#crashproof.explicit.quasi_static.QuasiStatic" title="crashproof.explicit.quasi_static.QuasiStatic"><code class="xref py py-class docutils literal notranslate"><span class="pre">QuasiStatic</span></code></a></p></td>
@@ -1619,7 +1635,7 @@ beam, tabulated hardening.</p>
 <td><p>no (refused)</p></td>
 <td><p>Design checks; <code class="docutils literal notranslate"><span class="pre">test_quasi_static</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>Natural frequencies of the current state</p></td>
+<tr class="row-odd"><td><p>Natural frequencies of the current state</p></td>
 <td><p>–</p></td>
 <td><p>–</p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.modes.html#crashproof.explicit.modes.lowest_modes" title="crashproof.explicit.modes.lowest_modes"><code class="xref py py-func docutils literal notranslate"><span class="pre">lowest_modes()</span></code></a></p></td>
@@ -1627,7 +1643,7 @@ beam, tabulated hardening.</p>
 <td><p>no (refused)</p></td>
 <td><p>Design checks; <code class="docutils literal notranslate"><span class="pre">test_modes</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>Design study: designs, execution, tables, effects, surfaces, Pareto front (<a class="reference internal" href="design_studies.html"><span class="doc">Design studies</span></a>)</p></td>
+<tr class="row-even"><td><p>Design study: designs, execution, tables, effects, surfaces, Pareto front (<a class="reference internal" href="design_studies.html"><span class="doc">Design studies</span></a>)</p></td>
 <td><p>placeholders</p></td>
 <td><p>placeholders</p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.study.driver.html#crashproof.study.driver.Study" title="crashproof.study.driver.Study"><code class="xref py py-class docutils literal notranslate"><span class="pre">Study</span></code></a></p></td>
@@ -1635,7 +1651,7 @@ beam, tabulated hardening.</p>
 <td><p>no; one design per process</p></td>
 <td><p>Closed forms; <code class="docutils literal notranslate"><span class="pre">test_study</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>Batch of several models with one time increment, or each with its own (<a class="reference internal" href="batching.html"><span class="doc">Batching</span></a>)</p></td>
+<tr class="row-odd"><td><p>Batch of several models with one time increment, or each with its own (<a class="reference internal" href="batching.html"><span class="doc">Batching</span></a>)</p></td>
 <td><p>–</p></td>
 <td><p>–</p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.batch_models.html#crashproof.explicit.batch_models.BatchSolver" title="crashproof.explicit.batch_models.BatchSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">BatchSolver</span></code></a></p></td>
@@ -1643,7 +1659,7 @@ beam, tabulated hardening.</p>
 <td><p>no</p></td>
 <td><p>Own runs; <code class="docutils literal notranslate"><span class="pre">test_batch_models</span></code>, <code class="docutils literal notranslate"><span class="pre">test_batch_device</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>VTK files</p></td>
+<tr class="row-even"><td><p>VTK files</p></td>
 <td><p>–</p></td>
 <td><p>–</p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.vtk_out.html#crashproof.explicit.vtk_out.VTKWriter" title="crashproof.explicit.vtk_out.VTKWriter"><code class="xref py py-class docutils literal notranslate"><span class="pre">VTKWriter</span></code></a></p></td>

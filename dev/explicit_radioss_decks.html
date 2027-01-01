@@ -934,6 +934,10 @@ listed, a sensor on a load, a moving skew, a time window of an imposed
 motion. With <code class="docutils literal notranslate"><span class="pre">strict=False</span></code> they are reported as warnings and listed in
 <code class="docutils literal notranslate"><span class="pre">model.radioss.unsupported</span></code>; the run is then a different model, and the
 list says how.</p>
+<p>The thickness of a shell is that of its element card, else that of the property. <code class="docutils literal notranslate"><span class="pre">Thick</span></code> of
+<code class="docutils literal notranslate"><span class="pre">/PART</span></code> is a <em>virtual</em> thickness: by the Reference Guide it counts for the gap of the interfaces
+only, so a part can touch as if it were thicker or thinner without a change of its mass, its
+section or its contact stiffness. A note in <code class="docutils literal notranslate"><span class="pre">model.radioss.notes</span></code> names each part that has one.</p>
 <p>Flags left at 0 in a deck take the value of <code class="docutils literal notranslate"><span class="pre">/DEF_SHELL</span></code> or
 <code class="docutils literal notranslate"><span class="pre">/DEF_SOLID</span></code>, else the default that the OpenRadioss starter of the
 verification release prints for them (e.g. <code class="docutils literal notranslate"><span class="pre">Ishell</span> <span class="pre">1</span></code>, <code class="docutils literal notranslate"><span class="pre">Ish3n</span> <span class="pre">2</span></code>,

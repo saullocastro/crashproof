@@ -279,8 +279,8 @@ Shell elements
       - the lists of the grid search of the GPU, pair for pair
     * - vector loops of ``Hex8R`` and of the points of ``Shell4``, ``ShellQEPH``, ``Shell3``; damaged plies
       - distorted blocks that flow, 60 increments, five settings of ``Hex8R``, three hardening laws with 3 and 9 points, 13 plies with Hashin and Puck damage through all modes; each instruction set and the
-        loop for one element (``tests/test_vector_loops.py``); against torch ``test_fused_solid.py``, ``test_fused_shell.py``, ``test_fused_shell3.py``
-      - the same bits for SSE2, AVX2 and AVX-512; plies: also those of the scalar loop; else 1e-10 or less from the loop for one element after 60 increments; 1e-12 or less from torch in the cases
+        loop for one element, and 25 ``Shell4`` in three orders, some of them deleted (``tests/test_vector_loops.py``); against torch ``test_fused_solid.py``, ``test_fused_shell.py``, ``test_fused_shell3.py``
+      - the same bits for SSE2, AVX2 and AVX-512, and for a ``Shell4`` whatever elements are beside it; plies: also those of the scalar loop; else 1e-10 or less from the loop for one element after 60 increments; 1e-12 or less from torch in the cases
         of one element
     * - elements without extent, and indices of large blocks
       - deleted solids pressed to a plane, a line or a point, and a run in which a layer erodes and is pressed flat (``tests/test_flat_deleted_elements.py``); removed trusses, beams and springs whose
@@ -1191,6 +1191,24 @@ Constraints, walls, loads and contact
         (``tests/test_tied.py``, ``tests/test_rbe.py``)
       - momentum ``F t`` and ``u = F t^2 / 2M`` to 1e-11 (before 2026-12-24 the first half step
         left these forces out)
+    * - virtual thickness ``Thick`` of ``/PART``
+      - deck with a plate of 1.5 mm and ``Thick`` 0.5: shells, their gap in ``/INTER/TYPE7``, ``TYPE25`` and ``/LINE/SURF``
+        (``tests/test_radioss_part_thick.py``)
+      - nodal masses, thickness and contact stiffness equal to the bit to those without it, gap from 0.5; meaning after the Reference
+        Guide, ``/PART``, not compared with a run of OpenRadioss
+    * - chained ties in the nodal time step
+      - three plates tied by hand in a chain, stiff springs on the upper one, five kinds of ties
+        (``tests/test_nodal_dt.py``)
+      - all stiffness arrives at nodes with a mass, to 1e-12; the largest stable increment is 1.09 to 2.5 times the rule, by bisection (before: increment zero)
+    * - largest increment of ``*DYNAMIC, EXPLICIT``
+      - seven strips and a bar, fourth entry 3e-7 s, with ``SCALE FACTOR`` 1 and 0.5; Abaqus/Explicit 2021
+        (``tests/test_abaqus_mass_increment.py``)
+      - 5000 increments of 3e-7 s in both programs; with the factor 0.5 the bound is not scaled (Abaqus takes 2.969e-7 s, half its stable increment)
+    * - ``*NONSTRUCTURAL MASS``
+      - six cantilevers (S4, S4R, S3R, C3D8R) with the three units, both distributions and two definitions on one set, from an initial velocity;
+        Abaqus/Explicit 2021 (``tests/test_abaqus_mass_increment.py`` checks the masses)
+      - total mass 1.97176e-5 t in both; tip deflection of the S4 within 1e-4 of its largest value, S3R 0.6 %, S4R 1.5 to 3.9 %, where the same
+        strips without the mass differ by 3.2 to 4.2 %. The single layer of C3D8R in bending differs by as much with as without it, so it checks the mass only
     * - chained ties
       - secondary node tied to a segment whose nodes are tied themselves, both orders of the ties,
         torch and compiled; Abaqus ``*TIE`` and OpenRadioss ``/INTER/TYPE2`` decks; free edge as no
@@ -1293,6 +1311,32 @@ Constraints, walls, loads and contact
         energy to failure 0.0 %; mesh A vs B within 1.3 % as in Abaqus. Hat: first failure at
         the same displacement, last +0.8 %, peak reaction +4.7 %, energy −3.1 % (Shell4 vs S4R
         in the plastic hat walls)
+    * - compiled couplings (:class:`~crashproof.explicit.fused_rbe3.FusedRBE3`)
+      - two couplings that share nodes, with skewed weights, reference nodes with and without mass and rotary inertia, free rotations, prescribed
+        independent nodes, damping, a tie on both kinds of nodes, an RBE2 between them, against the torch class; default and device-time mode on the CPU
+        (``tests/test_fused_rbe3.py``)
+      - 60 increments: motion, reactions, energies, `A` and the forces within 1e-10 of the largest value; device-time mode within 1e-12; 1 and 3
+        threads and a restart bit for bit. Not run on CUDA
+    * - time step of connectors and springs on couplings
+      - compiled bound against torch for ends on couplings, an RBE2, a rigid body, point masses and prescribed nodes; ``Spring4`` and ``Spring13``
+        without mass on a coupling against the closed form, alone, side by side with a dashpot and with a connector (``tests/test_connector_step.py``)
+      - bounds within 1e-9 over 80 increments; increment of the spring within 1e-3 below the critical one, where it was 45 times the critical one
+        before and the energy grew without limit
+    * - drop test of a fuselage section, 170 000 ``S4`` shells, 30 seats on connectors and distributing couplings (``verif/crash/flying_v``)
+      - the first 3.4 ms after the contact with the ground, against Abaqus/Explicit 2021 in double precision on the same deck: energies, contact impulse, velocities of seats, their bases and
+        nodes of the floor (rms over the time, in parts of the largest change); the lists of tied nodes
+      - internal energy 0.2 %, of frames, skin and floor beams 0.3 %; impulse 2 to 3 %; seats 0.04 %, floor 0.7 %, bases 2.0 % (9.5 % without ``coupling_added_mass``); five of six lists the same, one
+        with 10 nodes of 670 too many
+    * - connectors between two nodes (:class:`~crashproof.explicit.connector.Connectors`)
+      - ``CARTESIAN``, ``CARDAN``, ``ROTATION``, damping, oblique axes, turning first node, nodes at one place and apart, against
+        Abaqus/Explicit 2021 (21 two-node cases, ``verif/crash/connectors/two_node``) and closed formulas (``tests/test_connector.py``)
+      - increment 2.5e-5 s: elastic cases within 1.4e-5 of the peak displacement and 7e-6 of the peak angular velocity; damped cases within
+        1e-3, falling with the increment; energy balance 2e-7; compiled equal to torch to 1e-15
+    * -
+      - 100 kg on a connector on a distributing coupling of an 8 mm plate that falls on a rigid ground at 3 m/s, against Abaqus/Explicit 2021
+        (S4R, general contact; same directory)
+      - vertical acceleration of the mass: peak +0.1 %, rms difference 0.5 % of the peak; kinetic energy 0.3 %, internal energy 1.2 %, external work 0.08 %; the
+        sideways motion differs by 7 % because the plate slides 0.16 mm farther on the ground. Balance 8e-4 in both codes
     * - bolt pretension (:class:`~crashproof.explicit.pretension.PretensionSection`)
       - beam, solid (surface cut) and fastener sections: preload, lock, adjust mode,
         locked section carrying added load, energy balance ``ALLIE = ALLWK``
@@ -2212,6 +2256,34 @@ viscosity and hourglass control, `\nu` = 0, 0.3 and 0.49:
     * - 25 quasi-isotropic elements each of ``Shell3``, ``Shell4``, ``Shell4FI``
       - at most 1
       - yes
+
+Increment from the assembled mesh (:ref:`global-time-step`; ``tests/test_global_step.py``), with bulk viscosity and hourglass control:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 46 24 30
+
+    * - Check
+      - Allowed
+      - Found
+    * - Increment over the critical one of the matrices taken from the forces: 20 meshes of 8 to 48 elements, equal cells and one thin layer
+      - 0.9 to 1 (nodal pressure 0.75 to 1)
+      - 0.91 to 0.99 (0.79); the worst element alone 0.52 to 0.84
+    * - The same after displacements of 0.3, 1 and 3 % of the cells, without a new estimate
+      - at most 1
+      - yes
+    * - Largest eigenvalue at every 7th increment of seven crushed blocks (plastic flow, elastic, erosion)
+      - at most 1
+      - 0.98 to 0.99
+    * - Internal energy of these blocks against element steps; energy balance
+      - 5e-3; 3e-3
+      - 2.0e-3; 1.7e-3 (both with erosion, else 3e-4 and 1e-4), with 32 to 59 % fewer increments
+    * - Cube on a block, contact: largest error of the energy, element steps and assembled mesh
+      - twice that of element steps
+      - 2.9e-2 and 3.1e-2, with 29 % fewer increments
+    * - Two blocks joined by a stiff layer without mass, kinetic energy after 800 increments at 0.99 of the step
+      - 1.5 of the first
+      - 0.6
 
 Linear bulk viscosity of the shells (:ref:`shell-bulk-viscosity`; ``tests/test_shell_viscosity.py``, ``verif/crash/shell_viscosity``), Abaqus/Explicit 2021 in double precision:
 

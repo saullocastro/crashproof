@@ -356,9 +356,9 @@ Constraints, walls and contact
       - not mapped
       - ``*COUPLING`` + ``*DISTRIBUTING``
       - :class:`~crashproof.explicit.rbe.RBE3`
-      - no
-      - yes, repeated
-      - Constraints; ``test_rbe``
+      - yes
+      - yes, repeated; compiled version not run on CUDA
+      - Constraints; ``test_rbe``, ``test_fused_rbe3``
     * - Tied interface
       - ``/INTER/TYPE2``
       - ``*TIE``
@@ -373,6 +373,13 @@ Constraints, walls and contact
       - yes
       - yes, repeated
       - Constraints; ``test_tied_rupture``, ``test_radioss_type2``, ``test_fused_joint``
+    * - Connectors between two nodes
+      - --
+      - ``CONN3D2`` with ``CARTESIAN``, ``CARDAN``, ``ROTATION``
+      - :class:`~crashproof.explicit.connector.Connectors`
+      - yes
+      - yes, not run on CUDA
+      - Constraints; ``test_connector``, ``test_connector_step``
     * - Mesh-independent fasteners
       - --
       - ``*FASTENER``, ``*CONNECTOR BEHAVIOR``
@@ -606,6 +613,13 @@ Loads, mass scaling, state and output
       - yes (CUDA not run yet)
       - yes, with contacts refused
       - eigenvalues of single elements and small meshes; ``test_step_bound``
+    * - Increment from the assembled mesh of the solids (:ref:`global-time-step`)
+      - --
+      - the global estimator, on by default there
+      - :func:`~crashproof.explicit.global_step.set_global_step`
+      - yes on the CPU; with CUDA in torch (not run yet)
+      - no
+      - eigenvalues of meshes, crushed blocks, contact; ``test_global_step``
     * - Transverse shear stiffness of a layered shell from its plies
       - --
       - composite shell sections, ``*TRANSVERSE SHEAR STIFFNESS``

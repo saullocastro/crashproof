@@ -864,6 +864,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tie_groups.html">crashproof.explicit.tie_groups</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.connector.html">crashproof.explicit.connector</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall_shapes.html">crashproof.explicit.rwall_shapes</a></li>
@@ -888,6 +889,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe3.html">crashproof.explicit.fused_rbe3</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
 </ul>
 <ul class="nav bd-sidenav">
@@ -906,6 +908,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.global_step.html">crashproof.explicit.global_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1129,7 +1132,8 @@ increment grows more than <code class="docutils literal notranslate"><span class
 that would start at <code class="docutils literal notranslate"><span class="pre">T</span></code> raises <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code> at the next check. Requires: compiled
 element blocks (shells, solids), compiled TYPE7, TYPE24 and TYPE25 contacts active over the whole run or switched by a sensor
 (<a class="reference internal" href="crashproof.explicit.sensors.html#crashproof.explicit.sensors.GatedContact" title="crashproof.explicit.sensors.GatedContact"><code class="xref py py-class docutils literal notranslate"><span class="pre">GatedContact</span></code></a>), compiled rigid bodies and
-tied interfaces (<a class="reference internal" href="crashproof.explicit.fused_tied.html#crashproof.explicit.fused_tied.FusedTiedType2" title="crashproof.explicit.fused_tied.FusedTiedType2"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedTiedType2</span></code></a>), hooks in <code class="docutils literal notranslate"><span class="pre">model.walls</span></code> with an evaluation on the
+tied interfaces (<a class="reference internal" href="crashproof.explicit.fused_tied.html#crashproof.explicit.fused_tied.FusedTiedType2" title="crashproof.explicit.fused_tied.FusedTiedType2"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedTiedType2</span></code></a>) and couplings
+(<a class="reference internal" href="crashproof.explicit.fused_rbe3.html#crashproof.explicit.fused_rbe3.FusedRBE3" title="crashproof.explicit.fused_rbe3.FusedRBE3"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedRBE3</span></code></a>), hooks in <code class="docutils literal notranslate"><span class="pre">model.walls</span></code> with an evaluation on the
 device (rigid walls, damping, pretension: <a class="reference internal" href="crashproof.explicit.device_loads.html#crashproof.explicit.device_loads.hook_why_not" title="crashproof.explicit.device_loads.hook_why_not"><code class="xref py py-func docutils literal notranslate"><span class="pre">hook_why_not()</span></code></a>), and no selective mass scaling.
 Concentrated loads, follower pressure, gravity and prescribed motions need amplitudes that can be evaluated on the device:
 all kinds of <a class="reference internal" href="crashproof.explicit.model.html#crashproof.explicit.model.Amplitude" title="crashproof.explicit.model.Amplitude"><code class="xref py py-class docutils literal notranslate"><span class="pre">Amplitude</span></code></a>, also switched by a sensor
@@ -1265,6 +1269,12 @@ increment from the value without them. Sets and returns <a class="reference inte
 <dt><strong>dt</strong><span class="classifier">float, optional</span></dt><dd><p>Increment, in s. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: that of <a class="reference internal" href="#crashproof.explicit.solver.CrashSolver.next_dt" title="crashproof.explicit.solver.CrashSolver.next_dt"><code class="xref py py-meth docutils literal notranslate"><span class="pre">next_dt()</span></code></a>, shortened to end at <code class="docutils literal notranslate"><span class="pre">model.T</span></code>. With contacts whose stiffness follows
 the increment (<code class="docutils literal notranslate"><span class="pre">follows_dt</span></code>) <a class="reference internal" href="#crashproof.explicit.solver.CrashSolver.next_dt" title="crashproof.explicit.solver.CrashSolver.next_dt"><code class="xref py py-meth docutils literal notranslate"><span class="pre">next_dt()</span></code></a> is evaluated for a given one too, unless the caller has done it: the stiffness
 belongs to the increment that the model would take, not to one that was cut.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>RuntimeError</dt><dd><p>If the increment of the model is zero or not a number before the end time; the message names the element, node or contact.</p>
 </dd>
 </dl>
 </dd>

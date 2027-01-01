@@ -891,7 +891,7 @@ solver is created:</p>
 </pre></div>
 </div>
 <p>What is not covered stays in torch, and the two kinds work in one model. The
-following have no compiled version: quadratic beams, kinematic joints, RBE2 and RBE3, <code class="docutils literal notranslate"><span class="pre">Type11</span></code> contacts, rigid walls, pressure loads and selective mass scaling. The compiled code is always
+following have no compiled version: quadratic beams, kinematic joints, RBE2, <code class="docutils literal notranslate"><span class="pre">Type11</span></code> contacts, rigid walls, pressure loads and selective mass scaling. The compiled code is always
 in double precision. <a class="reference internal" href="performance.html#performance-compiled-inventory"><span class="std std-ref">What is compiled</span></a> has the same coverage as
 tables of blocks and materials, next to the timings.</p>
 <section id="compiled-contacts">
@@ -1266,14 +1266,20 @@ motions and adds the energies of the nodes in five compiled loops in place of so
 same bit for bit. <code class="docutils literal notranslate"><span class="pre">ALLKE</span></code> and <code class="docutils literal notranslate"><span class="pre">ALLWK</span></code> are added in fixed blocks of 1,024 nodes: they do not depend on the number of threads and
 differ from the torch sums by round-off. The energies of the elements and contacts are added when somebody reads them.
 <code class="docutils literal notranslate"><span class="pre">solver.compiled_step</span> <span class="pre">=</span> <span class="pre">False</span></code> keeps the torch operations.</p></li>
-<li><p><strong>Hexahedra</strong> (<code class="docutils literal notranslate"><span class="pre">csrc/fex_solid_v.h</span></code>). <a class="reference internal" href="_autosummary/crashproof.explicit.hex8r.html#crashproof.explicit.hex8r.Hex8R" title="crashproof.explicit.hex8r.Hex8R"><code class="xref py py-class docutils literal notranslate"><span class="pre">Hex8R</span></code></a> with <code class="docutils literal notranslate"><span class="pre">gradient='fb'</span></code> and elastic or Johnson-Cook J2 points,
-without failure model and heating, takes 2, 4 or 8 elements at a time. The mean gradients come from the closed form of their
-integrals (Flanagan and Belytschko 1981), the exact values that the torch reference gets from 2 x 2 x 2 points. Other settings run one element at a time.</p></li>
-<li><p><strong>Tetrahedra</strong> (<code class="docutils literal notranslate"><span class="pre">csrc/fex_solid_pt_v.h</span></code>). <a class="reference internal" href="_autosummary/crashproof.explicit.tetpenta.html#crashproof.explicit.tetpenta.Tet4" title="crashproof.explicit.tetpenta.Tet4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet4</span></code></a> with both pressures and <a class="reference internal" href="_autosummary/crashproof.explicit.tetpenta.html#crashproof.explicit.tetpenta.Tet10M" title="crashproof.explicit.tetpenta.Tet10M"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet10M</span></code></a>, for the same
-materials. The gradient vectors of <code class="docutils literal notranslate"><span class="pre">Tet10M</span></code> stay in the two factors of its projection, so that the sums over the nodes run once for each of the four functions
-of the projection. The time step is written with the forces, as for the hexahedra.</p></li>
+<li><p><strong>Hexahedra</strong> (<code class="docutils literal notranslate"><span class="pre">csrc/fex_solid_v.h</span></code>). <a class="reference internal" href="_autosummary/crashproof.explicit.hex8r.html#crashproof.explicit.hex8r.Hex8R" title="crashproof.explicit.hex8r.Hex8R"><code class="xref py py-class docutils literal notranslate"><span class="pre">Hex8R</span></code></a> with every setting takes 2, 4 or 8 elements at a time. Its sums over the eight nodes become sums over seven modes (the node signs of the
+hexahedron), for which the gradients, the hourglass vectors and the forces have few terms. The mean gradients are the closed form of their
+integrals (Flanagan and Belytschko 1981), the exact values that the torch reference gets from 2 x 2 x 2 points. The rotation of the corotational update
+is iterated until a step moves it by less than 1e-9; the error is squared in each step, so it is then below round-off.</p></li>
+<li><p><strong>Tetrahedra and wedges</strong> (<code class="docutils literal notranslate"><span class="pre">csrc/fex_solid_pt_v.h</span></code>). <a class="reference internal" href="_autosummary/crashproof.explicit.tetpenta.html#crashproof.explicit.tetpenta.Tet4" title="crashproof.explicit.tetpenta.Tet4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet4</span></code></a> with both pressures, <a class="reference internal" href="_autosummary/crashproof.explicit.tetpenta.html#crashproof.explicit.tetpenta.Tet10M" title="crashproof.explicit.tetpenta.Tet10M"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet10M</span></code></a> and
+<a class="reference internal" href="_autosummary/crashproof.explicit.tetpenta.html#crashproof.explicit.tetpenta.Penta6" title="crashproof.explicit.tetpenta.Penta6"><code class="xref py py-class docutils literal notranslate"><span class="pre">Penta6</span></code></a>. The gradient vectors of <code class="docutils literal notranslate"><span class="pre">Tet10M</span></code> stay in the two factors of its projection, so that the sums over the nodes run once for each of the four functions
+of the projection.</p></li>
+<li><p><strong>Solid-shells</strong> (<code class="docutils literal notranslate"><span class="pre">csrc/fex_solid_tsh_v.h</span></code>). <a class="reference internal" href="_autosummary/crashproof.explicit.tshell.html#crashproof.explicit.tshell.TShell8" title="crashproof.explicit.tshell.TShell8"><code class="xref py py-class docutils literal notranslate"><span class="pre">TShell8</span></code></a> with its points over the thickness.</p></li>
+<li><p><strong>Materials of the solids.</strong> Elastic and J2 points with Johnson-Cook or tabulated hardening are vectors, also under failure criteria, whose own formulas run point by point. Foams, honeycombs, hyperelastic and
+viscoelastic points run one by one between the vector parts of the element. All solids write their time step with the forces. Times: <a class="reference internal" href="solids.html#solid-speed"><span class="std std-ref">What a solid element costs</span></a>.</p></li>
+<li><p><strong>Increment from the assembled mesh</strong> (<code class="docutils literal notranslate"><span class="pre">csrc/fex_global_step_v.h</span></code>). The products and the growth bound of <a class="reference internal" href="solids.html#global-time-step"><span class="std std-ref">Increment from the assembled mesh</span></a>.</p></li>
 <li><p><strong>Points of shells</strong> (<code class="docutils literal notranslate"><span class="pre">csrc/fex_shell_pts.h</span></code>). <code class="docutils literal notranslate"><span class="pre">Shell4</span></code>, <code class="docutils literal notranslate"><span class="pre">ShellQEPH</span></code> and <code class="docutils literal notranslate"><span class="pre">Shell3</span></code> with Johnson-Cook J2 plasticity update the points of
-an element together, with the return of the compiled <code class="docutils literal notranslate"><span class="pre">Shell4FI</span></code>. Their geometry and hourglass control stay as they are.</p></li>
+an element together, with the return of the compiled <code class="docutils literal notranslate"><span class="pre">Shell4FI</span></code>. Their geometry and hourglass control stay as they are. <code class="docutils literal notranslate"><span class="pre">Shell4</span></code> hands over the points of eight
+consecutive elements at once: five points of one element would leave three of eight lanes empty. An element has the same bits whatever elements are beside it.</p></li>
 <li><p><strong>Damaged plies</strong> (same file). The plies of a layered section with <a class="reference internal" href="_autosummary/crashproof.explicit.ply_damage.html#crashproof.explicit.ply_damage.PlyDamage" title="crashproof.explicit.ply_damage.PlyDamage"><code class="xref py py-class docutils literal notranslate"><span class="pre">PlyDamage</span></code></a> (Hashin or Puck) go through
 their law together, bit for bit as one after the other. The law has some forty divisions, which take as long in a vector as one by one, so modes that have
 not started are left out. The other ply materials run one ply at a time.</p></li>
@@ -1637,6 +1643,56 @@ force, displacement and stiffness of the last increment, so few tensors
 are rebound. The compiled tie
 (<a class="reference internal" href="_autosummary/crashproof.explicit.fused_tied.html#crashproof.explicit.fused_tied.FusedTiedType2" title="crashproof.explicit.fused_tied.FusedTiedType2"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedTiedType2</span></code></a>) halves the time of
 the compiled model with torch ties and makes the device-time mode possible.</p>
+<p id="compiled-couplings"><strong>Couplings (RBE3).</strong> <a class="reference internal" href="_autosummary/crashproof.explicit.fused_rigid.html#crashproof.explicit.fused_rigid.fuse_rigid" title="crashproof.explicit.fused_rigid.fuse_rigid"><code class="xref py py-func docutils literal notranslate"><span class="pre">fuse_rigid()</span></code></a> also switches the interpolation elements to
+<a class="reference internal" href="_autosummary/crashproof.explicit.fused_rbe3.html#crashproof.explicit.fused_rbe3.FusedRBE3" title="crashproof.explicit.fused_rbe3.FusedRBE3"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedRBE3</span></code></a> (<code class="docutils literal notranslate"><span class="pre">csrc/fex_rbe3.h</span></code>, in the rigid-body extension). All couplings that follow each other in
+<code class="docutils literal notranslate"><span class="pre">model.rigid</span></code> are one call: matrices and forces per coupling, accelerations per independent node, fit per coupling. Couplings may share
+nodes. The torch class multiplies 6x6 matrices for each node; the loops write the 3x3 blocks out. The results agree to round-off, since the
+sums run in another order. No update needs the host, so that models with couplings run in the device-time mode.</p>
+<div class="pst-scrollable-table-container"><table class="table" id="id2">
+<caption><span class="caption-text">30 seats on a plate of 170 000 S4 shells, CPU, ms per increment (<code class="docutils literal notranslate"><span class="pre">verif/crash/connectors/seats/bench.py</span></code>)</span><a class="headerlink" href="#id2" title="Link to this table">#</a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Part</p></th>
+<th class="head"><p>torch, 1 thread</p></th>
+<th class="head"><p>compiled, 1 thread</p></th>
+<th class="head"><p>torch, 4 threads</p></th>
+<th class="head"><p>compiled, 4 threads</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Couplings</p></td>
+<td><p>348.8</p></td>
+<td><p>1.4</p></td>
+<td><p>155.3</p></td>
+<td><p>0.49</p></td>
+</tr>
+<tr class="row-odd"><td><p>Time step of the connectors</p></td>
+<td><p>37.3</p></td>
+<td><p>1.2</p></td>
+<td><p>14.5</p></td>
+<td><p>0.47</p></td>
+</tr>
+<tr class="row-even"><td><p>Forces of the connectors</p></td>
+<td><p>1.3</p></td>
+<td><p>0.03</p></td>
+<td><p>1.2</p></td>
+<td><p>0.05</p></td>
+</tr>
+<tr class="row-odd"><td><p>Shells</p></td>
+<td><p>114.5</p></td>
+<td><p>115.1</p></td>
+<td><p>32.4</p></td>
+<td><p>29.8</p></td>
+</tr>
+<tr class="row-even"><td><p>Share of the seats in the increment</p></td>
+<td><p>71 %</p></td>
+<td><p>1.9 %</p></td>
+<td><p>82 %</p></td>
+<td><p>2.8 %</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>A seat is a mass of 100 kg on a connector whose first node is held by a coupling of 200 to 400 shell nodes.</p>
 </section>
 <section id="compiled-line-blocks">
 <span id="explicit-compiled-lines"></span><h2>Compiled line blocks<a class="headerlink" href="#compiled-line-blocks" title="Link to this heading">#</a></h2>
@@ -1695,8 +1751,8 @@ of threads, and a restarted run equals the uninterrupted one bit for bit.</p>
 <p><strong>Times</strong> per increment on four CPU threads (hpc12, node shared with other jobs), of the whole solver
 and, in brackets, of the line block alone (<code class="docutils literal notranslate"><span class="pre">verif/crash/fused/time_lines.py</span></code>). The device-time
 column keeps the time increment as a tensor, here also on the CPU.</p>
-<div class="pst-scrollable-table-container"><table class="table" id="id2">
-<caption><span class="caption-text">Frame of 10,080 beams or springs, or 11,244 trusses</span><a class="headerlink" href="#id2" title="Link to this table">#</a></caption>
+<div class="pst-scrollable-table-container"><table class="table" id="id3">
+<caption><span class="caption-text">Frame of 10,080 beams or springs, or 11,244 trusses</span><a class="headerlink" href="#id3" title="Link to this table">#</a></caption>
 <colgroup>
 <col style="width: 36.0%" />
 <col style="width: 22.0%" />
@@ -1759,8 +1815,8 @@ column keeps the time increment as a tensor, here also on the CPU.</p>
 </tbody>
 </table>
 </div>
-<div class="pst-scrollable-table-container"><table class="table" id="id3">
-<caption><span class="caption-text">Tube of 9,000 compiled shells with compiled contact and spot welds</span><a class="headerlink" href="#id3" title="Link to this table">#</a></caption>
+<div class="pst-scrollable-table-container"><table class="table" id="id4">
+<caption><span class="caption-text">Tube of 9,000 compiled shells with compiled contact and spot welds</span><a class="headerlink" href="#id4" title="Link to this table">#</a></caption>
 <colgroup>
 <col style="width: 36.0%" />
 <col style="width: 22.0%" />
@@ -1819,8 +1875,8 @@ block costs 0.05 ms for 34 welds.</p>
 <p><strong>On the GPU</strong> (one MIG slice 1g.10gb of an A100, whole solver, one run each,
 <code class="docutils literal notranslate"><span class="pre">verif/crash/fused/lines_gpu_2316583.txt</span></code>) all 200 tests of <code class="docutils literal notranslate"><span class="pre">tests/test_fused_line.py</span></code> pass, those in
 device-time mode and with CUDA graphs included.</p>
-<div class="pst-scrollable-table-container"><table class="table" id="id4">
-<caption><span class="caption-text">Frame of 10,080 beams or springs, or 11,244 trusses, on a MIG slice</span><a class="headerlink" href="#id4" title="Link to this table">#</a></caption>
+<div class="pst-scrollable-table-container"><table class="table" id="id5">
+<caption><span class="caption-text">Frame of 10,080 beams or springs, or 11,244 trusses, on a MIG slice</span><a class="headerlink" href="#id5" title="Link to this table">#</a></caption>
 <colgroup>
 <col style="width: 32.0%" />
 <col style="width: 17.0%" />
@@ -1876,8 +1932,8 @@ device-time mode and with CUDA graphs included.</p>
 </tbody>
 </table>
 </div>
-<div class="pst-scrollable-table-container"><table class="table" id="id5">
-<caption><span class="caption-text">Tube of 9,000 compiled shells with compiled contact and spot welds, on a MIG slice</span><a class="headerlink" href="#id5" title="Link to this table">#</a></caption>
+<div class="pst-scrollable-table-container"><table class="table" id="id6">
+<caption><span class="caption-text">Tube of 9,000 compiled shells with compiled contact and spot welds, on a MIG slice</span><a class="headerlink" href="#id6" title="Link to this table">#</a></caption>
 <colgroup>
 <col style="width: 32.0%" />
 <col style="width: 17.0%" />
@@ -1940,7 +1996,7 @@ mode and CUDA graphs, which one torch block would rule out, save another 1.1 ms.
 <span id="explicit-compiled-joints"></span><h2>Compiled joints<a class="headerlink" href="#compiled-joints" title="Link to this heading">#</a></h2>
 <p>One spot weld or fastener in torch keeps the whole model out of the device-time mode and of CUDA graphs.
 A cohesive interface between two layers does the same.
-<a class="reference internal" href="_autosummary/crashproof.explicit.fused_joint.html#module-crashproof.explicit.fused_joint" title="crashproof.explicit.fused_joint"><code class="xref py py-mod docutils literal notranslate"><span class="pre">fused_joint</span></code></a> (<code class="docutils literal notranslate"><span class="pre">csrc/fex_joint.h</span></code>, <code class="docutils literal notranslate"><span class="pre">csrc/fex_cohcon.h</span></code>) compiles the joints between surfaces;
+<a class="reference internal" href="_autosummary/crashproof.explicit.fused_joint.html#module-crashproof.explicit.fused_joint" title="crashproof.explicit.fused_joint"><code class="xref py py-mod docutils literal notranslate"><span class="pre">fused_joint</span></code></a> (<code class="docutils literal notranslate"><span class="pre">csrc/fex_joint.h</span></code>, <code class="docutils literal notranslate"><span class="pre">csrc/fex_cohcon.h</span></code>, <code class="docutils literal notranslate"><span class="pre">csrc/fex_connector.h</span></code>) compiles the joints between surfaces;
 <a class="reference internal" href="_autosummary/crashproof.explicit.fused_shell.html#crashproof.explicit.fused_shell.fuse_model" title="crashproof.explicit.fused_shell.fuse_model"><code class="xref py py-func docutils literal notranslate"><span class="pre">fuse_model()</span></code></a> switches them with the line blocks.</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <colgroup>
@@ -1963,17 +2019,24 @@ A cohesive interface between two layers does the same.
 <td><p>all options of <code class="docutils literal notranslate"><span class="pre">FastenerLaw</span></code>, several layers, pretension of a <a class="reference internal" href="_autosummary/crashproof.explicit.pretension.html#crashproof.explicit.pretension.FastenerCut" title="crashproof.explicit.pretension.FastenerCut"><code class="xref py py-class docutils literal notranslate"><span class="pre">FastenerCut</span></code></a></p></td>
 <td><p>a subclass of <code class="docutils literal notranslate"><span class="pre">FastenerLaw</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Spring4</span></code>, <code class="docutils literal notranslate"><span class="pre">Spring13</span></code> without mass (<code class="docutils literal notranslate"><span class="pre">SPRINGA</span></code>, <code class="docutils literal notranslate"><span class="pre">DASHPOTA</span></code>)</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Connectors</span></code> (<code class="docutils literal notranslate"><span class="pre">CONN3D2</span></code> outside <code class="docutils literal notranslate"><span class="pre">*FASTENER</span></code>)</p></td>
+<td><p>all rotational parts, damping, the time step for every kind of end</p></td>
+<td><p>–</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Spring4</span></code>, <code class="docutils literal notranslate"><span class="pre">Spring13</span></code> without mass (<code class="docutils literal notranslate"><span class="pre">SPRINGA</span></code>, <code class="docutils literal notranslate"><span class="pre">DASHPOTA</span></code>)</p></td>
 <td><p>all laws</p></td>
 <td><p>–</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">CohesiveContact</span></code> (<code class="docutils literal notranslate"><span class="pre">*COHESIVE</span> <span class="pre">BEHAVIOR</span></code>)</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">CohesiveContact</span></code> (<code class="docutils literal notranslate"><span class="pre">*COHESIVE</span> <span class="pre">BEHAVIOR</span></code>)</p></td>
 <td><p>all options: every <code class="docutils literal notranslate"><span class="pre">offset</span></code>, <code class="docutils literal notranslate"><span class="pre">frame_terms</span></code>, <code class="docutils literal notranslate"><span class="pre">combine_dt</span></code>; the coupled <code class="docutils literal notranslate"><span class="pre">Type7</span></code>, given or automatic</p></td>
 <td><p>another law than <code class="docutils literal notranslate"><span class="pre">BilinearTractionSeparation</span></code>; a coupled <code class="docutils literal notranslate"><span class="pre">Type24</span></code> or <code class="docutils literal notranslate"><span class="pre">Type25</span></code></p></td>
 </tr>
 </tbody>
 </table>
 </div>
+<p><strong>Time step of the connectors.</strong> Four passes (<code class="docutils literal notranslate"><span class="pre">csrc/fex_conn_dt.h</span></code>): the compliance of the reference node of each coupling that carries a
+connector, the bounds of each connector, their sums at the nodes that carry them, and, after the elements, the steps from the largest sum.
+The bound is that of <a class="reference internal" href="_autosummary/crashproof.explicit.connector.html#crashproof.explicit.connector.Connectors" title="crashproof.explicit.connector.Connectors"><code class="xref py py-class docutils literal notranslate"><span class="pre">Connectors</span></code></a>. The bounds of the elements at the nodes of the joints are taken in the same extension.</p>
 <p><strong>Loops.</strong> A tie is one loop over the secondary nodes. A fastener takes two: over its couplings (rotation, centre and inertia of
 each cloud of nodes), then over the connectors, which distribute their force and moment to the clouds. Each joint writes its
 nodal forces into rows of its own, and a last loop over the nodes adds them in the order of the torch block. A cohesive interface

@@ -1026,6 +1026,10 @@ graphs when everything else is compiled. Only the interface output sums
 order. A tie with <code class="docutils literal notranslate"><span class="pre">rupture</span></code> stays in torch (the reason is reported by
 <a class="reference internal" href="_autosummary/crashproof.explicit.fused_tied.html#crashproof.explicit.fused_tied.why_not" title="crashproof.explicit.fused_tied.why_not"><code class="xref py py-func docutils literal notranslate"><span class="pre">why_not()</span></code></a> and by
 <code class="docutils literal notranslate"><span class="pre">CrashSolver.device_time_support</span></code>) and keeps the model in the default mode.</p>
+<p>An RBE3 also has a compiled version, <a class="reference internal" href="_autosummary/crashproof.explicit.fused_rbe3.html#crashproof.explicit.fused_rbe3.FusedRBE3" title="crashproof.explicit.fused_rbe3.FusedRBE3"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedRBE3</span></code></a>, switched on by the same function; all couplings of
+a model are one call (<a class="reference internal" href="compiled_blocks.html#compiled-couplings"><span class="std std-ref">compiled couplings</span></a>). Its reference node has no mass of its own: a connector or a
+spring without mass that stands on it is carried by the independent nodes, and takes its time step from their masses
+(<a class="reference internal" href="_autosummary/crashproof.explicit.spring.html#crashproof.explicit.spring.massless_dt" title="crashproof.explicit.spring.massless_dt"><code class="xref py py-func docutils literal notranslate"><span class="pre">massless_dt()</span></code></a>).</p>
 <p>These objects use the interface of the rigid bodies, so they need no change
 of the solver; a node may belong to only one of them (the OpenRadioss
 hierarchy of constraints is not reproduced and is reported as an error), and

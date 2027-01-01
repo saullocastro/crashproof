@@ -864,6 +864,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tie_groups.html">crashproof.explicit.tie_groups</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.connector.html">crashproof.explicit.connector</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall_shapes.html">crashproof.explicit.rwall_shapes</a></li>
@@ -888,6 +889,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe3.html">crashproof.explicit.fused_rbe3</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
 </ul>
 <ul class="nav bd-sidenav">
@@ -906,6 +908,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.global_step.html">crashproof.explicit.global_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1460,6 +1463,12 @@ system), as for the massless connectors of <a class="reference internal" href="c
 nodes, of the sums of <span class="math notranslate nohighlight">\(k\)</span> and <span class="math notranslate nohighlight">\(c\)</span> of all the massless springs at the node, so that springs
 and dashpots on the same nodes (Abaqus <code class="docutils literal notranslate"><span class="pre">SPRINGA</span></code> and <code class="docutils literal notranslate"><span class="pre">DASHPOTA</span></code> side by side) give the
 step of the combined element.</p>
+<p>The reference node of a coupling (<a class="reference internal" href="crashproof.explicit.rbe.html#crashproof.explicit.rbe.RBE3" title="crashproof.explicit.rbe.RBE3"><code class="xref py py-class docutils literal notranslate"><span class="pre">RBE3</span></code></a>) has no mass either, but it is not a support: its
+independent nodes carry the spring. For a spring with such an end the blocks replace <span class="math notranslate nohighlight">\(1/m_I\)</span> by the largest row sum of the absolute
+compliance of the reference node (<a class="reference internal" href="crashproof.explicit.rbe.html#crashproof.explicit.rbe.CouplingCompliance" title="crashproof.explicit.rbe.CouplingCompliance"><code class="xref py py-class docutils literal notranslate"><span class="pre">CouplingCompliance</span></code></a>; for <a class="reference internal" href="#crashproof.explicit.spring.Spring13" title="crashproof.explicit.spring.Spring13"><code class="xref py py-class docutils literal notranslate"><span class="pre">Spring13</span></code></a> that of the
+rotations with <span class="math notranslate nohighlight">\(k_r\)</span> is added), sum the products <span class="math notranslate nohighlight">\(k q\)</span> and <span class="math notranslate nohighlight">\(c q\)</span> of all massless springs at each node that carries them, add the
+bounds of the elements and other joints there, and take the largest sum, as
+<a class="reference internal" href="crashproof.explicit.connector.html#crashproof.explicit.connector.Connectors" title="crashproof.explicit.connector.Connectors"><code class="xref py py-class docutils literal notranslate"><span class="pre">Connectors</span></code></a> do.</p>
 </dd></dl>
 
 <dl class="py function">

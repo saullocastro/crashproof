@@ -864,6 +864,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">crashproof.explicit.tie_groups</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.connector.html">crashproof.explicit.connector</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall_shapes.html">crashproof.explicit.rwall_shapes</a></li>
@@ -888,6 +889,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe3.html">crashproof.explicit.fused_rbe3</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
 </ul>
 <ul class="nav bd-sidenav">
@@ -906,6 +908,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.global_step.html">crashproof.explicit.global_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1170,8 +1173,8 @@ candidates are searched, so it costs nothing between two searches.</p>
 </dd>
 <dt><strong>X</strong><span class="classifier">(nn, 3) array</span></dt><dd><p>Initial coordinates of all nodes.</p>
 </dd>
-<dt><strong>stiffness</strong><span class="classifier">callable, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">stiffness(tie)</span></code>: penalty stiffness of its nodes, force per length, for nodes tied more than once. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: such
-nodes raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
+<dt><strong>stiffness</strong><span class="classifier">callable, optional</span></dt><dd><p><code class="docutils literal notranslate"><span class="pre">stiffness(tie)</span></code>: penalty stiffness of its nodes, force per length, for nodes tied more than once and nodes that close a chain.
+Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: such nodes raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
 </dd>
 </dl>
 </dd>
@@ -1180,7 +1183,7 @@ nodes raise <code class="docutils literal notranslate"><span class="pre">ValueEr
 <dt><strong>ties</strong><span class="classifier">list of TiedType2</span></dt><dd><p>The given list if no two ties meet, else one interface for each level of the chains and kind of coupling, in the order that
 the solver needs.</p>
 </dd>
-<dt><strong>penalties</strong><span class="classifier">list of TiePenalty</span></dt><dd><p>Ties of nodes that an earlier tie of the list holds already.</p>
+<dt><strong>penalties</strong><span class="classifier">list of TiePenalty</span></dt><dd><p>Ties of nodes that an earlier tie of the list holds already, and of nodes that close a chain.</p>
 </dd>
 <dt><strong>links</strong><span class="classifier">list of (name, secondary, segments)</span></dt><dd><p>Nodes held by each given tie and their segments, those of the penalties included.</p>
 </dd>
@@ -1191,7 +1194,9 @@ the solver needs.</p>
 <p>Each tie is projected on its own main surface. A node keeps the first tie of the list that reaches it. With <span class="math notranslate nohighlight">\(L(j) = 0\)</span> for free
 nodes and <span class="math notranslate nohighlight">\(L(s) = 1 + \max_j L(j)\)</span> over the main nodes <span class="math notranslate nohighlight">\(j\)</span> of <span class="math notranslate nohighlight">\(s\)</span> with a weight, all nodes of one level form one interface: the
 highest level is the first in the list, so that its forces are at nodes of the next level when their turn comes (<code class="docutils literal notranslate"><span class="pre">chain</span></code> of
-<a class="reference internal" href="crashproof.explicit.tied.html#crashproof.explicit.tied.TiedType2" title="crashproof.explicit.tied.TiedType2"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedType2</span></code></a>). A closed chain has no level and raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
+<a class="reference internal" href="crashproof.explicit.tied.html#crashproof.explicit.tied.TiedType2" title="crashproof.explicit.tied.TiedType2"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedType2</span></code></a>). A closed chain (the skin tied to a spar, the spar to a frame, the frame to the skin) has no
+level: its nodes in the last tie of the list that takes part get penalties instead, until no closed chain is left. Without <code class="docutils literal notranslate"><span class="pre">stiffness</span></code> it
+raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
 <p>Interfaces that only have main nodes in common would give the same motion if they stayed apart; one interface needs no
 corrections for the moments and inertias of the others.</p>
 </dd></dl>

@@ -864,6 +864,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tie_groups.html">crashproof.explicit.tie_groups</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.connector.html">crashproof.explicit.connector</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall_shapes.html">crashproof.explicit.rwall_shapes</a></li>
@@ -888,6 +889,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe3.html">crashproof.explicit.fused_rbe3</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
 </ul>
 <ul class="nav bd-sidenav">
@@ -906,6 +908,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.global_step.html">crashproof.explicit.global_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1016,11 +1019,13 @@
 <p><a class="reference internal" href="#crashproof.explicit.fused_joint.FusedTiedType2Rupture" title="crashproof.explicit.fused_joint.FusedTiedType2Rupture"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedTiedType2Rupture</span></code></a> and <a class="reference internal" href="#crashproof.explicit.fused_joint.FusedFasteners" title="crashproof.explicit.fused_joint.FusedFasteners"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedFasteners</span></code></a> are
 <a class="reference internal" href="crashproof.explicit.tied_rupture.html#crashproof.explicit.tied_rupture.TiedType2Rupture" title="crashproof.explicit.tied_rupture.TiedType2Rupture"><code class="xref py py-class docutils literal notranslate"><span class="pre">TiedType2Rupture</span></code></a> (spot welds and glue with rupture) and
 <a class="reference internal" href="crashproof.explicit.fastener.html#crashproof.explicit.fastener.Fasteners" title="crashproof.explicit.fastener.Fasteners"><code class="xref py py-class docutils literal notranslate"><span class="pre">Fasteners</span></code></a> (point fasteners), <a class="reference internal" href="#crashproof.explicit.fused_joint.FusedCohesiveContact" title="crashproof.explicit.fused_joint.FusedCohesiveContact"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedCohesiveContact</span></code></a> is
-<a class="reference internal" href="crashproof.explicit.cohesive_contact.html#crashproof.explicit.cohesive_contact.CohesiveContact" title="crashproof.explicit.cohesive_contact.CohesiveContact"><code class="xref py py-class docutils literal notranslate"><span class="pre">CohesiveContact</span></code></a> (cohesive interface between two layers). Their <code class="docutils literal notranslate"><span class="pre">forces</span></code> and
+<a class="reference internal" href="crashproof.explicit.cohesive_contact.html#crashproof.explicit.cohesive_contact.CohesiveContact" title="crashproof.explicit.cohesive_contact.CohesiveContact"><code class="xref py py-class docutils literal notranslate"><span class="pre">CohesiveContact</span></code></a> (cohesive interface between two layers), <a class="reference internal" href="#crashproof.explicit.fused_joint.FusedConnectors" title="crashproof.explicit.fused_joint.FusedConnectors"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedConnectors</span></code></a> is
+<a class="reference internal" href="crashproof.explicit.connector.html#crashproof.explicit.connector.Connectors" title="crashproof.explicit.connector.Connectors"><code class="xref py py-class docutils literal notranslate"><span class="pre">Connectors</span></code></a> (springs and dashpots with axes, <code class="docutils literal notranslate"><span class="pre">csrc/fex_connector.h</span></code> and
+<code class="docutils literal notranslate"><span class="pre">csrc/fex_conn_dt.h</span></code>). Their <code class="docutils literal notranslate"><span class="pre">forces</span></code> and
 <code class="docutils literal notranslate"><span class="pre">stable_dt_current</span></code> run in the extension of the line blocks (<code class="docutils literal notranslate"><span class="pre">csrc/fex_joint.h</span></code>, <code class="docutils literal notranslate"><span class="pre">csrc/fex_cohcon.h</span></code>, one thread per joint,
 CPU with OpenMP or CUDA) instead of vectorised torch. <a class="reference internal" href="crashproof.explicit.fused_line.html#crashproof.explicit.fused_line.fuse_lines" title="crashproof.explicit.fused_line.fuse_lines"><code class="xref py py-func docutils literal notranslate"><span class="pre">fuse_lines()</span></code></a> switches the blocks of a model, together
 with the springs, also those without mass. The results equal those of the torch blocks to round-off.</p>
-<p>Supported (<a class="reference internal" href="#crashproof.explicit.fused_joint.why_not" title="crashproof.explicit.fused_joint.why_not"><code class="xref py py-func docutils literal notranslate"><span class="pre">why_not()</span></code></a> gives the reason when a block is not): every option of the three blocks, and the
+<p>Supported (<a class="reference internal" href="#crashproof.explicit.fused_joint.why_not" title="crashproof.explicit.fused_joint.why_not"><code class="xref py py-func docutils literal notranslate"><span class="pre">why_not()</span></code></a> gives the reason when a block is not): every option of the four blocks, and the
 pretension of a cut through a fastener (<a class="reference internal" href="crashproof.explicit.pretension.html#crashproof.explicit.pretension.FastenerCut" title="crashproof.explicit.pretension.FastenerCut"><code class="xref py py-class docutils literal notranslate"><span class="pre">FastenerCut</span></code></a>). Not supported:
 subclasses of <a class="reference internal" href="crashproof.explicit.fastener.html#crashproof.explicit.fastener.FastenerLaw" title="crashproof.explicit.fastener.FastenerLaw"><code class="xref py py-class docutils literal notranslate"><span class="pre">FastenerLaw</span></code></a>; traction-separation laws other than
 <a class="reference internal" href="crashproof.explicit.cohesive.html#crashproof.explicit.cohesive.BilinearTractionSeparation" title="crashproof.explicit.cohesive.BilinearTractionSeparation"><code class="xref py py-class docutils literal notranslate"><span class="pre">BilinearTractionSeparation</span></code></a>; other precisions than <code class="docutils literal notranslate"><span class="pre">float64</span></code>.</p>
@@ -1063,6 +1068,56 @@ increment, with the forces, so that the contacts coupled with the interface see 
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
 <dt>(ne,) tensor</dt><dd><p>Before the safety factor, in the time unit of the model; <code class="docutils literal notranslate"><span class="pre">inf</span></code> for released pairs.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_joint.FusedConnectors">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.fused_joint.</span></span><span class="sig-name descname"><span class="pre">FusedConnectors</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">conn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">k</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(0.0,</span> <span class="pre">0.0,</span> <span class="pre">0.0)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">c</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(0.0,</span> <span class="pre">0.0,</span> <span class="pre">0.0)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">kr</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(0.0,</span> <span class="pre">0.0,</span> <span class="pre">0.0)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cr</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(0.0,</span> <span class="pre">0.0,</span> <span class="pre">0.0)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rotation</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'none'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">axes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'connectors'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_joint.FusedConnectors" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">_FusedJoint</span></code>, <a class="reference internal" href="crashproof.explicit.connector.html#crashproof.explicit.connector.Connectors" title="crashproof.explicit.connector.Connectors"><code class="xref py py-class docutils literal notranslate"><span class="pre">Connectors</span></code></a></p>
+<p><a class="reference internal" href="crashproof.explicit.connector.html#crashproof.explicit.connector.Connectors" title="crashproof.explicit.connector.Connectors"><code class="xref py py-class docutils literal notranslate"><span class="pre">Connectors</span></code></a> with compiled forces and time steps</p>
+<p class="rubric">Notes</p>
+<p>Parameters, state and results are those of the torch block. The bound of the time step (<code class="docutils literal notranslate"><span class="pre">csrc/fex_conn_dt.h</span></code>) is the same one: the
+compliance of each coupling, the bounds of each connector, their sums at the nodes that carry them, and the steps.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_joint.FusedConnectors.joint_part">
+<span class="sig-name descname"><span class="pre">joint_part</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_joint.FusedConnectors.joint_part" title="Link to this definition">#</a></dt>
+<dd><p>As the torch block (<a class="reference internal" href="crashproof.explicit.connector.html#crashproof.explicit.connector.Connectors.joint_part" title="crashproof.explicit.connector.Connectors.joint_part"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Connectors.joint_part</span></code></a>), compiled</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver (reads <code class="docutils literal notranslate"><span class="pre">X0</span></code>, <code class="docutils literal notranslate"><span class="pre">u</span></code>, the nodal masses and inertias, and the constraints of the model).</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(nn,) tensor</dt><dd><p>Sum of the bounds of the connectors at each node, 1 / time^2. The same tensor in every call.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_joint.FusedConnectors.stable_dt_current">
+<span class="sig-name descname"><span class="pre">stable_dt_current</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_joint.FusedConnectors.stable_dt_current" title="Link to this definition">#</a></dt>
+<dd><p>As the torch block (<a class="reference internal" href="crashproof.explicit.connector.html#crashproof.explicit.connector.Connectors.stable_dt_current" title="crashproof.explicit.connector.Connectors.stable_dt_current"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Connectors.stable_dt_current</span></code></a>), compiled</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>(ne,) tensor</dt><dd><p>Before the safety factor, in the time unit of the model.</p>
 </dd>
 </dl>
 </dd>
@@ -1167,7 +1222,7 @@ increment, with the forces, so that the contacts coupled with the interface see 
 
 <dl class="py class">
 <dt class="sig sig-object py" id="crashproof.explicit.fused_joint.NodeBounds">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.fused_joint.</span></span><span class="sig-name descname"><span class="pre">NodeBounds</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">nodes</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">skip</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">clamp</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">names</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">('dt_conn',</span> <span class="pre">'c',</span> <span class="pre">'conn')</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_joint.NodeBounds" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.fused_joint.</span></span><span class="sig-name descname"><span class="pre">NodeBounds</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">nodes</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">skip</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">clamp</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">names</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">('dt_conn',</span> <span class="pre">'c',</span> <span class="pre">'conn')</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">compiled</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_joint.NodeBounds" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
 <p>Largest bound <span class="math notranslate nohighlight">\((2/\Delta t_e)^2\)</span> of the elements of other blocks at the nodes of a joint block</p>
 <dl class="field-list simple">
@@ -1183,6 +1238,8 @@ increment, with the forces, so that the contacts coupled with the interface see 
 Default <code class="docutils literal notranslate"><span class="pre">False</span></code>: leave it out.</p>
 </dd>
 <dt><strong>names</strong><span class="classifier">tuple of str, optional</span></dt><dd><p>Attributes of a block that may hold its connectivity, the first one that is set counts.</p>
+</dd>
+<dt><strong>compiled</strong><span class="classifier">bool, optional</span></dt><dd><p>Take the maxima in the extension of the line blocks; the same values. Default <code class="docutils literal notranslate"><span class="pre">False</span></code>: torch.</p>
 </dd>
 </dl>
 </dd>
@@ -1270,6 +1327,11 @@ those of the torch blocks bit for bit.</p>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_joint.FusedCohesiveContact"><code class="docutils literal notranslate"><span class="pre">FusedCohesiveContact</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_joint.FusedCohesiveContact.stable_dt_current"><code class="docutils literal notranslate"><span class="pre">FusedCohesiveContact.stable_dt_current()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_joint.FusedConnectors"><code class="docutils literal notranslate"><span class="pre">FusedConnectors</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_joint.FusedConnectors.joint_part"><code class="docutils literal notranslate"><span class="pre">FusedConnectors.joint_part()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_joint.FusedConnectors.stable_dt_current"><code class="docutils literal notranslate"><span class="pre">FusedConnectors.stable_dt_current()</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_joint.FusedFasteners"><code class="docutils literal notranslate"><span class="pre">FusedFasteners</span></code></a><ul class="nav section-nav flex-column">

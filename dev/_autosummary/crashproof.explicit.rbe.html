@@ -864,6 +864,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tied_rupture.html">crashproof.explicit.tied_rupture</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.tie_groups.html">crashproof.explicit.tie_groups</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fastener.html">crashproof.explicit.fastener</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.connector.html">crashproof.explicit.connector</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.pretension.html">crashproof.explicit.pretension</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall.html">crashproof.explicit.rwall</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.rwall_shapes.html">crashproof.explicit.rwall_shapes</a></li>
@@ -888,6 +889,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe3.html">crashproof.explicit.fused_rbe3</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
 </ul>
 <ul class="nav bd-sidenav">
@@ -906,6 +908,7 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.global_step.html">crashproof.explicit.global_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.quasi_static.html">crashproof.explicit.quasi_static</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.modes.html">crashproof.explicit.modes</a></li>
 </ul>
@@ -1036,6 +1039,39 @@ dependent nodes, belong to another element of this module (the OpenRadioss hiera
 <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> or <code class="docutils literal notranslate"><span class="pre">NotImplementedError</span></code>); they are not combined with selective mass scaling
 (<code class="docutils literal notranslate"><span class="pre">model.ams</span></code>, <code class="docutils literal notranslate"><span class="pre">NotImplementedError</span></code>).</p>
 </section>
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.rbe.CouplingCompliance">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.rbe.</span></span><span class="sig-name descname"><span class="pre">CouplingCompliance</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">couplings</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dev</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dtype</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rbe.CouplingCompliance" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Accelerations of the reference nodes of couplings for unit forces and moments there</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>couplings</strong><span class="classifier">list of RBE3</span></dt><dd><p>The couplings; one may be listed several times.</p>
+</dd>
+<dt><strong>dev</strong><span class="classifier">torch.device</span></dt><dd><p>Device of the solver.</p>
+</dd>
+<dt><strong>dtype</strong><span class="classifier">torch.dtype</span></dt><dd><p>Precision of the solver.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Attributes<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>ref</strong><span class="classifier">(nc,) long tensor</span></dt><dd><p>Reference nodes.</p>
+</dd>
+<dt><strong>cn</strong><span class="classifier">(nc, k) long tensor</span></dt><dd><p>Independent nodes, <code class="docutils literal notranslate"><span class="pre">-1</span></code> at the end of shorter rows.</p>
+</dd>
+<dt><strong>W</strong><span class="classifier">(nc, k, 6, 6) tensor</span></dt><dd><p>Weights, those of the rotations without the factor of the squared mean distance.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p>A force <span class="math notranslate nohighlight">\(P\)</span> at the reference node gives the node <span class="math notranslate nohighlight">\(i\)</span> the force <span class="math notranslate nohighlight">\(W_i G_i A^{-1} P\)</span> and the acceleration <span class="math notranslate nohighlight">\(M_i^{-1} W_i G_i A^{-1} P\)</span>, and the
+reference node the fit of these: <span class="math notranslate nohighlight">\(A^{-1} (\sum_i G_i^T W_i M_i^{-1} W_i G_i) A^{-1} P\)</span> in the notation of <a class="reference internal" href="#crashproof.explicit.rbe.RBE3" title="crashproof.explicit.rbe.RBE3"><code class="xref py py-class docutils literal notranslate"><span class="pre">RBE3</span></code></a>. The time steps of
+connectors and springs that stand on a coupling need it, since its reference node has no mass.</p>
+</dd></dl>
+
 <dl class="py class">
 <dt class="sig sig-object py" id="crashproof.explicit.rbe.RBE2">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.rbe.</span></span><span class="sig-name descname"><span class="pre">RBE2</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">independent</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dependents</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">trarot</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'111111'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">skew</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">iflag</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">energy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'lumped'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'RBE2'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.rbe.RBE2" title="Link to this definition">#</a></dt>
@@ -1319,6 +1355,15 @@ raises <code class="docutils literal notranslate"><span class="pre">NotImplement
 </dl>
 </dd>
 </dl>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<dl class="simple">
+<dt><a class="reference internal" href="crashproof.explicit.fused_rbe3.html#crashproof.explicit.fused_rbe3.FusedRBE3" title="crashproof.explicit.fused_rbe3.FusedRBE3"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.fused_rbe3.FusedRBE3</span></code></a></dt><dd><p>compiled version, one call for all couplings of a model.</p>
+</dd>
+<dt><a class="reference internal" href="#crashproof.explicit.rbe.CouplingCompliance" title="crashproof.explicit.rbe.CouplingCompliance"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CouplingCompliance</span></code></a></dt><dd><p>what the reference node opposes to a joint that stands on it.</p>
+</dd>
+</dl>
+</div>
 <p class="rubric">Notes</p>
 <p>Rigid-motion least-squares form of the interpolation element of the Radioss Reference
 Guide, <code class="docutils literal notranslate"><span class="pre">/RBE3</span></code>, and of the Nastran element it follows. With <span class="math notranslate nohighlight">\(r_i = x_i - x_r\)</span> (current
@@ -1605,6 +1650,7 @@ in the order TX, TY, TZ, RX, RY, RZ.</p>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#rigid-and-interpolation-elements-of-the-general-explicit-solver-crashproof-explicit-rbe">Rigid and interpolation elements of the general explicit solver (<code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.rbe</span></code>)</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rbe.CouplingCompliance"><code class="docutils literal notranslate"><span class="pre">CouplingCompliance</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rbe.RBE2"><code class="docutils literal notranslate"><span class="pre">RBE2</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rbe.RBE2.all_nodes"><code class="docutils literal notranslate"><span class="pre">RBE2.all_nodes()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.rbe.RBE2.follow_acceleration"><code class="docutils literal notranslate"><span class="pre">RBE2.follow_acceleration()</span></code></a></li>
