@@ -117,6 +117,7 @@ Compiled code
     crashproof.explicit.fused_rbe3
     crashproof.explicit.fused_gravity
     crashproof.explicit.step_graph
+    crashproof.explicit.step_guard
 
 Initial state, control and output
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

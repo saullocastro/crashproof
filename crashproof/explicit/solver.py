@@ -1404,8 +1404,8 @@ class CrashSolver:
                                + own(0.5 * (self._rm_old + self.rm + self._m_old + self.mext) * dth).sum())
         Et['ALLWK'] = D['_wk'] + sum((w.work_t() for w in self.model.walls), 0.)
         Et['ALLIE'] = sum(b.eint.sum() for b in self.model.blocks) if self.model.blocks else Et['ALLIE'] * 0.
-        Et['ALLHG'] = sum(getattr(b, 'ehg', torch.zeros(1)).sum() for b in self.model.blocks) \
-            if self.model.blocks else Et['ALLHG'] * 0.
+        # from a zero of the type of the solver: blocks without hourglass energy (springs, tetrahedra) leave it as it is
+        Et['ALLHG'] = sum((b.ehg.sum() for b in self.model.blocks if hasattr(b, 'ehg')), torch.zeros_like(Et['ALLHG']))
         Et['ALLCT'] = sum(c.energy_t() for c in self.model.contacts) if self.model.contacts else Et['ALLCT'] * 0.
         Et['ALLDMD'] = _dissipated(self.model.blocks, 'damage', Et['ALLDMD'] * 0.)
         Et['ALLPD'] = _dissipated(self.model.blocks, 'plastic', Et['ALLPD'] * 0.)

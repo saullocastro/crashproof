@@ -39,12 +39,19 @@ without a message. So the graphs hold a reference to every slot of the capture, 
 whether the slots still have these tensors. A new value is copied into the old tensor, which is bound again; when this is not
 possible (another shape, a tensor of several slots) the graphs are made again.
 
+**Guard.** In the increments that are recorded, a read of a device tensor by the host stops the run with the name of the operation and its line
+(:class:`~crashproof.explicit.step_guard.HostReads`), and so does a phase that takes a tensor of the state and then replaces it, when this tensor is
+not a slot. A tensor that is not a slot and is replaced between two increments makes :meth:`StepGraph.keep` record the graphs again. Both checks see
+the tensors that operations of torch take, not those that only a compiled kernel takes: ``verif/crash/matrix/guard.py`` looks for these.
+
 The graphs are recaptured when a contact interface reallocated its candidate or gather
 buffers (``buf_gen``) or was switched by a sensor, and dropped by :meth:`reset` (e.g. after a restart).
 """
 import os
 
 import torch
+
+from .step_guard import HostReads, held, outside, tensors
 
 _DEBUG = bool(os.environ.get('FEX_GRAPH_DEBUG'))
 
@@ -168,6 +175,7 @@ class StepGraph:
         self.held = []                              # (dict, key, tensor) of the slots of the capture
         self.dicts = []                             # (dict, key, dict) of the attributes that hold slots
         self.kept = {}
+        self.loose = {}                             # phase: tensors that it takes and that are no slots (step_guard.outside)
 
     def reset(self, probe=False):
         r"""Drop the graphs (recaptured at the next increment)
@@ -180,7 +188,7 @@ class StepGraph:
         """
         self.graphs = None
         self.gen = None
-        self.held, self.dicts = [], []
+        self.held, self.dicts, self.loose = [], [], {}
         if probe:
             self.changed = None
 
@@ -211,6 +219,10 @@ class StepGraph:
                     return 1
                 d.update(x)
                 D[k] = d
+        for p in self._replaced():
+            self.kept[p] = self.kept.get(p, 0) + 1
+            self.reset(probe=True)
+            return 1
         new = [(D, k, t, D.get(k)) for D, k, t in self.held if D.get(k) is not t]
         if not new:
             return 0
@@ -225,6 +237,10 @@ class StepGraph:
             t.copy_(x)
             D[k] = t
         return len(new)
+
+    def _replaced(self):
+        r"""Names of tensors that the graphs take, that are no slots, and that the state no longer holds"""
+        return [p for q in self.loose.values() for p, o, k, x in q if held(o, k) is not x]
 
     def _gen(self):
         return tuple(getattr(c, 'buf_gen', 0) for c in self.s.model.contacts)
@@ -304,8 +320,11 @@ class StepGraph:
         users = {}
         for key, x in before.items():
             users[id(x[3])] = users.get(id(x[3]), 0) + 1
+        watch, links = HostReads(phase), {}
+        found = tensors(s, links=links)
         with torch.cuda.graph(g, pool=pool):
-            self._run(phase)
+            with watch:
+                self._run(phase)
             after = _slots(s)
             ch = [key for key in _changed(before, after) if key in before]
             olds = {id(before[key][3]) for key in ch}
@@ -324,6 +343,12 @@ class StepGraph:
         for key in ch:
             o, k, kind, _ = after[key]
             _set(o, k, kind, before[key][3])
+        loose = outside(found, links, watch.taken, before)
+        gone = sorted({p for p, o, k, x in loose if isinstance(x, torch.Tensor) and held(o, k) is not x})
+        if gone:
+            raise RuntimeError('step graph: phase %s reads and replaces %s, which is not a slot of the graph: a recorded increment would read the '
+                               'old values. Run without cuda_graph, and please report the model' % (phase, ', '.join(gone)))
+        self.loose[phase] = [q for q in loose if held(q[1], q[2]) is q[3]]
         return g
 
     def step(self):

@@ -89,6 +89,7 @@ crashproof/explicit/solid_materials.py
 crashproof/explicit/solver.py
 crashproof/explicit/spring.py
 crashproof/explicit/step_graph.py
+crashproof/explicit/step_guard.py
 crashproof/explicit/tabulated.py
 crashproof/explicit/tetpenta.py
 crashproof/explicit/tied.py

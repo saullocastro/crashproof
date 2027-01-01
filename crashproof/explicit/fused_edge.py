@@ -386,11 +386,17 @@ class FusedEdgeContact(EdgeContact):
 
     def stable_dt_t(self):
         r"""Contact time-step estimate of the last increment (device scalar)"""
-        return torch.as_tensor(self.__dict__['dt_contact'], dtype=self.dtype, device=self.dev)
+        return self._scalar('dt_contact')
 
     def energy_t(self):
         r"""Contact energy (device scalar)"""
-        return torch.as_tensor(self.__dict__['energy'], dtype=self.dtype, device=self.dev)
+        return self._scalar('energy')
+
+    def _scalar(self, name):
+        r"""A number of the last increment on the device. Before the contact first acts (a sensor holds it back) it is one of the host: filled in, as a
+        CUDA graph refuses a copy from the host"""
+        x = self.__dict__[name]
+        return x if isinstance(x, torch.Tensor) else torch.full((), float(x), dtype=self.dtype, device=self.dev)
 
     def _device(self, solver):
         r"""The lists on the device (:class:`_Device`), made at the first increment and after a restart"""

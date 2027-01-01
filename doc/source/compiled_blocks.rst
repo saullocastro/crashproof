@@ -218,6 +218,16 @@ so its switch needs nothing from the host. Contacts and the end of the run are s
 With CUDA graphs, a switched contact changes the operations of the increment. The next increment then runs without graphs, and
 the one after it captures them again.
 
+**What a recorded increment must not do.** A graph repeats kernels on fixed addresses; Python does not run again. A number that the host reads
+in a recorded phase would stay that of the recording, and a tensor of the state that is replaced by another one would go on with its old values.
+So the increments that are recorded are watched (:mod:`crashproof.explicit.step_guard`). A read by the host stops the run with the name of the
+operation and its line, and so does a tensor that a phase reads and replaces without being in the state of the graph. A tensor that the
+host replaces between two increments makes the graphs again. The watch costs a walk through the state at each recording, and a comparison of
+references per increment. It does not see tensors that only a compiled kernel takes. ``verif/crash/matrix/guard.py`` looks for these too, on the CPU and for every feature
+of :doc:`what_runs`: it records the phases again during the run and compares the operations, their numbers, their tensors and the results
+with the recording. It does not see what only the CUDA version of a kernel does. It found reads of an RBE2 in the nodal time step and in kinetic relaxation, and numbers of the host in the
+forces at border points and in a contact that a sensor holds back; all of them are repaired, but the repairs have not run on a GPU.
+
 **Selective mass scaling** stays in the default mode. Its accelerations come from conjugate-gradient iterations, whose number follows from the
 residual: 4 to 11 per increment in the test model of 443 nodes, and up to 6 more or fewer from one increment to the next. The host reads the
 residual in every iteration. A fixed number of iterations would need no read, but an increment that has not converged would be
