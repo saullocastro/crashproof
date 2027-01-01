@@ -136,7 +136,7 @@ def _other_partition(rank, path):
     import ways
     for contact, why in (('increment', 'istf = 8'), ('edges', 'edge to edge')):
         with pytest.raises(ValueError, match=why + '.* in a decomposed run'):
-            D.DistributedSolver(ways.new({**matrix.BASE, 'contact': contact}, 'compiled'), fuse='all', device_time=True)
+            D.DistributedSolver(ways.new({**matrix.BASE, 'contact': contact}, 'torch'), fuse='all', device_time=True)
     torch.distributed.barrier()
 
 
