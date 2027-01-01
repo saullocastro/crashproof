@@ -2143,7 +2143,7 @@ The mean is the measure: one single start says little. Pairs of single borders (
 1.5 times the stiffness of Abaqus (80 mm/s in ``L90``). This is open.
 
 In the last two the deleted row is soft. With the stiff one of ``borders.py`` (``CUT``, ``CUTLEAN``) the sheet gets an impulse while the row tears, in three to ten increments and before any contact, and turns. That impulse depends on the increment, in
-Abaqus too: with a fifth of the increment the speeds of ``CUT`` and ``CUTLEAN`` go from -835 to -277 and from 3119 to 4375 mm/s there. These two scenes say nothing about the border.
+Abaqus too: with a fifth of the increment the speeds of ``CUT`` and ``CUTLEAN`` go from -835 to -277 and from 3119 to 4375 mm/s there, in crashproof to -1261 and 2753: the two programs do not agree on it. These two scenes say nothing about the border.
 
 .. _borders-abaqus:
 
