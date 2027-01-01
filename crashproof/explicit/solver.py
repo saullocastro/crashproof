@@ -252,7 +252,7 @@ class CrashSolver:
     increments, after ``(T - t) / (DT_GROWTH dt) - 1`` increments that end before ``T`` unless the
     increment grows more than ``DT_GROWTH`` times, and every increment near ``T``; an increment
     that would start at ``T`` raises ``RuntimeError`` at the next check. Requires: compiled
-    element blocks (shells, solids), compiled TYPE7, TYPE24 and TYPE25 contacts active over the whole run or switched by a sensor
+    element blocks (shells, solids), compiled TYPE7, TYPE24, TYPE25 and edge-to-edge contacts active over the whole run or switched by a sensor
     (:class:`~crashproof.explicit.sensors.GatedContact`), compiled rigid bodies and
     tied interfaces (:class:`~crashproof.explicit.fused_tied.FusedTiedType2`) and couplings
     (:class:`~crashproof.explicit.fused_rbe3.FusedRBE3`), hooks in ``model.walls`` with an evaluation on the
