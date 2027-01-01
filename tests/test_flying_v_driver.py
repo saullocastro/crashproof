@@ -69,11 +69,12 @@ def test_histories_and_restart(tmp_path):
     E = np.array(a['energies']['ETOTAL']['value'])
     assert np.abs(E - E[0]).max() < 0.02 * E[0]
     assert sum(q['value'][-1] for q in (a['energies']['ALLKE'], a['energies']['ALLIE'])) == pytest.approx(E[0], rel=0.1)
-    # the same run in two parts: the increment that ends at 3e-4 is shorter there, so not to the bit
+    # the same run in two parts: the increment that ends at 3e-4 is shorter there, so the first touch falls at another point of an increment. In this
+    # small model such a cut moves the histories by 0.5 to 3.8 % wherever it is made, with friction and without (test_restart_is_exact: the file itself loses nothing)
     for n in a['nodes']:
         x, y = a['nodes'][n]['U3'], b['nodes'][n]['U3']
         assert len(y['time']) == len(x['time']) and np.all(np.diff(y['time']) > 0)
-        np.testing.assert_allclose(y['value'], x['value'], atol=0.02 * np.abs(x['value']).max())
+        np.testing.assert_allclose(y['value'], x['value'], atol=0.05 * np.abs(x['value']).max())
     assert b['energies']['ETOTAL']['value'][-1] == pytest.approx(E[-1], rel=1e-3)
 
 
@@ -88,6 +89,33 @@ def kinematic(**kw):
     T = '%g' % kw.get('T', 6e-4)
     assert '*DYNAMIC, EXPLICIT\n, %s\n' % T in d
     return d.replace('*DYNAMIC, EXPLICIT\n, %s\n' % T, '*DYNAMIC, EXPLICIT\n, %s, , 4e-7\n' % T)
+
+
+@pytest.mark.filterwarnings('ignore')
+@pytest.mark.parametrize('cut', [150, 300])
+def test_restart_is_exact(cut, tmp_path):
+    r"""A run continued between two increments, in contact with friction, keeps every bit"""
+    import torch
+    from crashproof.explicit.from_abaqus import model_from_abaqus
+    from crashproof.explicit.restart import load_restart, save_restart
+    from crashproof.explicit.solver import CrashSolver
+    p = tmp_path / 'd.inp'
+    p.write_text(deck())
+
+    def solver():
+        m = model_from_abaqus(str(p), strict=False)
+        return CrashSolver(m[0] if isinstance(m, tuple) else m)
+    a, b = solver(), solver()
+    for _ in range(cut):
+        a.step()
+    save_restart(a, str(tmp_path / 'r.pt'))
+    load_restart(b, str(tmp_path / 'r.pt'))
+    touched = False
+    for _ in range(100):
+        a.step()
+        b.step()
+        touched = touched or float(a.fcont.abs().max()) > 0.
+    assert touched and all(torch.equal(getattr(a, k), getattr(b, k)) for k in ('u', 'v', 'w', 'a', 'fcont'))
 
 
 @pytest.mark.filterwarnings('ignore')
