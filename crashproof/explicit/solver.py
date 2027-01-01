@@ -1054,6 +1054,18 @@ class CrashSolver:
             self._graph = StepGraph(self)
         self._dev_ready = True
 
+    def _to_host_time(self):
+        r"""Numbers again in place of the device scalars of :meth:`_to_device_time`: a restart file of the device-time mode, read by a solver in
+        the default mode"""
+        D = self.__dict__
+        for name in ('_t', '_dt', '_dtp', '_dtc', '_wk'):
+            if isinstance(D.get(name), torch.Tensor):
+                D[name] = float(D[name])
+        Et = D.pop('_E_t', None)
+        if Et is not None:
+            D['_E'] = {k: float(x) for k, x in Et.items()}
+        D.pop('_E_cache', None)
+
     def _start_monitors(self):
         r"""Put the sensors and stop criteria on the device (:class:`~crashproof.explicit.sensors.DeviceMonitors`)"""
         from crashproof.explicit.sensors import DeviceMonitors
