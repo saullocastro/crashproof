@@ -120,6 +120,8 @@ take the section "Unreleased".
   the same bits for any number of threads. On CUDA it takes 164 torch operations and one transfer to the host per increment in place of 260 and four.
 - **Decomposed runs on the CPU could hang at their end**, mostly when the processes share cores: destroying the gloo process group in `distributed.spawn` could
   wait for ever for a thread of gloo that waited for the interpreter lock. The processes now leave that thread time to finish.
+- **More gain with threads for shells with contact and ties on the CPU, same bits**: a contact no longer lists its candidate pairs for each node after a search, and leaves tied pairs out inside the search (150 instead of 435 ms for 150,000 shells
+  in a crush); loops over prescribed dofs and ties of 48 nodes or more run on all threads; the threads share the elements of `Shell4FI` more equally. On 8 threads an increment of a crush takes 12.9 instead of 14.4 ms (30,000 shells) and 61.8 instead of 66.3 (150,000); a sheet without contact stays within 2 %. Times on 1 to 8 threads, and what limits them: section "Gain with the number of threads" of the page on performance.
 - **Contacts and ties are much faster on the CPU, same results**: on the F-28 fuselage section an increment takes 31 instead of 57 ms with 8 threads (Abaqus/Explicit 43 in single, 66 in double precision), on two sheets in contact 6 instead of 26 ms (10 and 13).
   TYPE25, TYPE24 and the contact between edges look only at the pairs that can touch, the search of TYPE25, TYPE24 and
   TYPE7 starts from the faces, and the ties are compiled throughout. Motion, forces and history are the same bit for bit; reported energies and tie forces differ by round-off and no longer depend on the number of

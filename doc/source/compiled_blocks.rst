@@ -399,8 +399,13 @@ largest of them plus the largest reach, and each node looks at 27 cells and at a
 solid faces deep. The F-28 section has 2,320 large faces of 152,161 and a deepest solid face of 25 mm, for a margin of 4 mm: 2,500 comparisons per node. The test of a pair and
 the order of the list are the same, so the candidates are too. The search of the edges stays in torch.
 
+Pairs whose node and face are both held by the same tie are left out inside this search, before the list is built (``set_tied``). On a GPU they are removed from the list afterwards.
+The lists are the same.
+
 **Sums.** Forces and stiffnesses are added at the nodes of the pairs that act, in the order of the torch sum, and the energies over these pairs and nodes in fixed blocks. So
 nothing depends on the number of threads, and the energies differ from the torch sums by round-off.
+Each thread adds for its own range of nodes, straight from the pairs that act. The lists that say which pairs belong to a node are therefore built only when a path that looks at all pairs
+needs them, not after every search. :ref:`performance-threads` has the times.
 
 Whoever changes the history of a contact, its gaps or the displacements between two increments (a hand-over, a restart, a script) wakes all pairs: every operation of torch gives
 a tensor a new version, which the contact compares. A program that writes to this memory past torch has to call ``contact._kz.near_reset()``. Nodes within the depth of a solid face do

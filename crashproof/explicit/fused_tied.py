@@ -32,6 +32,8 @@ the device scalar of the device-time mode. The attributes ``force`` and ``impuls
 device sums (one synchronisation per read); ``fsec`` and ``msec`` are the device tensors of the
 last increment, as in the torch class.
 """
+import functools
+
 import numpy as np
 import torch
 
@@ -39,6 +41,12 @@ from .fused_rigid import _ext
 from .tied import TiedType2
 
 __all__ = ['FusedTiedType2', 'fuse_ties', 'why_not']
+
+
+@functools.lru_cache(maxsize=None)
+def _none(device):
+    r"""The empty tensor of a device, for the arguments of the kernels that a tie does not have: making one takes longer than a call for a small tie"""
+    return torch.zeros(0, dtype=torch.float64, device=device)
 
 
 def why_not(tie):
@@ -187,7 +195,7 @@ class FusedTiedType2(TiedType2):
                 raise ValueError('fused tied interface: solver masses must be contiguous')
 
     def _tie(self, s, shares=False):
-        e = self._Fm.new_zeros(0)
+        e = _none(self._Fm.device)
         Irb = self.Ir_base.contiguous() if self.rotc else e
         if self.rotc:
             self.Ir_base = Irb
@@ -216,7 +224,7 @@ class FusedTiedType2(TiedType2):
 
     @staticmethod
     def _node(s, a=None, wd=None):
-        e = s.u.new_zeros(0)
+        e = _none(s.u.device)
         c = lambda t: e if t is None else t.contiguous()
         return [c(s.X0), c(s.u), s.v, s.w, c(s.fext), c(s.fcont), c(s.fint), c(s.mext), c(s.mcont), c(s.mint),
                 s.rot.contiguous(), c(a), c(wd), c(s.rf), c(s.rm)]

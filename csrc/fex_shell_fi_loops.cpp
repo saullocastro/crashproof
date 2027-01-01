@@ -1,6 +1,8 @@
 // fex_shell_fi_loops.cpp: loops of Shell4FI with the instruction set of the compiler flags (two lanes), and
 // the node gather, see fex_shell_fi_loops.h
 #include <omp.h>
+#include <algorithm>
+#include <cstdint>
 #include "fex_shell_fi_loops.h"
 #define FEX_FI_NS fi_scalar
 #include "fex_shell_fi_loops.inc"

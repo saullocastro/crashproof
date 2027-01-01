@@ -2,6 +2,9 @@
 #include "fex_contact_near.h"
 #include <algorithm>
 #include <cstring>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 namespace fexc {
 namespace {
@@ -75,9 +78,30 @@ void secondary(const T25Params& P, const PassArrays& A, const NodeArrays& N, Nea
         Z.all = false;
     }
     const int n = (int)Z.rows.size();
-    Z.awake.clear();
-    for (int r = 0; r < n; r++)
-        if (!(Z.rwake[r] > path)) Z.awake.push_back(r);        // also when the path is not a number
+    // the rows that are awake, increasing: each thread writes its part behind those of the threads before it
+    Z.awake.resize(n);
+    std::vector<int> at;
+#pragma omp parallel if (n > 2 * NODES_PAR)
+    {
+        int t = 0, nt = 1;
+#ifdef _OPENMP
+        t = omp_get_thread_num();
+        nt = omp_get_num_threads();
+#endif
+#pragma omp single
+        at.assign(nt + 1, 0);
+        const int r0 = (int)((int64_t)n * t / nt), r1 = (int)((int64_t)n * (t + 1) / nt);
+        int c = 0;
+        for (int r = r0; r < r1; r++) c += !(Z.rwake[r] > path);        // also when the path is not a number
+        at[t + 1] = c;
+#pragma omp barrier
+#pragma omp single
+        for (int k = 0; k < nt; k++) at[k + 1] += at[k];
+        c = at[t];
+        for (int r = r0; r < r1; r++)
+            if (!(Z.rwake[r] > path)) Z.awake[c++] = r;
+    }
+    Z.awake.resize(at.back());
     const int m = (int)Z.awake.size();
 #pragma omp parallel for schedule(dynamic, 16) if (m > 64)
     for (int q = 0; q < m; q++) row<KEEP>(P, A, N, Z, Z.awake[q], path, dt, alpha, dtK);
@@ -145,53 +169,76 @@ void loop_copy(const double* a, double* b, int64_t n) {
 }
 
 // Entities, sums over the rows, nodes: see fex_contact_near.h
-double loop_near(const T25Params& P, const PassArrays* ps, const GatherArrays& G, const NodeArrays& N, const AssemblyArrays& B,
+double loop_near(const T25Params& P, const PassArrays* ps, int npass, int nn, const NodeArrays& N, const AssemblyArrays& B,
                  NearState& Z, double dt, double alpha, double dtK, bool keep, double* S) {
-    const int nn = G.nn;
     const bool fresh = (int)Z.mark.size() != nn;        // f_prev and stifn may hold anything
-    if (fresh) Z.mark.assign(nn, 0);
+    if (fresh) {
+        Z.mark.assign(nn, 0);
+        Z.sum.resize(4 * (size_t)nn);
+    }
     uint8_t* mark = Z.mark.data();
-    for (int p = 0; p < G.npass; p++) {
+    Z.entry.clear();
+    for (int p = 0; p < npass; p++) {
         const PassArrays& A = ps[p];
         NearPass& z = Z.p[p];
         if (keep) secondary<true>(P, A, N, z, Z.path, dt, alpha, dtK);
         else secondary<false>(P, A, N, z, Z.path, dt, alpha, dtK);
         row_sums(A, z.active, S + p * (NOUT + 1));
-        const int m = (int)z.active.size();
-        // several threads may mark the same node, with the same value
+        const int m = (int)z.active.size(), ne = A.nss + A.nms + (A.host ? 3 : 0);
+        const size_t first = Z.entry.size();
+        Z.entry.resize(first + (size_t)m * ne);
+        Entry* E = Z.entry.data() + first;
+        // the slots in the order of the gather lists; several threads may mark the same node, with the same value
 #pragma omp parallel for schedule(static) if (m > 1024)
         for (int q = 0; q < m; q++) {
             const int i = z.active[q], j = A.cj[A.sel[i]];
-            for (int a = 0; a < A.nss; a++) __atomic_fetch_or(mark + A.sec[A.nss * i + a], 1, __ATOMIC_RELAXED);
-            for (int a = 1; A.host && a < 4; a++) __atomic_fetch_or(mark + A.host[4 * i + a], 1, __ATOMIC_RELAXED);
-            for (int a = 0; a < A.nms; a++) __atomic_fetch_or(mark + A.main[A.nms * j + a], 1, __ATOMIC_RELAXED);
+            const double* o = A.out + (int64_t)NOUT * i;
+            Entry* e = E + (size_t)q * ne;
+            for (int a = 0; a < A.nss; a++) *e++ = {A.sec[A.nss * i + a], A.host ? A.hw[4 * i] : o[O_W + a], o};
+            for (int a = 0; a < A.nms; a++) *e++ = {A.main[A.nms * j + a], -o[O_W + 2 + a], o};
+            for (int a = 1; A.host && a < 4; a++) *e++ = {A.host[4 * i + a], A.hw[4 * i + a], o};
+            for (int a = 0; a < ne; a++) __atomic_fetch_or(mark + E[(size_t)q * ne + a].node, 1, __ATOMIC_RELAXED);
         }
     }
-    NodeArrays M = N;
-    M.f = B.f_prev;
     const int nb = (nn + NBLOCK - 1) / NBLOCK;
     std::vector<double> work(nb, 0.);
-#pragma omp parallel for schedule(static) if (nn > NODES_PAR)
-    for (int b = 0; b < nb; b++) {
-        const int n0 = b * NBLOCK, n1 = std::min(nn, n0 + NBLOCK);
-        double w = 0.;
-        for (int n = n0; n < n1; n++) {
-            if (!mark[n] && !fresh) continue;
-            const double g[3] = {B.f_prev[3 * n], B.f_prev[3 * n + 1], B.f_prev[3 * n + 2]};
-            if (mark[n] & 1) t25_gather(G, ps, M, n);
-            else {
-                for (int c = 0; c < 3; c++) B.f_prev[3 * n + c] = 0.;
-                N.stifn[n] = 0.;
-            }
-            for (int c = 0; c < 3; c++) {
-                const int i = 3 * n + c;
-                w += 0.5 * (g[c] + B.f_prev[i]) * (N.u[i] - B.u_prev[i]);
-                B.fcont[i] += B.f_prev[i];
-            }
-            mark[n] = (mark[n] & 1) ? 2 : 0;
+#pragma omp parallel if (nn > NODES_PAR)
+    {
+        int b0 = 0, b1 = nb;                            // blocks of nodes of this thread
+#ifdef _OPENMP
+        const int nt = omp_get_num_threads(), t = omp_get_thread_num();
+        b0 = (int)((int64_t)nb * t / nt);
+        b1 = (int)((int64_t)nb * (t + 1) / nt);
+#endif
+        const int lo = b0 * NBLOCK, hi = std::min(nn, b1 * NBLOCK);
+        double* sum = Z.sum.data();
+        for (int n = lo; n < hi; n++)
+            if (mark[n] & 1) std::fill_n(sum + 4 * (size_t)n, 4, 0.);
+        for (const Entry& e : Z.entry) {
+            if (e.node < lo || e.node >= hi) continue;
+            double* s = sum + 4 * (size_t)e.node;
+            for (int c = 0; c < 3; c++) s[c] = s[c] + e.w * e.o[O_F + c];
+            s[3] = s[3] + fabs(e.w) * e.o[O_KN];
         }
-        work[b] = w;
-        std::memcpy(B.u_prev + 3 * n0, N.u + 3 * n0, sizeof(double) * 3 * (n1 - n0));
+        for (int b = b0; b < b1; b++) {
+            const int n0 = b * NBLOCK, n1 = std::min(nn, n0 + NBLOCK);
+            double w = 0.;
+            for (int n = n0; n < n1; n++) {
+                if (!mark[n] && !fresh) continue;
+                static const double none[4] = {0., 0., 0., 0.};
+                const double* s = (mark[n] & 1) ? sum + 4 * (size_t)n : none;
+                for (int c = 0; c < 3; c++) {
+                    const int i = 3 * n + c;
+                    w += 0.5 * (B.f_prev[i] + s[c]) * (N.u[i] - B.u_prev[i]);
+                    B.f_prev[i] = s[c];
+                    B.fcont[i] += s[c];
+                }
+                N.stifn[n] = s[3];
+                mark[n] = (mark[n] & 1) ? 2 : 0;
+            }
+            work[b] = w;
+            std::memcpy(B.u_prev + 3 * n0, N.u + 3 * n0, sizeof(double) * 3 * (n1 - n0));
+        }
     }
     double w = 0.;
     for (double x : work) w += x;

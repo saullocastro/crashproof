@@ -598,7 +598,22 @@ class TiedPairs:
         self.nn = nn
         self.tied = np.zeros(nn, bool)
         self.tied[S] = True
-        self._t = {}
+        self._t, self._rows = {}, None
+
+    def table(self):
+        r"""The same pairs of nodes as rows, for the compiled search (``csrc/fex_contact_search.h``)
+
+        Returns
+        -------
+        ptr : (nn + 1,) int32 tensor
+            Row of each node.
+        col : (n,) int32 tensor
+            Partners of the node ``a``: ``col[ptr[a]:ptr[a + 1]]``, increasing.
+        """
+        if self._rows is None:
+            ptr = np.searchsorted(self.keys, np.arange(self.nn + 1) * self.nn)
+            self._rows = tuple(torch.as_tensor(q.astype(np.int32)) for q in (ptr, self.keys % self.nn))
+        return self._rows
 
     def exclude(self, sec, main):
         r"""Pairs to leave out, (n,) bool tensor

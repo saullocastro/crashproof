@@ -49,6 +49,7 @@ cheap: on the crash tube it holds the pairs within ``g + m`` of each other inste
 **On the CPU** TYPE25 and TYPE24 evaluate only the pairs that can touch, by a bound of the motion of the nodes, and add up only where there is a force
 (``csrc/fex_contact_near.h``, :mod:`crashproof.explicit.near_contact`, theory in :doc:`/compiled_blocks`). TYPE7 looks at all its pairs; its search test and assembly are
 compiled loops too. The search sorts the secondary entities into the grid and starts from the main ones (``csrc/fex_contact_search.h``), with the same candidates.
+It leaves the pairs that a tie joins out itself (``set_tied``), and the lists of the pairs of each node are made only for a path that looks at all pairs.
 Forces and history are the same bit for bit.
 
 **Difference from torch.** The operations of a pair are the same, but torch takes the closest points and the sums of the energies
@@ -359,7 +360,19 @@ class CompiledContact:
             a.copy_(cptr)
             b.copy_(cj)
             self._set_cand(p, a[1:] - a[:-1], b, a)
-        self._build_gather()
+        self._gather_due = True
+        if self._LOOPS != 'near':
+            self._gather_lists()
+
+    #: the candidates are newer than the gather lists; made again after a restart
+    _gather_due = False
+
+    def _gather_lists(self):
+        r"""Make the gather lists of the present candidates, unless they exist. The loops for the pairs that can touch (``_LOOPS = 'near'``) sum without
+        them, so there they are made only when an increment looks at all pairs."""
+        if self._gather_due:
+            self._build_gather()
+            self._gather_due = False
 
     @staticmethod
     def _own_cand(p):
@@ -437,7 +450,9 @@ class CompiledContact:
         x = X0 + u
         for p in self.passes:
             self._broad_fused(p, x, X0, u)
-        self._build_gather()
+        self._gather_due = True
+        if self._LOOPS != 'near' or cpu_loops(self, solver) != 'near':
+            self._gather_lists()
         ub = self.__dict__.get('u_build')
         if isinstance(ub, torch.Tensor) and ub.shape == solver.u.shape and ub.device == solver.u.device:
             ub.copy_(solver.u)                  # in place: fixed address for CUDA graphs
@@ -460,11 +475,13 @@ class CompiledContact:
             return
         if dev.type == 'cpu':                      # the same candidates, see csrc/fex_contact_search.h
             xcap = float(getattr(p, 'xcap', 0.))
+            tp = getattr(self, 'tied_pairs', None)
+            self._kz.set_tied(*(tp.table() if tp is not None else [torch.zeros(0, dtype=torch.int32)] * 2))
             n = self._kz.search(p._kidx, X0, u, float(p._rmax), self.margin + xcap, SLACK)
             if n >= 0:                             # otherwise a coordinate is not finite: the grid below reports it
                 cptr, cj = self._buf(p, 'cptr', nsec + 1), self._buf(p, 'cj', n)
                 self._kz.found(cptr, cj)
-                return self._without_tied(p, cptr[1:] - cptr[:-1], cj, cptr)
+                return self._set_cand(p, cptr[1:] - cptr[:-1], cj, cptr)
         xm = x[p.main]
         mlo, mhi = xm.amin(1), xm.amax(1)
         mc = 0.5 * (mlo + mhi)
@@ -551,8 +568,11 @@ class CompiledContact:
             cptr = self._buf(p, 'cptr', nsec + 1)
             cptr.zero_()
         ci = self._buf(p, 'ci', len(cj))
-        ci.copy_(torch.repeat_interleave(torch.arange(nsec, dtype=torch.int32, device=self.dev), cnt.long(),
-                                         output_size=len(cj)))
+        if self.dev.type == 'cpu':
+            _ext(self.dev).pair_rows(cptr.contiguous(), ci)
+        else:
+            ci.copy_(torch.repeat_interleave(torch.arange(nsec, dtype=torch.int32, device=self.dev), cnt.long(),
+                                             output_size=len(cj)))
         # the whole buffers, never empty: the kernel pointers stay the same from one rebuild to
         # the next (also when the count goes from zero to non-zero) unless a buffer is reallocated
         self._kz.set_candidates(p._kidx, cptr.contiguous(), p._bufs['cj'], p._bufs['ci'])
@@ -665,6 +685,7 @@ class CompiledContact:
     def _kernels(self, solver, dt):
         r"""Narrow phase, pair forces and node gather of all passes; returns the contact forces
         of the increment (nn, 3) and writes :attr:`stifn` (in place)"""
+        self._gather_lists()
         f = torch.empty(self.nn, 3, dtype=self.dtype, device=self.dev)
         self._kz.forces(solver.X0.contiguous(), solver.u.contiguous(), solver.v.contiguous(),
                         contact_masses(solver).contiguous(), f, self.stifn, float(dt), float(self._alpha(dt)), nominal_increment(solver))
@@ -870,6 +891,7 @@ class CompiledContact:
         self._zero_increment()
         if self.idel:
             self._update_deleted()
+        self._gather_lists()
         f = torch.empty(self.nn, 3, dtype=self.dtype, device=self.dev)
         dtv = torch.stack([dt, self._alpha_t(dt), solver._dt_dev()])
         self._kz.forces_dev(solver.X0.contiguous(), solver.u.contiguous(), solver.v.contiguous(),

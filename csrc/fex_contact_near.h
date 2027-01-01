@@ -15,7 +15,9 @@
 // the paths at which its pairs wake change by the same amount.
 //
 // Sparse sums. Only the nodes of the pairs with a force get one; they are marked, and the nodes marked in the increment before are
-// set back to zero.
+// set back to zero. The sums run over the entities with a force, not over the gather lists of all candidates (t25_gather): every thread
+// reads the entries of all of them, in the order of these lists (pass, entity, slot), and adds those of its own range of nodes. An entity
+// has one selected pair, so each node adds the same numbers in the same order as with the lists, which need not be made for this loop.
 // =======================================================================================
 #pragma once
 #include <vector>
@@ -38,8 +40,17 @@ struct NearPass {
     std::vector<int32_t> active;    // secondary entities with a force
 };
 
+// Weight of an entity with a force at one of its nodes; o: its row of `out`
+struct Entry {
+    int32_t node;
+    double w;
+    const double* o;
+};
+
 struct NearState {
     NearPass p[MAXPASS];
+    std::vector<Entry> entry;       // of the increment, all passes
+    std::vector<double> sum;        // per node: force and stiffness of the increment (only the marked nodes)
     std::vector<uint8_t> mark;      // per node: 1 force in this increment, 2 in the one before
     double path = 0.;
 };
@@ -57,7 +68,7 @@ double loop_far(const double* u, const double* w, const int32_t* list, int64_t n
 void loop_copy(const double* a, double* b, int64_t n);
 // pair forces, history and nodal sums of an increment; per pass 22 sums of `out` and the smallest contact time step in S; returns the
 // work of the contact forces, sum 1/2 (f_prev + f) . (u - u_prev)
-double loop_near(const T25Params& P, const PassArrays* ps, const GatherArrays& G, const NodeArrays& N, const AssemblyArrays& B,
+double loop_near(const T25Params& P, const PassArrays* ps, int npass, int nn, const NodeArrays& N, const AssemblyArrays& B,
                  NearState& Z, double dt, double alpha, double dtK, bool keep, double* S);
 // the sums S of loop_near for rows `out` that the loops over all pairs have written, or that other processes have sent
 void loop_sums(const PassArrays* ps, int npass, double* S);

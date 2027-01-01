@@ -14,13 +14,22 @@ template <int MAT>
 static void loop_mat(const ShellParams& P, const ShellArrays& S, const FiArrays& F, double dt, double alpha) {
     constexpr int W = Lanes<FiT>::W;
     const int nb = (P.ne + W - 1) / W;
-    // alternating chunks: the elements that flow are often neighbours, and cost three times the others
-    const int most = 256 / W, part = nb / (16 * omp_get_max_threads());
-    const int chunk = part < 1 ? 1 : (part > most ? most : part);
-#pragma omp parallel for schedule(static, chunk)
-    for (int b = 0; b < nb; b++) {
-        const int e = b * W, nl = P.ne - e < W ? P.ne - e : W;
-        fi_batch<FiT, MAT>(P, S, F, e, nl, dt, alpha);
+    // Alternating pieces, because the elements that flow are often neighbours and cost three times the others: 16 or more for each
+    // thread, at most 256 elements long. All threads get the same number of pieces, of equal length up to one batch (whole chunks of a
+    // fixed length left some threads one more than others, 5 % of the loop for 30,000 elements on 8 threads).
+    // The turns begin with another thread each time, by 0, 1, 3, 6, 10, ... places: in a model of equal parts a turn can be as long as a
+    // part, and one thread would get the folds of all parts.
+#pragma omp parallel
+    {
+        const int nt = omp_get_num_threads(), t = omp_get_thread_num();
+        const int64_t most = 256 / W, turns = std::max<int64_t>(16, (nb + most * nt - 1) / (most * nt)), n = turns * nt;
+        for (int64_t r = 0; r < turns; r++) {
+            const int64_t k = r * nt + (t + r * (r + 1) / 2) % nt;
+            for (int b = (int)(nb * k / n); b < (int)(nb * (k + 1) / n); b++) {
+                const int e = b * W, nl = P.ne - e < W ? P.ne - e : W;
+                fi_batch<FiT, MAT>(P, S, F, e, nl, dt, alpha);
+            }
+        }
     }
 }
 void loop(const ShellParams& P, const ShellArrays& S, const FiArrays& F, double dt, double alpha, int mat) {

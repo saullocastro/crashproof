@@ -767,7 +767,7 @@ only from its documentation.
   shells, 1.2 times for ``C3D4`` and hardly for flowing shells. Against its double precision crashproof needs 0.3 to 0.97 of the time per increment on one thread and up to 1.14 on eight, in all cases but the small one. In the coupon solver single precision gains nothing on the CPU
   (``verif/crash/cpu_abaqus/precision.py``: ``fp64`` 21-24, ``fp32`` 30-33 ms), because its loops take one element at a time; it can pay only where it doubles the lanes of a vector.
 - **Threads.** From one to eight threads crashproof gains a factor of 4.8 to 6.8 in the cases with 6,000 elements or more, Abaqus 4.8 to 7.5, and more than crashproof in all of them but the tied sheets. This is why the ratios on eight threads are
-  the worse ones, most of all for the tetrahedra. Which part of the increment stays behind was not examined.
+  the worse ones, most of all for the tetrahedra. For shells :ref:`performance-threads` shows which part stays behind.
 - **Geometry of S4R.** ``Shell4`` computes its geometry, hourglass control and forces one element at a time; only the plastic points go through a vector loop. An elastic increment of 40,000 elements on one thread spends 16.1 of its 18.8 ms in these loops, where Abaqus needs 14.2 ms for everything.
 - **Small models.** With 1,000 elements on 8 threads the loops over the elements take 0.15 of 0.31 ms, those over the nodes, on one thread below 4,096 nodes, 0.07 and the calls from Python 0.08; the last two alone are three quarters of the whole increment of Abaqus (0.20 ms).
 
@@ -846,3 +846,217 @@ on 8 threads are not much above the scatter. On one thread, runs of the two vers
 **F-28 section** of the drop test in :doc:`explicit_verification` (152,161 S4, 176,411 nodes, general contact, ties; data CC-BY-4.0, DOI 10.5281/zenodo.7724227), measured earlier in December 2026 on 8 threads and
 not repeated here: 30.5 ms per increment in early flight, Abaqus 42.7 (single) and 66.4 (double), with 0.94 of its increment, so 0.76 of its time; 32.2 ms in the crush, timed from a restart, where Abaqus
 cannot start. Of the 30.5 ms the shells take 20.4, the nodes 4.3, the ties 3.0, the contacts 1.3, penalty ties and gravity 1.1.
+
+.. _performance-threads:
+
+Gain with the number of threads
+-------------------------------
+
+Two models of S4 with 30,000 and 150,000 elements each (``verif/crash/cpu_threads/models.py``): ``crush``, square tubes side by side with doublers tied surface to surface, crushed with 60 m/s, with
+general contact in the folds and between the tubes; ``sheet``, a flat sheet that flows, without contact and ties. All runs start from one restart file at 70 % of the end time and time the same
+increments (``bench.py``), each thread on its own core of one socket, the memory bound to that socket, smallest of three runs.
+
+.. list-table:: ms per increment (Xeon Gold 5218, 2.3 GHz, two sockets; double precision; 31 December 2026 and 1 January 2027, load of the node 6 to 9 of 64, no other job on the cores)
+    :header-rows: 1
+
+    * - model
+      - program
+      - 1
+      - 2
+      - 4
+      - 8
+      - gain
+    * - crush, 30,000
+      - before
+      - 77.0
+      - 40.7
+      - 22.1
+      - 14.4
+      - 5.3
+    * - 
+      - after
+      - 73.4
+      - 38.6
+      - 21.4
+      - 12.9
+      - 5.7
+    * - 
+      - Abaqus/Explicit 2021
+      - 132.7
+      -
+      -
+      - 19.6
+      - 6.8
+    * - 
+      - the same, eight domains on one
+      - 139.2
+      -
+      -
+      - 19.6
+      - 7.1
+    * - crush, 30,000, as 16 parts
+      - before
+      - 81.4
+      -
+      -
+      - 20.8
+      - 3.9
+    * - 
+      - after
+      - 77.6
+      - 43.6
+      - 26.4
+      - 18.7
+      - 4.2
+    * - crush, 150,000
+      - before
+      - 404
+      - 214
+      - 113.3
+      - 66.3
+      - 6.1
+    * - 
+      - after
+      - 386
+      - 203
+      - 105.4
+      - 61.8
+      - 6.2
+    * - 
+      - Abaqus/Explicit 2021
+      -
+      -
+      -
+      - 96.6
+      -
+    * - 
+      - the same, eight domains on one
+      - 703
+      -
+      -
+      - 96.6
+      - 7.3
+    * - sheet, 30,000
+      - before
+      - 75.9
+      - 38.9
+      - 20.2
+      - 11.7
+      - 6.5
+    * - 
+      - after
+      - 74.7
+      - 38.4
+      - 19.9
+      - 11.5
+      - 6.5
+    * - 
+      - Abaqus/Explicit 2021
+      - 119.4
+      -
+      -
+      - 16.0
+      - 7.5
+    * - 
+      - the same, eight domains on one
+      - 118.5
+      -
+      -
+      - 16.0
+      - 7.4
+    * - sheet, 150,000
+      - before
+      - 374
+      - 195.2
+      - 99.4
+      - 55.3
+      - 6.8
+    * - 
+      - after
+      - 377
+      - 194.1
+      - 98.5
+      - 55.7
+      - 6.8
+    * - 
+      - Abaqus/Explicit 2021
+      -
+      -
+      -
+      - 86.9
+      -
+    * - 
+      - the same, eight domains on one
+      - 649
+      -
+      -
+      - 86.9
+      - 7.5
+
+"Before" and "after" are the repairs below. Abaqus ran the same decks with one domain for each processor, from its own restart file at the same time. Its job of 150,000 shells was not run on one processor from the start:
+there one processor went on with the job of eight domains. With 30,000 shells both ways differ by 5 % or less. Its increments are of its own choice (0.32 us in the crush, crashproof 0.24). It gains more, 6.8 to 7.5,
+but takes 1.4 to 1.6 times as long per increment on 8 threads, and 1.6 to 1.8 times on one. Its clock was not measured.
+
+
+**Where the time was lost**, on 8 threads, against an eighth of the time on one. The clock comes from the counters of the processor (``counters.py``), the imbalance from the processor time of each thread.
+
+.. list-table:: Lost time per increment before the repairs
+    :header-rows: 1
+
+    * -
+      - crush 30,000
+      - crush 150,000
+      - sheet 30,000
+      - sheet 150,000
+    * - all, ms of the increment on 8 threads
+      - 4.8 of 14.4
+      - 15.9 of 66.3
+      - 2.3 of 11.7
+      - 9.2 of 55.9
+    * - lower clock
+      - 38 %
+      - 61 %
+      - 65 %
+      - 80 %
+    * - shells, without the clock: unequal shares
+      - 28 %
+      - 7 %
+      - 27 %
+      - 15 %
+    * - contact, without the clock
+      - 24 %
+      - 22 %
+      -
+      -
+    * - ties, without the clock
+      - 3 %
+      - 1 %
+      -
+      -
+    * - nodes, time step, Python
+      - 7 %
+      - 9 %
+      - 8 %
+      - 5 %
+
+- **Clock.** One thread ran the vector loop of the shells at 2.6 GHz, eight at 2.26 GHz, with the same number of instructions per cycle (1.08 and 1.07). The scalar loops went from 3.5 to 2.6-2.9 GHz. A processor with eight busy cores
+  is slower than with one; no program gets this part back, and it limits the gain of these loops to about 7. AVX2 has the higher clock (2.3 against 2.1 GHz, on a busier node), but takes 4 to 7 % longer than AVX-512.
+- **Memory** is no limit for the shells: an increment moves 1 GB/s of cache misses per thread where the triad reaches 50 GB/s for 8 threads (300 MB; 12 GB/s for one, so a loop that only copies gains 4.2), and a shell takes 14 % longer in a sheet of 150,000 than in one of 8,000 that fits into the cache. The loops over the nodes do come
+  near it: 8 to 10 GB/s on one thread.
+- **False sharing** was looked for and not found: writing the flags of the elements only when they change, or in chunks of whole cache lines, changed the loop by less than 2 %, and so did prefetching.
+- **Two sockets.** All eight cores were on one. Without a bound, about half of the pages came from the other socket, because the file cache filled the memory of the first one; for 150,000 shells that cost 4 %.
+  ``numactl --membind`` with the node of the cores avoids it.
+- **Parallel regions** cost 1.8 us each on 8 threads, below 0.1 ms per increment for a few blocks. Python and torch between the compiled blocks took 0.1 to 0.2 ms.
+
+**Repaired**, at the same bits for any number of threads:
+
+- The list of all candidate pairs of each node, sorted in torch after every search, is gone where only the pairs that can touch are looked at. A search in the large crush took 435 ms, as much as six increments, and now 150 ms; it comes every 80 increments.
+  Pairs that a tie joins are left out inside the search.
+- The elements of ``Shell4FI`` are divided into equally many pieces for each thread, and each turn begins with another thread. Chunks of a fixed length gave some threads 17 and others 16 of them. Equal pieces
+  alone were worse in the small crush (shells 11.2 ms, 10.5 before, 9.8 now): a turn was as long as a tube, and the same threads got the folds of all tubes.
+- The loops over prescribed dofs ran on one thread.
+- Ties of fewer than 256 nodes ran on one thread. This counts in models of many parts: with a section and two ties for each of the 16 tubes (``parts30``) the ties took 5.1 ms of 20.8.
+
+**What remains** on 8 threads after the repairs: 3.7 ms of 12.9 in the small crush and 13.6 of 61.8 in the large one. The lower clock is 47 and 67 % of it, in the sheets 66 and 86 %. The contact without the clock is 28 and 16 %; its largest parts are the
+forces of the pairs that can touch, the stiffness that follows the increment and the search. The threads share the shells with a balance (mean over largest time) of 0.96 and 0.98 (0.91 and 0.98 before). Models of many parts (``parts30``) gain less, 4.2: each part has its own
+block of shells, with few elements for each thread (12.1 ms in place of 9.7), and its own ties (2.9 ms, 0.5 in two large ties). CUDA was not run; no CUDA source changed.

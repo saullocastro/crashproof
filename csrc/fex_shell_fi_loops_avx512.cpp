@@ -2,6 +2,8 @@
 // The headers with functions that other units have too come before the target pragma: the linker keeps one
 // copy of each, which must run on every processor. Nothing on processors other than x86-64.
 #include <omp.h>
+#include <algorithm>
+#include <cstdint>
 #include "fex_shell_fi_loops.h"
 #ifdef __x86_64__
 #include <immintrin.h>

@@ -2,6 +2,9 @@
 // fex_contact_search.cpp: loops of fex_contact_search.h.
 // =======================================================================================
 #include "fex_contact_search.h"
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 #include <algorithm>
 #include <cmath>
 
@@ -22,10 +25,18 @@ inline double reach_of(const PassArrays& A, int j, double gsmax, double rmax) {
     const double g = gsmax + A.gm[j];
     return A.kind == 0 && A.solid[j] ? dmax(g, A.depth[j]) : g;
 }
+// whether L joins a node of a (na of them) with one of b
+inline bool joined(const Tied& L, const int32_t* a, int na, const int32_t* b, int nb) {
+    for (int p = 0; p < na; p++)
+        for (int k = L.ptr[a[p]]; k < L.ptr[a[p] + 1]; k++)
+            for (int q = 0; q < nb; q++)
+                if (L.col[k] == b[q]) return true;
+    return false;
+}
 }  // namespace
 
 // Boxes of the secondary entities, cells, pairs of each main entity, then the lists of the secondary entities (see the header)
-bool search_pairs(const PassArrays& A, const NodeArrays& N, double rmax, double margin, double slack, bool keep, Candidates& C) {
+bool search_pairs(const PassArrays& A, const NodeArrays& N, double rmax, double margin, double slack, bool keep, const Tied& L, Candidates& C) {
     const int ns = A.nsec, nm = A.nm;
     std::vector<double> box(6 * (size_t)ns);
     double lo[3] = {INFINITY, INFINITY, INFINITY}, hi[3] = {-INFINITY, -INFINITY, -INFINITY}, se = 0., gsmax = 0., sum = 0.;
@@ -87,7 +98,11 @@ bool search_pairs(const PassArrays& A, const NodeArrays& N, double rmax, double 
     Grid G{};
     G.margin = margin;
     G.slack = slack;
-    auto hold = [&](int i) { return keep && A.kind == 0 && A.hseg[i] >= 0 && A.solid[A.hseg[i]] ? (int)A.hseg[i] : -1; };
+    auto tied = [&](int i, int j) {                 // in both directions, as TiedPairs.exclude
+        const int32_t *a = A.sec + A.nss * i, *b = A.main + A.nms * j;
+        return L.ptr && (joined(L, a, A.nss, b, A.nms) || joined(L, b, A.nms, a, A.nss));
+    };
+    auto hold = [&](int i) { return keep && A.kind == 0 && A.hseg[i] >= 0 && A.solid[A.hseg[i]] && !tied(i, (int)A.hseg[i]) ? (int)A.hseg[i] : -1; };
     const int nb = (nm + MBLOCK - 1) / MBLOCK;
     std::vector<Found> F(nb);
 #pragma omp parallel
@@ -124,7 +139,7 @@ bool search_pairs(const PassArrays& A, const NodeArrays& N, double rmax, double 
                         for (int k = 0; k < n; k++) {
                             const int i = ent[hit[k]];
                             const double* s = sbox.data() + 6 * (size_t)hit[k];
-                            if (t25_test(A, N, G, i, j, s, s + 3) && hold(i) != j) {
+                            if (t25_test(A, N, G, i, j, s, s + 3) && !tied(i, j) && hold(i) != j) {
                                 f.i.push_back(i);
                                 f.j.push_back(j);
                             }
@@ -133,17 +148,34 @@ bool search_pairs(const PassArrays& A, const NodeArrays& N, double rmax, double 
             }
         }
     }
-    // the pieces in their order: the main entities of each secondary entity come out increasing
+    // the pieces in their order: the main entities of each secondary entity come out increasing. Every thread reads all pieces and
+    // counts and writes the lists of its own range of secondary entities
+    size_t all = 0;
+    for (const Found& f : F) all += f.i.size();
     C.cptr.assign(ns + 1, 0);
-    for (const Found& f : F)
-        for (int32_t i : f.i) C.cptr[i + 1]++;
-    if (keep)
-        for (int i = 0; i < ns; i++) C.cptr[i + 1] += hold(i) >= 0;
-    for (int i = 0; i < ns; i++) C.cptr[i + 1] += C.cptr[i];
-    C.cj.resize(C.cptr[ns]);
-    std::vector<int32_t> at(C.cptr.begin(), C.cptr.end() - 1);
-    for (const Found& f : F)
-        for (size_t k = 0; k < f.i.size(); k++) C.cj[at[f.i[k]]++] = f.j[k];
+    std::vector<int32_t> at(ns);
+#pragma omp parallel if (all > 16384)
+    {
+        int i0 = 0, i1 = ns;
+#ifdef _OPENMP
+        i0 = (int)((int64_t)ns * omp_get_thread_num() / omp_get_num_threads());
+        i1 = (int)((int64_t)ns * (omp_get_thread_num() + 1) / omp_get_num_threads());
+#endif
+        for (const Found& f : F)
+            for (int32_t i : f.i)
+                if (i >= i0 && i < i1) C.cptr[i + 1]++;
+        for (int i = i0; keep && i < i1; i++) C.cptr[i + 1] += hold(i) >= 0;
+#pragma omp barrier
+#pragma omp single
+        {
+            for (int i = 0; i < ns; i++) C.cptr[i + 1] += C.cptr[i];
+            C.cj.resize(C.cptr[ns]);
+        }
+        for (int i = i0; i < i1; i++) at[i] = C.cptr[i];
+        for (const Found& f : F)
+            for (size_t k = 0; k < f.i.size(); k++)
+                if (f.i[k] >= i0 && f.i[k] < i1) C.cj[at[f.i[k]]++] = f.j[k];
+    }
     if (keep)
         for (int i = 0; i < ns; i++) {              // the remembered face, put at its place in the increasing list
             const int m = hold(i);

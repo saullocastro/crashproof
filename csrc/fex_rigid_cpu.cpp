@@ -83,7 +83,7 @@ static void reactions(std::vector<torch::Tensor> body, std::vector<torch::Tensor
 
 // tie_velocity_node for all secondary nodes. The loops of a tie write only to the node of the loop index, so the
 // result does not depend on the number of threads; very small interfaces run on one.
-constexpr int TIE_PAR = 256;
+constexpr int TIE_PAR = 48;       // fewer nodes: one thread. A node takes 0.1 us and more, a parallel region 2 us
 static void tie_velocity(std::vector<torch::Tensor> tie, std::vector<torch::Tensor> node, int64_t rotc,
                          torch::Tensor dtv) {
     fext::TieArrays T = fext::make_tie(tie, rotc);
