@@ -123,22 +123,25 @@ def test_a_design_in_a_batch_has_the_stiffness_of_its_own_run(case):
     assert off < 1e-9
 
 
-def test_device_time_refuses_the_law_of_the_increment():
-    r"""Faces alone with ``istf=8``, compiled: the device-time mode, which CUDA takes without being asked, does not follow the increment. It ran with the stiffness of the
-    set-up, 12 % off in the displacements of this model"""
+def test_device_time_follows_the_increment():
+    r"""Faces alone with ``istf=8``, compiled: the device-time mode, which CUDA takes without being asked, once ran with the stiffness of the set-up, 12 % off in the
+    displacements of this model. Both modes have the same bits now"""
+    import torch
     from crashproof.explicit.solver import CrashSolver
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'verif', 'crash', 'matrix'))
     import matrix
     import ways
 
-    def new():
+    def run(mode):
         m = ways.new({**matrix.BASE, 'contact': 'increment'}, 'compiled')
         del m.contacts[1:]
-        return m
-    ok, why = CrashSolver(new()).device_time_support()
-    assert not ok and 'istf = 8' in why
-    with pytest.raises(ValueError, match='istf = 8'):
-        CrashSolver(new(), device_time=True)
+        s, most = CrashSolver(m, device_time=mode), 0
+        while s.t < m.T * (1. - 1e-12):
+            s.step()
+            most = max(most, m.contacts[0].npairs)
+        return s, most
+    (a, n), (b, k) = run(False), run(True)
+    assert n == k > 5 and a.inc == b.inc and torch.equal(a.u, b.u) and torch.equal(a.v, b.v)
 
 
 def _pressed(path, factor):

@@ -279,9 +279,12 @@ class FusedTiedType2(TiedType2):
         for t in reversed(self._up):
             t.follow_acceleration(solver, a, wd)
 
-    # the arms (``face``): compiled on the CPU in the default mode, in torch on a GPU and with the increment on the device
+    # the arms (``face``): compiled on the CPU, in torch on a GPU and where an increment of the device-time mode is recorded
+    def _arm_loops(self, solver):
+        return solver.dev.type == 'cpu' and not (torch.is_tensor(self.__dict__.get('_dt')) and solver.__dict__.get('_graph') is not None)
+
     def _turn_arm(self, solver):
-        if self._arm is None or solver.dev.type != 'cpu' or torch.is_tensor(self._dt):
+        if self._arm is None or not self._arm_loops(solver):
             return super()._turn_arm(solver)
         if self._dt > 0:
             r = torch.empty(len(self.sec), 3, dtype=torch.float64)
@@ -289,7 +292,7 @@ class FusedTiedType2(TiedType2):
             self._arm_next = r
 
     def _bend(self, solver, wd):
-        if self._arm is None or solver.dev.type != 'cpu' or torch.is_tensor(self.__dict__.get('_dt')):
+        if self._arm is None or not self._arm_loops(solver):
             return super()._bend(solver, wd)
         _ext(solver.dev).tie_bend(self._tie(solver), self._node(solver, None, wd))
 

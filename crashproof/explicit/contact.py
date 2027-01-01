@@ -27,6 +27,7 @@ import numpy as np
 import torch
 
 from .border_points import BEYOND, border_weights, pull_back
+from .deletion import DeletionWatch
 from .determinism import index_add
 from .increment_penalty import IncrementPenalty, nominal_increment, stick_slip
 from .model import quad_segments
@@ -942,6 +943,14 @@ class _Pass:
         return (w[:, :, None] * x[h]).sum(1)
 
 
+class _Watched:
+    r"""The deletions that the switches of a contact contain"""
+    restart_state = False           # made again after a restart
+
+    def __init__(self, watch):
+        self.watch, self.switches, self.by_host = watch, None, False
+
+
 class _Interface:
     r"""Common machinery of :class:`Type7` and :class:`Type25` (broad phase, sums, energies)"""
 
@@ -983,6 +992,34 @@ class _Interface:
         self.idel = abs(int(idel))
         if self.idel not in (0, 1, 2):
             raise ValueError('Idel = %d' % idel)
+
+    _watch = None                       # DeletionWatch, and the switches with their versions at the last _deletions_done
+
+    def _switches(self):
+        return [(t, t._version) for p in self.passes for t in (p.dsec, p.dmain)]
+
+    def _watched(self):
+        r"""The :class:`~crashproof.explicit.deletion.DeletionWatch` of the elements behind the switches, or ``None``: another class finds its deletions itself"""
+        if self._watch is None:
+            src = [q for p in self.passes if p.idel_src is not None for q in p.idel_src]
+            w = DeletionWatch([e[0] for _, s, _ in src if s is not None for e in s.elements or ()], self.dev) if src else None
+            self._watch = _Watched(w)
+        return self._watch.watch
+
+    def _deletions(self):
+        r"""Whether :meth:`_update_deleted` has something to do: an element was deleted, or somebody else has written to the switches"""
+        w = self._watched()
+        return w is None or self._switched() or w.changed()
+
+    def _switched(self):
+        r"""Whether somebody else has written to the switches since the last :meth:`_deletions_done`"""
+        old = self._watch.switches
+        return old is None or any(a is not b or v != u for (a, v), (b, u) in zip(self._switches(), old))
+
+    def _deletions_done(self):
+        if self._watched() is not None:
+            self._watch.watch.take()
+            self._watch.switches = self._switches()
 
     def _update_deleted(self):
         r"""Switch off the secondary and main entities of eroded elements (``idel`` 1, 2)
@@ -1590,8 +1627,9 @@ class _Interface:
                 p.kimp.fill_(float('inf'))
             self._assemble(solver, [], dt)
             return
-        if self.idel:
+        if self.idel and self._deletions():
             self._update_deleted()
+            self._deletions_done()
         if self._need_rebuild(solver):
             self._rebuild(solver, dt)
         self._follow_increment(solver, dt)
@@ -2351,8 +2389,6 @@ class Type25(_Interface):
         self._penalty = IncrementPenalty(2.)
         if self.istf == 8 and (self.iedge or not self.jump_shift):
             raise NotImplementedError("istf = 8 needs penetration_jump = 'shift' and no iedge")
-        if self.istf == 8:
-            self.device_time = 'contact whose stiffness follows the increment (istf = 8): it needs the increment on the host'
         if exclusion not in ('surface', 'pair'):
             raise ValueError("exclusion = %r ('surface' or 'pair')" % (exclusion,))
         self.exclusion = exclusion

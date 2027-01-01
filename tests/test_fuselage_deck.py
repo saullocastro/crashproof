@@ -281,11 +281,12 @@ def test_run_drop_continues_with_its_own_laws(tmp_path):
         shutil.copytree(tmp_path / 'two', tmp_path / out)
     assert run('two', '2e-4') == 0 and run('same', '2e-4', '--jumps', 'shift', '--crossing', 'passage') == 0
     assert run('other', '2e-4', '--jumps', 'blend', '--crossing', 'normal') == 0
-    with pytest.raises(SystemExit, match='contact whose stiffness follows the increment'):
-        run('no', '2e-4', '--device-time')
+    assert run('device', '1e-4', '--device-time') == 0 and run('device', '2e-4', '--device-time') == 0
     with pytest.raises(SystemExit, match='--audit'):
         run('no', '2e-4', '--device-time', '--audit')
     a = last('one')
+    d = last('device')                                          # the host stops at other increments for the samples, so not to the bit
+    assert all(abs(d[k] - v) < 0.02 * a['ALLKE'] for k, v in last('two').items())
     assert last('two') == last('same') and abs(last('two')['ALLPW']) < 0.5 * a['ALLKE']
     changed = {q: 'contact law changed' in (tmp_path / q / 'status.txt').read_text() for q in ('two', 'same', 'other')}
     assert changed == dict(two=False, same=False, other=True)

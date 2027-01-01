@@ -239,8 +239,8 @@ TYPE25 (``iedge``) and from TYPE11 in three points:
 Free borders take part by default. Folds take part from the angle ``angle`` between the normals of their two segments (``angle2``: secondary
 edges, which touch primary ones only). After an erosion the edges are taken again, so that new borders take part (``new_borders=False``: they do not, as in Abaqus/Explicit). Edges with a common node, edges
 of one mesh closer than twice their gap in the initial configuration and edges that a tie joins are left out. Two parallel borders are left to the nodes
-of the surface contact. The class runs in torch and compiled; the device-time mode refuses it (deletions and the search need numbers on the
-host), and in a decomposed run every process evaluates it whole.
+of the surface contact. The class runs in torch and compiled, and compiled also in the device-time mode of one process (:ref:`compiled-general-contact`);
+in a decomposed run every process evaluates it whole.
 
 In small models against Abaqus/Explicit 2021 (``verif/crash/edge_contact``) two open channels that fall crosswise on their free edges pass
 through each other without edges (mean displacement of the upper one 14.4 of 15 mm); with them it is 4.95 mm, in Abaqus 5.26 mm.
@@ -256,8 +256,8 @@ from the nodal masses, the increment and the frequency of the elements at the co
   therefore push it no harder than one node may. The shares follow in every increment when pairs come and go, and the energy of a pair stays when its stiffness changes.
 
 The law was measured in Abaqus/Explicit 2021 with the contact forces of single nodes (``verif/crash/contact_force/pairs.py``). Its manuals give the idea and the damping, 3 % of critical, but not the numbers. The reader of
-Abaqus decks sets it; everything else keeps `E t`. It needs the increment on the
-host, so the device-time mode refuses it. The increment that counts is the one that the model would take by itself. An increment that is cut, given in ``solver.step(dt)``, or shared with other designs of
+Abaqus decks sets it; everything else keeps `E t`. In the device-time mode the
+increment of the same step comes from the device (:ref:`compiled-general-contact`). The increment that counts is the one that the model would take by itself. An increment that is cut, given in ``solver.step(dt)``, or shared with other designs of
 a batch does not change the stiffness (:func:`~crashproof.explicit.increment_penalty.nominal_increment`); ``istf=7`` follows the same rule.
 
 Friction follows the same source (``verif/crash/friction``): the tangential stiffness of a pair is its normal one, the limit is the friction coefficient times the elastic normal force, and the elastic slip is damped like the normal direction.

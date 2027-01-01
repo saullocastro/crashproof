@@ -131,6 +131,12 @@ def _other_partition(rank, path):
         assert why.startswith('a load') or not any(hasattr(p.amplitude, 'sensor') for p in m.prescribed)
         with pytest.raises(ValueError, match=why):
             D.DistributedSolver(m, fuse='all', device_time=True)
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'verif', 'crash', 'matrix'))
+    import matrix
+    import ways
+    for contact, why in (('increment', 'istf = 8'), ('edges', 'edge to edge')):
+        with pytest.raises(ValueError, match=why + '.* in a decomposed run'):
+            D.DistributedSolver(ways.new({**matrix.BASE, 'contact': contact}, 'torch'), fuse='all', device_time=True)
     torch.distributed.barrier()
 
 

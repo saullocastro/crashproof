@@ -70,6 +70,8 @@ def _objects(solver):
         if isinstance(c, GatedContact):                        # its tensors are those of its contact
             objs.append(c.contact)
         objs += list(getattr(c, 'passes', []))
+        if hasattr(c, 'graph_objects'):
+            objs += c.graph_objects()
     objs += list(m.rigid)
     objs += [x for x in m.loads if hasattr(x, 'add_fext_dev')]
     objs += [x for x in m.walls if hasattr(x, 'update_velocity_dev')]
@@ -78,6 +80,8 @@ def _objects(solver):
         objs.append(g)
     if getattr(solver, 'nodal_dt', None) is not None:
         objs.append(solver.nodal_dt)
+    if getattr(solver, '_surface', None) is not None:          # nodes on the mid-surfaces of shells with an offset
+        objs.append(solver._surface)
     if '_devmon' in vars(solver):
         objs += solver._devmon.items
     if hasattr(solver, '_graph_objects'):                      # decomposed run
@@ -90,7 +94,10 @@ def _slots(solver):
     is ``'a'`` (attribute) or ``'i'`` (dict item)"""
     out = {}
     for o in _objects(solver):
+        hidden = getattr(o, 'graph_hidden', ())                # lists of the host, which a search replaces by others of another length
         for k, v in list(vars(o).items()):
+            if k in hidden:
+                continue
             if isinstance(v, torch.Tensor):
                 out[(id(o), k)] = (o, k, 'a', v)
             elif isinstance(v, dict) and k != '__dict__':

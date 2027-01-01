@@ -24,4 +24,8 @@ inline Arrays arrays(const std::vector<torch::Tensor>& D, const std::vector<torc
     A.fric = par[0]; A.vis = par[1]; A.stfac = par[2]; A.mdt[0] = par[3]; A.mdt[1] = par[4];
     return A;
 }
+// increment and number of pairs of step_dev
+inline void check_dev(const torch::Tensor& dtv, const torch::Tensor& count) {
+    TORCH_CHECK(dtv.numel() == 1 && dtv.scalar_type() == torch::kFloat64 && count.numel() == 1 && count.scalar_type() == torch::kInt32, "fex_edge: dtv, count");
+}
 }  // namespace fexe

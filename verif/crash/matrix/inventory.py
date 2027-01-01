@@ -35,7 +35,7 @@ OTHER = {
         'CrashModel CrashSolver BatchModel BatchSolver DesignView MemberContact JoinedContact Decomposition InterfaceSum SharedNodes NodalDt '
         'DistributedSolver DividedContacts SharedAMS NodalPressureSum GlobalState Monitors StepGraph CompiledStep LazyEnergies DeviceLoads DeviceMonitors '
         'AmplitudeTable FixedSum Derived NodeBounds RigidGroup RBE2Group RBE3Group CouplingCompliance CompiledContact KinematicNodes NodalTimeStep GlobalStep '
-        'ShortIncrement JointSum Motion NotFiniteError BorderPoints AtPoints OffsetSurface'),
+        'ShortIncrement JointSum Motion NotFiniteError BorderPoints AtPoints OffsetSurface DeletionWatch'),
     'reader': 'AbaqusWarning AbaqusInfo RadiossInfo SmoothStepAmplitude',
     'attached after the set-up of the solver (levels of output, and tests of the output)': (
         'AgentOutput Probe DistributedOutput VTKWriter RestartWriter StrengthAssessment Rule MaxStress MaxStrain TsaiWu VonMises QuasiStatic '

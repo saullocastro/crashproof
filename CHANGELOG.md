@@ -6,6 +6,13 @@ take the section "Unreleased".
 
 ## [Unreleased]
 
+### General contact in device time
+
+- **Abaqus decks with general contact run in the device-time mode** (`device_time=True`, `--device-time` of the drop drivers): `Type25(istf=8)` and `EdgeContact`, compiled, in one process. On the CPU with the bits of the default mode, with erosion and after a restart in
+  the other mode. Models with these contacts now take the device-time mode on CUDA without being asked, as others do. Batches and decomposed runs refuse them in this mode by name. The CUDA kernels of the edges (`edge_cuda`) have to be built anew.
+- **Contacts look for deleted elements only after a deletion**, in every mode but the device time of batches and decomposed runs. Same bits.
+- **Repaired: ties with a face distance in CUDA graphs** (`cuda_graph=True`, ties of Abaqus decks with a compiled contact): when the lists of the contact grew, the arms of the ties stopped to turn without a message. **Results of such runs change.**
+
 ### Notes for users of earlier versions of `main`
 
 - **`OFFSET` of `*SHELL SECTION` in Abaqus decks is read** (-0.5 to 0.5, `SPOS`, `SNEG`; S4, S4R, S3R; homogeneous and `COMPOSITE`), with contact: `offset` of `Shell4`, `Shell4FI` and `Shell3`, `crashproof.explicit.offset_surface`.

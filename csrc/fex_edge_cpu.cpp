@@ -57,6 +57,13 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("step", [](std::vector<torch::Tensor> D, std::vector<torch::Tensor> I, std::vector<double> par, double dt) {
         fexe::run_edges(fexe::arrays(D, I, par), dt);
     });
+    // the increment dtv (1,) and the number of pairs count (1,) in tensors, as fex_edge_cuda: the lists may hold more rows
+    m.def("step_dev", [](std::vector<torch::Tensor> D, std::vector<torch::Tensor> I, std::vector<double> par, torch::Tensor dtv, torch::Tensor count) {
+        fexe::Arrays A = fexe::arrays(D, I, par);
+        fexe::check_dev(dtv, count);
+        A.m = std::min(A.m, (int)count.data_ptr<int32_t>()[0]);
+        fexe::run_edges(A, dtv.data_ptr<double>()[0]);
+    });
     m.def("follow", &follow);
     pybind11::class_<Near>(m, "Near", pybind11::module_local())
         .def(pybind11::init<>())

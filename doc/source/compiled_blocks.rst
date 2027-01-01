@@ -411,7 +411,7 @@ Whoever changes the history of a contact, its gaps or the displacements between 
 a tensor a new version, which the contact compares. A program that writes to this memory past torch has to call ``contact._kz.near_reset()``. Nodes within the depth of a solid face do
 not sleep, so this contact gains less. With a stiffness that follows the increment (:mod:`~crashproof.explicit.increment_penalty`) the contact itself lowers the
 stiffnesses of overloaded nodes between two evaluations. It writes only to nodes in contact, whose pairs are awake, so the others go on sleeping. The same holds for the pairs of edges that share the
-capacity of their nodes with it (``EdgeContact(partner=)``): only those with a force are written. CUDA, the device-time mode, batches, decomposed runs, TYPE7 and ``solver.compiled_step = False`` look at all pairs.
+capacity of their nodes with it (``EdgeContact(partner=)``): only those with a force are written. CUDA, the device-time mode (but not its pairs of edges), batches, decomposed runs, TYPE7 and ``solver.compiled_step = False`` look at all pairs.
 ``tests/test_contact_near.py`` compares both ways bit for bit on sheets, solids and chains of edges that fly through each other,
 also with this stiffness, a changing increment and a restart.
 
@@ -746,8 +746,23 @@ independent node with another one stays in torch, and the report says so. The de
 weight: 0.3 ms per increment for 170 000 nodes on one thread, 2.0 ms in torch, which makes its tensors anew. On four threads both take 0.6 to 0.7 ms. The largest increment
 of a deck (:class:`~crashproof.explicit.fused_gravity.FusedFixedStep`) has no loop; its switch only lets a model with it run in the device-time mode.
 
-Decks of Abaqus with general contact stay in the default mode all the same: the stiffness of their contact follows the increment (``istf=8``, :doc:`contact`), and their contact
-edge to edge searches on the host. The CUDA kernels of both parts have been compiled with clang, but not run.
+The CUDA kernels of both parts have been compiled with clang, but not run.
+
+.. _compiled-general-contact:
+
+**General contact of Abaqus decks in the device-time mode.** The stiffness of its pairs follows the increment (``istf=8``, :doc:`contact`), and it has pairs of edges. On the CPU both parts read the increment
+from its device scalar and run the loops of the default mode: the same bits, also with deleted elements and after a restart in the other mode. A GPU does not know at the start of a graph how many pairs touch.
+There the stiffness is shared by operations over all nodes of the contact, in which a pair without contact has the weight zero (:meth:`~crashproof.explicit.increment_penalty.IncrementPenalty.follow_dev`), and the lists of the
+pairs of edges lie in tensors with room to spare, with their number on the device; so the CUDA graphs outlive a search. An increment that is recorded and repeated on the CPU with these operations agrees with the
+default mode to 1e-10 or better where the motion itself does not enlarge round-off.
+
+What stays on the host is the search, as for the other contacts, and what follows a deletion: the nodes of a deleted facet go back from its border points, the edges are classified anew, and the pairs are searched
+in the same increment. An increment without a search has two synchronisations: the flags of the searches, read while the elements work, and after the elements one flag for the deletions of all contacts. The second
+one exists only if the blocks behind a contact have a deletion flag. ``verif/crash/fused/count_sync.py`` counts them by phase. Batches of designs and decomposed runs refuse both parts in the device-time mode by name.
+These CUDA paths have been compiled with clang, but not run on a GPU.
+
+**Deletions.** A contact takes the nodes, edges and faces of deleted elements out, and looked for them in every increment. It now compares the deletion flags of the blocks first
+(:class:`~crashproof.explicit.deletion.DeletionWatch`) and looks only after a change, in the default mode and in the device-time mode of one process; batches and decomposed runs in device time still look in every increment.
 
 .. _compiled-couplings:
 

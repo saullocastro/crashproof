@@ -265,7 +265,7 @@ class CrashSolver:
     increments, after ``(T - t) / (DT_GROWTH dt) - 1`` increments that end before ``T`` unless the
     increment grows more than ``DT_GROWTH`` times, and every increment near ``T``; an increment
     that would start at ``T`` raises ``RuntimeError`` at the next check. Requires: compiled
-    element blocks (shells, solids), compiled TYPE7, TYPE24 and TYPE25 contacts active over the whole run or switched by a sensor
+    element blocks (shells, solids), compiled TYPE7, TYPE24, TYPE25 and edge-to-edge contacts active over the whole run or switched by a sensor
     (:class:`~crashproof.explicit.sensors.GatedContact`), compiled rigid bodies and
     tied interfaces (:class:`~crashproof.explicit.fused_tied.FusedTiedType2`) and couplings
     (:class:`~crashproof.explicit.fused_rbe3.FusedRBE3`), hooks in ``model.walls`` with an evaluation on the
@@ -1185,7 +1185,9 @@ class CrashSolver:
             self._check_point()
             checked = self._free <= 0
         keep = None
-        if dt is not None:
+        # the stiffness of a contact may depend on the increment of the model, not on the given one (:meth:`step`)
+        given = dt if dt is not None and any(getattr(c, 'follows_dt', False) for c in self.model.contacts) else None
+        if dt is not None and given is None:
             if self.model.dt_min_target:           # the next increments use the constant one again
                 keep = self.__dict__['_dt'].clone()
             self._store_dt(float(dt))              # fills the device scalar in place
@@ -1196,7 +1198,7 @@ class CrashSolver:
         else:
             # eager; with graphs, the rebound state is copied back into the graphs' tensors
             run = (lambda f: f()) if g is None or not g.ready() else g.eager
-            run(lambda: self._dev_dt(dt is None))
+            run(lambda: self._dev_dt(dt is None) if given is None else self._dev_dt(True, given))
             if checked:
                 if not self._dev_advances():
                     if keep is not None:
@@ -1240,11 +1242,14 @@ class CrashSolver:
         r"""Whether the increment of :meth:`_dev_dt` is positive (one synchronisation, near the end time)"""
         return float(self._ph_dt) > 0.
 
-    def _dev_dt(self, new_dt=True):
-        r"""Device-time phase 0: the time increment (:meth:`_next_dt_dev`, end-time truncation)"""
+    def _dev_dt(self, new_dt=True, given=None):
+        r"""Device-time phase 0: the time increment (:meth:`_next_dt_dev`, end-time truncation); ``given``: another one for the motion, after the evaluation of that of
+        the model"""
         D = self.__dict__
         T = self.model.T
         dt = self._limit_dt_dev(self._next_dt_dev()) if new_dt else D['_dt']
+        if given is not None:
+            dt = torch.full_like(dt, float(given))
         t = D['_t']
         dt = torch.where(t + dt > T * (1 - 1e-12), T - t, dt)
         self._ph_dt = dt
@@ -1322,9 +1327,20 @@ class CrashSolver:
             b.forces_dev(self, self._ph_dt)
         self._share_forces()
 
+    def _dev_deletions(self):
+        r"""Take the elements that the increment has deleted out of the contacts, before their searches. The host asks once for all contacts, after the element
+        forces: one synchronisation, and none without a contact whose elements can be deleted"""
+        q = [(c, c.deletions_t()) for c in self.model.contacts if getattr(c, 'idel', 0) and hasattr(c, 'deletions_t')]
+        q = [(c, f) for c, f in q if f is not None]
+        if q:
+            for (c, _), new in zip(q, torch.stack([f for _, f in q]).tolist()):
+                if new:
+                    c.deleted_dev(self._surface or self)
+
     def _dev_rebuild(self, flags=None):
         r"""Contact rebuilds (host): the schedule and the displacement flags of :meth:`_dev_a1`
         (``flags``: host values, else one synchronisation per interface not due by schedule)"""
+        self._dev_deletions()
         for k, c in enumerate(self.model.contacts):
             if c.need_rebuild_dev(None if flags is None else flags[k]):
                 c.rebuild_dev(self._surface or self, self._ph_dt)
