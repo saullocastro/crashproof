@@ -756,7 +756,8 @@ independent node with another one stays in torch, and the report says so. The de
 weight: 0.3 ms per increment for 170 000 nodes on one thread, 2.0 ms in torch, which makes its tensors anew. On four threads both take 0.6 to 0.7 ms. The largest increment
 of a deck (:class:`~crashproof.explicit.fused_gravity.FusedFixedStep`) has no loop; its switch only lets a model with it run in the device-time mode.
 
-The CUDA kernels of both parts have been compiled with clang, but not run.
+The tests of both parts also pass on a GPU, but for one comparison: in a model that has nothing but rigid elements and gravity, a recorded increment (``cuda_graph``) did not always give the same bits as the
+increment that it records (5 of 8 repeats differed). Why is not known yet.
 
 .. _compiled-tie-penalty:
 
@@ -764,7 +765,7 @@ The CUDA kernels of both parts have been compiled with clang, but not run.
 :doc:`constraints`), run as :class:`~crashproof.explicit.fused_tie_penalty.FusedTiePenalty` (``csrc/fex_tie_penalty.h``, in the rigid-body extension);
 :func:`~crashproof.explicit.fused_shell.fuse_model` switches them. A loop over the springs turns the offsets and finds the forces, a loop over the nodes adds them in a fixed order without atomic operations. Forces and time steps
 equal those of torch to 1e-13, and the forces bit for bit on the CPU as long as nothing rotates. So decks of built-up structures run in the device-time mode: ``verif/crash/fuselage_drop/small_drop.py`` writes one with nine ties, nodes tied twice, a closed
-chain, general contact with friction and edges, weight and point masses. There the device-time mode has the bits of the default mode on the CPU, and a recorded increment agrees with it to 1e-10. The CUDA kernels are written, but have not run.
+chain, general contact with friction and edges, weight and point masses. There the device-time mode has the bits of the default mode on the CPU, and a recorded increment agrees with it to 1e-10. The tests of the CUDA kernels pass.
 
 .. _compiled-general-contact:
 

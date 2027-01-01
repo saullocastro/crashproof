@@ -21,7 +21,7 @@ take the section "Unreleased".
 ### General contact in device time
 
 - **Decks with nodes tied twice or in closed chains of ties run in the device-time mode** and with `cuda_graph`: the springs at the second tie (`TiePenalty`) are compiled (`crashproof.explicit.fused_tie_penalty`, switched by `fuse_model`). Results of
-  compiled models with such nodes change by round-off. The extension of the rigid bodies (`rigid_cpu`, `rigid_cuda`) has to be built anew; its CUDA kernels have not run yet.
+  compiled models with such nodes change by round-off. The extension of the rigid bodies (`rigid_cpu`, `rigid_cuda`) has to be built anew.
 - **Abaqus decks with general contact run in the device-time mode** (`device_time=True`, `--device-time` of the drop drivers): `Type25(istf=8)` and `EdgeContact`, compiled, in one process. On the CPU with the bits of the default mode, with erosion and after a restart in
   the other mode. Models with these contacts and at most two ties now take the device-time mode on CUDA without being asked; with more ties they stay in the default mode (`CrashSolver.device_time_pays`), which is faster for them so far. Batches and decomposed runs refuse them in this mode by name. The CUDA kernels of the edges (`edge_cuda`) have to be built anew.
 - **Contacts look for deleted elements only after a deletion**, in every mode but the device time of batches and decomposed runs. Same bits.

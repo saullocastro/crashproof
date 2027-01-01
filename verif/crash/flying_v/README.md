@@ -27,7 +27,9 @@ one node (`A3`, `V3`, `U3`), `CFT1` to `CFT3` of a surface, energies of the mode
 What differs in the books: Abaqus has the viscous part of the contact in `ALLVD`, crashproof in `ALLCT`, so compare the sum. `ALLAE` is zero here, because the element for `S4` has no
 hourglass control. Abaqus does not count the mass that it adds at ties in `ALLKE`; crashproof does.
 
-Times, CPU with 8 threads on a shared node, first 150 increments of 1.27e-6 s: 267 ms per increment, of which couplings 190 (30 `RBE3` in Python), shells 41, contact 8, ties 3, time step 2, the rest 23.
-`--device-time` and `--graph` keep the increment on the device and refuse a deck with a part that needs the host: at present every deck with general contact, whose stiffness follows the increment.
+Times on the CPU, 8 threads on a shared node, before the contact rules of the section "Unreleased" of the changelog: 53 ms per increment in the profile of the first increments (shells 31, contact 14, ties 2.7, couplings 0.4,
+the rest 5), 35 ms on average over the whole drop, which took 4600 s for 150 ms (122 305 increments of 1.23e-6 s). Abaqus/Explicit took about 9000 s for the same deck with 8 threads.
+Set-up takes 2 to 4 minutes, most of it in the contact.
 
-These times are from before the couplings were compiled (`fused_rbe3`). The whole step has 118 000 increments: about 9 hours at that speed. Set-up 2 to 4 minutes, most of it in the contact. Abaqus/Explicit takes 80 ms for increments of 1.40e-6 s with 8 threads. Not run on CUDA yet.
+On a GPU only the first 2 ms were run: 23 ms per increment on a slice of an A100 with 10 GB (default mode). `--device-time` and `--graph` keep the increment on the device; for models with contact and many ties they are slower at present,
+so the solver does not choose them by itself (`device_time_pays` in `crashproof/explicit/solver.py`).
