@@ -5,7 +5,7 @@ modelled at its outer faces, crushed along its axis with contact; ``ring``: a ri
 ``NAME0``: the same structure with its nodes on the mid-surface and no offset. Aluminium; mm, kg, s, mN.
 
 Usage::  python compare.py write FOLDER;  abaqus job=NAME double=both interactive
-         abaqus python ../connectors/two_node/read_odb.py NAME;  python compare.py run FOLDER NAME;  python compare.py table FOLDER
+         abaqus python ../connectors/two_node/read_odb.py NAME;  python compare.py run FOLDER NAME [cuda];  python compare.py table FOLDER
 """
 import json
 import os
@@ -95,7 +95,7 @@ def deck(name):
     return '\n'.join(L + ['*END STEP', ''])
 
 
-def run(folder, name):
+def run(folder, name, device='cpu'):
     import time
     import torch
     from crashproof.explicit.from_abaqus import model_from_abaqus
@@ -104,9 +104,9 @@ def run(folder, name):
     from crashproof.explicit.solver import CrashSolver
     m = model_from_abaqus(os.path.join(folder, name + '.inp'))
     fuse_model(m), fuse_contacts(m)
-    s, out, T = CrashSolver(m), model(name)[9], model(name)[5]
+    s, out, T = CrashSolver(m, device=device), model(name)[9], model(name)[5]
     rows, names, t0 = [], list(out), time.time()
-    nodes = {k: torch.as_tensor(m.node_groups[v[0]]) for k, v in out.items()}
+    nodes = {k: torch.as_tensor(m.node_groups[v[0]], device=device) for k, v in out.items()}
     while s.t < T * (1. - 1e-9):
         s.step()
         if s.t >= len(rows) * T / 200.:
@@ -158,7 +158,8 @@ if __name__ == '__main__':
             with open(os.path.join(sys.argv[2], n + '.inp'), 'w') as f:
                 f.write(deck(n))
     elif sys.argv[1] == 'run':
+        dev = sys.argv.pop() if sys.argv[-1] in ('cpu', 'cuda') else 'cpu'
         for n in sys.argv[3:] or NAMES:
-            run(sys.argv[2], n)
+            run(sys.argv[2], n, dev)
     else:
         table(sys.argv[2])

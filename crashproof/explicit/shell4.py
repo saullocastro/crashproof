@@ -461,7 +461,8 @@ def offset_gyration2(offset, t, L):
         R(h) = \left[16 + \left(\frac{3 L^2}{4 h^2}\right)^4\right]^{1/4} .
 
     `k = 3/4` for `h \le L/4`, where the equation meets Abaqus to 1e-5. In thicker elements `k` changes to 3 without a simple law; here it is
-    linear up to `h = L/3` (the difference from Abaqus is at most 25 % at the offset 0.5, more for small ones near `h = 0.44 L`).
+    linear up to `h = L/3` and lower than Abaqus: at the offset 0.5 Abaqus has up to 1.4 times this
+    value for `h` from `L/3` to `L/2`, 2.1 times it for `h = L`, and for small offsets the ratio can be larger.
     The addition is this value less the one for `o = 0`.
 
     **It is large**: for `h \ll L` about `0.083\,L^4/h^2` at the offset 0.5, a radius of gyration of `3.6\,L` for `h = 0.08\,L`. The true one is
