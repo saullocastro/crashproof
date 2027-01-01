@@ -21,7 +21,7 @@ import numpy as np
 import torch
 
 from .plane_stress import shell_equivalent_strain_rate
-from .shell4 import Shell4, section_points, _accepts, _check_rule, dmg_dt_factor
+from .shell4 import Shell4, check_offset, section_points, _accepts, _check_rule, dmg_dt_factor
 from .determinism import index_add
 from . import s4_kinematics, shell_viscosity
 from .section_shear import bind_section, check_factor
@@ -122,6 +122,10 @@ class Shell4FI:
         ``'qbat'`` (default): the equations of the Notes. ``'s4'``: strains, axes and transverse shear of S4 of Abaqus/Explicit
         (:mod:`crashproof.explicit.s4_kinematics`), which the reader of Abaqus decks takes; ``inplane_shear``, ``rotation_correction``, ``shear_sampling``,
         ``gauss_axes`` and ``shear_field`` then have no meaning, and the drilling stiffness, if any, is ``drill_model='nodal'``.
+    offset : float
+        Distance from the mid-surface to the surface of the nodes along the normal, as a fraction of the thickness, -0.5 to 0.5: 0.5 for nodes
+        on the top face (``OFFSET`` of Abaqus). Default 0. See :func:`~crashproof.explicit.shell4.section_points` and
+        :func:`~crashproof.explicit.shell4.offset_gyration2`; contacts need :func:`~crashproof.explicit.offset_surface.set_offset_surface`.
 
     Attributes
     ----------
@@ -307,7 +311,7 @@ class Shell4FI:
     **Compiled version**: :class:`~crashproof.explicit.fused_shell.FusedShell4FI`, for elastic and J2 materials
     (:func:`~crashproof.explicit.fused_shell.fuse_model`).
 
-    Limits: no hourglass control is needed and none is applied; no offset; no ``Ismstr``
+    Limits: no hourglass control is needed and none is applied; no ``Ismstr``
     options; transverse shear elastic; the bending part of the OpenRadioss ``dn`` is not
     reproduced; for strongly warped elements (single element twisted to a corner deflection of
     the element size) the internal energy differs from OpenRadioss by 2 %, whose warped
@@ -333,7 +337,8 @@ class Shell4FI:
     def __init__(self, conn, t, material, N=5, shear_factor=5. / 6., ithick=False,
                  inplane_shear='membrane', rotation_correction='full', drilling=0., dn=0.001,
                  inertia_factor=12., wave_speed=None, shear_sampling='centre', gauss_axes='element',
-                 thickness_rule='trapezoid', drill_model='point', shear_field='assumed', rotary='area', kinematics='qbat'):
+                 thickness_rule='trapezoid', drill_model='point', shear_field='assumed', rotary='area', kinematics='qbat',
+                 offset=0.):
         self.conn = np.asarray(conn, dtype=np.int64)
         self.ne = len(self.conn)
         if self.ne and bool((self.conn[:, 2] == self.conn[:, 3]).any()):
@@ -342,6 +347,7 @@ class Shell4FI:
         self.material = material
         self.N = int(material.N) if hasattr(material, 'zeta') else int(N)
         self.thickness_rule = _check_rule(thickness_rule, material, self.N)
+        self.offset = check_offset(offset, material)
         self.shear_factor = check_factor(shear_factor)
         self.kshear = 5. / 6. if self.shear_factor == 'section' else self.shear_factor
         self.ithick = bool(ithick)
@@ -404,7 +410,7 @@ class Shell4FI:
         It[:, 2], It[:, 3] = 0.5 * (1. - P[:, 0]), 0.5 * (1. + P[:, 0])
         self._It = T(It)
         self._Ihg = T(_centre_shear()) if self.shear_field == 'centre' else None
-        z, wN, wM = section_points(self.material, N, getattr(self, 'thickness_rule', 'trapezoid'))
+        z, wN, wM = section_points(self.material, N, getattr(self, 'thickness_rule', 'trapezoid'), self.offset)
         self.zeta, self.wN, self.wM = T(z), T(wN), T(wM)
         self.thk = T(self.t0).clone()
         self.sig = torch.zeros(ne, 4, N, 3, dtype=dt, device=dev)
@@ -598,6 +604,9 @@ class Shell4FI:
     _dt_f = None
     b_lin = 0.                  # linear bulk viscosity, at the four Gauss points (shell_viscosity)
     bv_section = 4
+    offset = 0.
+    geometry = Shell4.geometry
+    _with_offset = Shell4._with_offset
     dt_bound = Shell4.dt_bound
     _set_dt_factor = Shell4._set_dt_factor
     _dt_section = Shell4._dt_section
@@ -608,11 +617,11 @@ class Shell4FI:
         r"""Rotary inertia of a node over its mass, (ne,) tensor, length^2 (``rotary``, ``inertia_factor``; see the Notes, Masses)"""
         t = self.thk
         if self.rotary == 'area':
-            return self.A0 / self.inertia_factor + t * t / 12.
+            return self._with_offset(self.A0 / self.inertia_factor + t * t / 12.)
         x = self.X0[self.c]
         a, b = 0.25 * (x[:, 1] + x[:, 2] - x[:, 0] - x[:, 3]), 0.25 * (x[:, 2] + x[:, 3] - x[:, 0] - x[:, 1])
         L = 2. * torch.linalg.cross(a, b).norm(dim=1) / torch.maximum(a.norm(dim=1), b.norm(dim=1))
-        return self.A0 / 12. + t * t / 12. * (16. + (0.75 * L * L / (t * t)) ** 4) ** 0.25
+        return self._with_offset(self.A0 / 12. + t * t / 12. * (16. + (0.75 * L * L / (t * t)) ** 4) ** 0.25)
 
     def _dmg_factor(self, xe):
         r"""Factor `1/\sqrt{r_e}` of the time step on the damaged moduli (Notes of

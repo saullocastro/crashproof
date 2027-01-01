@@ -142,6 +142,8 @@ def why_not(models, device_time=False):
         w = 'design %d: ' % k
         if m.ams is not None:
             out.append(w + 'selective mass scaling (model.ams), whose equations join all nodes')
+        if getattr(m, 'contact_shift', None) is not None:
+            out.append(w + 'contact of shells with an offset (contact_shift)')
         if getattr(m, 'dt_global', None):
             out.append(w + 'the increment from the assembled mesh (dt_global)')
         if m.contacts and any(getattr(b, 'dt_bound', 'standard') == 'element' for b in m.blocks):

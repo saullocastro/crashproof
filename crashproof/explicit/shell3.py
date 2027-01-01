@@ -19,7 +19,7 @@ import numpy as np
 import torch
 
 from .plane_stress import ElasticPlaneStress, shell_equivalent_strain_rate
-from .shell4 import Shell4, _accepts, _check_rule, _section_stiffness, section_points
+from .shell4 import Shell4, check_offset, _accepts, _check_rule, _section_stiffness, section_points
 from .determinism import index_add
 from . import shell_viscosity
 from .section_shear import bind_section, check_factor
@@ -80,6 +80,10 @@ class Shell3:
     drilling : float
         Factor of the drill penalty of Abaqus/Explicit, 1 for its default stiffness. Default 0: no stiffness against a rotation of a
         node about the normal, as OpenRadioss. See Notes (drilling).
+    offset : float
+        Distance from the mid-surface to the surface of the nodes along the normal, as a fraction of the thickness, -0.5 to 0.5: 0.5 for nodes
+        on the top face (``OFFSET`` of Abaqus). Default 0. See :func:`~crashproof.explicit.shell4.section_points` and
+        :func:`~crashproof.explicit.shell4.offset_gyration2`; contacts need :func:`~crashproof.explicit.offset_surface.set_offset_surface`.
 
     Attributes
     ----------
@@ -237,7 +241,7 @@ class Shell3:
     Kirchhoff value on 4 x 4, 8 x 8 and 16 x 16 squares cut into triangles (4-node shell on
     8 x 8: 1.017; OpenRadioss gives the same as this block on the 4 x 4 plate), tip deflection
     of a cantilever strip 0.966 of beam theory on 5 x 1 squares (``tests/test_shell3.py``).
-    No offset; small-strain options of OpenRadioss
+    Small-strain options of OpenRadioss
     (``Ismstr = 1, 3, 11``) not reproduced; ``Ish3n = 30, 31`` not implemented.
 
     References
@@ -253,7 +257,7 @@ class Shell3:
     """
 
     def __init__(self, conn, t, material, N=5, ish3n=2, shear_factor=5. / 6., ithick=False,
-                 lumping='angle', wave_speed=None, thickness_rule='trapezoid', drilling=0.):
+                 lumping='angle', wave_speed=None, thickness_rule='trapezoid', drilling=0., offset=0.):
         self.conn = np.asarray(conn, dtype=np.int64).reshape(-1, 3)
         self.ne = len(self.conn)
         self.t0 = np.broadcast_to(np.asarray(t, float), (self.ne,)).copy()
@@ -264,6 +268,7 @@ class Shell3:
         if ish3n not in (1, 2):
             raise ValueError('ish3n must be 1 or 2 (DKT18/DKT-S3 not implemented)')
         self.ish3n = int(ish3n)
+        self.offset = check_offset(offset, material)
         self.shear_factor = check_factor(shear_factor)
         self.kshear = 5. / 6. if self.shear_factor == 'section' else self.shear_factor
         self.ithick = bool(ithick)
@@ -298,7 +303,7 @@ class Shell3:
         self.dev, self.dtype, self.nn = dev, dt, solver.nn
         ne, N = self.ne, self.N
         self.c = torch.as_tensor(self.conn, device=dev)
-        z, wN, wM = section_points(self.material, N, getattr(self, 'thickness_rule', 'trapezoid'))
+        z, wN, wM = section_points(self.material, N, getattr(self, 'thickness_rule', 'trapezoid'), self.offset)
         self.zeta = torch.as_tensor(z, dtype=dt, device=dev)
         self.wN = torch.as_tensor(wN, dtype=dt, device=dev)
         self.wM = torch.as_tensor(wM, dtype=dt, device=dev)
@@ -443,7 +448,7 @@ class Shell3:
         """
         t = self.thk
         me = self.material.rho * t * self.A0 * scale
-        Ie = me * (2. * self.A0 / 9. + t * t / 12.)
+        Ie = me * self._with_offset(2. * self.A0 / 9. + t * t / 12.)
         p = self._node_fractions(self.X0[self.c])
         m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         Ir = torch.zeros_like(m)
@@ -594,6 +599,8 @@ class Shell3:
     _dt_f = None
     b_lin = 0.                  # linear bulk viscosity (shell_viscosity)
     bv_section = 1
+    offset = 0.
+    _with_offset = Shell4._with_offset
     dt_bound = Shell4.dt_bound
     _set_dt_factor = Shell4._set_dt_factor
     _dt_section = Shell4._dt_section

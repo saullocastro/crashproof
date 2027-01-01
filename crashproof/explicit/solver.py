@@ -384,8 +384,12 @@ class CrashSolver:
         link_ties(model)                           # ties on RBE2/RBE3 nodes before these elements
         for r in model.rigid:
             r.setup(self)
+        self._surface = None                       # the contacts see the mid-surfaces of shells with an offset
+        if getattr(model, 'contact_shift', None) is not None and model.contacts:
+            from crashproof.explicit.offset_surface import OffsetSurface
+            self._surface = OffsetSurface(self)
         for c in model.contacts:
-            c.setup(self)
+            c.setup(self._surface or self)
         # nodal time step with contact interfaces (model.dt_nodal, OpenRadioss default control)
         self.nodal_dt = None
         if getattr(model, 'dt_nodal', None) and model.ams is None and not model.dt_min_target:
@@ -706,8 +710,12 @@ class CrashSolver:
         for b in self.model.blocks:
             b.forces(self, dt)
         self._share_forces()
+        if self._surface is not None:
+            self._surface.advance(dt)
         for c in self.model.contacts:
-            c.forces(self, dt)
+            c.forces(self._surface or self, dt)
+        if self._surface is not None:
+            self._surface.collect()
         t1 = self.t + dt
         ams = self.model.ams
         if ck is None:
@@ -1263,8 +1271,10 @@ class CrashSolver:
         for x in (self.fint, self.mint, self.fcont, self.mcont, self.fext, self.mext):
             x.zero_()
         self._devloads.forces(self)
+        if self._surface is not None:
+            self._surface.advance(dt)
         for c in self.model.contacts:
-            c.pre_dev(self)
+            c.pre_dev(self._surface or self)
 
     def _dev_work_presc(self, vp, wp):
         r"""Work of the overwrite of the prescribed velocities (``vp``, ``wp``: before it), as in :meth:`step`"""
@@ -1306,7 +1316,7 @@ class CrashSolver:
         (``flags``: host values, else one synchronisation per interface not due by schedule)"""
         for k, c in enumerate(self.model.contacts):
             if c.need_rebuild_dev(None if flags is None else flags[k]):
-                c.rebuild_dev(self, self._ph_dt)
+                c.rebuild_dev(self._surface or self, self._ph_dt)
 
     def _dev_b(self):
         r"""Device-time phase 3: contact forces, accelerations, reactions, energies (no
@@ -1314,7 +1324,9 @@ class CrashSolver:
         D = self.__dict__
         dt = self._ph_dt
         for c in self.model.contacts:
-            c.post_dev(self, dt)
+            c.post_dev(self._surface or self, dt)
+        if self._surface is not None:
+            self._surface.collect()
         fnet = self.fext + self.fcont - self.fint
         mnet = self.mext + self.mcont - self.mint
         t1 = D['_t'] + dt
