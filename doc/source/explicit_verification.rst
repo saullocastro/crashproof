@@ -462,7 +462,7 @@ Shell elements
     * - recorded increment of all features (:mod:`~crashproof.explicit.step_guard`)
       - each phase recorded again during the run and compared with the recording: reads of the host, operations, numbers, tensors, results; faults that are put in
         (``verif/crash/matrix/guard.py``, ``tests/test_step_guard.py``)
-      - GUARDRESULT
+      - 486 of 695 rows run in device time, the others are refused; no fault left. Found before: reads of ``RBE2``, numbers of the host at border points and in a contact held back by a sensor; not run on a GPU
     * - CUDA graphs with in-place device-time state
         (:mod:`~crashproof.explicit.step_graph`)
       - mixed model (``time_mixed.py``) on the CPU: positions, velocities,

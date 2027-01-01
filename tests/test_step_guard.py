@@ -31,9 +31,13 @@ SMALL = {'shell': 'shell4', 'mat': 'elastic'}
 
 @pytest.fixture(autouse=True)
 def _quiet():
+    r"""No warnings; single precision as the default type of torch, as in the programs of users, whatever ran before"""
+    prev = torch.get_default_dtype()
+    torch.set_default_dtype(torch.float32)
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         yield
+    torch.set_default_dtype(prev)
 
 
 def kinds(row):
@@ -185,7 +189,6 @@ def test_host_reads_names_the_line():
 def test_state_stays_double(kind):
     r"""No tensor of the state is in single precision after the start of the device-time mode, with single precision as the default type of torch,
     in which a Python number becomes a tensor"""
-    assert torch.get_default_dtype() == torch.float32
     if kind == 'truss':
         m = CrashModel(np.array([[0., 0., 0.], [10., 0., 0.], [20., 0., 0.]]), v0=np.array([[0., 0., 0.], [0., 0., 0.], [1., 0., 0.]]))
         m.blocks.append(Truss(np.array([[0, 1], [1, 2]]), 25., 70000., 0.3, 2.7e-6))
