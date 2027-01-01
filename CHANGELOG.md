@@ -417,6 +417,8 @@ take the section "Unreleased".
 - `energies.rst` explains why the balance can be wrong by 20 % after a hard impact although no energy is created: vibration near the highest frequency of the mesh.
 - **Times beside OpenRadioss on the CPU** (page "CPU against OpenRadioss", `verif/crash/cpu_openradioss`): solids, tetrahedra, laminate, shells, contact and ties with the same decks, on 8 processors and on one, with a check
   that both codes compute the same.
+- **A drop deck of Abaqus/Explicit as a deck of OpenRadioss**: `verif/crash/fuselage_drop/or_drop.py` writes nodes, shells, ties, contact, gravity and start velocity of the
+  model that crashproof reads from the `.inp`, for runs of both programs side by side, and collects the curves of the runs. Its head lists what the two programs do not share.
 - **The fully integrated shell `Shell4FI` (`S4` of Abaqus decks) runs compiled** with elastic and J2 materials, alone or with failure criteria, and 1 to 15
   points through the thickness: 30 to 50 times faster than in torch on a CPU, and with Johnson-Cook plasticity faster than `ShellQEPH`. `fuse_model` switches it by
   default. Layered sections and anisotropic sheets on this shell stay in torch. The CUDA kernel equals torch in its 69 tests on an A100.
