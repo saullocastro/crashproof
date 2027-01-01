@@ -88,7 +88,8 @@ Supported keywords
       - Mapping
     * - ``*SHELL SECTION`` on ``S4R``, ``S4RS``
       - :class:`~crashproof.explicit.shell4.Shell4` (Belytschko-Tsay), drill
-        penalty 1 (S4R), thickness update (``ithick``; ``POISSON=0``: constant
+        penalty 1 (S4R); S4R with the hourglass control, transverse shear and rotary inertia of Abaqus (:ref:`s4r-hourglass`), ``S4RS`` with those of
+        crashproof; thickness update (``ithick``; ``POISSON=0``: constant
         thickness, another number or ``ELASTIC``: approximated), booking of the
         viscous hourglass work by ``hg_visc_energy`` of the reader; homogeneous: ``n``
         (odd, at most 15) equally spaced points with Simpson weights, as
@@ -353,8 +354,8 @@ A tie whose main shell is thicker than twice the offset (`t/2` of the main shell
 (DOI 10.5281/zenodo.7724227, CC-BY-4.0) are not of this kind: the offset is larger than `t/2` by 0.05 mm at least.
 
 Approximations to keep in mind when comparing with Abaqus: the hourglass
-controls of S4R and C3D8R other than ``ENHANCED`` (crashproof's own
-coefficients), Gauss integration through the thickness of homogeneous
+controls of C3D8R other than ``ENHANCED`` (crashproof's own
+coefficients), those of S4R other than the default (the default is taken) and the scale factors of ``*SECTION CONTROLS``, Gauss integration through the thickness of homogeneous
 sections and the Gauss rule of the plies of composite sections, penalty contact
 instead of the kinematic contact pairs, the increment (element-by-element estimate times 0.9, not
 Abaqus' estimate), the per-element form of the mass scaling, the rate term

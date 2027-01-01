@@ -592,6 +592,13 @@ Loads, mass scaling, state and output
       - yes (CUDA not run yet)
       - yes
       - 64 given motions, a folded column; ``test_s4_kinematics``
+    * - Hourglass control, transverse shear and rotary inertia of S4R
+      - --
+      - ``S4R``
+      - ``Shell4(..., hourglass='abaqus', rotary='scaled', ishell=4)``; :mod:`crashproof.explicit.s4r_hourglass`
+      - yes (CUDA not run yet)
+      - yes
+      - single elements, a plate, a tube; ``test_s4r_hourglass``
     * - Linear bulk viscosity of shells, membrane and bending
       - --
       - ``*BULK VISCOSITY``, ``*SECTION CONTROLS``; on by default

@@ -390,8 +390,14 @@ Shell elements
       - Abaqus: the same force over penetration; crashproof: the same stiffness, and the increment stays (before the repair below 1 % of the first one)
     * - friction of the same contact (stiffness, limit, damping, loss of contact), nodes on faces and borders, torch and compiled
       - shear forces of prescribed motions in Abaqus/Explicit 2021, stored in ``observed.json``; eight plates that land at 3 m/s with 0.37 m/s sideways (``tests/test_friction_general_contact.py``, ``verif/crash/friction``)
-      - forces within 3e-7 (slip that turns, with damping: 1 %); sideways velocity after the impact -350 mm/s, Abaqus -341 (-249 before). A plate of S4R with a mass on a coupling still slides 1.08 to 1.15 mm in 22 ms, Abaqus 0.95 to 1.00 (1.11 to
-        1.17 before), the same plate of S4 0.92 to 0.95, Abaqus 0.93: the rest comes with the S4R, which vibrates more here. CUDA has not run
+      - forces within 3e-7 (slip that turns, with damping: 1 %); sideways velocity after the impact -350 mm/s, Abaqus -341 (-249 before). A plate of S4R with a mass on a coupling slid 1.08 to 1.15 mm in 22 ms, Abaqus 0.95 to 1.00 (1.11 to
+        1.17 before), the same plate of S4 0.92 to 0.95, Abaqus 0.93; the rest came from the hourglass control of S4R (next row). CUDA has not run
+    * - hourglass control, transverse shear and rotary inertia of S4R (:ref:`s4r-hourglass`)
+      - Abaqus/Explicit 2021: single elements in every hourglass pattern (6 shapes, 3 thicknesses, 4 materials), during plastic flow (40 cases), spinning with and without warpage; free vibration of elements, a strip and a plate after a hit; the plate
+        with a mass on a coupling; a crushed square tube (``verif/crash/shell_s4r``, ``verif/crash/connectors/two_node/plate_deck.py``, ``verif/crash/shell4/drill_fold.py``, ``tests/test_s4r_hourglass.py``)
+      - forces of the patterns within 1e-3 (crop circle of a trapezium 2.5 %), factor in flow within 3e-3 in shear and in bending with hardening, 0.034 in a stretch with hardening, 0.025 in bending without; energy left after the hit, as a share, Abaqus / before / now: in-plane
+        pattern 0.0003 / 0.162 / 0.0005, rotations 0.0002 / 0.984 / 0.0004, strip 0.732 / 0.738 / 0.730, plate 0.357 / 0.375 / 0.348; slide of the plate 0.96 to 1.00 / 1.12 to 1.14 / 0.95 to 0.96 mm; tube, six times up to
+        18 mm: internal energy -0.8 to +0.6 % before, +0.2 to +0.5 % now, artificial energy -22 to -1.4 % before, -1.0 to +0.3 % now, work -1.2 to +0.5 % before, 0.0 to +0.1 % now. CUDA has not run
     * - rebound of a plate from an elastic, a held and a fine target with this stiffness
       - speed after the contact against Abaqus/Explicit 2021 (``verif/crash/contact_border/rebound.py``, scenes S, H, R, M)
       - without damping and bulk viscosity +6.8, +7.1, +0.9 and +11 % (with the former formula +19, +19, +0.1 and +106 %); with 3 % damping +6.6, +6.6, +0.1 and +5.6 % (+11, +11, -0.5 and +4.8 %). The rest is not explained

@@ -136,7 +136,7 @@ strain energy for given deformations in microjoule (``verif/crash/shell_s4/eleme
 The rest of 0.4 % is a slenderness factor of Abaqus, which only ``kinematics='s4'`` has. The rotary inertia is `m (A/12 + R\,t^2/12)`. The Abaqus 2021 Theory Guide documents the shear field and `R` ("Finite-strain shell element formulation");
 the part `A/12` is only observed, in 13 shapes. A free plate that twists has a half period of 89.5 us in both codes (79.3 before), and the middle node of a clamped plate 6.97 against 6.98 us (6.52). An elastic column that buckles
 follows the kinetic energy of its snaps within 5 % up to 2 ms (20 % before). The element time step does not change. S4R has the same rotary inertia in Abaqus. S3R has `m (A/12 + R\,t^2/12)` with the shortest side as `L` in `R`,
-observed in five shapes, and a third of the mass at each node; the reader sets the masses (``lumping='equal'``), the rotary inertia of Shell3 stays `m (2A/9 + t^2/12)`, up to 1.9 times as much; :class:`~crashproof.explicit.shell4.Shell4` and :class:`~crashproof.explicit.shell3.Shell3` are not changed.
+observed in five shapes, and a third of the mass at each node; the reader sets the masses (``lumping='equal'``), the rotary inertia of Shell3 stays `m (2A/9 + t^2/12)`, up to 1.9 times as much; :class:`~crashproof.explicit.shell3.Shell3` is not changed, and :class:`~crashproof.explicit.shell4.Shell4` has the rotary inertia of S4R with ``rotary='scaled'``.
 
 .. _shell4fi-s4:
 
@@ -274,6 +274,49 @@ The tube above with each square cut into two S3R, strain energy at 1.8 ms:
       - 813 (+9 %)
 
 Look at ``block.edrill`` (Abaqus: ``ALLAE``) before you trust the crush force of a coarse folding mesh.
+
+
+.. _s4r-hourglass:
+
+Hourglass control of S4R
+------------------------
+
+The reader of Abaqus decks gives S4R the element ``Shell4(..., hourglass='abaqus', rotary='scaled', ishell=4)``: the hourglass control, the varying transverse shear and the rotary inertia of S4R in
+Abaqus/Explicit, and the warping correction. Radioss decks and models made by hand keep the control of ``hm``, ``hf``, ``hr``, and so does S4RS, which was not measured. Measured with
+Abaqus/Explicit 2021 on single elements whose nodes all move as prescribed (:mod:`crashproof.explicit.s4r_hourglass` has the formulas):
+
+.. list-table::
+    :header-rows: 1
+    :widths: 30 46 24
+
+    * - What
+      - Rule
+      - Source
+    * - patterns in the plane, and of the rotations
+      - stiffness `0.0125\,G t s` and `t^2` times that, of which a part of 0.9 decays with `e^{-n/500}`, `n` the number of increments
+      - that it relaxes is documented (Elements Guide, *Section controls*), the numbers are observed
+    * - the same while the material flows
+      - times the effective shear modulus of the increment over the elastic one, at least 0.1, mean over the thickness, half of the change in each increment (falling: twice halved)
+      - the effective modulus is documented for the wave speed (Analysis Guide, *Explicit dynamic analysis*); that the control takes it, and the numbers, are observed
+    * - transverse shear that varies over the element
+      - elastic, `1/12` of the shear stiffness for the butterfly pattern, 0.001 of that for the crop circle; no option changes it
+      - documented (Theory Guide, *Finite-strain shell element formulation*), the weights for shapes other than rectangles observed
+    * - rotary inertia
+      - `m (A/12 + R\,t^2/12)`, before `m (A/9 + t^2/12)`
+      - `R` documented, `A/12` observed
+    * - a warped element that rotates
+      - no hourglass force
+      - observed
+
+**What it changes.** The old control had no stiffness, and next to no damping, against the hourglass pattern of the rotations. After a hit this pattern kept 98 % of its energy, in Abaqus 0.02 %, now 0.04 %; in a plate it
+carried five times the energy it has in Abaqus. A plate with a mass on a coupling that lands obliquely slides 0.95 to 0.96 mm in 22 ms, in Abaqus 0.96 to 1.00, before 1.12 to 1.14. In a crushed square tube the hourglass and
+drill energy follows Abaqus within 1 % (before -22 to -1 %), the work of the wall within 0.1 % (1.2 %). A warped square that spins lost a tenth of its kinetic energy to the hourglass control, now none.
+
+**What is not as in Abaqus.** ``HOURGLASS=STIFFNESS`` and ``ENHANCED`` and the scale factors of ``*SECTION CONTROLS`` are read, but the default control is taken; the report of the reader says so. Two small terms that couple the crop
+circle with the shear of the centre in elements that are no parallelograms are left out (natural frequencies of single elements: below 1 % for usual shapes, 4 % for the worst). In a stretch with hardening the control of Abaqus is
+stiffer by about the ratio of the thickness of the start to the current one. Sections of plies keep the elastic stiffness when a ply fails.
+
+**Look at** ``block.ehg`` as with the other control; the elastic energy of the varying shear is part of it here, in Abaqus it is strain energy.
 
 
 .. _shell-bulk-viscosity:
