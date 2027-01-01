@@ -196,7 +196,7 @@ def _inside(x):
 
 
 def tensors(solver, other=None, links=None):
-    r"""All tensors that are reached from a solver through attributes, dicts, lists and tuples of the package
+    r"""All tensors that are reached from a solver through attributes, dicts, lists and tuples of the package, but for the lists of its step graph
 
     Parameters
     ----------
@@ -211,8 +211,13 @@ def tensors(solver, other=None, links=None):
     -------
     dict
         ``{(id(container), key): (path, container, key, tensor)}`` with a readable ``path``.
+
+    Notes
+    -----
+    The lists of a recording (``StepGraph.loose``) are left out. A second recording of one phase replaces them, and the next increment would take this for
+    a change of the state and drop the graphs.
     """
-    out, seen, todo = {}, set(), [('solver', solver, None, None)]
+    out, seen, todo = {}, {id(vars(solver).get('_graph'))}, [('solver', solver, None, None)]      # not the step graph
     while todo:
         path, o, holder, at = todo.pop()
         if id(o) in seen:

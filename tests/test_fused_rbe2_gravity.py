@@ -6,6 +6,7 @@ import pytest
 import torch
 
 from crashproof.explicit.damping import RayleighDamping
+from crashproof.explicit.determinism import set_deterministic
 from crashproof.explicit.from_abaqus import ElementGravity
 from crashproof.explicit.from_radioss import _FixedStep, _Gravity
 from crashproof.explicit.fused_gravity import FusedElementGravity, FusedFixedStep, FusedGravity
@@ -154,7 +155,12 @@ def test_increment_can_be_replayed(case):
 @pytest.mark.skipif(not CUDA, reason='needs CUDA')
 @pytest.mark.parametrize('case', CASES)
 def test_cuda_graph_has_the_same_bits(case):
-    a, b = (run(case, True, device='cuda', device_time=True, cuda_graph=g) for g in (False, True))
+    r"""With reproducible sums: else the masses of two runs differ in the last bit from the set-up on, with and without graphs"""
+    prev = set_deterministic(True)
+    try:
+        a, b = (run(case, True, device='cuda', device_time=True, cuda_graph=g) for g in (False, True))
+    finally:
+        set_deterministic(prev)
     assert b._graph.replays > 0
     assert all(torch.equal(getattr(a, k), getattr(b, k)) for k in STATE)
 

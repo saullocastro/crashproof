@@ -756,8 +756,8 @@ independent node with another one stays in torch, and the report says so. The de
 weight: 0.3 ms per increment for 170 000 nodes on one thread, 2.0 ms in torch, which makes its tensors anew. On four threads both take 0.6 to 0.7 ms. The largest increment
 of a deck (:class:`~crashproof.explicit.fused_gravity.FusedFixedStep`) has no loop; its switch only lets a model with it run in the device-time mode.
 
-The tests of both parts also pass on a GPU, but for one comparison: in a model that has nothing but rigid elements and gravity, a recorded increment (``cuda_graph``) did not always give the same bits as the
-increment that it records (5 of 8 repeats differed). Why is not known yet.
+The tests of both parts also pass on a GPU. Two runs of one model there differ in the last bits, with and without recorded increments (``cuda_graph``), because the GPU adds the masses at the nodes in no fixed
+order; with :func:`~crashproof.explicit.determinism.set_deterministic` they have the same bits.
 
 .. _compiled-tie-penalty:
 

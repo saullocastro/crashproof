@@ -203,3 +203,14 @@ def test_state_stays_double(kind):
             q.step()
         assert q.inc == 5 and guard.singles(q) == set()
         assert {x.dtype for x in q._E_t.values()} == {torch.float64}
+
+
+def test_lists_of_the_graph_are_no_state():
+    r"""A second recording of one phase (the lists of a contact have grown) must not take the notes of the first one for a tensor of the state, which the
+    next increment would find replaced"""
+    s = CrashSolver(ways.new(SMALL, 'compiled'), device_time=True)
+    s._to_device_time()
+    s._graph = tdl._CpuGraph(s)
+    s._graph.loose = {'b': [('x', s, 'u', s.u)]}
+    found = step_guard.tensors(s)
+    assert any(q[1] is s and q[2] == 'u' for q in found.values()) and not any('StepGraph' in q[0] or '_CpuGraph' in q[0] for q in found.values())
