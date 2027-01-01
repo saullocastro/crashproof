@@ -12,7 +12,9 @@ The columns:
 * *Compiled*: the part has a compiled version (:doc:`compiled_blocks`). "torch"
   means that it runs in torch, also beside compiled parts;
 * *Device time*: one process with ``device_time=True``. CUDA graphs
-  (``cuda_graph=True``) need the same;
+  (``cuda_graph=True``) need the same; an increment recorded once and repeated
+  was looked at for stale values in every pair of features that runs here
+  (``verif/crash/matrix/guard.py``, on the CPU);
 * *Batch, common increment* and *Batch, device time*: several designs in one
   :class:`~crashproof.explicit.batch_models.BatchSolver` (:doc:`batching`);
 * *Several processes*: :class:`~crashproof.explicit.distributed.DistributedSolver`

@@ -12,6 +12,8 @@ device-time mode of decomposed runs, `fa1f3f8`).
   (`shrink`) and the summary (`report`).
 - `ways.py`: one row in all ways: torch and compiled, default and device-time mode, recorded increment (on a GPU: CUDA graphs), batches
   with a common and with own increments, 2 and 3 processes, restart half way.
+- `guard.py`: one row, or all, with a recorded increment that is recorded again during the run and compared (on the CPU): reads by the host,
+  stale numbers and tensors, other operations, single precision. A tensor or number that is stale shows here, also where the result hides it.
 - `rows.json`: all rows. Every pair of levels occurs together in every way that runs both of them. `rows_test.json`: the rows of
   `tests/test_matrix.py`.
 - `refused_pairs.json`: pairs that the solver refuses in every way, with the reason (`pairs`).

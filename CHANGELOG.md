@@ -13,6 +13,11 @@ take the section "Unreleased".
 - **Contacts look for deleted elements only after a deletion**, in every mode but the device time of batches and decomposed runs. Same bits.
 - **Repaired: ties with a face distance in CUDA graphs** (`cuda_graph=True`, ties of Abaqus decks with a compiled contact): when the lists of the contact grew, the arms of the ties stopped to turn without a message. **Results of such runs change.**
 
+- **Recorded increments are watched** (`cuda_graph=True`, `crashproof.explicit.step_guard`): a number that the host reads, or a tensor that is replaced outside the state of the graph, stops the run with its name and line in place of a CUDA error or a wrong result.
+  `verif/crash/matrix/guard.py` looks for such faults in every feature on the CPU.
+- **Repaired for device time and CUDA graphs**: `RBE2` with the nodal time step and with kinetic relaxation (numbers read on the host), forces at the border points of the general contact, and general contact held back by a sensor (numbers of the host in a recorded
+  increment). Without graphs the results are the same to the bit. Not yet run on a GPU.
+
 ### Notes for users of earlier versions of `main`
 
 - **`OFFSET` of `*SHELL SECTION` in Abaqus decks is read** (-0.5 to 0.5, `SPOS`, `SNEG`; S4, S4R, S3R; homogeneous and `COMPOSITE`), with contact: `offset` of `Shell4`, `Shell4FI` and `Shell3`, `crashproof.explicit.offset_surface`.

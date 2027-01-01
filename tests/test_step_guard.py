@@ -183,8 +183,8 @@ def test_host_reads_names_the_line():
 
 @pytest.mark.parametrize('kind', ['truss', 'rows'])
 def test_state_stays_double(kind):
-    r"""No tensor of the state is in single precision after the start of the device-time mode, with single precision as the default type of torch.
-    The hourglass energy of a model without hourglass control was"""
+    r"""No tensor of the state is in single precision after the start of the device-time mode, with single precision as the default type of torch,
+    in which a Python number becomes a tensor"""
     assert torch.get_default_dtype() == torch.float32
     if kind == 'truss':
         m = CrashModel(np.array([[0., 0., 0.], [10., 0., 0.], [20., 0., 0.]]), v0=np.array([[0., 0., 0.], [0., 0., 0.], [1., 0., 0.]]))

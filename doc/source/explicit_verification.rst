@@ -459,6 +459,10 @@ Shell elements
       - shells that fall on each other, with and without deletions, default mode against device time; the operations of CUDA recorded and repeated on
         the CPU; restart between the modes (``tests/test_device_contact.py``); the rows of the matrix of features with these contacts that run in device time (``verif/crash/matrix``)
       - bitwise equal on the CPU, the recorded increment within 1e-10; of 60 rows 19 bitwise, 40 to round-off of other parts, one unstable (it enlarges any disturbance); not run on a GPU
+    * - recorded increment of all features (:mod:`~crashproof.explicit.step_guard`)
+      - each phase recorded again during the run and compared with the recording: reads of the host, operations, numbers, tensors, results; faults that are put in
+        (``verif/crash/matrix/guard.py``, ``tests/test_step_guard.py``)
+      - GUARDRESULT
     * - CUDA graphs with in-place device-time state
         (:mod:`~crashproof.explicit.step_graph`)
       - mixed model (``time_mixed.py``) on the CPU: positions, velocities,
