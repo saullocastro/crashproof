@@ -26,3 +26,6 @@ one node (`A3`, `V3`, `U3`), `CFT1` to `CFT3` of a surface, energies of the mode
 
 What differs in the books: Abaqus has the viscous part of the contact in `ALLVD`, crashproof in `ALLCT`, so compare the sum. `ALLAE` is zero here, because the element for `S4` has no
 hourglass control. Abaqus does not count the mass that it adds at ties in `ALLKE`; crashproof does.
+
+Times, CPU with 8 threads on a shared node, first 150 increments of 1.27e-6 s: 267 ms per increment, of which couplings 190 (30 `RBE3` in Python), shells 41, contact 8, ties 3, time step 2, the rest 23. The
+whole step has 118 000 increments: about 9 hours. Set-up 2 to 4 minutes, most of it in the contact. Abaqus/Explicit takes 80 ms for increments of 1.40e-6 s with 8 threads. Not run on CUDA yet.

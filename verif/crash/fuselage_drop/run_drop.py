@@ -135,7 +135,7 @@ class Clock:
                     self.wrap(b, k, 'time step')
         for r in m.rigid:
             for k in ('update_velocity', 'update_acceleration', 'reactions'):
-                self.wrap(r, k, 'ties')
+                self.wrap(r, k, 'couplings' if type(r).__name__.startswith('RBE') else 'ties')
         for c in m.contacts:
             self.wrap(c, 'forces', 'contact, with search')
             self.wrap(c, '_rebuild', '   search of candidates')
