@@ -16,6 +16,7 @@
 [["contact", "general"], ["dt", "ams"], "Q: a tied interface is not combined with selective mass scaling (model.ams)"],
 [["contact", "edges"], ["dt", "ams"], "Q: a tied interface is not combined with selective mass scaling (model.ams)"],
 [["contact", "increment"], ["dt", "ams"], "Q: a tied interface is not combined with selective mass scaling (model.ams)"],
+[["contact", "increment-apart"], ["dt", "ams"], "Q: a tied interface is not combined with selective mass scaling (model.ams)"],
 [["hook", "pretension-solid"], ["dt", "ams"], "pretension sections are not combined with selective mass scaling"],
 [["hook", "pretension-line"], ["dt", "ams"], "pretension sections are not combined with selective mass scaling"]
 ]

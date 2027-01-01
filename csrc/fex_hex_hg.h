@@ -56,7 +56,7 @@ FEX_HD inline T hh_flow(T m, T x) {
 // References: c3d8r_hourglass.py, hardening_factor.
 template <class T>
 FEX_HD inline T hh_hard(double E, double G, T H, T ep, T m, T x, bool table) {
-    const T z = 0. * m, one = z + 1., r = H / E, t = z + (table ? 1. : 0.);
+    const T z = 0. * m, one = z + 1., r = H / (E > 0. ? E : 1.), t = z + (table ? 1. : 0.);              // a foam has no E, and no slope H
     T f = vmin(vmax((1. - m) * (1. + H / (3. * G)), z), one);
     f = sel((t > z) & (ep > z) & (r >= z + HH_KEEPS), one, f);
     const T b = 1. - f * (1. - r);

@@ -580,7 +580,8 @@ Solid, cohesive and line elements
       - forces after large plastic strain 3e-4 to 1.4e-3 (Abaqus C3D8R); internal energy
         of folding strips, Johnson-Cook: four elements over the thickness 3e-3, two
         -2 to +1 %, one -12 to +3 % (``RELAX STIFFNESS`` with the increments of
-        Abaqus; with its own, longer ones +11 and +30 %)
+        Abaqus; with its own, longer ones +11 and +30 %). Two runs of Abaqus with
+        nodes moved by 0.01 mm differ by up to 0.4, 5 and 8 %
     * -
       - crushed thick-walled tube of bricks, 60 %, self-contact
         (``verif/crash/global_step/crush.py``)

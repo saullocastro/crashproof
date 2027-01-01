@@ -223,3 +223,28 @@ def test_state_of_the_hourglass_controls_is_handed_over():
     with pytest.raises(ValueError, match='another hourglass control'):
         apply_state(m, st)
         CrashSolver(m)
+
+
+@pytest.mark.parametrize('kind', hg.KINDS)
+@pytest.mark.parametrize('law', ('foam', 'rubber'))
+def test_materials_without_hardening(kind, law):
+    """A foam has neither a Young's modulus nor a slope of hardening; torch and compiled take the same factor"""
+    from crashproof.explicit.foam import CurveTable, TabulatedFoam
+    from crashproof.explicit.hyperelastic import neo_hooke
+    from crashproof.explicit.model import CrashModel
+    from crashproof.explicit.solver import CrashSolver
+    mat = {'foam': lambda: TabulatedFoam(1e-7, 1., 0., CurveTable([0., .1, .5, .9], [0., .1, .3, 2.]), iflag=0, unload=CurveTable([0., .1, .5, .9], [0., .05, .2, 2.])),
+           'rubber': lambda: neo_hooke(.5, .2, 1.1e-6)}[law]
+    out = []
+    for fuse in (False, True):
+        m = CrashModel(X0=paths.BRICK, blocks=[Hex8R(np.arange(8)[None], mat(), hourglass=kind, stress_update='jaumann')], T=1.,
+                       v0=-5. * paths.BRICK + np.random.default_rng(1).standard_normal((8, 3)))
+        if fuse:
+            fuse_model(m)
+        s = CrashSolver(m)
+        for _ in range(60):
+            s.step()
+        assert bool(torch.isfinite(s.u).all())
+        out.append((s.u, m.blocks[0].hgs))
+    for p, q in zip(*out):
+        torch.testing.assert_close(p, q, rtol=1e-6, atol=1e-9)
