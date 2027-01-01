@@ -63,7 +63,7 @@ took 11 % less energy with 2.4 times as many increments. This is a property of t
 .. code-block:: python
 
     from crashproof.explicit.hex8r import Hex8R
-    block = Hex8R(conn, material, hourglass='enhanced')        # a model made by hand keeps 'physical' unless it asks
+    block = Hex8R(conn, material, hourglass='enhanced')        # the default of a model made by hand is 'viscous'
 
 Solid-shell
 -----------
@@ -239,7 +239,7 @@ Closer bound of the time step
 
 The increment of an explicit analysis must stay below `2/\omega_{max}` of the mesh, and the largest frequency of a mesh is at most that of its worst
 element taken alone. The standard steps bound the frequency of the element by a Cauchy-Schwarz sum, which is simple and too careful: by 1.2 for a tetrahedron of a
-regular mesh and by 2 for a ten-node tetrahedron. With ``dt_bound = 'element'`` (:mod:`crashproof.explicit.step_bound`; the default of ``Tet10M``, off for the others) a block takes
+regular mesh and by 2 for a ten-node tetrahedron. With ``dt_bound = 'element'`` (:mod:`crashproof.explicit.step_bound`; the default of ``Tet10M`` and ``C3D10M``, off for the others) a block takes
 
 - ``Hex8R`` and ``Tet4``: the exact frequency of the element, the largest root of a cubic in the invariants of `\sum_I \boldsymbol b_I \boldsymbol b_I^T`;
 - ``Tet10M`` and ``Penta6``: a bound from the matrices of the divergence and of the gradient at the points, 5 % above the exact one or less for good shapes;
@@ -347,8 +347,9 @@ that of `\boldsymbol M^{-1}\boldsymbol A` at the increment before the safety fac
       - 0.24 / 0.98
       - 0.002, 1.0 (largest 41)
 
-The energy balance closes as well as with element steps (3e-4 of the energy in the impacts, 1e-6 in the tubes). The forces of the tubes are the same to 0.1 kN of 300. The difference to Abaqus does not come from the increment: late
-in the crush the tube of bricks carries 21 % less force than there, and that of tetrahedra 24 % more. The elements differ; Abaqus has 9.5 % of the energy of the first tube in its hourglass control, crashproof 2.5 %.
+The energy balance closes as well as with element steps (3e-4 of the energy in the impacts, 1e-6 in the tubes). The forces of the tubes are the same to 0.1 kN of 300. The table was made before
+crashproof had the elements of Abaqus (bricks with the ``'physical'`` control and ``Tet10M``), and the difference to Abaqus in it came from them. With the hourglass controls of C3D8R (:ref:`c3d8r-hourglass`) and with :ref:`C3D10M <c3d10m>` the same tubes take
+19,136 and 12,039 J with element steps, 0.35 and 0.15 % from Abaqus.
 
 ``attack.py`` tries to break the option on 21 small models: factor 1, 100 to 500 m/s, thin layers, distorted cells, five times the bulk viscosity, turning bodies, a soft body, estimates only every 1000 increments. None became unstable; the largest eigenvalue was
 0.986. It found one fault, repaired since: bodies that nearly touch at the start met in an increment that did not know the contact, and gained up to 1 % of energy.

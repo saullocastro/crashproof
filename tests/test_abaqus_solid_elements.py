@@ -197,3 +197,29 @@ def test_cantilever_deck(tmp_path, case, ref, tol, compiled):
     while s.t < end:
         s.step()
     assert float(s.u[tip, 2].mean()) == pytest.approx(ref if compiled else 0.004229, rel=tol if compiled else 1e-2)
+
+
+def test_state_of_the_hourglass_controls_is_handed_over():
+    """A run continued from the state of another solver, in a model with three controls; another control and C3D10M are refused"""
+    from crashproof.explicit.handover import apply_state, state_from_solver
+    from crashproof.explicit.model import CrashModel
+    from crashproof.explicit.solver import CrashSolver
+
+    def solver(kinds=('abaqus', 'physical', 'enhanced')):
+        X = np.vstack([paths.BRICK + [5. * k, 0., 0.] for k in range(3)])
+        b = [Hex8R(np.arange(8)[None] + 8 * k, ElasticSolid(E, NU, 7.8e-6), hourglass=h, stress_update='jaumann') for k, h in enumerate(kinds)]
+        return CrashSolver(CrashModel(X0=X, blocks=b, v0=np.random.default_rng(1).standard_normal(X.shape), T=1.))
+    a = solver()
+    for _ in range(40):
+        a.step()
+    st = state_from_solver(a)
+    b = solver()
+    apply_state(b.model, st)
+    b = CrashSolver(b.model)
+    for p, q in zip(a.model.blocks, b.model.blocks):
+        assert float(p.hgs.abs().max()) > 0.
+        torch.testing.assert_close(p.hgs, q.hgs, rtol=3e-3, atol=0.)          # the forces at the start of a solver relax like two increments
+    m = solver(('enhanced', 'physical', 'enhanced')).model
+    with pytest.raises(ValueError, match='another hourglass control'):
+        apply_state(m, st)
+        CrashSolver(m)

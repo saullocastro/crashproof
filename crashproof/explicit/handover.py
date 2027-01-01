@@ -40,7 +40,7 @@ dataset                                 content
 ``elements/solid/id`` (ne,)             solid element identifiers
 ``elements/solid/stress`` (ne, 6)       Cauchy stress, global axes, ``XX YY ZZ XY YZ ZX``
 ``elements/solid/epsp`` (ne,)           equivalent plastic strain (optional)
-``elements/solid/hourglass`` (ne,3,4)   (25 or 37 per element with the controls of C3D8R) hourglass stresses of one-point hexahedra with
+``elements/solid/hourglass`` (ne,3,4)   (ne, 25 or 37 with the controls of C3D8R; where the blocks differ ``hourglass_n`` (ne) is the number of values, zeros behind them) hourglass stresses of one-point hexahedra with
                                         physical stabilisation (optional, crashproof only)
 ``elements/shell/id`` (ne,)             shell element identifiers
 ``elements/shell/stress`` (ne, np, 6)   stress at the section points (bottom to top),
@@ -836,10 +836,11 @@ class StateHook:
         if 'epsp' in d and b.sv.shape[-1] >= 1:
             b.sv[r, 0] = torch.as_tensor(d['epsp'], dtype=dt, device=dev).reshape(-1)
         if 'hourglass' in d and hasattr(b, 'hgs'):
-            h = torch.as_tensor(d['hourglass'], dtype=dt, device=dev).reshape((-1,) + tuple(b.hgs.shape[1:]))
-            if len(h) != len(b.hgs[r]):
+            h, like = torch.as_tensor(d['hourglass'], dtype=dt, device=dev).flatten(1), b.hgs[r]
+            n = like[0].numel()
+            if not (np.asarray(d.get('hourglass_n', h.shape[1])) == n).all():
                 raise ValueError('the hourglass state of the solids was written with another hourglass control')
-            b.hgs[r] = h
+            b.hgs[r] = h[:, :n].reshape(like.shape)
 
     # -- shells ------------------------------------------------------------------------------
     def _shell(self, s, b, rows, d):
@@ -1175,7 +1176,13 @@ def state_from_solver(solver, source='crashproof', contact=True, missing='error'
             if b.sv.shape[-1] >= 1:
                 new['epsp'] = b.sv[:, 0].detach().cpu().numpy()
             if hasattr(b, 'hgs'):
-                new['hourglass'] = b.hgs.detach().cpu().numpy()
+                h = b.hgs.detach().cpu().numpy()
+                shapes = {tuple(q.hgs.shape[1:]) for q in m.blocks if _kind(q) == 'solid' and not _no_format(q) and hasattr(q, 'hgs')}
+                if len(shapes) > 1:                            # controls with states of other widths in one model
+                    h = h.reshape(len(h), -1)
+                    new['hourglass_n'] = np.full(len(h), h.shape[1])
+                    h = np.concatenate((h, np.zeros((len(h), max(map(math.prod, shapes)) - h.shape[1]))), 1)
+                new['hourglass'] = h
         elif k == 'shell':
             xe = (s.X0 + s.u)[b.c]
             R = b.geometry(xe)[0]

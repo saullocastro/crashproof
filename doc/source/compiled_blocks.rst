@@ -607,7 +607,7 @@ pressure), :class:`~crashproof.explicit.tetpenta.Tet10M`,
 :class:`~crashproof.explicit.cohesive.Cohesive8`, as
 :mod:`~crashproof.explicit.fused_shell` does for the shells. The compiled
 blocks (``FusedHex8R``, ``FusedHex8RAxes``, ``FusedTShell8``, ``FusedTet4``, ``FusedTet10M``,
-``FusedPenta6``, ``FusedCohesive8``)
+``FusedC3D10M``, ``FusedPenta6``, ``FusedCohesive8``)
 are subclasses of the torch blocks with the same parameters and state
 attributes; only ``forces`` (and the time step on the current geometry) run in
 the extension, so the solver, the output and the restart files see the same
