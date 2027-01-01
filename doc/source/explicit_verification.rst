@@ -1322,6 +1322,11 @@ Constraints, walls, loads and contact
         without mass on a coupling against the closed form, alone, side by side with a dashpot and with a connector (``tests/test_connector_step.py``)
       - bounds within 1e-9 over 80 increments; increment of the spring within 1e-3 below the critical one, where it was 45 times the critical one
         before and the energy grew without limit
+    * - drop test of a fuselage section, 170 000 ``S4`` shells, 30 seats on connectors and distributing couplings (``verif/crash/flying_v``)
+      - the first 3.4 ms after the contact with the ground, against Abaqus/Explicit 2021 in double precision on the same deck: energies, contact impulse, velocities of seats, their bases and
+        nodes of the floor (rms over the time, in parts of the largest change); the lists of tied nodes
+      - internal energy 0.2 %, of frames, skin and floor beams 0.3 %; impulse 2 to 3 %; seats 0.04 %, floor 0.7 %, bases 2.0 % (9.5 % without ``coupling_added_mass``); five of six lists the same, one
+        with 10 nodes of 670 too many
     * - connectors between two nodes (:class:`~crashproof.explicit.connector.Connectors`)
       - ``CARTESIAN``, ``CARDAN``, ``ROTATION``, damping, oblique axes, turning first node, nodes at one place and apart, against
         Abaqus/Explicit 2021 (21 two-node cases, ``verif/crash/connectors/two_node``) and closed formulas (``tests/test_connector.py``)

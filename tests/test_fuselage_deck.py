@@ -119,6 +119,27 @@ def test_group_ties_levels_and_closed_chain():
     assert same[0] is a and not pen
 
 
+def test_closed_chain_is_opened_by_penalties():
+    """With a stiffness the nodes of the last tie in the loop, and only these, get penalties. The loop of a flat stack asks nothing new: the motion is that of the open chain"""
+    X, c = _stack()
+    ties = [TiedType2(np.arange(9, 18), c[:4], dsearch=.15, name='a'), TiedType2(np.arange(18, 27), c[4:8], dsearch=.15, name='b')]
+    v0 = np.zeros((27, 3))
+    v0[:9, 2] = 20. * X[:9, 0] ** 2
+
+    def run(ties):
+        out, pen, links = group_ties(ties, X, lambda t: 1e3)
+        s = CrashSolver(CrashModel(X0=X, rot=np.ones(27, bool), blocks=[ShellQEPH(c, 0.05, ElasticPlaneStress(70e6, 0.3, 2.7e-6))] + pen, rigid=out, v0=v0, T=1.))
+        for _ in range(200):
+            s.step()
+        return s, out, pen, links
+    s, out, pen, links = run(ties + [TiedType2([4, 0], c[8:], dsearch=.45, name='back')])
+    assert [t.name for t in out] == ['level 2 of b', 'level 1 of a'] and len(pen) == 1 and 'back' in pen[0].name
+    assert pen[0].secondary.tolist() == links[2][1].tolist() and 4 in pen[0].secondary
+    open_chain = run(ties)[0]
+    assert float(s.u.abs().max()) > 1e-3
+    np.testing.assert_allclose(s.u.numpy(), open_chain.u.numpy(), atol=1e-9 * float(s.u.abs().max()))
+
+
 def test_tied_pairs_by_definition():
     """Every pair of a node and a segment against the definition: tied to a segment around the partner"""
     X, c = _stack()
@@ -267,3 +288,25 @@ def test_run_drop_continues_with_its_own_laws(tmp_path):
     q = json.loads((tmp_path / 'one' / 'audit.json').read_text().splitlines()[-1])['contacts'][0]
     assert sum(q['count']['ns'].values()) > 0 and abs(sum(q['given']['ns'].values()) - a['ALLPW']) < 1e-6 * a['ALLKE']
     assert set(q['parts']['ns']) <= {'SKIN > GROUND', 'GROUND > SKIN'}
+
+
+def test_default_tolerance_of_a_tie_surface_to_surface(tmp_path):
+    """Without POSITION TOLERANCE a tie surface to surface reaches a tenth of the diagonal of the main faces from face to face, with the average of these ties, and not node to surface"""
+    n = 5
+
+    def held(gap, tol=''):
+        node = lambda k, z, a: ['%d, %g, %g, %g' % (100 * k + 1 + i + n * j, a + 10. * i, a + 10. * j, z) for j in range(n) for i in range(n)]
+        face = lambda k: ['%d, %d, %d, %d, %d' % tuple([100 * k + 1 + i + 4 * j] + [100 * k + 1 + q for q in (i + n * j, i + 1 + n * j, i + 1 + n * (j + 1), i + n * (j + 1))]) for j in range(4) for i in range(4)]
+        L = ['*NODE'] + node(0, 0., 0.) + node(1, 1. + gap, 0.) + ['*ELEMENT, TYPE=S4, ELSET=LOW'] + face(0) + ['*ELEMENT, TYPE=S4, ELSET=UP'] + face(1)
+        for s in ('LOW', 'UP'):
+            L += ['*SHELL SECTION, ELSET=%s, MATERIAL=M' % s, '1., 5', '*SURFACE, TYPE=ELEMENT, NAME=S' + s, s + (', SPOS' if s == 'LOW' else ', SNEG')]
+        L += ['*TIE, NAME=T, ADJUST=NO, NO ROTATION, TYPE=SURFACE TO SURFACE' + tol, 'SUP, SLOW', '*MATERIAL, NAME=M', '*DENSITY', '2.7e-6', '*ELASTIC', '7e7, 0.3', '*STEP', '*DYNAMIC, EXPLICIT', ', 1e-4', '*END STEP', '']
+        p = tmp_path / 'tie.inp'
+        p.write_text('\n'.join(L))
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            m = model_from_abaqus(str(p))
+        return len(m.abaqus.ties['tie T']['secondary']), m.rigid[0].average is not None
+    d = 0.1 * 10. * 2 ** 0.5                        # 1.414
+    assert held(d - 0.01) == (n * n, True) and held(d + 0.01)[0] == 0
+    assert held(d + 0.01, ', POSITION TOLERANCE=2.') == (n * n, True)

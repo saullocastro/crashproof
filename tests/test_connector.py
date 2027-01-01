@@ -1,4 +1,5 @@
 r"""Connectors between two nodes (crashproof.explicit.connector) and their Abaqus keywords"""
+import math
 import os
 import warnings
 
@@ -331,3 +332,115 @@ E1 = '*CONNECTOR ELASTICITY, COMPONENT=1'
 def test_what_is_refused(tmp_path, kw, text):
     with pytest.raises(NotImplementedError, match=text):
         read(tmp_path, **kw)
+
+
+def seats_deck(sections):
+    """Strip of three shells with a seat on each; `sections`: (ELSET, BEHAVIOR, orientation) of each connector"""
+    L = ['*NODE, NSET=NALL'] + ['%d, %g, %g, 0.' % (1 + 2 * i + j, 10. * i, 10. * j) for i in range(4) for j in range(2)]
+    L += ['%d, %g, 5., 0.' % (11 + 10 * i + j, 10. * i + 5.) for i in range(3) for j in range(2)]
+    L += ['*ELEMENT, TYPE=S4R, ELSET=PLATE'] + ['%d, %d, %d, %d, %d' % (i + 1, 2 * i + 1, 2 * i + 3, 2 * i + 4, 2 * i + 2) for i in range(3)]
+    L += ['*ORIENTATION, NAME=OB', '0.6, 0.8, 0., -0.48, 0.36, 0.8']
+    for i, (name, behavior, ori) in enumerate(sections):
+        n = ', '.join(str(2 * i + k) for k in (1, 2, 3, 4))
+        L += ['*ELEMENT, TYPE=MASS, ELSET=M%d' % i, '%d, %d' % (10 + i, 12 + 10 * i), '*MASS, ELSET=M%d' % i, '0.5',
+              '*ELEMENT, TYPE=CONN3D2, ELSET=%s' % name, '%d, %d, %d' % (20 + i, 11 + 10 * i, 12 + 10 * i),
+              '*CONNECTOR SECTION, ELSET=%s, BEHAVIOR=%s' % (name, behavior), 'CARTESIAN,', ori,
+              '*NSET, NSET=P%d' % i, n, '*SURFACE, TYPE=NODE, NAME=P%d' % i, 'P%d, 1.' % i,
+              '*COUPLING, CONSTRAINT NAME=C%d, REF NODE=%d, SURFACE=P%d' % (i, 11 + 10 * i, i), '*DISTRIBUTING']
+    for name in ('SOFT', 'TWIN', 'HARD'):
+        for i in (1, 3):
+            L += (['*CONNECTOR BEHAVIOR, NAME=' + name] if i == 1 else []) + ['*CONNECTOR ELASTICITY, COMPONENT=%d' % i, '9000.' if name == 'HARD' else '%d000.' % (3 + i)]
+    L += ['*MATERIAL, NAME=M', '*DENSITY', '2.7e-6', '*ELASTIC', '7.e7, 0.3', '*SHELL SECTION, ELSET=PLATE, MATERIAL=M', '1., 5',
+          '*BOUNDARY', '1, 1, 3', '*STEP', '*DYNAMIC, EXPLICIT', ', 1e-4', '*DLOAD', ', GRAV, 98100., 0., 0., -1.', '*END STEP', '']
+    return '\n'.join(L)
+
+
+def test_sections_with_the_same_law_are_one_block(tmp_path, monkeypatch):
+    import crashproof.explicit.from_abaqus as fa
+    p = tmp_path / 'seats.inp'
+
+    def run(sections, merge=True):
+        p.write_text(seats_deck(sections))
+        with warnings.catch_warnings(), monkeypatch.context() as q:
+            warnings.simplefilter('ignore')
+            if not merge:
+                q.setattr(fa, '_merge_connectors', lambda blocks: blocks)
+            m = model_from_abaqus(str(p))
+        s = CrashSolver(m)
+        for _ in range(60):
+            s.step()
+        return [b for b in m.blocks if isinstance(b, Connectors)], s, m
+
+    same = [('S0', 'SOFT', ''), ('S1', 'TWIN', ''), ('S2', 'SOFT', '')]
+    (b,), s, m = run(same)
+    assert b.ne == 3 and b.elem_id.tolist() == [20, 21, 22] and len(b.abaqus_elements) == 3
+    assert m.abaqus.blocks['S0 and 2 more:CONN3D2'] is b
+    apart, r, _ = run(same, merge=False)
+    assert len(apart) == 3 and s.t == pytest.approx(r.t, rel=1e-12)
+    np.testing.assert_allclose(s.u.numpy(), r.u.numpy(), atol=1e-12 * float(r.u.abs().max()))
+    np.testing.assert_allclose(b.f.numpy(), torch.cat([x.f for x in apart]).numpy(), atol=1e-9 * float(b.f.abs().max()))
+    # another stiffness or other axes: blocks of their own
+    blocks, _, _ = run([('S0', 'SOFT', ''), ('S1', 'HARD', ''), ('S2', 'SOFT', 'OB,')])
+    assert [x.ne for x in blocks] == [1, 1, 1]
+
+
+def axial_deck(kind, ori='', damping='', at=0.):
+    """A mass and a free body of the same place on a spring, in an assembly with instance names in the element"""
+    k = [1] if kind == 'AXIAL' else [1, 2, 3]
+    L = ['*PART, NAME=P', '*NODE, NSET=ALL', '1, 0., 0., 0.', '2, %g, 0., 0.' % at, '*END PART', '*ASSEMBLY, NAME=A', '*INSTANCE, NAME=Seat-1, PART=P', '*END INSTANCE',
+         '*ELEMENT, TYPE=CONN3D2, ELSET=C', '1, Seat-1.1, Seat-1.2', '*CONNECTOR SECTION, ELSET=C, BEHAVIOR=B', kind + ',', ori,
+         '*ELEMENT, TYPE=MASS, ELSET=M', '2, Seat-1.2', '*MASS, ELSET=M', '100.', '*ELEMENT, TYPE=MASS, ELSET=N', '3, Seat-1.1', '*MASS, ELSET=N', '40.',
+         '*ELEMENT, TYPE=ROTARYI, ELSET=R', '4, Seat-1.1', '*ROTARY INERTIA, ELSET=R', '1000., 1000., 1000.',
+         '*ORIENTATION, NAME=O', '0.6, 0.8, 0., -0.8, 0.6, 0.', '*NSET, NSET=TOP, INSTANCE=Seat-1', '2,', '*END ASSEMBLY', '*CONNECTOR BEHAVIOR, NAME=B']
+    for i in k:
+        L += ['*CONNECTOR ELASTICITY, COMPONENT=%d' % i, '370000.']
+    L += (['*CONNECTOR DAMPING, COMPONENT=1', damping] if damping else [])
+    L += ['*MATERIAL, NAME=UNUSED', '*DENSITY', '1.', '*ELASTIC', '1., 0.3', '*INITIAL CONDITIONS, TYPE=VELOCITY', 'TOP, 1, 300.', 'TOP, 3, -7000.',
+          '*STEP', '*DYNAMIC, EXPLICIT, DIRECT USER CONTROL', '1e-4, 0.1', '*END STEP']
+    return '\n'.join(r for r in L if r) + '\n'
+
+
+def test_axial_between_nodes_at_one_place(tmp_path):
+    """AXIAL at one place: the length starts at zero, so k l along the line is an equal spring in all directions; orientation without effect"""
+    p = tmp_path / 'axial.inp'
+
+    def run(*args, **kw):
+        p.write_text(axial_deck(*args, **kw))
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            m = model_from_abaqus(str(p))
+        s = CrashSolver(m)
+        s.run()
+        return s
+    a, c = run('AXIAL', 'O,'), run('CARTESIAN')
+    assert torch.equal(a.u, c.u)
+    # two bodies on a spring: exact solution for the relative motion, from rest length zero
+    w = math.sqrt(370000. * (1. / 100. + 1. / 40.))
+    d = (a.u[1] - a.u[0]).numpy()
+    np.testing.assert_allclose(d[[0, 2]], np.array([300., -7000.]) * math.sin(w * a.t) / w, rtol=2e-2)
+    for kw, what in ((dict(damping='5.'), 'damping'), (dict(at=10.), 'different places')):
+        p.write_text(axial_deck('AXIAL', **kw))
+        with pytest.raises(NotImplementedError, match=what):
+            model_from_abaqus(str(p))
+
+
+def test_mass_of_nodes_in_several_couplings(tmp_path):
+    """Nodes of k distributing couplings get 0.3266 (k - 1) of their shell mass with the option, and the report says so; one coupling adds nothing"""
+    from crashproof.explicit.from_abaqus import CLOUD_MASS
+    p = tmp_path / 'cloud.inp'
+
+    def model(sections, **kw):
+        t = seats_deck(sections)
+        p.write_text(t.replace('*NSET, NSET=P1\n3, 4, 5, 6', '*NSET, NSET=P1\n1, 2, 3, 4'))
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            m = model_from_abaqus(str(p), **kw)
+        return m, CrashSolver(m)
+    s3 = [('S0', 'SOFT', ''), ('S1', 'SOFT', ''), ('S2', 'SOFT', '')]
+    (m0, a), (m1, b) = model(s3), model(s3, coupling_added_mass=True)
+    shell = 2.7e-6 * 100. / 4.                      # a quarter of one face; nodes 3 and 4 have two
+    d = m1.added_mass - (0. if m0.added_mass is None else m0.added_mass)
+    np.testing.assert_allclose(d[:4], CLOUD_MASS * shell * np.array([1., 1., 2., 2.]), rtol=1e-12)
+    assert not d[4:].any()
+    assert float(b.mass.sum() - a.mass.sum()) == pytest.approx(6. * CLOUD_MASS * shell, rel=1e-9)
+    assert any('several distributing couplings' in r['message'] for r in m1.abaqus.report)

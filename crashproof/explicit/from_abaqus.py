@@ -1129,7 +1129,7 @@ def _thickness_points(n, rule):
 @names_the_place
 def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10='error',
                       thickness_rule='simpson', hg_visc_energy='end', s4='shell4fi', contact_edges=True,
-                      tie_added_mass=False):
+                      tie_added_mass=False, coupling_added_mass=False):
     r"""Build a :class:`~crashproof.explicit.model.CrashModel` from an Abaqus/Explicit deck
 
     Parameters
@@ -1174,6 +1174,9 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
     tie_added_mass : bool
         Ties surface to surface give their main nodes more mass than the secondary nodes have, as Abaqus/Explicit does (``add_mass`` of
         :class:`~crashproof.explicit.tied.TiedType2`). Default ``False``: the mass of the model is kept.
+    coupling_added_mass : bool
+        Nodes of several distributing couplings get more mass, 0.3266 of their own for each coupling after the first, as observed in
+        Abaqus/Explicit 2021 (*A mass on a connector* in :doc:`/explicit_abaqus_decks`). Default ``False``: the mass of the model is kept.
 
     Returns
     -------
@@ -1696,12 +1699,15 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
         elif not kw.actions:
             rep.error(kw, 'keyword not supported')
 
+    joints = []
     for sec in inp.sections:
         if sec['kw'].name == 'CONNECTOR SECTION' and not sec['kw'].actions:
             blk = _connectors(inp, sec, rep)
             if blk is not None:
-                blocks.append(blk)
-                info.blocks[blk.abaqus_label] = blk
+                joints.append(blk)
+    for blk in _merge_connectors(joints):
+        blocks.append(blk)
+        info.blocks[blk.abaqus_label] = blk
     for kw, scope, in_step in model_kws:
         if kw.name in ('FASTENER PROPERTY', 'CONNECTOR BEHAVIOR') and not kw.actions:
             rep.ignored(kw, 'not used by a *FASTENER' if kw.name != 'CONNECTOR BEHAVIOR' else 'not used by a connector')
@@ -1749,6 +1755,9 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
         from crashproof.explicit.rigid import RigidPredictor
         walls.insert(0, RigidPredictor([r for r in rigid if hasattr(r, 'icog')]))
 
+    if coupling_added_mass:
+        added = added + _shared_cloud_mass(rigid, blocks, rep, model_kws, X)
+
     # node sets for output
     info.node_sets = dict(inp.nsets)
     model = CrashModel(X0=X, rot=rot, blocks=blocks, rigid=rigid, contacts=contacts, walls=walls,
@@ -1759,6 +1768,10 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
     model.node_groups = {k: v for k, v in inp.nsets.items()}
 
     # ---------------------------------------------------------------- report
+    for name, mkw in inp.materials.items():
+        if mkw.options and not any(o.actions for o in mkw.options) and not any(s['material'] == name for s in inp.sections):
+            for o in mkw.options:
+                rep.ignored(o, 'option of an unused material')
     for kw in inp.keywords:
         if not kw.actions:
             if kw.owner is not None:
@@ -2046,9 +2059,11 @@ def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem
                  thickness_rule='simpson', s4='shell4fi'):
     from crashproof.explicit.composite import LayeredSection, Ply
     rep.params(kw, ('ELSET', 'MATERIAL', 'COMPOSITE', 'ORIENTATION', 'SECTION INTEGRATION',
-                    'CONTROLS', 'OFFSET', 'POISSON'),
+                    'CONTROLS', 'OFFSET', 'POISSON', 'TEMPERATURE'),
                harmless=('LAYUP', 'SYMMETRIC', 'NODAL THICKNESS',
                          'THICKNESS MODULUS', 'DENSITY'))
+    if kw.has('TEMPERATURE'):
+        rep.ignored(kw, 'TEMPERATURE: number of temperature points through the thickness, no temperature gradient here')
     psn = str(kw.p('POISSON')).strip().upper() if kw.has('POISSON') else 'MATERIAL'
     if psn not in ('MATERIAL', 'ELASTIC') and _float(psn) == 0.:
         shell_ithick = False
@@ -2581,7 +2596,8 @@ _CONNECTIONS = {('CARTESIAN',): 'none', ('CARDAN',): 'cardan', ('ROTATION',): 'r
 def _connectors(inp, sec, rep):
     r""":class:`~crashproof.explicit.connector.Connectors` of a ``*CONNECTOR SECTION`` whose elements belong to no ``*FASTENER``
 
-    Connection types ``CARTESIAN``, ``CARDAN``, ``ROTATION``, ``CARTESIAN`` with one of the other two; orientation at the first node;
+    Connection types ``CARTESIAN``, ``CARDAN``, ``ROTATION``, ``CARTESIAN`` with one of the other two; orientation at the first node; ``AXIAL``
+    between nodes at one place, whose force `k l` along the line between the nodes is that of three equal springs;
     linear uncoupled ``*CONNECTOR ELASTICITY`` and ``*CONNECTOR DAMPING``. ``None`` with an error on the keyword for anything else.
     """
     from crashproof.explicit.connector import Connectors
@@ -2593,11 +2609,18 @@ def _connectors(inp, sec, rep):
         return None
     rows = [_trim(r) for r in kw.data]
     types = [t.upper() for t in (rows[0] if rows else [])]
-    rot = _CONNECTIONS.get(tuple(sorted(types)))
+    axial = types == ['AXIAL']
+    rot = 'none' if axial else _CONNECTIONS.get(tuple(sorted(types)))
     if rot is None:
-        rep.error(kw, 'connection type %s not supported outside *FASTENER (only CARTESIAN, CARDAN, ROTATION, and CARTESIAN with CARDAN or '
-                  'ROTATION)' % (', '.join(types) or '(none)'))
+        rep.error(kw, 'connection type %s not supported outside *FASTENER (only CARTESIAN, CARDAN, ROTATION, CARTESIAN with CARDAN or '
+                  'ROTATION, and AXIAL between nodes at one place)' % (', '.join(types) or '(none)'))
         return None
+    if axial:
+        c = np.array([inp.conn[e] for e in els])
+        if np.any(inp.nodes[c[:, 0]] != inp.nodes[c[:, 1]]):
+            rep.error(kw, 'connection type AXIAL between nodes at different places: not supported (*SPRING of SPRINGA elements is)')
+            return None
+        rows = rows[:1] + [[]] + rows[2:]                     # Abaqus/Explicit has no use for the orientation
     if any(any(r) for r in rows[2:]):
         rep.error(kw, 'additional connection data on the third line')
         return None
@@ -2623,7 +2646,7 @@ def _connectors(inp, sec, rep):
     if beh is None:
         rep.error(kw, 'connector behavior %s not defined' % name)
         return None
-    avail = [i for i in range(1, 7) if (i <= 3 and 'CARTESIAN' in types) or (i > 3 and rot != 'none')]
+    avail = [1] if axial else [i for i in range(1, 7) if (i <= 3 and 'CARTESIAN' in types) or (i > 3 and rot != 'none')]
     v = {'CONNECTOR ELASTICITY': [None] * 6, 'CONNECTOR DAMPING': [None] * 6}
     rep.params(beh, ('NAME', 'INTEGRATION'), harmless=('EXTRAPOLATION', 'REGULARIZE', 'RTOL'))
     for o in beh.options:
@@ -2655,13 +2678,38 @@ def _connectors(inp, sec, rep):
             rep.error(kw, 'its behavior %s is not supported' % name)
         return None
     k, c = (np.array([x or 0. for x in v[q]]) for q in ('CONNECTOR ELASTICITY', 'CONNECTOR DAMPING'))
+    if axial and c.any():
+        rep.error(kw, 'damping along the line between the nodes of an AXIAL connector: not supported')
+        return None
+    if axial:                                                 # the length was zero: the force k l along the line is k (x_b - x_a)
+        k[:3] = k[0]
     label = '%s%s:CONN3D2' % (sec['prefix'], kw.pname('ELSET'))
     blk = Connectors([inp.conn[e] for e in els], k[:3], c[:3], k[3:], c[3:], rot, None if Q[0] is None else Q[0].T, name=label)
     blk.abaqus_label, blk.abaqus_elements = label, els
     blk.elem_id = np.array([inp.elem_ids[e][1] for e in els])
     rep.mapped(beh, 'explicit integration of the forces, included in the time step')
-    rep.mapped(kw, '%d connectors %s: axes turn with the first node' % (len(els), ', '.join(types)))
+    rep.mapped(kw, '%d connectors %s: %s' % (len(els), ', '.join(types), 'nodes at one place, equal stiffness in all directions; an orientation has no effect'
+                                             if axial else 'axes turn with the first node'))
     return blk
+
+
+def _merge_connectors(blocks):
+    r"""Connector sections with the same connection, constants and axes as one block: a deck has one section per seat, and each block costs a call per increment"""
+    from crashproof.explicit.connector import Connectors
+    groups = {}
+    for b in blocks:
+        groups.setdefault((b.rotation, b.K.tobytes(), b.C.tobytes(), b.axes.tobytes()), []).append(b)
+    out = []
+    for q in groups.values():
+        b = q[0]
+        if len(q) > 1:
+            label = '%s and %d more:CONN3D2' % (b.name.rsplit(':', 1)[0], len(q) - 1)
+            m = Connectors(np.concatenate([x.conn for x in q]), b.K[:3], b.C[:3], b.K[3:], b.C[3:], b.rotation, b.axes, name=label)
+            m.abaqus_label, m.abaqus_elements = label, np.concatenate([x.abaqus_elements for x in q])
+            m.elem_id = np.concatenate([x.elem_id for x in q])
+            b = m
+        out.append(b)
+    return out
 
 
 def _connector_law(inp, ckw, rep, fkw):
@@ -2964,6 +3012,7 @@ def _fastener(inp, kw, scope, rep):
             return None
         pts = inp.nodes[[c[0] for c in conn[::nl]]]
     csec = None
+    joints = []
     for sec in inp.sections:
         if sec['kw'].name == 'CONNECTOR SECTION' and (not len(els) or np.isin(els, sec['elements']).all()):
             csec = sec['kw']
@@ -3068,6 +3117,29 @@ def _coupling(inp, kw, scope, rep, rigid):
         rigid.append(RBE3(ref, [(1., nodes)], name=kw.p('CONSTRAINT NAME', 'coupling')))
         rep.mapped(kw, 'distributing coupling (RBE3, uniform weights)')
         rep.mapped(o)
+
+
+#: mass that Abaqus/Explicit 2021 adds to the nodes of a distributing coupling for each earlier coupling with the same node, in parts of the mass of the node (observed, not documented)
+CLOUD_MASS = 0.3266
+
+
+def _shared_cloud_mass(rigid, blocks, rep, kws, X):
+    r"""Added mass (nodes,) of the nodes that several distributing couplings share, from the mass of the shells at them"""
+    from crashproof.explicit.rbe import RBE3
+    count, m = np.zeros(len(X), int), np.zeros(len(X))
+    for r in rigid:
+        if isinstance(r, RBE3):
+            count[np.unique(r.nodes_np)] += 1
+    for b in blocks:
+        if hasattr(b, 't0') and hasattr(b, 'abaqus_label') and b.conn.shape[1] in (3, 4):
+            x = X[b.conn]
+            area = 0.5 * np.linalg.norm(np.cross(x[:, 2] - x[:, 0], x[:, -1] - x[:, 1]), axis=1)      # a triangle: x_2 = x_-1, half of |a x b|
+            np.add.at(m, b.conn, np.repeat((b.material.rho * b.t0 * area / b.conn.shape[1])[:, None], b.conn.shape[1], 1))
+    out = CLOUD_MASS * np.maximum(count - 1, 0) * m
+    kw = next((k for k, _, _ in kws if k.name == 'COUPLING'), None)
+    if out.any():
+        rep.approx(kw, '%d nodes belong to several distributing couplings: %.4g of mass added to them, as observed in Abaqus/Explicit 2021' % ((out > 0).sum(), out.sum()))
+    return out
 
 
 def _surface(inp, name, scope, elem_seg_k, elem_block, rep, kw, X, rigid_k=None):
@@ -3585,6 +3657,9 @@ def _tie(inp, kw, scope, rep, rigid, elem_seg_k, X, add_mass=False):
         tm = np.array([elem_seg_k.get(int(e), (0., 0.))[0] for e in mels])
         ds = float(kw.p('POSITION TOLERANCE', 0.) or 0.)
         whole = len(sec)
+        if not kw.has('POSITION TOLERANCE') and sd['type'] != 'NODE' and kind == 'SURFACE TO SURFACE' and len(msegs):
+            P = X[msegs]                                                          # the default of Abaqus: a tenth of the typical diagonal of the main faces
+            ds = 0.1 * float(np.mean(0.5 * (np.linalg.norm(P[:, 2] - P[:, 0], axis=1) + np.linalg.norm(P[:, 3] - P[:, 1], axis=1))))
         paired = ds > 0. and sd['type'] != 'NODE' and kind == 'SURFACE TO SURFACE'
         face = 0.5 * tm                                                           # the pin of a tie without rotations: the face of the main shell
         thick = ds > 0. and not kw.has('NO THICKNESS')                             # the tolerance counts from face to face
@@ -3626,7 +3701,7 @@ def _group_ties(rigid, blocks, info, rep, X):
             rep.approx(t._kw, '%d of %d nodes within the tolerance; the others are not tied' % (len(s), n))
     for p in penalties:
         q = [k for n, k in known.items() if p.name.startswith(n + ' (')]
-        rep.approx(q[0], '%d nodes are tied by an earlier *TIE already: held here by penalties' % p.ne)
+        rep.approx(q[0], '%d nodes are tied by an earlier *TIE already or close a chain of ties: held here by penalties' % p.ne)
     if out is not ties:
         at = next(i for i, t in enumerate(rigid) if t is ties[0])
         rest = [t for t in rigid if not hasattr(t, '_kw')]

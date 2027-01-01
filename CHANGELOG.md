@@ -20,6 +20,8 @@ take the section "Unreleased".
   critical one (45 times in a test) and the energy grew without limit. The nodes of the coupling carry the spring now, as for connectors. **The increment of models with such springs becomes shorter**; other models keep every bit.
 - **Couplings (`RBE3`) are compiled by `fuse_rigid`**, all of a model in one call, and models with couplings run in the device-time mode, on a GPU by default. Results change in round-off. The time step of the connectors is compiled too.
   30 seats on couplings of some hundred nodes take 2 to 3 % (71 to 82 % before) of an increment of 170 000 shells on the CPU. The CUDA kernels have to be built anew.
+- **Ties `TYPE=SURFACE TO SURFACE` without `POSITION TOLERANCE` take the default of Abaqus**, a tenth of the mean diagonal of the main faces from face to face, and the average over the secondary faces. They were read as node to surface with
+  the search distance of Radioss: of the 22 ties of a published fuselage deck that hold nodes, 19 held none, with nothing but a line in the report. **Results of decks with such ties change.**
 - **TYPE25 no longer creates energy when a sheet has contact on both sides.** The nodes of a sheet between two others took the side of one neighbour to the other and were pushed through it; three stacked sheets reached 20 times their
   kinetic energy, at any increment, while the energy balance looked right. **Results of models with the default law change where a node changes between two sheets, or two walls of a fold, that have no common node**: Radioss decks and models made by hand,
   with TYPE25 and TYPE24. Contact on one side of each sheet keeps every bit. Abaqus decks do not change: their law (`crossing='passage'`) never had the fault. The CUDA kernels have to be built anew.
@@ -339,6 +341,11 @@ take the section "Unreleased".
 
 ### Added
 
+- **Drop test of a fuselage section with seats** (`verif/crash/flying_v`): driver with restart, histories with the names of the Abaqus deck, reader of the .odb and comparison. For its decks the reader takes `AXIAL` connectors with both nodes at
+  one place, node names `INSTANCE.NUMBER` in `*ELEMENT` of the assembly, `TEMPERATURE` of `*SHELL SECTION` (ignored) and materials that no section uses.
+- **Connector sections with the same type, constants and axes are one block**: 30 seats cost 160 ms per increment less.
+- **`model_from_abaqus(coupling_added_mass=True)`**: the mass that Abaqus/Explicit adds to nodes of several distributing couplings, 0.3266 of their own for each after the first (observed).
+- **Closed chains of ties** (skin to spar, spar to frame, frame to skin) are opened by penalties at the last tie of the deck that takes part, with a line in the report. They were refused.
 - **Abaqus connectors outside `*FASTENER`**: `CONN3D2` with `CARTESIAN`, `CARDAN`, `ROTATION` (or the first with one of the others), linear elasticity and damping, also with both
   nodes at one place, as a new block `crashproof.explicit.connector.Connectors` (torch and compiled). Other connection types are refused by name. `*DLOAD, GRAV` takes point masses in its element set.
 - **An increment from the assembled mesh of the solids** (`crashproof.explicit.global_step.set_global_step`), off by default: a Lanczos iteration finds the largest frequency of the elastic stiffness, bulk viscosity and

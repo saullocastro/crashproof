@@ -135,7 +135,7 @@ class Clock:
                     self.wrap(b, k, 'time step')
         for r in m.rigid:
             for k in ('update_velocity', 'update_acceleration', 'reactions'):
-                self.wrap(r, k, 'ties')
+                self.wrap(r, k, 'couplings' if type(r).__name__.startswith('RBE') else 'ties')
         for c in m.contacts:
             self.wrap(c, 'forces', 'contact, with search')
             self.wrap(c, '_rebuild', '   search of candidates')
@@ -171,7 +171,7 @@ def build(a):
     from crashproof.explicit.solver import CrashSolver
     with warnings.catch_warnings():
         warnings.simplefilter('ignore', AbaqusWarning)
-        m = model_from_abaqus(a.deck, s4=a.shell, contact_edges=a.edges != 'none', tie_added_mass=bool(a.tie_mass))
+        m = model_from_abaqus(a.deck, s4=a.shell, contact_edges=a.edges != 'none', tie_added_mass=bool(a.tie_mass), coupling_added_mass=bool(getattr(a, 'coupling_mass', 0)))
     if a.edges not in ('borders', 'none'):
         for c in m.contacts:
             if hasattr(c, 'angle'):

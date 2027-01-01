@@ -28,8 +28,8 @@ def group_ties(ties, X, stiffness=None):
     X : (nn, 3) array
         Initial coordinates of all nodes.
     stiffness : callable, optional
-        ``stiffness(tie)``: penalty stiffness of its nodes, force per length, for nodes tied more than once. Default ``None``: such
-        nodes raise ``ValueError``.
+        ``stiffness(tie)``: penalty stiffness of its nodes, force per length, for nodes tied more than once and nodes that close a chain.
+        Default ``None``: such nodes raise ``ValueError``.
 
     Returns
     -------
@@ -37,7 +37,7 @@ def group_ties(ties, X, stiffness=None):
         The given list if no two ties meet, else one interface for each level of the chains and kind of coupling, in the order that
         the solver needs.
     penalties : list of TiePenalty
-        Ties of nodes that an earlier tie of the list holds already.
+        Ties of nodes that an earlier tie of the list holds already, and of nodes that close a chain.
     links : list of (name, secondary, segments)
         Nodes held by each given tie and their segments, those of the penalties included.
 
@@ -46,7 +46,9 @@ def group_ties(ties, X, stiffness=None):
     Each tie is projected on its own main surface. A node keeps the first tie of the list that reaches it. With `L(j) = 0` for free
     nodes and `L(s) = 1 + \max_j L(j)` over the main nodes `j` of `s` with a weight, all nodes of one level form one interface: the
     highest level is the first in the list, so that its forces are at nodes of the next level when their turn comes (``chain`` of
-    :class:`~crashproof.explicit.tied.TiedType2`). A closed chain has no level and raises ``ValueError``.
+    :class:`~crashproof.explicit.tied.TiedType2`). A closed chain (the skin tied to a spar, the spar to a frame, the frame to the skin) has no
+    level: its nodes in the last tie of the list that takes part get penalties instead, until no closed chain is left. Without ``stiffness`` it
+    raises ``ValueError``.
 
     Interfaces that only have main nodes in common would give the same motion if they stayed apart; one interface needs no
     corrections for the moments and inertias of the others.
@@ -78,6 +80,12 @@ def group_ties(ties, X, stiffness=None):
         new = owner[sec] < 0
         owner[sec[new]] = i
         again.append(~new)
+    while stiffness is not None:                           # closed chains are opened at the last tie that is part of one
+        loop = _loop_nodes(found, again, len(X))
+        i = max((i for i, (sec, _, _) in enumerate(found) if (loop[sec] & ~again[i]).any()), default=None)
+        if i is None:
+            break
+        again[i] = again[i] | loop[found[i][0]]
     mains = [np.unique(seg[use]) for _, seg, use in found]
     chained = any((owner[m] >= 0).any() for m in mains)
     shared = np.zeros(len(X), int)
@@ -90,7 +98,7 @@ def group_ties(ties, X, stiffness=None):
         if a.any():
             if stiffness is None:
                 raise ValueError('%s: secondary nodes %s are tied already' % (t.name, sec[a][:10].tolist()))
-            penalties.append(TiePenalty(sec[a], face[a], stiffness(t), name=t.name + ' (nodes tied twice)', average=None if w is None else (seg[a], w[a])))
+            penalties.append(TiePenalty(sec[a], face[a], stiffness(t), name=t.name + ' (nodes tied twice or in a closed chain)', average=None if w is None else (seg[a], w[a])))
     level = np.zeros(len(X), int)
     for _ in range(len(X)):
         old = level.copy()
@@ -120,6 +128,22 @@ def group_ties(ties, X, stiffness=None):
                 out.append(TiedType2(np.concatenate(S), np.concatenate(G), spotflag=kind[0], free_rotation=kind[1], iproj=kind[2], face=kind[3] if D[0] is None else np.concatenate(D),
                                      average=_same_width(A) if A else None, add_mass=kind[5], chain=True, paired=True, name='level %d of %s' % (lv, ', '.join(names))))
     return out, penalties, links
+
+
+def _loop_nodes(found, again, nn):
+    r"""Mask (nn,) of the secondary nodes in closed chains: what is left when nodes with free main nodes only, and nodes that no node left hangs on, are taken away"""
+    left, rows = np.zeros(nn, bool), [(sec[~a], seg[~a], use[~a]) for (sec, seg, use), a in zip(found, again)]
+    for sec, _, _ in rows:
+        left[sec] = True
+    while True:
+        hangs, used = np.zeros(nn, bool), np.zeros(nn, bool)
+        for sec, seg, use in rows:
+            hangs[sec] = (left[seg] & use).any(1)
+            used[seg[use & left[sec][:, None]]] = True
+        new = left & hangs & used
+        if (new == left).all():
+            return left
+        left = new
 
 
 def _same_width(rows):
