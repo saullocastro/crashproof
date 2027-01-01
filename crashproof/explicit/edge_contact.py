@@ -12,6 +12,7 @@ import math
 import numpy as np
 import torch
 
+from .border_points import AtPoints, BorderPoints
 from .contact import _TINY, _Interface, _Pass, edge_candidates, segment_normal, segmented_sum
 from .increment_penalty import IncrementPenalty, stick_slip
 from .rigid import contact_masses
@@ -64,6 +65,9 @@ class EdgeContact(_Interface):
         (:mod:`~crashproof.explicit.increment_penalty`), in place of `E t` and ``stfac_mdt``. Default False.
     partner : str
         Name of the :class:`~crashproof.explicit.contact.Type25` with ``istf=8``, before this contact in the model, whose pairs share the capacity of the nodes with the edges. Default none.
+    border : str
+        ``'node'`` (default): a free border lies at its nodes, and its thickness acts along the normal of the shell only. ``'inside'``: it is a round bar half a thickness inside the
+        shell, as in the general contact of Abaqus/Explicit (:mod:`~crashproof.explicit.border_points`); for use with ``Type25(border='inside')``.
     idel : int
         1 (default): edges of deleted elements leave the contact. 0: no.
     new_borders : bool
@@ -84,8 +88,12 @@ class EdgeContact(_Interface):
 
     Notes
     -----
-    **Extent of an edge.** Half the shell thickness `h` acts along the normal of the shell only and does not reach beyond a free border,
-    as in Abaqus/Explicit: along the contact normal `\boldsymbol n` a border with the shell normal `\boldsymbol a` reaches
+    **Extent of an edge.** With ``border='inside'`` a free border is a bar of radius `h` whose axis joins the contact points of its nodes, `h` inside the shell. Positions and
+    velocities of all nodes are taken at these points, `\boldsymbol y = \boldsymbol T\boldsymbol x`, the pairs are evaluated as for any edge, and their forces go back with `\boldsymbol T^T`: force, moment and
+    power are exact. Two borders meet head-on when the shells do, two flat plates touch at the distance of their thickness once they overlap by more than `h` each, and a border that leans by
+    `\alpha` from the normal of the contact reaches `h(1 - \cos\alpha)` beyond its nodes. The radius is that of the thinner node of the border.
+
+    With ``border='node'`` half the shell thickness `h` acts along the normal of the shell only and does not reach beyond a free border: along the contact normal `\boldsymbol n` a border with the shell normal `\boldsymbol a` reaches
     `h\,|\boldsymbol n\cdot\boldsymbol a|`. Folds and lines are round, with half the thickness or the radius; edges of solids have no
     extent. The free end of a line is a ball. The gap `g` of a pair is the sum of both.
 
@@ -138,13 +146,15 @@ class EdgeContact(_Interface):
     """
 
     all_pairs = True
+    #: free borders at the nodes, or as bars inside the shell
+    border = 'node'
     #: every pair of edges has its own history (ContactAudit)
     pair_memory = True
     #: why the device-time mode of the solver refuses it
     device_time = 'contact edge to edge (EdgeContact): its deletions and its search need numbers on the host'
 
     def __init__(self, surface=None, lines=None, angle=None, angle2=None, borders=True, evolving=False, fric=0., vis_s=None, stfac=1., stfac_mdt=(0.3, 0.1),
-                 idel=1, new_borders=True, tstart=0., tstop=0., rebuild_every=20, margin=None, name='edges', increment_penalty=False, partner=None):
+                 idel=1, new_borders=True, tstart=0., tstop=0., rebuild_every=20, margin=None, name='edges', increment_penalty=False, partner=None, border='node'):
         self._common(fric, 0, (), 0, 0., 0.05 if vis_s is None else vis_s, stfac, 4, 0., 0., rebuild_every, margin, tstart, tstop, name, idel)
         if surface is None and lines is None:
             raise ValueError('%s: a surface or lines expected' % name)
@@ -162,7 +172,9 @@ class EdgeContact(_Interface):
         self.increment_penalty, self._penalty, self._shared = bool(increment_penalty), IncrementPenalty(), False
         if partner and not increment_penalty:
             raise ValueError('partner needs increment_penalty=True')
-        self.partner = partner
+        if border not in ('node', 'inside'):
+            raise ValueError("border = %r ('node' or 'inside')" % (border,))
+        self.partner, self.border = partner, border
         self.lost, self.npassed = 0., 0
 
     @property
@@ -179,6 +191,13 @@ class EdgeContact(_Interface):
         solver : CrashSolver
             The solver.
         """
+        self._view = points = None
+        if self.border == 'inside' and self.surface is not None:
+            s = self.surface
+            s.setup(solver.X0)
+            points = BorderPoints(solver.X0, s.segs, s.gs_node_min, s.nodes)
+            solver = self._view = AtPoints(solver, points)
+            solver.follow(s.nodes)
         X0, dt, dev = solver.X0, solver.dtype, solver.dev
         f64 = dict(dtype=dt, device=dev)
         E, H, K, R = [], [], [], []
@@ -186,7 +205,8 @@ class EdgeContact(_Interface):
         piece = None
         if self.surface is not None:
             s = self.surface
-            s.setup(X0)
+            if points is None:
+                s.setup(X0)
             E.append(s.edges)
             H.append(s.edge_ge)
             K.append(s.edge_k)
@@ -206,6 +226,13 @@ class EdgeContact(_Interface):
             R.append(torch.ones(ln.nl, dtype=torch.long, device=dev))
         edges, h = torch.cat(E), torch.cat(H)
         p = _Pass('ee', edges, edges, h, h, torch.cat(K), torch.cat(K), True)
+        p.points = points
+        if points is not None:                              # a border is as thick as its thinner node, so that it does not stand out of the shell
+            g = torch.full((len(X0),), math.inf, **f64)
+            g[s.nodes] = s.gs_node_min
+            n = self.nshell
+            thin = torch.where(s.edge_free & s.edge_shell, torch.minimum(h[:n], g[s.edges].amin(1)), h[:n])
+            p.gs[:n] = p.gm[:n] = h[:n] = thin
         p.length = (X0[edges[:, 1]] - X0[edges[:, 0]]).norm(dim=-1)
         p.round = torch.cat(R)                              # SEGMENT or ROUND, set by _classify for the surface
         p.seg = torch.zeros(len(edges), 4, dtype=torch.long, device=dev)
@@ -216,13 +243,22 @@ class EdgeContact(_Interface):
         self.passes = [p]
         self._nalive, self._pushed = None, False
         self._pn = torch.zeros(0, dtype=torch.long, device=dev)      # nodes of the pairs, and those with a force before the last search
-        self._classify(solver.X0 + solver.u)
+        self._classify(self._positions(solver))
         self._setup_common(solver)
         self._contact_nodes()
 
     def _contact_nodes(self):
         p = self.passes[0]
         self.nodes = torch.unique(p.sec[p.level > 0])
+        q = p.points
+        #: the nodes that the contact reads and pushes: with contact points inside the shell also those of their facets
+        self.reads = self.nodes if q is None else torch.unique(torch.cat([self.nodes, q.host[q.pos[self.nodes][q.pos[self.nodes] >= 0]].reshape(-1)]))
+
+    @staticmethod
+    def _positions(solver):
+        r"""Positions of all nodes, also where ``solver`` stands for the contact points"""
+        s = solver.real if isinstance(solver, AtPoints) else solver
+        return s.X0 + s.u
 
     def _classify(self, x):
         r"""Level, extent and shell normal of the edges from the segments that are alive; angles in the configuration ``x``"""
@@ -260,7 +296,7 @@ class EdgeContact(_Interface):
                     level = torch.where(fold & (ang >= self.angle2 - 1e-6), 2, level)
                 level = torch.where(fold & (ang >= self.angle - 1e-6), 1, level)
             p.level[:n] = torch.where(left > 0, level, 0)
-            p.round[:n] = torch.where(border, SEGMENT, ROUND)
+            p.round[:n] = torch.where(border & (p.points is None), SEGMENT, ROUND)
             p.seg[:n] = s.segs[near]
         if self.lines is not None:
             ok = torch.ones(self.lines.nl, dtype=torch.long, device=dev)
@@ -292,7 +328,11 @@ class EdgeContact(_Interface):
         n = int(self._count_alive())
         if n != self._nalive:
             if self._nalive is not None:
-                self._classify(solver.X0 + solver.u)
+                self._classify(self._positions(solver))
+                q = self.passes[0].points
+                if q is not None and q.leave(self.surface.seg_alive()):
+                    solver.X0[q.at] = (q.w[:, :, None] * solver.real.X0[q.host]).sum(1)
+                    solver.follow(self.nodes)
                 self._contact_nodes()
                 self.inc_build = -10 ** 9
             self._nalive = n
@@ -309,7 +349,7 @@ class EdgeContact(_Interface):
             vmax = float(solver.v[self.nodes].norm(dim=-1).max()) if len(self.nodes) else 0.
             self.margin = max(0.25 * self._gmax(), 2.5 * vmax * dt * self.rebuild_every, 1e-300)
         if self.evolving:
-            self._classify(x)
+            self._classify(self._positions(solver))
             self._contact_nodes()
         p = self.passes[0]
         i, j = self._broad(p, x, solver)
@@ -568,6 +608,7 @@ class EdgeContact(_Interface):
 
     def _follow_increment(self, solver, dt):
         r"""Stiffnesses for this increment (:mod:`~crashproof.explicit.increment_penalty`). The loads are those of these pairs alone, unless the contact ``partner`` has already shared them"""
+        solver = solver.real if isinstance(solver, AtPoints) else solver
         self._penalty.update(solver, self.passes)
         if not self._shared:
             self._penalty.share([], solver, dt, None, [self])
@@ -617,6 +658,25 @@ class EdgeContact(_Interface):
         dt : float
             Time increment, in the time unit of the model.
         """
+        if self.passes[0].points is None:
+            return self._forces(solver, dt)
+        view = self._at_points(solver)
+        view.follow(self.nodes)
+        self._forces(view, dt)
+        if len(self._pn):
+            view.give(self._pn)
+
+    def _at_points(self, solver):
+        r"""The solver at the contact points inside the borders (``border='inside'``), the solver itself without them"""
+        points = self.passes[0].points
+        if points is None or isinstance(solver, AtPoints):
+            return solver
+        if self._view is None or self._view.real is not solver or self._view.points is not points:
+            self._view = AtPoints(solver, points)           # after a restart
+        return self._view
+
+    def _forces(self, solver, dt):
+        r""":meth:`forces` for a solver whose nodes are the contact points"""
         p = self.passes[0]
         self.inc += 1
         self.stifn = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
@@ -674,6 +734,9 @@ class EdgeContact(_Interface):
         """
         p = self.passes[0]
         i, j = p.cand
+        solver = self._at_points(solver)
+        if solver is self._view:
+            solver.follow(self.nodes)
         if not len(i):
             return torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         x = solver.X0 + solver.u

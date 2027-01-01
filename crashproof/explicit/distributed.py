@@ -998,7 +998,7 @@ class SharedNodes(CrashSolver):
         self._presc = [(nd[k], dofs, kind, val[k], amp) for k, (nd, dofs, kind, val, amp) in zip(keep, self._presc) if bool(k.any())]
         C = torch.zeros(self.nn, dtype=torch.bool, device=self.dev)
         for c in m.contacts:
-            C[c.nodes] = True
+            C[getattr(c, 'reads', c.nodes)] = True
         self._chere = torch.nonzero(C[self._lall]).reshape(-1)
         self._cpos = self._lall[self._chere]
         if self.contact is not None:

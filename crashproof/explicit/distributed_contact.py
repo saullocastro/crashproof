@@ -560,7 +560,7 @@ class DividedContacts:
         self.has = torch.as_tensor(sh.loc.holds, device=dev) | sh._shared[None]      # (size, nn): forces needed there
         C = torch.zeros(sh.nn, dtype=torch.bool, device=dev)
         for c in cs:
-            C[c.nodes] = True
+            C[getattr(c, 'reads', c.nodes)] = True
         self.nodes = torch.nonzero(C).reshape(-1)
         self.count = sh._oglo[C[sh._oglo]]                                          # contact nodes that this process counts
         pos = torch.full((sh.nn,), -1, dtype=torch.long, device=dev)

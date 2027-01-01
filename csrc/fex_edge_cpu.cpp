@@ -1,5 +1,6 @@
 // fex_edge_cpu.cpp: CPU binding of the edge contact (module fex_edge_cpu): step(D, I, par, dt), see fex_edge_bind.h, and the class
-// Near with step(D, I, par, dt, path, u_prev, fcont) for the pairs that can touch (fex_edge_near.h) and reset()
+// Near with step(D, I, par, dt, path, u_prev, fcont) for the pairs that can touch (fex_edge_near.h) and reset();
+// follow(nodes, pos, host, w, from, to): nodal vectors at the contact points inside the borders (border_points.py, AtPoints.follow)
 #define FEX_TORCH_LIGHT
 #include "fex_edge_bind.h"
 #include "fex_edge_near.h"
@@ -23,10 +24,40 @@ struct Near {
     }
 };
 
+// to[n] = from[n], or sum_a w[k][a] from[host[k][a]] with k = pos[n] >= 0, for all n of nodes; from, to: lists of (nn, 3)
+static void follow(torch::Tensor nodes, torch::Tensor pos, torch::Tensor host, torch::Tensor w, std::vector<torch::Tensor> from, std::vector<torch::Tensor> to) {
+    for (auto* t : {&nodes, &pos, &host}) TORCH_CHECK(t->is_contiguous() && t->scalar_type() == torch::kInt64, "fex_edge: int64 lists expected");
+    TORCH_CHECK(w.is_contiguous() && w.scalar_type() == torch::kFloat64 && w.numel() == host.numel() && from.size() == to.size(), "fex_edge: contact points");
+    std::vector<const double*> X;
+    std::vector<double*> Y;
+    for (size_t q = 0; q < from.size(); q++) {
+        for (auto* t : {&from[q], &to[q]})
+            TORCH_CHECK(t->is_contiguous() && t->scalar_type() == torch::kFloat64 && t->numel() == 3 * pos.numel(), "fex_edge: node arrays");
+        X.push_back(from[q].data_ptr<double>());
+        Y.push_back(to[q].data_ptr<double>());
+    }
+    const int64_t *N = nodes.data_ptr<int64_t>(), *P = pos.data_ptr<int64_t>(), *H = host.data_ptr<int64_t>(), m = nodes.numel();
+    const double* W = w.data_ptr<double>();
+    const int nq = (int)X.size();
+#pragma omp parallel for schedule(static) if (m > 4096)
+    for (int64_t i = 0; i < m; i++) {
+        const int64_t n = N[i], k = P[n];
+        for (int q = 0; q < nq; q++)
+            for (int c = 0; c < 3; c++) {
+                double z = 0.;
+                if (k < 0) z = X[q][3 * n + c];
+                else
+                    for (int a = 0; a < 4; a++) z += W[4 * k + a] * X[q][3 * H[4 * k + a] + c];
+                Y[q][3 * n + c] = z;
+            }
+    }
+}
+
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("step", [](std::vector<torch::Tensor> D, std::vector<torch::Tensor> I, std::vector<double> par, double dt) {
         fexe::run_edges(fexe::arrays(D, I, par), dt);
     });
+    m.def("follow", &follow);
     pybind11::class_<Near>(m, "Near", pybind11::module_local())
         .def(pybind11::init<>())
         .def("reset", &Near::reset)

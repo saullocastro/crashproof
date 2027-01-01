@@ -270,7 +270,16 @@ the reason is not known.
 contact point of such a node `t/2` inwards from its borders (:mod:`~crashproof.explicit.border_points`). The point hangs on the four nodes of its facet with their shape functions: on a flat corner of a facet of 10 mm
 with `t = 1` mm the weights are 0.903, 0.047, 0.047 and 0.002. It moves by at most half of the facet, the node keeps its own mass for the stiffness, and it returns to the node when the facet is deleted. The Abaqus 2021
 Interactions Guide documents the shift and its limit ("Contact controls for general contact in Abaqus/Explicit"); the weights, the place at corners and the mass are observed
-(``verif/crash/contact_border/probe.py``, about 40 borders). Not followed: the thickness that Abaqus reduces where the shift is not enough, and nodes with three borders. The reader of Abaqus decks sets it, all others keep the ball around the node.
+(``verif/crash/contact_border/probe.py``, about 55 borders). The reader of Abaqus decks sets it, all others keep the ball around the node.
+
+**Free borders as bars.** ``EdgeContact(border='inside')`` goes with it: a free border is a round bar of radius `t/2` between the contact points of its two nodes, so its surface ends where the shell ends. Nodes and borders of one
+sheet then have the same outline. A node touches a facet up to the true border, and beyond it the bar. Two flat plates that overlap by less than half a thickness pass each other, as in Abaqus. A border that leans by 45 degrees touches
+another one 0.146 mm (`t` = 1 mm) before the mid-surfaces meet, in Abaqus 0.149 mm; with the thickness along the normal only it was 0.354 mm. The bar is observed (``verif/crash/contact_border/borders.py``); that
+borders do not extend past the perimeter is documented. The forces go to the nodes with the transposed weights, so momentum, moment and power are exact. The pairs run in the same kernels; before them the motion of the
+border points is copied, and after them their forces are spread.
+
+What is left: at a node with three borders Abaqus gives the whole force to the node, here it has the weights of the point. In a shell whose thickness changes, Abaqus interpolates the contact thickness over
+the facet between its nodes; here each facet has its own, and the nodes the smallest of their facets (``Type25(node_thickness='min')``). A corner that meets a border beside it is a node against the bar, not a pair of edges.
 
 **One capacity for nodes and borders.** Where two shells overlap, a border node on a face and the two borders beside it are the same touch. ``EdgeContact(partner=NAME)`` shares the capacity
 of the nodes with the :class:`~crashproof.explicit.contact.Type25` of that name, so that the touch does not count twice. The reader sets it.

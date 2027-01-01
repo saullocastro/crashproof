@@ -22,21 +22,31 @@ so its centre is at the distance `h` from both border edges, or from the node of
 shell and stay constant. Then the power of the force at the centre is the power of the nodal forces, exactly, and
 force and moment are in balance. The mass and the stiffness of the pair are those of the node itself.
 
-**Nodes that stay.** A node with more than two border edges (two parts of a sheet that meet in a point, the end of a line on which three
-shells meet) keeps its ball at the node. The shares of the far nodes are at most :data:`CAP`.
+**Three borders at a node** (the end of a line on which three shells meet): the ball moves by `h` along the mean of the three inward normals. Abaqus moves it in the same way but
+leaves the whole force at the node; here it has the weights of the point, so that power and moment stay exact. A node with four border edges or more (two parts of a sheet that meet in a
+point) keeps its ball at the node. The shares of the far nodes are at most :data:`CAP`.
+
+**Facets and borders.** A free border is a round bar of radius `h` that joins the contact points of its two nodes (:class:`~crashproof.explicit.edge_contact.EdgeContact` with ``border='inside'``, :class:`BorderPoints`,
+:class:`AtPoints`). A facet still takes nodes up to its true border. A node beyond the border touches the bar, not the border (:func:`pull_back`).
 
 **Deleted elements.** The weights stay as they are, as new borders do not appear in this contact (``new_borders=False`` of
 :class:`~crashproof.explicit.edge_contact.EdgeContact`); a border node whose own facet is deleted goes back to its node.
 
 Documented (Abaqus 2021, Interactions Guide, "Contact controls for general contact in Abaqus/Explicit"): perimeter nodes are moved in the plane of the facet, by at most half of the
-size of the facet. Observed (``verif/crash/contact_border``): the distance, both formulas, the weights, the stiffness, and the nodes that stay.
+size of the facet; edges, nodes and facets do not extend past the border; no new borders after a deletion; a node takes the smallest thickness of its elements. Observed (``verif/crash/contact_border``): the distance, both formulas, the weights, the
+stiffness, the bar of a border and its place, the node beside a facet, the nodes with three and four borders, and that the nodes of a border made by a deletion do not move.
 """
 import torch
 
-__all__ = ['border_weights', 'CAP']
+from .determinism import index_add
+
+__all__ = ['border_weights', 'pull_back', 'BorderPoints', 'AtPoints', 'CAP', 'BEYOND']
 
 #: largest natural coordinate (0 at the node, 1 at the next one) of the centre in its facet
 CAP = 0.5
+
+#: (distance beyond the border / half thickness)^2 above which a point has left the facet, as in csrc/fex_contact.h
+BEYOND = 1e-12
 
 
 def _quad_place(e1, e2, e3, d):
@@ -119,10 +129,10 @@ def border_weights(X, segs, h, nodes):
     e1, e2 = X[na] - X[me], X[nb] - X[me]
     ang = torch.atan2(torch.linalg.cross(e1, e2).norm(dim=1), (e1 * e2).sum(1))
     angle = torch.zeros(n, dtype=X.dtype, device=dev).index_add_(0, loc[me], ang)
-    move = (number == 2) & (h > 0)
+    move = ((number == 2) | (number == 3)) & (h > 0)
     s2 = (total ** 2).sum(1)                                         # 2 (1 + n1 . n2)
     move &= s2 > 1e-12
-    f = torch.where(angle > torch.pi + 1e-6, 1. / s2.clamp_min(1e-300).sqrt(), 2. / s2.clamp_min(1e-300))
+    f = torch.where((angle > torch.pi + 1e-6) | (number == 3), 1. / s2.clamp_min(1e-300).sqrt(), 2. / s2.clamp_min(1e-300))
     d = (h * f)[:, None] * total
     # the facet at the node that holds the point: the one with the smallest natural coordinate least below zero
     on = torch.nonzero(move[loc[me]]).reshape(-1)
@@ -149,3 +159,136 @@ def border_weights(X, segs, h, nodes):
     w[r] = torch.where(T[:, None], torch.stack([1. - x - y, x, zero, y], 1), torch.stack([(1. - x) * (1. - y), x * (1. - y), x * y, (1. - x) * y], 1))
     facet[r] = S[j]
     return host, w, facet
+
+
+def pull_back(xs, normal, tri, free, gm, xc):
+    r"""Closest points of facets that end the half thickness ``gm`` inside their free borders
+
+    Parameters
+    ----------
+    xs : (m, 4, 3) tensor
+        Corners of the facets, length.
+    normal : (m, 3) tensor
+        Their unit normals.
+    tri : (m,) bool tensor
+        Triangles, whose fourth corner is the third one.
+    free : (m, 4) bool tensor
+        Whether the edge from corner `k` to the next one is a free border.
+    gm : (m,) tensor
+        Contact half thickness of the facets, length; 0: nothing moves.
+    xc : (m, 3) tensor
+        Closest points of the whole facets.
+
+    Returns
+    -------
+    xc : (m, 3) tensor
+        The points at the distance ``gm`` or more from the free borders. On a warped facet they need a projection on it.
+    moved : (m,) bool tensor
+        Whether a point is another one.
+    """
+    moved = torch.zeros_like(tri)
+    for k in (0, 1, 2, 3) * 2:                  # twice: at a corner that is not square the second edge moves the point along the first one
+        m = torch.linalg.cross(normal, xs[:, (k + 1) % 4] - xs[:, k])
+        m = m / m.norm(dim=1, keepdim=True).clamp_min(1e-300)
+        need = gm - ((xc - xs[:, k]) * m).sum(1)
+        go = free[:, k] & (need > 0) & (gm > 0) & ~(tri & (k == 2))
+        xc = torch.where(go[:, None], xc + need[:, None] * m, xc)
+        moved = moved | go
+    return xc, moved
+
+
+class BorderPoints:
+    r"""The moved contact points of a surface as a linear map of the nodes, for contacts that work on nodes (:class:`~crashproof.explicit.edge_contact.EdgeContact`)
+
+    A moved node `n` stands for its contact point `\boldsymbol p_n = \sum_a N_a \boldsymbol x_a`; all others stand for themselves. Forces on the points go
+    back with the transposed map, so force, moment and power are those of the points.
+
+    Parameters
+    ----------
+    X : (nn, 3) tensor
+        Undeformed coordinates, length.
+    segs : (ns, 4) int64 tensor
+        Facets; a triangle repeats its third node.
+    h : (n,) tensor
+        Contact half thickness of each node, length.
+    nodes : (n,) int64 tensor
+        Nodes of the surface, increasing.
+
+    Attributes
+    ----------
+    at : (k,) int64 tensor
+        The moved nodes.
+    host, w : (k, 4) tensors
+        Nodes that carry the point, and their weights.
+    facet : (k,) int64 tensor
+        The facet of the point, -1 after its deletion.
+    """
+
+    def __init__(self, X, segs, h, nodes):
+        host, w, facet = border_weights(X, segs, h, nodes)
+        on = facet >= 0
+        self.at, self.host, self.w, self.facet = nodes[on], host[on], w[on], facet[on]
+        self.pos = torch.full((len(X),), -1, dtype=torch.long, device=X.device)
+        self.pos[self.at] = torch.arange(len(self.at), device=X.device)
+
+    def leave(self, alive):
+        r"""Put the points of deleted facets back to their nodes, as :class:`~crashproof.explicit.contact.Type25` does; ``alive`` (ns,) bool. Returns whether one moved"""
+        gone = (self.facet >= 0) & ~alive[self.facet.clamp_min(0)]
+        if not bool(gone.any()):
+            return False
+        self.w[gone] = self.w.new_tensor([1., 0., 0., 0.])
+        self.facet[gone] = -1
+        return True
+
+    def values(self, x, nodes=None):
+        r"""Nodal vectors ``x`` (nn, 3) at the contact points: a copy of all, or the rows ``nodes``"""
+        if nodes is None:
+            y = x.clone()
+            y[self.at] = (self.w[:, :, None] * x[self.host]).sum(1)
+            return y
+        y, k = x[nodes], self.pos[nodes]
+        r = torch.nonzero(k >= 0).reshape(-1)
+        k = k[r]
+        y[r] = (self.w[k][:, :, None] * x[self.host[k]]).sum(1)
+        return y
+
+    def spread(self, f, nodes):
+        r"""Nodes and forces that stand for the forces ``f`` (n, 3) on the points of ``nodes``; a node may occur more than once"""
+        k = self.pos[nodes]
+        stay, r = k < 0, torch.nonzero(k >= 0).reshape(-1)
+        k = k[r]
+        return torch.cat([nodes[stay], self.host[k].reshape(-1)]), torch.cat([f[stay], (self.w[k][:, :, None] * f[r][:, None]).reshape(-1, 3)])
+
+
+class AtPoints:
+    r"""A solver whose nodes stand at the contact points: ``X0``, ``u``, ``v`` of the nodes in use and an ``fcont`` of its own; all else is that of the solver"""
+
+    restart_state = False           # made again after a restart
+    loop = None                     # compiled form of :meth:`follow` (csrc/fex_edge_cpu.cpp)
+
+    def __init__(self, solver, points):
+        self.real, self.points, self.used = solver, points, None
+        self.X0 = points.values(solver.X0)
+        self.u, self.v, self.fcont = (torch.zeros_like(solver.X0) for _ in range(3))
+
+    def __getattr__(self, name):
+        if name == 'real':
+            raise AttributeError(name)
+        return getattr(self.real, name)
+
+    def follow(self, nodes):
+        r"""Take the motion of the solver at the points of ``nodes`` (int64), and of those of earlier calls"""
+        if self.used is None or nodes is not self._last:
+            self._last, self.used = nodes, nodes if self.used is None else torch.unique(torch.cat([self.used, nodes]))
+        n, s, p = self.used, self.real, self.points
+        if self.loop is not None:
+            self.loop(n, p.pos, p.host, p.w, [s.u.contiguous(), s.v.contiguous()], [self.u, self.v])
+            return self
+        self.u[n], self.v[n] = self.points.values(s.u, n), self.points.values(s.v, n)
+        return self
+
+    def give(self, nodes):
+        r"""Add the forces collected at the points of ``nodes`` to the contact forces of the solver"""
+        nd, f = self.points.spread(self.fcont[nodes], nodes)
+        index_add(self.real.fcont, nd, f)
+        self.fcont[nodes] = 0.

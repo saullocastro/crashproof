@@ -686,11 +686,11 @@ def test_coupon_decks_same_model_both_readers():
 
 
 def test_general_contact_thickness_scaled_back():
-    r"""The contact thickness of quadrilateral facets is capped at 0.3 times the shorter diagonal.
+    r"""The contact thickness of square facets is capped at 0.3 times the diagonal, that of triangles at 0.6 times their height over the longest side.
 
     The factor for 1 mm facets of thickness 1 mm is `0.3 \sqrt{2}`, the 0.42426 of an Abaqus status
-    file. Thin facets, triangles and zero thickness stay unchanged. Tolerance 1e-12 (closed
-    form)."""
+    file; half of a square as a triangle has the same height (observed: ``verif/crash/contact_border/probe.py``). Thin facets and zero
+    thickness stay unchanged. Tolerance 1e-12 (closed form)."""
     # Abaqus/Explicit general contact reports a factor 0.42426 = 0.3 sqrt(2) for 1 mm square
     # facets of 1 mm thick shells (impact_steel.sta): 0.3 x the shorter diagonal
     from crashproof.explicit.from_abaqus import _general_contact_thickness
@@ -698,7 +698,7 @@ def test_general_contact_thickness_scaled_back():
     segs = np.array([[0, 1, 2, 3], [1, 4, 5, 2], [0, 1, 2, 2], [0, 1, 2, 3]])
     th, f = _general_contact_thickness(segs, np.array([1., 0.1, 1., 0.]), X)
     assert f == pytest.approx(0.3 * np.sqrt(2.), rel=1e-12)
-    assert np.allclose(th, [0.3 * np.sqrt(2.), 0.1, 1., 0.], rtol=1e-12)
+    assert np.allclose(th, [0.3 * np.sqrt(2.), 0.1, 0.3 * np.sqrt(2.), 0.], rtol=1e-12)
 
 
 # ---------------------------------------------------------------------------------------------

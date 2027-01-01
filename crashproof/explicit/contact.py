@@ -26,7 +26,7 @@ import warnings
 import numpy as np
 import torch
 
-from .border_points import border_weights
+from .border_points import BEYOND, border_weights, pull_back
 from .determinism import index_add
 from .increment_penalty import IncrementPenalty, nominal_increment, stick_slip
 from .model import quad_segments
@@ -632,8 +632,8 @@ class Surface:
     ----------
     nodes : (nnode,) int64 tensor
         Nodes of the surface, increasing (after :meth:`setup`).
-    gs_node : (nnode,) tensor
-        Half of the largest thickness of the segments of each node (secondary gap of shells).
+    gs_node, gs_node_min : (nnode,) tensors
+        Half of the largest and of the smallest thickness of the segments of each node (secondary gap of shells).
     ks_node : (nnode,) tensor
         Largest segment stiffness of each node (secondary stiffness ``Ks``).
     lmin_node : (nnode,) tensor
@@ -801,6 +801,7 @@ class Surface:
         mk = mask.reshape(-1)
         z = torch.zeros(nn, dtype=dt, device=dev)
         self.gs_node = z.clone().scatter_reduce(0, nod[mk], rep(0.5 * self.thick)[mk], 'amax')
+        self.gs_node_min = torch.full_like(z, float('inf')).scatter_reduce(0, nod[mk], rep(0.5 * self.thick)[mk], 'amin')
         self.ks_node = z.clone().scatter_reduce(0, nod[mk], rep(self.kseg)[mk], 'amax')
         self.lmin_node = torch.full((nn,), float('inf'), dtype=dt, device=dev).scatter_reduce(
             0, nod[mk], rep(self.lmin_seg)[mk], 'amin')
@@ -1201,6 +1202,15 @@ class _Interface:
             if sef is not None and len(ip):
                 # closest point on a free border of the main segment (edge k = nodes k, k+1)
                 border = self._on_edges(B, k, tri, sef[jm])
+                if p.host is not None:          # border='inside': a point beyond a free border touches the bar inside it, as in EdgeContact
+                    on = torch.nonzero(border & ~p.solid[jm] & (d * d - (r * nseg).sum(-1) ** 2 > BEYOND * p.gm[jm] ** 2)).reshape(-1)
+                    xi, moved = pull_back(xs[on], nseg[on], tri[on], sef[jm[on]], p.gm[jm[on]], xc[on])
+                    on, xi = on[moved], xi[moved]
+                    if len(on):
+                        h[on], xc[on], k[on], B[on] = closest_point_segment(xi, xs[on], tri[on], sub=True)
+                        r = xp - xc
+                        d = r.norm(dim=-1)
+                        border[on] = False
             else:
                 border = torch.zeros(len(ip), dtype=torch.bool, device=x.device)
             seb = getattr(p, 'seg_edge_beside', None)
@@ -2179,7 +2189,9 @@ class Type25(_Interface):
     border : str
         ``'node'`` (default): the ball of a node on the free border of a shell sits at the node and reaches half a thickness beyond the border.
         ``'inside'``: it sits half a thickness inside, and its force goes to the nodes of the facet with the weights of this point, as in the general contact of
-        Abaqus/Explicit (:mod:`~crashproof.explicit.border_points`; needs ``istf=8``).
+        Abaqus/Explicit (:mod:`~crashproof.explicit.border_points`; needs ``istf=8``). A node beside a facet then touches the round bar half a thickness inside its border.
+    node_thickness : str
+        Contact thickness of a node between facets of several thicknesses: ``'max'`` (default) the largest, ``'min'`` the smallest, as in the general contact of Abaqus/Explicit.
 
     Notes
     -----
@@ -2307,7 +2319,7 @@ class Type25(_Interface):
                  igap=1, gap_scale=1., gap_max_s=0., gap_max_m=0., igap0=1000, iedge=1000,
                  edge_angle=135., fric=0., ifric=0, C=(), ifiltr=0, xfreq=0., inacti=1000,
                  vis_s=None, penetration_jump=True, ishape=1, tstart=0., tstop=0., rebuild_every=20,
-                 margin=None, name='TYPE25', idel=0, one_sided=False, crossing='normal', exclusion='surface', node_erosion=True, border='node'):
+                 margin=None, name='TYPE25', idel=0, one_sided=False, crossing='normal', exclusion='surface', node_erosion=True, border='node', node_thickness='max'):
         self._common(fric, ifric, C, ifiltr, xfreq, 0.05 if vis_s is None else vis_s, stfac, istf,
                      stmin, stmax, rebuild_every, margin, tstart, tstop, name, idel)
         self.node_erosion = bool(node_erosion)
@@ -2348,11 +2360,15 @@ class Type25(_Interface):
             raise ValueError("border = %r ('node' or 'inside')" % (border,))
         if border == 'inside' and (self.istf != 8 or self.iedge):
             raise NotImplementedError("border = 'inside' needs istf = 8 and no iedge")
-        self.border = border
+        if node_thickness not in ('max', 'min'):
+            raise ValueError("node_thickness = %r ('max' or 'min')" % (node_thickness,))
+        self.border, self.node_thickness = border, node_thickness
         self.ishape = int(ishape) if ishape else 1
 
     #: contact point of the nodes on the free border of a shell
     border = 'node'
+    #: thickness of a node between facets of several thicknesses
+    node_thickness = 'max'
 
     #: gaps of the self-contact exclusion
     exclusion = 'surface'
@@ -2392,7 +2408,7 @@ class Type25(_Interface):
                    name=card.get('title', 'TYPE25'), **dict(dict(idel=int(g('Idel', 0))), **kw))
 
     def _node_gap(self, s):
-        gs = self.gap_scale * s.gs_node
+        gs = self.gap_scale * (s.gs_node_min if self.node_thickness == 'min' else s.gs_node)
         if self.igap0 == 1:
             gs = torch.where(s.node_on_free_edge & (s.gs_node > 0), torch.zeros_like(gs), gs)
         return gs.clamp_max(self.gap_max_s)
@@ -2437,7 +2453,7 @@ class Type25(_Interface):
             p.gmax = p.gmax_pair = (float(gs.max()) if len(gs) else 0.) + (float(gm.max()) if len(gm) else 0.)
             if self.border == 'inside':
                 host, hw, facet = border_weights(X0, ss.segs, gs, ss.nodes)
-                if bool((facet >= 0).any()):
+                if bool((facet >= 0).any()) or bool((mm.seg_edge_free & (mm.thick > 0)[:, None]).any()):
                     p.host, p.hw, p.hfacet = host, hw, facet
             p.solid = mm.thick <= 0
             # free borders of shell segments (ishape = 1); borders of solid faces (in_front)
