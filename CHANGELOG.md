@@ -20,6 +20,9 @@ take the section "Unreleased".
   critical one (45 times in a test) and the energy grew without limit. The nodes of the coupling carry the spring now, as for connectors. **The increment of models with such springs becomes shorter**; other models keep every bit.
 - **Couplings (`RBE3`) are compiled by `fuse_rigid`**, all of a model in one call, and models with couplings run in the device-time mode, on a GPU by default. Results change in round-off. The time step of the connectors is compiled too.
   30 seats on couplings of some hundred nodes take 2 to 3 % (71 to 82 % before) of an increment of 170 000 shells on the CPU. The CUDA kernels have to be built anew.
+- Rigid couplings (`RBE2`, `*COUPLING` + `*KINEMATIC`, `*MPC` `BEAM`) read the nodes of their own element only. Each of them added up positions, forces and velocities of all nodes of the model, several times per
+  increment; 30 elements of 200 nodes on 170 000 shells took two thirds of an increment with one thread. The results keep every bit. The first search of a self-contact takes less memory (a GPU with 10 GB ran out of it on a deck with
+  188 000 nodes).
 - **Ties `TYPE=SURFACE TO SURFACE` without `POSITION TOLERANCE` take the default of Abaqus**, a tenth of the mean diagonal of the main faces from face to face, and the average over the secondary faces. They were read as node to surface with
   the search distance of Radioss: of the 22 ties of a published fuselage deck that hold nodes, 19 held none, with nothing but a line in the report. **Results of decks with such ties change.**
 - **TYPE25 no longer creates energy when a sheet has contact on both sides.** The nodes of a sheet between two others took the side of one neighbour to the other and were pushed through it; three stacked sheets reached 20 times their

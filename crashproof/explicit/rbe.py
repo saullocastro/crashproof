@@ -73,6 +73,18 @@ def _chord(th, d, dt):
     return (c1 * txd + c2 * torch.linalg.cross(th, txd)) / dt
 
 
+def _position(solver, i):
+    r"""Positions of the nodes ``i`` at the present time"""
+    return solver.X0[i] + solver.u[i]
+
+
+def _net(solver, i, Ft=None, Mt=None):
+    r"""Net force and moment of the nodes ``i``, with those moved by the ties (:meth:`_Ties._tie_forces`)"""
+    f = solver.fext[i] + solver.fcont[i] - solver.fint[i] + solver.fadd[i]
+    m = solver.mext[i] + solver.mcont[i] - solver.mint[i]
+    return (f, m) if Ft is None else (f + Ft[i], m + Mt[i])
+
+
 def _registry(solver):
     r"""Node masks shared by the elements of this module: ``dep`` (motion set by an element),
     ``used`` (node of any element)"""
@@ -336,8 +348,7 @@ class RBE2(_NoAMS, _Ties):
         jr = torch.as_tensor(self.jr, dtype=dt_, device=dev)
         self.Pt = Q @ (jt[:, None] * Q.T)
         self.Pr = Q @ (jr[:, None] * Q.T)
-        x = solver.X0 + solver.u
-        r0 = x[s] - x[m]
+        r0 = self._arms(solver)
         self.arm2 = (r0 * r0).sum(1)              # constant: the element keeps the length of the offsets
         ms, Is = solver.mass[s], solver.Ir[s]
         self.M = float(solver.mass[m]) + float(ms.sum())
@@ -363,16 +374,26 @@ class RBE2(_NoAMS, _Ties):
         self._checked = self._started = False
 
     # -----------------------------------------------------------------------------------------
+    def _arms(self, solver):
+        r"""Offsets (n, 3) of the dependent nodes from the independent node. Only the nodes of the element are read: with all nodes
+        of a large model the sum ``X0 + u`` took most of the time of the element"""
+        return _position(solver, self.s) - _position(solver, self.ind)
+
     def _energy(self, solver, v, w):
         r"""Kinetic energy of the element for the velocities ``v``, ``w`` (nn, 3)"""
         m, s = self.ind, self.s
-        ke = 0.5 * self.M * float(v[m] @ v[m])
+        return self._energy_of(solver, v[m], w[m], v[s], w[s])
+
+    def _energy_of(self, solver, vm, wm, v, w):
+        r"""Kinetic energy for the velocities ``vm``, ``wm`` (3,) of the independent and ``v``, ``w`` (n, 3) of the dependent nodes"""
+        s = self.s
+        ke = 0.5 * self.M * float(vm @ vm)
         if self.energy == 'radioss':
             return ke
-        ke += 0.5 * self.I * float(w[m] @ w[m])
+        ke += 0.5 * self.I * float(wm @ wm)
         if len(self.dep):
-            vf = v[s] - v[s] @ self.Pt
-            wf = (w[s] - w[s] @ self.Pr) * solver.rot[s, None]
+            vf = v - v @ self.Pt
+            wf = (w - w @ self.Pr) * solver.rot[s, None]
             ke += 0.5 * float((solver.mass[s, None] * vf ** 2).sum()) \
                 + 0.5 * float((solver.Ir[s, None] * wf ** 2).sum())
         return ke
@@ -381,17 +402,13 @@ class RBE2(_NoAMS, _Ties):
         r"""Transferred force and moment (:attr:`F`, :attr:`Mo`), with the forces of the ties on the
         nodes of the element; returns the offsets ``r``"""
         m, s = self.ind, self.s
-        fnet = solver.fext + solver.fcont - solver.fint + solver.fadd
-        mnet = (solver.mext + solver.mcont - solver.mint)
         Ft, Mt = self._tie_forces(solver, now)
-        if Ft is not None:
-            fnet, mnet = fnet + Ft, mnet + Mt
-        x = solver.X0 + solver.u
-        r = x[s] - x[m]
-        fs = fnet[s] @ self.Pt
-        ms_ = (mnet[s] * solver.rot[s, None]) @ self.Pr
-        self.F = fnet[m] + fs.sum(0)
-        self.Mo = mnet[m] + (ms_ + torch.linalg.cross(r, fs)).sum(0)
+        (fm, mm), (fs, ms_) = (_net(solver, i, Ft, Mt) for i in (m, s))
+        r = self._arms(solver)
+        fs = fs @ self.Pt
+        ms_ = (ms_ * solver.rot[s, None]) @ self.Pr
+        self.F = fm + fs.sum(0)
+        self.Mo = mm + (ms_ + torch.linalg.cross(r, fs)).sum(0)
         return r
 
     def update_velocity(self, solver, dtavg, dt=None):
@@ -425,8 +442,7 @@ class RBE2(_NoAMS, _Ties):
             for t in self._ties(solver):
                 t.update_velocity(solver, dtavg, dt)
             return
-        x = solver.X0 + solver.u
-        r = x[s] - x[m]
+        r = self._arms(solver)
         vm, wm = solver.v[m], solver.w[m]
         vr = vm + (_chord(dt * wm, r, dt) if dt > 0 else torch.linalg.cross(wm.expand_as(r), r))
         solver.v[s] = solver.v[s] + (vr - solver.v[s]) @ self.Pt
@@ -472,12 +488,7 @@ class RBE2(_NoAMS, _Ties):
         # kinetic energy at n + 1, full-step velocities (the free components of the dependent
         # nodes: their solver accelerations; prescribed overwrite after this hook does not
         # concern the nodes of the element except the independent node, set above)
-        nd = torch.cat([s, torch.as_tensor([m], device=self.dev)])
-        v1 = solver.v.clone()
-        w1 = solver.w.clone()
-        v1[nd] = solver.v[nd] + 0.5 * dt * a[nd]
-        w1[nd] = solver.w[nd] + 0.5 * dt * wd[nd]
-        self.ke = self._energy(solver, v1, w1)
+        self.ke = self._energy_of(solver, *(q[i] + 0.5 * dt * b[i] for i in (m, s) for q, b in ((solver.v, a), (solver.w, wd))))
         for t in self._ties(solver):
             t.follow_acceleration(solver, a, wd)
 
@@ -498,8 +509,7 @@ class RBE2(_NoAMS, _Ties):
         pr = solver.presc[m]
         self.A = torch.where(pr[:3], self.A, a[m])
         self.WD = torch.where(pr[3:], self.WD, wd[m])
-        x = solver.X0 + solver.u
-        self._spread(solver, a, wd, x[self.s] - x[m])
+        self._spread(solver, a, wd, self._arms(solver))
 
     def start_velocity(self, solver, dtavg):
         r"""First increment: start accelerations and half-step velocity of the independent node
@@ -794,8 +804,7 @@ class RBE3(_NoAMS, _Ties):
     # -----------------------------------------------------------------------------------------
     def _matrices(self, solver):
         r"""``G_i`` (n, 6, 6), ``W_i`` (n, 6, 6) and ``A`` (6, 6) on the current geometry"""
-        x = solver.X0 + solver.u
-        ri = x[self.nodes] - x[self.ref]
+        ri = _position(solver, self.nodes) - _position(solver, self.ref)
         n = len(ri)
         Lbar = float(torch.linalg.norm(ri, dim=1).mean()) or 1.
         G = torch.zeros(n, 6, 6, dtype=self.dtype, device=self.dev)
@@ -864,12 +873,9 @@ class RBE3(_NoAMS, _Ties):
         """
         r, nd = self.ref, self.nodes
         self._matrices(solver)
-        F = (solver.fext + solver.fcont - solver.fint + solver.fadd)[r]
-        M = (solver.mext + solver.mcont - solver.mint)[r] if self.rot_ref else torch.zeros_like(F)
-        Ftie, Mtie = self._tie_forces(solver)
-        if Ftie is not None:
-            F = F + Ftie[r]
-            M = M + Mtie[r] if self.rot_ref else M
+        F, M = _net(solver, r, *self._tie_forces(solver))
+        if not self.rot_ref:
+            M = torch.zeros_like(F)
         P = torch.cat([F, M])
         self.Fr = P
         c = torch.linalg.solve(self.A, P)

@@ -135,7 +135,7 @@ class Clock:
                     self.wrap(b, k, 'time step')
         for r in m.rigid:
             for k in ('update_velocity', 'update_acceleration', 'reactions'):
-                self.wrap(r, k, 'couplings' if type(r).__name__.startswith('RBE') else 'ties')
+                self.wrap(r, k, 'couplings' if 'RBE' in type(r).__name__ else 'ties')
         for c in m.contacts:
             self.wrap(c, 'forces', 'contact, with search')
             self.wrap(c, '_rebuild', '   search of candidates')
@@ -165,8 +165,8 @@ def build(a):
     """Model and solver of the deck"""
     from crashproof.explicit.from_abaqus import AbaqusWarning, model_from_abaqus
     from crashproof.explicit.fused_contact import fuse_contacts
+    from crashproof.explicit.fused_rigid import fuse_rigid
     from crashproof.explicit.fused_shell import fuse_model
-    from crashproof.explicit.fused_tied import fuse_ties
     from crashproof.explicit.shell_viscosity import set_shell_viscosity
     from crashproof.explicit.solver import CrashSolver
     with warnings.catch_warnings():
@@ -185,7 +185,7 @@ def build(a):
     if not a.torch:
         kept = []
         fuse_model(m, report=kept)
-        fuse_ties(m)
+        fuse_rigid(m, report=kept)             # rigid bodies, couplings and ties
         fuse_contacts(m)
         for q in kept:
             print('stays in torch:', *q[1:])

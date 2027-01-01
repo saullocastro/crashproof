@@ -326,8 +326,10 @@ def test_cuda_graphs(name, reproducible):
 @pytest.mark.parametrize('fric,inacti', [(0., 1000), (0.3, 1000), (0., 5)])
 def test_handover_offsets(fric, inacti, device):
     r"""Penetration offsets and friction forces of a hand-over (``pimp``, ``ft``, set after the set-up as
-    :func:`~crashproof.explicit.handover.apply_state` does): the compiled Type7 equals the torch one to 1e-12, drops the offset of a
-    node that leaves the contact, and returns the same last pair forces"""
+    :func:`~crashproof.explicit.handover.apply_state` does): the compiled Type7 equals the torch one to 1e-12 (5e-12 on a GPU), drops
+    the offset of a node that leaves the contact, and returns the same last pair forces"""
+    # On a GPU the friction force differs by 6e-14 after one increment, by 1.04e-12 after 50, and stays there up to 250
+    tol = 5. * TOL if device == 'cuda' else TOL
     out = []
     for fused in (False, True):
         model, ct, _ = sheets(t7, seed=2, fric=fric, iform=2, inacti=inacti)
@@ -350,12 +352,12 @@ def test_handover_offsets(fric, inacti, device):
         assert torch.equal(p1.pimp, q)
         left += int((q == 0).sum())
         for a, b in ((s1.u, s0.u), (s1.fcont, s0.fcont), (p1.ft, p0.ft), (c1.stifn, c0.stifn)):
-            assert tfc._rel(a, b) < TOL
+            assert tfc._rel(a, b) < tol
         for a, b in ((p1.fn_last, p0.fn_last), (p1.ft_last, p0.ft_last)):
             if b is not None:
                 f = [torch.zeros(len(p0.sec), v.dim() and v[0].numel(), dtype=v.dtype, device=v.device).index_add_(0, i, v.reshape(len(i), -1))
                      for i, v in (a, b)]
-                assert tfc._rel(*f) < TOL
+                assert tfc._rel(*f) < tol
     assert s0.inc == s1.inc == 250 and s0.t > 0.       # an offset beyond the gap would stop both runs
     assert c0.energy != 0. and left > 0
 

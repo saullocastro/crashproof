@@ -55,7 +55,7 @@ def seats_model(n=200, seats=30, fused=True, a=10., T=1e9):
         m = int(rng.integers(200, 401))
         near = np.argsort(np.hypot(X[:, 0] - c[0], X[:, 1] - c[1]), kind='stable')[:m]
         R.append(RBE3(nn + p, [(1., np.sort(near))], name='seat %d' % p))
-    ref = np.array([[*c, 300.] for c in centre])
+    ref = np.array([[*c, 300.] for c in centre]).reshape(-1, 3)
     X = np.concatenate([X, ref, ref])
     pair = nn + np.stack([np.arange(seats), seats + np.arange(seats)], 1)
     B = [Shell4FI(conn, 2., ElasticPlaneStress(70., .3, 2.7e-6), N=5, kinematics='s4', drill_model='nodal', rotary='scaled', dn=0.)]

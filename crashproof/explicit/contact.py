@@ -1162,6 +1162,8 @@ class _Interface:
         return ip, jm
 
     def _dist0(self, p, ip, jm, X0):
+        if len(ip) > CHUNK:                    # the coordinates too are taken in parts: many millions of pairs on a large model
+            return _chunked(lambda i, j: self._dist0(p, i, j, X0), ip, jm)
         if p.kind == 'ns':
             seg = p.main[jm]
             tri = seg[:, 2] == seg[:, 3]
