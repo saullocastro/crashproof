@@ -240,6 +240,15 @@ same with ``_cuda``, and ``step_cpu`` (the loops over the nodes, CPU only). To b
 
     python -m crashproof.ext_build --all
 
+**Memory checks of the CPU kernels.** A build of its own with the sanitizer of undefined behaviour (null pointers, bounds, overflow) and checked indices of ``std::vector`` runs the tests at nearly normal speed; ``CXX`` has to be one word, so a script
+gives the options to the compiler::
+
+    printf '#!/bin/sh\nexec g++ -fsanitize=undefined -D_GLIBCXX_ASSERTIONS -g1 "$@"\n' > cxxub && chmod +x cxxub
+    CXX=$PWD/cxxub FEX_BUILD_DIR=$PWD/build_ub UBSAN_OPTIONS=print_stacktrace=1 python -m pytest -s tests/test_contact_near.py
+
+Look for ``runtime error`` in the output; the tests go on after one. Reads and writes beyond a tensor are found by ``valgrind --error-limit=no --log-file=vg.log python -m pytest ...`` with ``OMP_NUM_THREADS=1`` (about 25 times slower, after a minute
+for the import of torch; the reports that count have a library ``fex_*_cpu.so`` in their first lines, those of torch and numpy do not matter). The address sanitizer does the same faster, but reserves 16 TB of addresses, which a machine with ``vm.overcommit_memory=2`` refuses.
+
 **Units.** The torch headers dominate the build: ``torch/extension.h`` opens about
 5,100 files, and on a network file system each one costs a round trip. Each CPU
 module is therefore a binding with the light torch headers (``csrc/fex_torch.h``,
