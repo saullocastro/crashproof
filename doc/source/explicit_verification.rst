@@ -1389,6 +1389,11 @@ Constraints, walls, loads and contact
         nodes, damping, a tie, an RBE3 between them, start velocities with a largest increment that acts, against the torch classes (``tests/test_fused_rbe2_gravity.py``)
       - 60 increments: motion, reactions and energies within 1e-10 of the largest value; default and device-time mode and an increment recorded and
         repeated bit for bit on the CPU (with damping 1e-10 between the first two), 1 and 3 threads too; restart files between torch, compiled and both modes. Not run on CUDA
+    * - compiled springs of nodes tied twice (:class:`~crashproof.explicit.fused_tie_penalty.FusedTiePenalty`)
+      - 300 random springs to segments and to surface averages with rows of different length, against the torch block; a small drop test with nine ties, a closed chain,
+        general contact with friction and edges, weight and point masses (``verif/crash/fuselage_drop/small_drop.py``, ``tests/test_fused_tie_penalty.py``)
+      - forces, moments, energies and time steps within 1e-13 of the largest value, 1 and 4 threads bit for bit; the drop test with springs in torch, recorded and
+        repeated, and continued from a restart file of the other kind within 1e-10, default and device-time mode bit for bit on the CPU. Not run on CUDA
     * - compiled couplings (:class:`~crashproof.explicit.fused_rbe3.FusedRBE3`)
       - two couplings that share nodes, with skewed weights, reference nodes with and without mass and rotary inertia, free rotations, prescribed
         independent nodes, damping, a tie on both kinds of nodes, an RBE2 between them, against the torch class; default and device-time mode on the CPU

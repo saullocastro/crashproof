@@ -25,12 +25,16 @@
 //                                              nodes are given, after a hook changed them
 //   rbe2_reactions(group, node)                reactions at the independent nodes
 // Weight of the nodes (fex_gravity.h): weigh(nodes, F, amp, fext, dof)
+// Penalty ties (fex_tie_penalty.h, tensor lists in fex_tie_penalty_bind.h), one block per call:
+//   penalty_forces(block, node, k, dtv)   state of the springs, their forces and moments into fint and mint
+//   penalty_step(block, mass, k)          time steps of the springs
 // =======================================================================================
 #define FEX_TORCH_LIGHT
 #include "fex_rigid_bind.h"
 #include "fex_tied_bind.h"
 #include "fex_rbe3_bind.h"
 #include "fex_rbe2_bind.h"
+#include "fex_tie_penalty_bind.h"
 
 // rigid_velocity_body and rigid_velocity_node for all bodies.
 static void velocity(std::vector<torch::Tensor> body, std::vector<torch::Tensor> node, torch::Tensor dtv) {
@@ -279,12 +283,36 @@ static void weigh(torch::Tensor nodes, torch::Tensor F, torch::Tensor amp, torch
     for (int k = 0; k < W.n; k++) fexw::weigh_node(W, k);
 }
 
+// penalty_spring for all springs, then penalty_node for all their nodes.
+static void penalty_forces(std::vector<torch::Tensor> block, std::vector<torch::Tensor> node, double k, torch::Tensor dtv) {
+    const fexy::PenaltyArrays P = fexy::make_penalty(block, k);
+    const fexy::PenaltyNodes N = fexy::make_penalty_nodes(node);
+    const double dt = dtv.data_ptr<double>()[0];
+#pragma omp parallel if (P.ns > TIE_PAR)
+    {
+#pragma omp for schedule(static)
+        for (int i = 0; i < P.ns; i++) fexy::penalty_spring(P, N, i, dt);
+#pragma omp for schedule(static)
+        for (int q = 0; q < P.nu; q++) fexy::penalty_node(P, N, q);
+    }
+}
+
+// penalty_dt for all springs.
+static void penalty_step(std::vector<torch::Tensor> block, torch::Tensor mass, double k) {
+    const fexy::PenaltyArrays P = fexy::make_penalty(block, k);
+    const double* m = fexk::ptr3<double>(mass, mass.numel(), "mass");
+#pragma omp parallel for schedule(static) if (P.ns > TIE_PAR)
+    for (int i = 0; i < P.ns; i++) fexy::penalty_dt(P, m, i);
+}
+
 // Python module: the functions listed at the top of the file.
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("rbe2_velocity", &rbe2_velocity);
     m.def("rbe2_acceleration", &rbe2_acceleration);
     m.def("rbe2_reactions", &rbe2_reactions);
     m.def("weigh", &weigh);
+    m.def("penalty_forces", &penalty_forces);
+    m.def("penalty_step", &penalty_step);
     m.def("rbe3_velocity", &rbe3_velocity);
     m.def("rbe3_acceleration", &rbe3_acceleration);
     m.def("rbe3_follow", &rbe3_follow);

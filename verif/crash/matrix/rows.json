@@ -837,5 +837,15 @@
 {"shell": "shell4", "mat": "j2", "solid": "hex-physical", "smat": "j2", "line": "spring4", "joint": "fasteners", "kin": "rbe2", "contact": "type7", "load": "force-smooth", "wall": "plane", "hook": "dynamic", "delete": "dt-delete", "output": "agent"},
 {"shell": "shell4", "mat": "biquad", "solid": "hex-enhanced", "smat": "j2", "line": "spring13-massless", "joint": "tie-rupture", "kin": "tied", "contact": "type25", "load": "force-smooth", "wall": "cylinder", "hook": "rayleigh", "sensor": "stop", "dt": "nodal", "output": "sets"},
 {"shell": "shell4", "mat": "j2-tab", "solid": "hex-abaqus", "smat": "j2", "line": "spring4", "joint": "tie-rupture", "kin": "tied", "contact": "type24", "load": "force-smooth", "wall": "plane-moving", "hook": "dynamic", "output": "agent"},
-{"shell": "shell4", "mat": "j2", "solid": "c3d10m", "smat": "elastic", "line": "spring13-massless", "joint": "cohesive-contact", "kin": "tie-chain", "load": "displacement", "wall": "plane-moving", "hook": "kinetic", "delete": "eps_max", "dt": "element-bound", "output": "sets"}
+{"shell": "shell4", "mat": "j2", "solid": "c3d10m", "smat": "elastic", "line": "spring13-massless", "joint": "cohesive-contact", "kin": "tie-chain", "load": "displacement", "wall": "plane-moving", "hook": "kinetic", "delete": "eps_max", "dt": "element-bound", "output": "sets"},
+{"shell": "shell4fi", "mat": "barlat89", "solid": "cohesive8", "smat": "jcfail", "line": "spring13", "joint": "tie-penalty", "kin": "tie-twice", "contact": "type7", "load": "force", "wall": "parallelogram", "hook": "shell-viscosity", "output": "section"},
+{"shell": "shell4-ithick", "mat": "biquad", "solid": "hex", "smat": "ductile", "line": "spring13-massless", "joint": "tie-penalty", "kin": "tie-twice", "contact": "type25", "load": "force", "sensor": "gate-contact"},
+{"shell": "shell4fi", "mat": "hill", "solid": "hex", "smat": "ogden", "line": "beam", "joint": "tie-penalty", "kin": "tie-twice", "load": "force", "output": "section"},
+{"shell": "shell4-ithick", "mat": "jcfail", "solid": "hex", "smat": "j2", "joint": "tie-penalty", "kin": "tie-twice", "contact": "increment", "load": "force", "hook": "shell-viscosity", "output": "agent"},
+{"shell": "shell4fi", "mat": "puck", "solid": "hex", "smat": "j2", "line": "spring13", "joint": "tie-penalty", "kin": "tie-twice", "contact": "type7", "load": "force"},
+{"shell": "shell4-ithick", "mat": "tabfail", "solid": "hex", "smat": "j2-tab", "line": "truss", "joint": "tie-penalty", "kin": "tie-twice", "contact": "type25", "load": "force", "wall": "plane"},
+{"shell": "shell4fi", "mat": "cockcroft", "solid": "hex", "smat": "ductile", "line": "spring13", "joint": "tie-penalty", "kin": "tie-twice", "contact": "type24", "load": "force", "hook": "shell-viscosity"},
+{"shell": "shell4-ithick", "mat": "laminate", "solid": "hex", "smat": "polynomial", "line": "beam", "joint": "tie-penalty", "kin": "tie-twice", "contact": "type7", "load": "force", "output": "section"},
+{"shell": "shell4fi", "mat": "j2", "solid": "hex", "smat": "j2", "line": "spring13", "joint": "tie-penalty", "kin": "rbe3", "contact": "type25", "load": "gravity"},
+{"shell": "shell4-ithick", "mat": "j2", "solid": "hex", "smat": "j2-tab", "joint": "tie-penalty", "kin": "tied", "contact": "increment", "load": "force"}
 ]

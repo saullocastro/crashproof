@@ -20,7 +20,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'fused'))
 
 import check_devloads as cd  # noqa: E402
-from crashproof.explicit import fused_gravity, fused_line, fused_rbe2, fused_rbe3, fused_rigid, fused_tied, step_graph  # noqa: E402
+from crashproof.explicit import fused_gravity, fused_line, fused_rbe2, fused_rbe3, fused_rigid, fused_tie_penalty, fused_tied, step_graph  # noqa: E402
 from crashproof.explicit.agent_output import AgentOutput  # noqa: E402
 from crashproof.explicit.determinism import set_deterministic  # noqa: E402
 from crashproof.explicit.device_loads import AmplitudeTable, amplitude_why_not, to_device_scalars  # noqa: E402
@@ -196,7 +196,7 @@ class _CpuGraph(StepGraph):
         for c, name, x in kept:
             setattr(c, name, _Native(x, rec))
         with contextlib.ExitStack() as stack:
-            for m in (fused_rigid, fused_tied, fused_rbe3, fused_rbe2, fused_gravity, fused_line):
+            for m in (fused_rigid, fused_tied, fused_rbe3, fused_rbe2, fused_gravity, fused_tie_penalty, fused_line):
                 stack.enter_context(mock.patch.object(m, '_ext', lambda dev, ext=m._ext: _Native(ext(dev), rec)))
             try:
                 yield

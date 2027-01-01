@@ -476,6 +476,10 @@ class TiePenalty:
     and rigid motions give none. Only translations are tied. Where a kinematic tie holds the node as well, its
     forces go on to the main nodes of that tie. Abaqus/Explicit, too, holds a node of two ties at both main surfaces, one of them by
     penalties: the energy ``ALLCW`` of ``verif/crash/fuselage_drop``, case ``tie_double``, is not zero, and is zero with one tie.
+
+    See Also
+    --------
+    crashproof.explicit.fused_tie_penalty.FusedTiePenalty : compiled version, for all modes of the solver.
     """
 
     dt_of_others = True

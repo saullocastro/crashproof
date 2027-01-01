@@ -758,6 +758,14 @@ of a deck (:class:`~crashproof.explicit.fused_gravity.FusedFixedStep`) has no lo
 
 The CUDA kernels of both parts have been compiled with clang, but not run.
 
+.. _compiled-tie-penalty:
+
+**Nodes tied twice.** The springs that hold the second and further ties of a node, and the nodes that close a chain of ties (:class:`~crashproof.explicit.tie_groups.TiePenalty`,
+:doc:`constraints`), run as :class:`~crashproof.explicit.fused_tie_penalty.FusedTiePenalty` (``csrc/fex_tie_penalty.h``, in the rigid-body extension);
+:func:`~crashproof.explicit.fused_shell.fuse_model` switches them. A loop over the springs turns the offsets and finds the forces, a loop over the nodes adds them in a fixed order without atomic operations. Forces and time steps
+equal those of torch to 1e-13, and the forces bit for bit on the CPU as long as nothing rotates. So decks of built-up structures run in the device-time mode: ``verif/crash/fuselage_drop/small_drop.py`` writes one with nine ties, nodes tied twice, a closed
+chain, general contact with friction and edges, weight and point masses. There the device-time mode has the bits of the default mode on the CPU, and a recorded increment agrees with it to 1e-10. The CUDA kernels are written, but have not run.
+
 .. _compiled-general-contact:
 
 **General contact of Abaqus decks in the device-time mode.** The stiffness of its pairs follows the increment (``istf=8``, :doc:`contact`), and it has pairs of edges. On the CPU both parts read the increment

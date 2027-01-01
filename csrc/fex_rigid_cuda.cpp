@@ -10,6 +10,7 @@
 #include "fex_tied_bind.h"
 #include "fex_rbe3_bind.h"
 #include "fex_rbe2_bind.h"
+#include "fex_tie_penalty_bind.h"
 #include "fex_rigid_launch.h"
 #include <c10/cuda/CUDAStream.h>
 #include <c10/cuda/CUDAException.h>
@@ -111,12 +112,24 @@ static void weigh(torch::Tensor nodes, torch::Tensor F, torch::Tensor amp, torch
     C10_CUDA_KERNEL_LAUNCH_CHECK();
 }
 
+static void penalty_forces(Tensors block, Tensors node, double k, torch::Tensor dtv) {
+    fexy::launch_penalty_forces(fexy::make_penalty(block, k), fexy::make_penalty_nodes(node), dtv.data_ptr<double>(), stream());
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+}
+
+static void penalty_step(Tensors block, torch::Tensor mass, double k) {
+    fexy::launch_penalty_step(fexy::make_penalty(block, k), fexk::ptr3<double>(mass, mass.numel(), "mass"), stream());
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+}
+
 // Python module: the functions of fex_rigid_cpu.cpp.
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("rbe2_velocity", &rbe2_velocity);
     m.def("rbe2_acceleration", &rbe2_acceleration);
     m.def("rbe2_reactions", &rbe2_reactions);
     m.def("weigh", &weigh);
+    m.def("penalty_forces", &penalty_forces);
+    m.def("penalty_step", &penalty_step);
     m.def("rbe3_velocity", &rbe3_velocity);
     m.def("rbe3_acceleration", &rbe3_acceleration);
     m.def("rbe3_follow", &rbe3_follow);

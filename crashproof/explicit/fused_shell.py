@@ -917,7 +917,8 @@ def fuse_model(model, strict=False, solids=True, report=None, lines=True):
     r"""Switch the shell blocks of a model to their compiled versions, in place, and (with
     ``solids``) the solid blocks (:func:`crashproof.explicit.fused_solid.fuse_solids`) and (with
     ``lines``) the trusses, beams and springs (:func:`crashproof.explicit.fused_line.fuse_lines`); the gravity and the fixed step
-    of a deck always (:func:`crashproof.explicit.fused_gravity.fuse_loads`)
+    of a deck (:func:`crashproof.explicit.fused_gravity.fuse_loads`) and the springs of nodes tied twice
+    (:func:`crashproof.explicit.fused_tie_penalty.fuse_penalties`) always
 
     Parameters
     ----------
@@ -967,6 +968,8 @@ def fuse_model(model, strict=False, solids=True, report=None, lines=True):
     nl, kl = fuse_loads(model, strict=strict)
     n += nl
     kept.update((k[0], k) for k in kl)
+    from .fused_tie_penalty import fuse_penalties
+    n += fuse_penalties(model)
     if solids:
         from .fused_solid import fuse_solids
         ns, ks = fuse_solids(model, strict=strict)
