@@ -1,6 +1,6 @@
 // =======================================================================================
 // fex_rigid_launch.h: host launch functions of the CUDA kernels of the rigid bodies (fex_rigid.h)
-// and of the tied interface (fex_tied.h) and of the couplings (fex_rbe3.h), compiled without torch headers in fex_rigid_k.cu and
+// and of the tied interface (fex_tied.h) and of the couplings (fex_rbe3.h, fex_rbe2.h) and the weight (fex_gravity.h), compiled without torch headers in fex_rigid_k.cu and
 // called by the binding fex_rigid_cuda.cpp on the current torch stream. dtv is device memory.
 // The caller checks the launch (C10_CUDA_KERNEL_LAUNCH_CHECK).
 // =======================================================================================
@@ -9,6 +9,8 @@
 #include "fex_rigid.h"
 #include "fex_tied.h"
 #include "fex_rbe3.h"
+#include "fex_rbe2.h"
+#include "fex_gravity.h"
 
 namespace fexr {
 void launch_velocity(const RigidArrays& B, const NodeArrays& N, const double* dtv, cudaStream_t st);
@@ -28,4 +30,11 @@ void launch_rbe3_velocity(const Rbe3Arrays& R, const Rbe3Nodes& N, cudaStream_t 
 void launch_rbe3_acceleration(const Rbe3Arrays& R, const Rbe3Nodes& N, cudaStream_t st);
 void launch_rbe3_follow(const Rbe3Arrays& R, const Rbe3Nodes& N, cudaStream_t st);
 void launch_rbe3_reactions(const Rbe3Arrays& R, const Rbe3Nodes& N, cudaStream_t st);
+void launch_rbe2_velocity(const Rbe2Arrays& R, const Rbe3Nodes& N, const double* dtv, cudaStream_t st);
+void launch_rbe2_acceleration(const Rbe2Arrays& R, const Rbe3Nodes& N, const double* dtv, bool take, cudaStream_t st);
+void launch_rbe2_reactions(const Rbe2Arrays& R, const Rbe3Nodes& N, cudaStream_t st);
 }  // namespace fexk
+
+namespace fexw {
+void launch_weigh(const WeightArrays& W, cudaStream_t st);
+}  // namespace fexw

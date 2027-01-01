@@ -424,7 +424,8 @@ def fuse_rigid(model, ties=True, report=None):
     ``ties`` the tied interfaces without rupture also become
     :class:`~crashproof.explicit.fused_tied.FusedTiedType2`
     (:func:`~crashproof.explicit.fused_tied.fuse_ties`). The couplings :class:`~crashproof.explicit.rbe.RBE3` become
-    :class:`~crashproof.explicit.fused_rbe3.FusedRBE3`.
+    :class:`~crashproof.explicit.fused_rbe3.FusedRBE3`, the rigid elements :class:`~crashproof.explicit.rbe.RBE2`
+    :class:`~crashproof.explicit.fused_rbe2.FusedRBE2`.
 
     Parameters
     ----------
@@ -433,7 +434,7 @@ def fuse_rigid(model, ties=True, report=None):
     ties : bool, optional
         Also switch the :class:`~crashproof.explicit.tied.TiedType2` interfaces. Default ``True``.
     report : list, optional
-        Receives ``(index, name, reason)`` of the tied interfaces that stay in torch.
+        Receives ``(index, name, reason)`` of the tied interfaces and rigid elements that stay in torch.
 
     Returns
     -------
@@ -447,6 +448,11 @@ def fuse_rigid(model, ties=True, report=None):
             n += 1
     from .fused_rbe3 import fuse_couplings
     n += fuse_couplings(model)
+    from .fused_rbe2 import fuse_rbe2
+    nr, kept = fuse_rbe2(model)
+    n += nr
+    if report is not None:
+        report.extend(kept)
     if ties:
         from .fused_tied import fuse_ties
         n += fuse_ties(model, report=report)

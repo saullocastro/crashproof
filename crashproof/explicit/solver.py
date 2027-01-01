@@ -483,7 +483,9 @@ class CrashSolver:
                 return False, why or 'contact %s is not compiled' % type(c).__name__
             if not (c.tstart <= 0. and c.tstop >= m.T):
                 return False, 'contact %s not active over the whole run' % type(c).__name__
+        from crashproof.explicit.fused_rbe2 import FusedRBE2, why_not as rbe2_why_not
         from crashproof.explicit.fused_rbe3 import FusedRBE3
+        from crashproof.explicit.rbe import RBE2
         from crashproof.explicit.fused_rigid import FusedRigidBody
         from crashproof.explicit.fused_tied import FusedTiedType2, why_not as tie_why_not
         for r in m.rigid:
@@ -492,7 +494,10 @@ class CrashSolver:
             if type(r).__name__ == 'TiedType2':
                 return False, 'tied interface %s is not compiled%s' % (
                     r.name, ': ' + tie_why_not(r) if tie_why_not(r) else '')
-            if not isinstance(r, (FusedRigidBody, FusedRBE3)):
+            if isinstance(r, RBE2) and not isinstance(r, FusedRBE2):
+                bad = rbe2_why_not(r, m)
+                return False, 'rigid element %s is not compiled%s' % (r.name, ': ' + bad if bad else ' (fuse_rigid compiles it)')
+            if not isinstance(r, (FusedRigidBody, FusedRBE2, FusedRBE3)):
                 return False, 'rigid body %s is not compiled' % type(r).__name__
         return True, ''
 
@@ -690,6 +695,9 @@ class CrashSolver:
         for ld in self.model.loads:
             if hasattr(ld, 'add_fext'):                # follower loads (/PLOAD) on the current geometry
                 ld.add_fext(self, self.t + dt)
+                continue
+            if hasattr(ld, 'weigh'):                   # compiled gravity
+                ld.weigh(self, ld.amplitude(self.t + dt))
                 continue
             nodes = torch.as_tensor(np.asarray(ld.nodes), dtype=torch.long, device=self.dev)
             tgt = self.fext if ld.dof < 3 else self.mext

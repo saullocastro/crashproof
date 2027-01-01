@@ -6,6 +6,7 @@
 // Tied interface: one thread per secondary node or main node; the interface sums are one block
 // reduction over the secondary nodes in a fixed order (deterministic).
 // Couplings (fex_rbe3.h): one block of NC threads per coupling with block reductions in a fixed order, one thread per distinct node.
+// Rigid elements (fex_rbe2.h): one block of NC threads per element with the same reductions. Weight (fex_gravity.h): one thread per node.
 // =======================================================================================
 #include "fex_rigid_launch.h"
 
@@ -192,6 +193,43 @@ __global__ void k_rbe3_react(fexk::Rbe3Arrays R, fexk::Rbe3Nodes N) {
     if (j < R.nu) fexk::react_node(R, N, j);
 }
 
+// k_rbe2_velocity: rbe2_velocity_node, one block per element.
+__global__ void k_rbe2_velocity(fexk::Rbe2Arrays R, fexk::Rbe3Nodes N, const double* dtv) {
+    const int c = blockIdx.x;
+    for (int e = R.ptr[c] + threadIdx.x; e < R.ptr[c + 1]; e += NC) fexk::rbe2_velocity_node(R, N, c, e, dtv[0]);
+}
+
+// k_rbe2_accel: force sums and rbe2_body (or rbe2_take) on thread 0, then the nodes and the kinetic energy, one block per element.
+__global__ void k_rbe2_accel(fexk::Rbe2Arrays R, fexk::Rbe3Nodes N, const double* dtv, bool take) {
+    __shared__ double s[6][NC];
+    const int c = blockIdx.x;
+    double x[6] = {0., 0., 0., 0., 0., 0.}, ke[1] = {0.};
+    if (!take) {
+        for (int e = R.ptr[c] + threadIdx.x; e < R.ptr[c + 1]; e += NC) fexk::rbe2_force_terms(R, N, c, e, x);
+        reduce_block<6>(s, x);
+    }
+    if (threadIdx.x == 0) {
+        if (take) fexk::rbe2_take(R, N, c);
+        else fexk::rbe2_body(R, N, c, x);
+    }
+    __syncthreads();
+    for (int e = R.ptr[c] + threadIdx.x; e < R.ptr[c + 1]; e += NC) ke[0] += fexk::rbe2_accel_node(R, N, c, e, dtv[0]);
+    reduce_block<1>(s, ke);
+    if (threadIdx.x == 0) R.ke[c] = fexk::rbe2_master(R, N, c, dtv[0]) + ke[0];
+}
+
+// k_rbe2_react: rbe2_react, one thread per element.
+__global__ void k_rbe2_react(fexk::Rbe2Arrays R, fexk::Rbe3Nodes N) {
+    const int c = blockIdx.x * blockDim.x + threadIdx.x;
+    if (c < R.nc) fexk::rbe2_react(R, N, c);
+}
+
+// k_weigh: weigh_node, one thread per node with weight.
+__global__ void k_weigh(fexw::WeightArrays W) {
+    const int k = blockIdx.x * blockDim.x + threadIdx.x;
+    if (k < W.n) fexw::weigh_node(W, k);
+}
+
 // number of blocks of NT threads for n threads
 inline int nblk(int n) { return (n + NT - 1) / NT; }
 }  // namespace
@@ -256,4 +294,23 @@ void launch_rbe3_follow(const Rbe3Arrays& R, const Rbe3Nodes& N, cudaStream_t st
 void launch_rbe3_reactions(const Rbe3Arrays& R, const Rbe3Nodes& N, cudaStream_t st) {
     if (R.nu > 0) k_rbe3_react<<<nblk(R.nu), NT, 0, st>>>(R, N);
 }
+// Launch k_rbe2_velocity on stream st.
+void launch_rbe2_velocity(const Rbe2Arrays& R, const Rbe3Nodes& N, const double* dtv, cudaStream_t st) {
+    if (R.nc > 0) k_rbe2_velocity<<<R.nc, NC, 0, st>>>(R, N, dtv);
+}
+// Launch k_rbe2_accel on stream st.
+void launch_rbe2_acceleration(const Rbe2Arrays& R, const Rbe3Nodes& N, const double* dtv, bool take, cudaStream_t st) {
+    if (R.nc > 0) k_rbe2_accel<<<R.nc, NC, 0, st>>>(R, N, dtv, take);
+}
+// Launch k_rbe2_react on stream st.
+void launch_rbe2_reactions(const Rbe2Arrays& R, const Rbe3Nodes& N, cudaStream_t st) {
+    if (R.nc > 0) k_rbe2_react<<<nblk(R.nc), NT, 0, st>>>(R, N);
+}
 }  // namespace fexk
+
+namespace fexw {
+// Launch k_weigh on stream st.
+void launch_weigh(const WeightArrays& W, cudaStream_t st) {
+    if (W.n > 0) k_weigh<<<nblk(W.n), NT, 0, st>>>(W);
+}
+}  // namespace fexw
