@@ -339,6 +339,9 @@ Shell elements
       - ALLCT = stored energy to 5e-3 of the peak at every increment, initial
         kinetic energy given back (the default law: error > 0.1 of the peak);
         compiled = torch < 1e-12 CPU, 2.7e-12 CUDA
+    * - TYPE25 with ``istf=8`` and the jump law of TYPE25 (``jump_shift = False`` on the contact of a deck), torch and compiled
+      - plate that falls on a ground, from the start and continued from a restart file of the law ``'shift'`` while in contact (``tests/test_contact_first_touch.py``)
+      - normal and weights kept for the sharing of the stiffness are those of the increment, compiled = torch < 1e-12
     * - TYPE25 with shells that start inside each other's thickness, both laws for jumps, torch and compiled
       - web in the thickness of a plate, moving together, without and with a small random motion
         (``tests/test_contact_jump_shift.py``)
