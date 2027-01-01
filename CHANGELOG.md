@@ -9,7 +9,7 @@ take the section "Unreleased".
 ### Contact stiffness and deletion of shells in Abaqus decks
 
 - **New pairs of the general contact of Abaqus decks begin with their shared stiffness**, as in Abaqus/Explicit 2021 (`first_touch='shared'` of `Type25` and `EdgeContact`). They began with that of a pair alone, 2.6 times too much for two plates that fall flat on each other.
-  Averaged over the place of the touch in the increment, overlapping plates leave with -21 and -713 mm/s, in Abaqus -25 and -715, before -76 and -793. **Results of all Abaqus decks with general contact change.**
+  Averaged over the place of the touch in the increment, overlapping plates leave with -21 and -713 mm/s, in Abaqus -25 and -715, before -76 and -793. **Results of all Abaqus decks with general contact change.** The look at the new pairs takes 7 % of an increment in a model of 20 000 shells with 12 800 free borders (CPU).
 - **The contact stiffness of Abaqus decks follows `*BULK VISCOSITY`** (`viscous_penalty=True`). It was that of the default 0.06, 12.7 % too stiff for shells that set the increment in decks with 0. **Results of Abaqus decks with another linear bulk viscosity than 0.06 change.**
 - **Shells of Abaqus decks with ductile damage are deleted when one place in their plane has at most one section point left**, the rule that the Abaqus manual gives (`DuctileDamage(one_left=True)`). All points had to fail, and the one on the mid-surface held bent shells much
   longer: a leaning row tore after 3.0 microseconds, now 1.4, in Abaqus 1.4. **Results of Abaqus decks with ductile damage in homogeneous shells change.** Composite sections keep their rule.

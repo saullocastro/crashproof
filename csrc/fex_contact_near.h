@@ -37,6 +37,7 @@ struct NearPass {
     std::vector<double> rext;       // gap extension of pen_jump 2 with which the pairs of a row went to sleep
     std::vector<double> wake;       // path at which a candidate wakes; negative: within reach, looks left before the next test
     std::vector<int32_t> awake;     // rows of the increment
+    std::vector<uint8_t> done;      // per row of `awake`, if listed: without a valid pair, which loop_announce has found and reset
     std::vector<int32_t> active;    // secondary entities with a force
 };
 
