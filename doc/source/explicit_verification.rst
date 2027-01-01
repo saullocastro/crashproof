@@ -449,6 +449,10 @@ Shell elements
         over its first 70 increments: it then loses its lateral symmetry,
         a 1e-15 perturbation on the CPU grows by 2.6 per increment); device
         time on CPU = host time to 1e-12
+    * - general contact of Abaqus decks in device time (``istf=8``, ``EdgeContact``)
+      - shells that fall on each other, with and without deletions, default mode against device time; the operations of CUDA recorded and repeated on
+        the CPU; restart between the modes (``tests/test_device_contact.py``); the rows of the matrix of features with these contacts that run in device time (``verif/crash/matrix``)
+      - bitwise equal on the CPU, the recorded increment within 1e-10; of 53 rows 18 bitwise, 34 to round-off of other parts, one unstable (it enlarges any disturbance); not run on a GPU
     * - CUDA graphs with in-place device-time state
         (:mod:`~crashproof.explicit.step_graph`)
       - mixed model (``time_mixed.py``) on the CPU: positions, velocities,
