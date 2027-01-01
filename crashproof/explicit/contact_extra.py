@@ -1178,12 +1178,7 @@ class Type24(Type25):
         x = X0 + solver.u
         self._x = x
         for p in self.passes:
-            g = self._narrow(p, x, *p.cand)
-            pen, n, valid = self._penetration(p, g)
-            if not bool(valid.any()):
-                continue
-            sel = _scatter_first_min(g['isec'], g['d'], len(p.sec), valid)
-            p.p0[g['isec'][sel]] = pen[sel] * (pen[sel] > 1e-6 * g['gap'][sel].clamp_min(_TINY))
+            self._first_penetrations(p, x)
         imp = self.__dict__.pop('_import_state', None)       # hand-over (crashproof.explicit.handover)
         if imp is not None:
             imp(self, solver)

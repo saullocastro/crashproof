@@ -57,3 +57,26 @@ def test_type25_run_chunked_bitwise(monkeypatch):
     monkeypatch.setattr(contact, 'CHUNK', 1)
     u1, e1 = _run()
     assert torch.equal(u0, u1) and e0 == e1
+
+
+def test_first_penetrations_chunked_bitwise(monkeypatch):
+    r"""The penetrations at the start (two sheets closer than their thickness) are the same numbers when the candidates are taken
+    one by one, 37 at a time, or all at once."""
+    import test_fused_contact7 as t7
+
+    def t24(lower, upper, both, nodes, **kw):
+        return t7.t24(lower, upper, both, nodes, mode='sym', **kw)
+
+    def t25(lower, upper, both, nodes, **kw):
+        return contact.Type25(lower, upper, penetration_jump='shift', **kw)
+
+    def first(chunk, kind):
+        monkeypatch.setattr(contact, 'CHUNK', chunk)
+        model, ct, _ = t7.sheets(kind, seed=2)
+        CrashSolver(model)
+        return [p.p0.clone() for p in ct.passes]
+    for kind in (t24, t25):
+        a = first(1 << 18, kind)
+        assert any(bool((v > 0).any()) for v in a), kind
+        for chunk in (1, 37):
+            assert all(torch.equal(x, y) for x, y in zip(a, first(chunk, kind))), (kind, chunk)

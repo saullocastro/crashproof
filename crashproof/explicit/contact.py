@@ -2496,15 +2496,27 @@ class Type25(_Interface):
         x = solver.X0 + solver.u
         self._x = x
         for p in self.passes:
-            g = self._narrow(p, x, *p.cand)
-            pen, n, valid = self._penetration(p, g)
-            if not bool(valid.any()):
-                continue
-            sel = _scatter_first_min(g['isec'], g['d'], len(p.sec), valid)
-            p.p0[g['isec'][sel]] = pen[sel] * (pen[sel] > 1e-6 * g['gap'][sel].clamp_min(_TINY))
+            self._first_penetrations(p, x)
         imp = self.__dict__.pop('_import_state', None)
         if imp is not None:         # initial contact forces of a hand-over (handover.apply_state)
             imp(self, solver)
+
+    def _first_penetrations(self, p, x):
+        r"""Set the initial penetrations ``p.p0`` of a pass from its candidates at the positions ``x``
+
+        The candidates are taken in parts of :data:`CHUNK`, and only the pairs in contact are kept: the first search of a large
+        model with one thick part returns many millions of pairs, more than the memory of a small GPU holds at once."""
+        ip, jm = p.cand
+        keep = []
+        for i in range(0, len(ip), CHUNK):
+            g = self._narrow(p, x, ip[i:i + CHUNK], jm[i:i + CHUNK])
+            pen, _, valid = self._penetration(p, g)
+            keep.append([v[valid] for v in (g['isec'], g['d'], pen, g['gap'])])
+        if not sum(len(k[0]) for k in keep):
+            return
+        isec, d, pen, gap = (torch.cat(v) for v in zip(*keep))
+        sel = _scatter_first_min(isec, d, len(p.sec), torch.ones_like(isec, dtype=torch.bool))
+        p.p0[isec[sel]] = pen[sel] * (pen[sel] > 1e-6 * gap[sel].clamp_min(_TINY))
 
     def _pair_gap(self, p, ip, jm):
         if self.jump_shift:
