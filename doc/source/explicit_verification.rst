@@ -1221,6 +1221,10 @@ Constraints, walls, loads and contact
         Abaqus/Explicit 2021 (``tests/test_abaqus_mass_increment.py`` checks the masses)
       - total mass 1.97176e-5 t in both; tip deflection of the S4 within 1e-4 of its largest value, S3R 0.6 %, S4R 1.5 to 3.9 %, where the same
         strips without the mass differ by 3.2 to 4.2 %. The single layer of C3D8R in bending differs by as much with as without it, so it checks the mass only
+    * - ``DENSITY``, plies and ``*NONSTRUCTURAL MASS`` together
+      - 40 single shells (S4R, S4, S3R; homogeneous, two metals, plies of a lamina), every form of the mass and two definitions on one set;
+        Abaqus/Explicit 2021 (``verif/crash/section_mass/both.py``, ``tests/test_abaqus_section_mass.py``)
+      - mass of each element within 4e-7, the digits written
     * - chained ties
       - secondary node tied to a segment whose nodes are tied themselves, both orders of the ties,
         torch and compiled; Abaqus ``*TIE`` and OpenRadioss ``/INTER/TYPE2`` decks; free edge as no

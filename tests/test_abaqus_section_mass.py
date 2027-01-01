@@ -106,3 +106,15 @@ def test_no_parameter_is_left_out_silently(tmp_path, text, name, action, match):
 def test_isotropic_mass_is_read(tmp_path):
     m = _deck(tmp_path, 'S4R', MASS % 'type=ISOTROPIC')
     assert float(CrashSolver(m).mass.sum()) == pytest.approx(1. + RHO * T * 108., rel=1e-12)
+
+
+def test_density_plies_and_nonstructural_mass_together():
+    r"""40 shells with ``DENSITY``, plies and every form of ``*NONSTRUCTURAL MASS`` at once: the masses of Abaqus/Explicit 2021 (``verif/crash/section_mass/both.py``)"""
+    import importlib.util
+    import os
+    path = os.path.join(os.path.dirname(__file__), '..', 'verif', 'crash', 'section_mass', 'both.py')
+    spec = importlib.util.spec_from_file_location('section_mass_both', path)
+    both = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(both)
+    for got, want in zip(both.masses(), both.ABAQUS):
+        assert got == pytest.approx(want, rel=1e-6)
