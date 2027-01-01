@@ -260,6 +260,9 @@ Abaqus decks sets it; everything else keeps `E t`. It needs the increment on the
 host, so the device-time mode refuses it. The increment that counts is the one that the model would take by itself. An increment that is cut, given in ``solver.step(dt)``, or shared with other designs of
 a batch does not change the stiffness (:func:`~crashproof.explicit.increment_penalty.nominal_increment`); ``istf=7`` follows the same rule.
 
+Friction follows the same source (``verif/crash/friction``): the tangential stiffness of a pair is its normal one, the limit is the friction coefficient times the elastic normal force, and the elastic slip is damped like the normal direction.
+The other laws keep a tangential stiffness that is twice the normal one, and no damping. A plate that lands with a sideways velocity sticks for a moment and springs back: in Abaqus with 341 mm/s on average, here with 350, with the former rule 249.
+
 With this law a plate that hits an elastic target still leaves it 6 to 11 % faster than in Abaqus (:doc:`explicit_verification`). The stiffness of the pairs is not the reason, since it agrees there;
 the reason is not known.
 

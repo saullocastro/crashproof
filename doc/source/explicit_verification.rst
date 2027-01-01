@@ -375,6 +375,9 @@ Shell elements
       - 64 given motions of one element (stretch, shear, bending, twist, spin, 0.3 strain, cycles, skew, warped), 46 plane shapes of the in-plane mode, 17 of the shear mode, 20 motions of 2 x 2 patches with a skew and a warped element, ten elements with the motion of the folding column, nine variants of the column, five triangles, all
         against Abaqus/Explicit 2021 (``tests/test_s4_kinematics.py``, ``tests/test_shell4fi_abaqus.py``, ``verif/crash/shell_s4``)
       - in-plane operator 3e-6; patches: forces 1.7 %, stresses 1.5 % in twist, below 0.5 % else (20 and 33 % before); plastic strain of the ten elements below 0.1 % (0.4 to 2.9 % before); plastic work of the column -0.02 %, of its variants 0.0 to -0.2 % (+0.9 to +4.2 % before); thirds 1e-5; compiled = torch < 1e-10. CUDA has not run
+    * - bending waves and increment of sheets of S3R (``Shell3`` of the Abaqus reader)
+      - 15 free strips of triangles, `L/t` from 1 to 33, short waves, against Abaqus/Explicit 2021 with the same increments (``verif/crash/shell3/waves.py``)
+      - displacements within 0.1 to 1.2 % of the peak, 1.8 to 3.0 % for waves along the short side of cells of 1:3. With the rotary inertia of Abaqus 0.1 to 1.7 %, but worse in thick regular sheets, and the same increment: not adopted. Element increment 4 to 26 % above that of Abaqus before the factor 0.9
     * - contact stiffness from the increment (``istf=8``, ``increment_penalty``), torch and compiled
       - falling plates with twelve moduli against Abaqus/Explicit 2021 (``tests/test_increment_penalty.py``, ``verif/crash/contact_force``); light plate on a stiff ground
         with the increment of the solver (``tests/test_contact_first_touch.py``)
@@ -385,6 +388,10 @@ Shell elements
     * - the same stiffness with ``SCALE FACTOR``
       - 60 of these scenes in Abaqus/Explicit 2021 with 1 and 0.3; a plate that a pressure holds on another one (``tests/test_increment_penalty.py``)
       - Abaqus: the same force over penetration; crashproof: the same stiffness, and the increment stays (before the repair below 1 % of the first one)
+    * - friction of the same contact (stiffness, limit, damping, loss of contact), nodes on faces and borders, torch and compiled
+      - shear forces of prescribed motions in Abaqus/Explicit 2021, stored in ``observed.json``; eight plates that land at 3 m/s with 0.37 m/s sideways (``tests/test_friction_general_contact.py``, ``verif/crash/friction``)
+      - forces within 3e-7 (slip that turns, with damping: 1 %); sideways velocity after the impact -350 mm/s, Abaqus -341 (-249 before). A plate of S4R with a mass on a coupling still slides 1.08 to 1.15 mm in 22 ms, Abaqus 0.95 to 1.00 (1.11 to
+        1.17 before), the same plate of S4 0.92 to 0.95, Abaqus 0.93: the rest comes with the S4R, which vibrates more here. CUDA has not run
     * - rebound of a plate from an elastic, a held and a fine target with this stiffness
       - speed after the contact against Abaqus/Explicit 2021 (``verif/crash/contact_border/rebound.py``, scenes S, H, R, M)
       - without damping and bulk viscosity +6.8, +7.1, +0.9 and +11 % (with the former formula +19, +19, +0.1 and +106 %); with 3 % damping +6.6, +6.6, +0.1 and +5.6 % (+11, +11, -0.5 and +4.8 %). The rest is not explained
@@ -1204,6 +1211,11 @@ Constraints, walls, loads and contact
       - seven strips and a bar, fourth entry 3e-7 s, with ``SCALE FACTOR`` 1 and 0.5; Abaqus/Explicit 2021
         (``tests/test_abaqus_mass_increment.py``)
       - 5000 increments of 3e-7 s in both programs; with the factor 0.5 the bound is not scaled (Abaqus takes 2.969e-7 s, half its stable increment)
+    * - ``DENSITY`` of ``*SHELL SECTION``
+      - single elements (S4R, S4, S3R; three shapes), a falling element, three strips that vibrate (S4, S4R, S4R with two plies), elements with
+        ``*NONSTRUCTURAL MASS`` on top and in rigid bodies; Abaqus/Explicit 2021 (``verif/crash/section_mass``, ``tests/test_abaqus_section_mass.py``)
+      - Abaqus gives the element with ``DENSITY`` and the one with the density `\rho + q/t` equal node masses, rotary inertias, increments and contact histories, to all digits written;
+        masses of the models equal to six digits; tip deflection within 1.4e-3 (S4), 7.1e-3 (S4R) and 4.8e-3 (plies) of its largest value
     * - ``*NONSTRUCTURAL MASS``
       - six cantilevers (S4, S4R, S3R, C3D8R) with the three units, both distributions and two definitions on one set, from an initial velocity;
         Abaqus/Explicit 2021 (``tests/test_abaqus_mass_increment.py`` checks the masses)

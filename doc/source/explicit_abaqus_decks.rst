@@ -194,6 +194,13 @@ Supported keywords
     * - ``*DAMAGE INITIATION, CRITERION=QUADS`` + ``*DAMAGE EVOLUTION``
         (``BK``, ``POWER LAW``, mode independent)
       - :class:`~crashproof.explicit.cohesive.BilinearTractionSeparation`
+    * - ``DENSITY`` of ``*SHELL SECTION`` (mass per area)
+      - added to the mass of the material, as density of the elements; also for the shells of a ``*RIGID BODY``; an error on ``SC8R``
+    * - Other parameters of ``*SHELL SECTION``, ``*SOLID SECTION``, ``*BEAM SECTION``, ``*MASS`` and ``*ROTARY INERTIA``
+      - ignored with a warning: ``LAYUP``, ``THICKNESS MODULUS`` and ``STACK DIRECTION`` (they concern other elements or are names), ``ORIENTATION`` of isotropic shells,
+        ``TEMPERATURE`` and ``CONTROLS`` of beams, ``ALPHA`` (mass proportional damping) and ``COMPOSITE`` (Abaqus/Standard) of masses. Errors: ``NODAL THICKNESS``,
+        ``SHELL THICKNESS``, ``SYMMETRIC``, ``TEMPERATURE`` and a nonzero ``OFFSET`` of shells, ``TYPE=ANISOTROPIC`` and ``ORIENTATION`` of masses, all others. On elements of a rigid body
+        the parameters that change mass or contact are errors, the rest is ignored with a warning
     * - ``*NONSTRUCTURAL MASS`` (``UNITS=TOTAL MASS``, ``MASS PER VOLUME``, ``MASS PER AREA``; ``DISTRIBUTION``) on shells and solids
       - density of the elements, by the ratio of nonstructural to structural mass; ``MASS PER LENGTH``, beams, trusses, cohesive elements and
         rigid bodies are errors
@@ -277,7 +284,9 @@ Supported keywords
         approximated); ``*FRICTION`` on a contact pair with the incremental
         (stick/slip) friction ``iform=2``, as Abaqus' elastic-slip penalty
         friction: the default viscous form cannot hold a tangential load at
-        rest and halved the slip load of the bolted joint
+        rest and halved the slip load of the bolted joint; ``*FRICTION`` of the
+        general contact sticks with the normal stiffness of the pair and damps
+        the elastic slip (:mod:`~crashproof.explicit.increment_penalty`, "Friction")
     * - ``*OUTPUT`` with ``*NODE OUTPUT``, ``*ENERGY OUTPUT``, ``*ELEMENT
         OUTPUT`` (fields)
       - :func:`~crashproof.explicit.from_abaqus.agent_output_from_abaqus`:
@@ -323,7 +332,7 @@ triangles of a ten-node face has `K S^2/(V/8)`, the volume of its
 sub-tetrahedron (:func:`~crashproof.explicit.tetpenta.face_stiffness`).
 
 General contact uses :class:`~crashproof.explicit.contact.Type25` with ``penetration_jump='shift'`` and
-``crossing='passage'``, which keep the energy when shells fold (:doc:`contact`), with the stiffness and the damping of Abaqus/Explicit 2021 (``istf=8``, measured in small runs), and an :class:`~crashproof.explicit.edge_contact.EdgeContact` for the edges.
+``crossing='passage'``, which keep the energy when shells fold (:doc:`contact`), with the stiffness, the damping and the friction of Abaqus/Explicit 2021 (``istf=8``, measured in small runs), and an :class:`~crashproof.explicit.edge_contact.EdgeContact` for the edges.
 Without further options the free borders of the shells take part, not the folds. This is what Abaqus/Explicit 2021 does: 16 pairs of folded and flat
 plates that can touch only with their edges move exactly as with ``PERIMETER EDGES`` (``verif/crash/edge_contact``). The documentation of release 2025
 gives another default, folds from 40 degrees and secondary edges from 30 degrees, followed during the run; for a deck of such a release write the option

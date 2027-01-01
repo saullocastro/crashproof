@@ -8,6 +8,12 @@ take the section "Unreleased".
 
 ### Notes for users of earlier versions of `main`
 
+- **Friction of the general contact of Abaqus decks follows Abaqus/Explicit 2021.** A pair sticks with its normal stiffness (it was twice as stiff), slips at the friction coefficient times the elastic normal force (the damping of the normal
+  direction counted too), and its elastic slip is damped like the normal direction (it was not). **Results of all Abaqus decks with general contact and friction change**: a plate that lands obliquely gets 350 mm/s back sideways, in Abaqus 341,
+  before 249. Contact pairs (`*CONTACT PAIR`), Radioss decks and models made by hand keep every bit. The CUDA kernels (`contact_cuda`, `edge_cuda`) have to be built anew.
+- **`DENSITY` of `*SHELL SECTION` in Abaqus decks is read**: a mass per area in addition to that of the material. It was ignored with a warning. **Results of decks with it change** (mass, rotary inertia, increment, contact stiffness, gravity).
+  Shells of a `*RIGID BODY` get it too, and the mass of their plies (`COMPOSITE`), which was lost without a message: **results of decks with plies in a rigid body change.** Parameters of sections in rigid bodies, and `ORIENTATION` of isotropic shells,
+  were left out silently and are named now; those of rigid bodies that change mass or contact (`OFFSET`, `NODAL THICKNESS`, `SHELL THICKNESS`, `SYMMETRIC`) are errors. `TYPE=ISOTROPIC` of `*MASS` is accepted.
 - **`*NONSTRUCTURAL MASS` of Abaqus decks is read** for shells and solids: `TOTAL MASS` (in proportion to mass or volume), `MASS PER VOLUME` and `MASS PER AREA`. It was an unsupported keyword, left out with a warning with `strict=False`.
   **Results of decks with it change**; the other forms are refused by name.
 - **The largest increment of `*DYNAMIC, EXPLICIT` (fourth entry of its data line) is an upper bound of the increment**, as in Abaqus. The reader ignored it without a message. **Results of Abaqus decks change where this entry is below the stable increment.**

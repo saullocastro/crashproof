@@ -243,21 +243,52 @@ def _solid_volume(xe):
     raise ValueError(nen)
 
 
-def _nonstructural_mass(inp, rep, rigid_elems, X):
-    r"""Factor on the density of each element that ``*NONSTRUCTURAL MASS`` reaches, ``{element: 1 + m_n / m_s}``
+def _shell_area_mass(inp, sec):
+    r"""Mass per area of a ``*SHELL SECTION``: of its material or plies, and the parameter ``DENSITY`` (added to it, Abaqus 2021, Keywords Guide)"""
+    kw = sec['kw']
+    if kw.has('COMPOSITE'):
+        plies = [(_float(r[0]), r[2].upper() if len(r) > 2 else sec['material']) for r in map(_trim, kw.data) if r]
+    else:
+        plies = [((kw.floats(0) if kw.data else [0.])[0], sec['material'])]
+    return sum(t * _material_density(inp, m) for t, m in plies), _float(kw.p('DENSITY')) if kw.has('DENSITY') else 0.
 
-    ``m_s`` is the structural mass of the element (density of the material times the initial volume), ``m_n`` the sum of its nonstructural
-    masses: ``UNITS=TOTAL MASS`` in proportion to ``m_s`` (default) or to the volume, ``MASS PER VOLUME`` times the volume, ``MASS PER AREA``
-    times the area of shells. Everything else gets an error in the report."""
+
+def _material_density(inp, name):
+    kw = inp.materials.get(name)
+    d = None if kw is None else kw.option('DENSITY')
+    return 0. if d is None else d.floats(0)[0]
+
+
+def _section_density(inp, rep, rigid_elems):
+    r"""Factor on the density of the shells that the parameter ``DENSITY`` of ``*SHELL SECTION`` gives, ``{element: 1 + q / sum(rho t)}``"""
+    out = {}
+    for sec in inp.sections:
+        kw = sec['kw']
+        if kw.name != 'SHELL SECTION' or not kw.has('DENSITY'):
+            continue
+        els = [int(e) for e in sec['elements'] if int(e) not in rigid_elems and inp.etype[int(e)] in _SHELL_TYPES]
+        if not els:
+            continue
+        m, q = _shell_area_mass(inp, sec)
+        if q < 0. or m <= 0.:
+            rep.error(kw, 'DENSITY=%s needs a value that is not negative and a material with a density' % kw.p('DENSITY'))
+            continue
+        out.update(dict.fromkeys(els, 1. + q / m))
+        rep.mapped(kw, 'DENSITY: mass per area %.6g in addition to %.6g of the material, as density of the elements: mass and rotary inertia, '
+                   'time increment, contact stiffness and gravity follow' % (q, m))
+    return out
+
+
+def _nonstructural_mass(inp, rep, rigid_elems, X, section):
+    r"""Factor on the density of each element that ``*NONSTRUCTURAL MASS`` or the ``DENSITY`` of its section reaches, ``{element: m / m_s}``
+
+    ``m_s`` is the mass of the material (its density times the initial volume), ``section`` the factors of :func:`_section_density`, whose mass counts as structural
+    here. Nonstructural masses: ``UNITS=TOTAL MASS`` in proportion to the structural mass (default) or to the volume, ``MASS PER VOLUME`` times the volume,
+    ``MASS PER AREA`` times the area of shells. Everything else gets an error in the report."""
     kws = [(kw, scope) for kw, scope in inp.model_data if kw.name == 'NONSTRUCTURAL MASS']
     if not kws:
-        return {}
+        return {e: float('%.12g' % f) for e, f in section.items()}
     sec_of = {int(e): sec for sec in inp.sections for e in sec['elements']}
-
-    def density(sec, name):
-        kw = inp.materials.get(name)
-        d = None if kw is None else kw.option('DENSITY')
-        return 0. if d is None else d.floats(0)[0]
 
     def structural(e):
         r"""Mass, volume and area (0 for solids) of the element"""
@@ -265,14 +296,10 @@ def _nonstructural_mass(inp, rep, rigid_elems, X):
         kw = sec['kw']
         if inp.etype[e] not in _SHELL_TYPES:
             V = float(_solid_volume(xe[None])[0])
-            return density(sec, sec['material']) * V, V, 0.
+            return _material_density(inp, sec['material']) * V, V, 0.
         a, b = (xe[2] - xe[0], xe[3] - xe[1]) if len(xe) == 4 else (xe[1] - xe[0], xe[2] - xe[0])
         A = 0.5 * float(np.linalg.norm(np.cross(a, b)))
-        if kw.has('COMPOSITE'):
-            plies = [(_float(r[0]), r[2].upper() if len(r) > 2 else sec['material']) for r in map(_trim, kw.data) if r]
-        else:
-            plies = [((kw.floats(0) if kw.data else [0.])[0], sec['material'])]
-        return A * sum(t * density(sec, m) for t, m in plies), A * sum(t for t, _ in plies), A
+        return A * sum(_shell_area_mass(inp, sec)), A * (_section_thickness(sec) if kw.data else 0.), A
     data, extra = {}, {}
     for kw, scope in kws:
         rep.params(kw, ('ELSET', 'UNITS', 'DISTRIBUTION'))
@@ -316,7 +343,8 @@ def _nonstructural_mass(inp, rep, rigid_elems, X):
             extra[e] = extra.get(e, 0.) + (add[q] / m[q, 0] if f is None else f)
         rep.mapped(kw, 'mass %.6g on %d elements of mass %.6g (%s%s), as density of the elements: mass and rotary inertia, time increment and '
                    'gravity follow' % (add.sum(), len(els), m[:, 0].sum(), units.lower(), ', ' + dist.lower() if units == 'TOTAL MASS' else ''))
-    out = {e: float('%.12g' % (1. + x)) for e, x in extra.items()}     # equal densities to round-off make one block
+    # equal densities to round-off make one block
+    out = {e: float('%.12g' % (section.get(e, 1.) * (1. + extra.get(e, 0.)))) for e in extra.keys() | section.keys()}
     if out and min(out.values()) <= 0.:
         e = min(out, key=out.get)
         rep.error(kws[0][0], 'element %d is left with a mass of %.3g times its structural mass' % (inp.elem_ids[e][1], out[e]))
@@ -335,7 +363,7 @@ class _Materials:
         self.cache = {}
         self.adiabatic = False      # *DYNAMIC, EXPLICIT, ADIABATIC or *ADIABATIC in the step
         self.t0 = 0.                # initial temperature (*INITIAL CONDITIONS, TYPE=TEMPERATURE)
-        self.density_factor = 1.    # *NONSTRUCTURAL MASS on the elements of the next block
+        self.density_factor = 1.    # *NONSTRUCTURAL MASS and DENSITY of *SHELL SECTION on the elements of the next block
 
     def get(self, name, use, controls=None, where=None):
         r"""Material ``name`` for ``use`` in ``('shell', 'solid', 'cohesive')``; ``None`` if
@@ -1251,9 +1279,13 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
     directly, ``*VISCOELASTIC, TIME=PRONY`` and ``*MULLINS EFFECT`` ->
     :mod:`crashproof.explicit.hyperelastic`.
 
+    **Mass per area.** ``DENSITY`` of ``*SHELL SECTION`` is added to the mass of the material (Abaqus 2021, Keywords Guide, ``*SHELL SECTION``). It raises
+    the density of its elements by `q / \sum_k \rho_k t_k`, so mass, rotary inertia, stable increment, contact stiffness, bulk viscosity and gravity
+    follow; Abaqus/Explicit 2021 does the same (observed, ``verif/crash/section_mass``). `\rho c_p` does not change. Shells of a rigid body get it too.
+
     **Nonstructural mass.** ``*NONSTRUCTURAL MASS`` on shells and solids (``ELSET``; ``UNITS=TOTAL MASS`` with both ``DISTRIBUTION``,
     ``MASS PER VOLUME``, ``MASS PER AREA`` on shells) raises the density of its elements by `m_n / m_s`, the nonstructural over the structural
-    mass, so mass, rotary inertia, stable increment, bulk viscosity and gravity follow; `\rho c_p` of adiabatic heating does not change.
+    mass (that of ``DENSITY`` of the section included), so mass, rotary inertia, stable increment, bulk viscosity and gravity follow; `\rho c_p` of adiabatic heating does not change.
     Several definitions on an element add up, each proportional to the mass without the others. A section with several densities becomes several blocks.
     ``MASS PER LENGTH``, other elements, rigid bodies and elements without a structural mass are errors.
 
@@ -1419,7 +1451,8 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
                 rigid_elems.update(inp.elset(kw.pname('ELSET'), scope).tolist())
             except KeyError:
                 pass
-    nonstructural = _nonstructural_mass(inp, rep, rigid_elems, X)      # element -> factor on the density
+    # element -> factor on the density
+    nonstructural = _nonstructural_mass(inp, rep, rigid_elems, X, _section_density(inp, rep, rigid_elems))
     has_section = np.zeros(inp.ne, bool)
     for si, sec in enumerate(inp.sections):
         kw = sec['kw']
@@ -1437,10 +1470,10 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
             else:
                 controls_used.add(id(ctl))
         if not len(els):
-            rep.mapped(kw, 'elements of a rigid body')
+            _rigid_section(kw, rep)
             continue
         types = sorted(set(inp.etype[e] for e in els))
-        # one block for each element type and, with *NONSTRUCTURAL MASS, for each density
+        # one block for each element type and, with added mass, for each density
         for et, factor in [(et, f) for et in types for f in sorted({nonstructural.get(int(e), 1.) for e in els if inp.etype[e] == et})]:
             sel = np.array([e for e in els if inp.etype[e] == et and nonstructural.get(int(e), 1.) == factor], np.int64)
             mats.density_factor = factor
@@ -1492,14 +1525,16 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
     for sec in inp.sections:
         kw = sec['kw']
         if kw.name == 'MASS':
-            rep.params(kw, ('ELSET',), harmless=('ALPHA',))
+            rep.params(kw, ('ELSET', 'TYPE'), harmless=('ALPHA', 'COMPOSITE'))
+            if (kw.pname('TYPE') or 'ISOTROPIC') != 'ISOTROPIC':
+                rep.error(kw, 'TYPE=%s: only equal masses in all directions' % kw.p('TYPE'))
             m = kw.floats()[0] if kw.data else 0.
             for e in sec['elements']:
                 for n in inp.conn[e]:
                     added[n] += m
             rep.mapped(kw, 'concentrated mass %g per node' % m)
         elif kw.name == 'ROTARY INERTIA':
-            rep.params(kw, ('ELSET',), harmless=('ALPHA',))
+            rep.params(kw, ('ELSET',), harmless=('ALPHA', 'COMPOSITE'))
             v = (kw.floats() + [0.] * 6)[:6]
             for e in sec['elements']:
                 for n in inp.conn[e]:
@@ -2059,9 +2094,9 @@ def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem
                  thickness_rule='simpson', s4='shell4fi'):
     from crashproof.explicit.composite import LayeredSection, Ply
     rep.params(kw, ('ELSET', 'MATERIAL', 'COMPOSITE', 'ORIENTATION', 'SECTION INTEGRATION',
-                    'CONTROLS', 'OFFSET', 'POISSON', 'TEMPERATURE'),
+                    'CONTROLS', 'OFFSET', 'POISSON', 'TEMPERATURE', 'DENSITY'),
                harmless=('LAYUP', 'SYMMETRIC', 'NODAL THICKNESS',
-                         'THICKNESS MODULUS', 'DENSITY'))
+                         'THICKNESS MODULUS', 'STACK DIRECTION'))
     if kw.has('TEMPERATURE'):
         rep.ignored(kw, 'TEMPERATURE: number of temperature points through the thickness, no temperature gradient here')
     psn = str(kw.p('POISSON')).strip().upper() if kw.has('POISSON') else 'MATERIAL'
@@ -2162,6 +2197,8 @@ def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem
                 rep.approx(kw, 'Gauss integration replaced by %d equally spaced points' % n)
             else:
                 rep.mapped(kw, 'homogeneous, %d points' % n)
+            if Q is not None and not np.allclose(Q, np.eye(3)):
+                rep.ignored(kw, 'parameter ORIENTATION of an isotropic material: no effect on the motion, stresses stay on the axes of the element')
         Emax = _E_of(m)
     shear = _shell_shear(kw, et, material, t_total, given, rep)
     if shear is None:
@@ -2363,6 +2400,19 @@ def _rigid_body(inp, kw, scope, rep, rot_inertia, added, elem_seg_k, X):
     return rb
 
 
+def _rigid_section(kw, rep):
+    r"""Report of a section whose elements are all held by a ``*RIGID BODY``: what its parameters do there"""
+    rep.mapped(kw, 'elements of a rigid body' + (', DENSITY adds to their mass' if kw.name == 'SHELL SECTION' and kw.has('DENSITY') else ''))
+    if kw.has('OFFSET') and str(kw.p('OFFSET')).upper() not in ('0', '0.', '0.0', 'SMID'):
+        rep.error(kw, 'shell offset %s' % kw.p('OFFSET'))
+    for k in ('NODAL THICKNESS', 'SHELL THICKNESS', 'SYMMETRIC'):        # they change mass and contact
+        if kw.has(k):
+            rep.error(kw, 'parameter %s not supported' % k)
+    idle = [k for k in kw.params if k not in ('ELSET', 'MATERIAL', 'COMPOSITE', 'SECTION', 'DENSITY', 'OFFSET', 'NODAL THICKNESS', 'SHELL THICKNESS', 'SYMMETRIC', 'CONTROLS')]
+    if idle:
+        rep.ignored(kw, 'parameter %s: no effect on elements of a rigid body' % ', '.join(idle))
+
+
 def _section_thickness(sec):
     r"""Thickness of a ``*SHELL SECTION``: its first number, or the sum of the plies"""
     kw = sec['kw']
@@ -2382,20 +2432,18 @@ def _rigid_element_masses(inp, els, X, rep, kw):
         if et in _RIGID_TYPES or e not in sec_of:
             continue
         sec = sec_of[e]
-        mk = inp.materials.get(sec['material'])
-        d = mk.option('DENSITY') if mk is not None else None
-        if d is None:
+        shell = et in _SHELL_TYPES
+        rho = sum(_shell_area_mass(inp, sec)) if shell else _material_density(inp, sec['material'])       # of a shell: mass per area
+        if not rho:
             continue
-        rho = d.floats(0)[0]
         c = list(inp.conn[e])
         xe = X[c]
-        if et in _SHELL_TYPES:
-            t = _section_thickness(sec)
+        if shell:
             if len(c) == 3:
                 area = 0.5 * np.linalg.norm(np.cross(xe[1] - xe[0], xe[2] - xe[0]))
             else:
                 area = 0.5 * np.linalg.norm(np.cross(xe[2] - xe[0], xe[3] - xe[1]))
-            m = rho * t * area
+            m = rho * area
         else:
             m = rho * float(_solid_volume(xe[None])[0])
         for n in c:

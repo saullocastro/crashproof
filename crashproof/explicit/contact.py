@@ -28,7 +28,7 @@ import torch
 
 from .border_points import border_weights
 from .determinism import index_add
-from .increment_penalty import IncrementPenalty, nominal_increment
+from .increment_penalty import IncrementPenalty, nominal_increment, stick_slip
 from .model import quad_segments
 from .rigid import contact_masses
 
@@ -2279,7 +2279,8 @@ class Type25(_Interface):
     Derived for this solver; OpenRadioss has no such option.
 
     **Friction**: incremental formulation of :class:`Type7` ``iform`` 2 with the tangential
-    stiffness ``K``.
+    stiffness ``K``. With ``istf=8`` it is the friction of the general contact of Abaqus/Explicit 2021: the stiffness of the pair, a limit from the elastic
+    normal force, and damping of the elastic slip (:func:`~crashproof.explicit.increment_penalty.stick_slip`).
 
     **Edge-to-edge** (``iedge``): the closest points of a secondary edge and the main edges
     (:func:`closest_points_edges`); a pair is in contact when both points are inside the edges
@@ -2855,15 +2856,22 @@ class Type25(_Interface):
         c = self.vis_s * torch.sqrt(2. * k * (torch.minimum(ms, mm) if self.istf == 8 else mh))
         Fn = k * pen - c * vn
         eel = float((0.5 * k * pen ** 2).sum())
-        eda = float((c * vn * vn).sum()) * dt
+        cvv = c * vn * vn
+        elastic = None
+        if self.istf == 8 and (self.fric > 0 or self.ifric != 0):
+            fe, area = k * pen, p.sec_area[isec] if p.sec_area is not None else torch.zeros_like(pen)
+            Ft, elastic, diss, cvt = stick_slip(p.ft[isec], vrel * dt, n, k, c, self._mu(fe, (vrel - vn[:, None] * n).norm(dim=-1), area) * fe, dt)
+            cvv = cvv + cvt
+        eda = float(cvv.sum()) * dt
         self.eelastic += eel
         self.edamp += eda
         wfr = 0.
         if self.fric > 0 or self.ifric != 0:
-            vt = vrel - vn[:, None] * n
-            area = p.sec_area[isec] if p.sec_area is not None else torch.zeros_like(pen)
-            mu = self._mu(Fn.abs(), vt.norm(dim=-1), area)
-            Ft, diss = self._friction_incremental(p, isec, n, vrel, Fn, K, mu, self._alpha(dt), dt)
+            if elastic is None:
+                vt = vrel - vn[:, None] * n
+                area = p.sec_area[isec] if p.sec_area is not None else torch.zeros_like(pen)
+                mu = self._mu(Fn.abs(), vt.norm(dim=-1), area)
+                Ft, diss = self._friction_incremental(p, isec, n, vrel, Fn, K, mu, self._alpha(dt), dt)
             self.efric += float(diss.sum())
             wfr = -float((Ft * vrel).sum()) * dt
             self.wfric += wfr
@@ -2876,8 +2884,10 @@ class Type25(_Interface):
             self.wfric_ee += wfr
         F = Fn[:, None] * n + Ft
         if self.audit is not None:
-            p.record = (isec, jm, F, g['ws'], g['wm'], c * vn * vn, diss)
+            p.record = (isec, jm, F, g['ws'], g['wm'], cvv, diss)
         self._finish(p, g, None, F, Fn[:, None] * n, Ft, dt, solver)
+        if elastic is not None:
+            p.ft[isec] = elastic
         self.npairs += len(isec)
         dtc = 2. * torch.sqrt(mh / k.clamp_min(_TINY))
         self.dt_contact = min(self.dt_contact, float(dtc.min()))

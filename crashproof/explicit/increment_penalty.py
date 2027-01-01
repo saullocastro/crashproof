@@ -46,6 +46,17 @@ the two borders beside it are the same touch, and without this it counts twice.
 
 **Damping.** `2 \xi \sqrt{k \min(m_s, m_m)}` with `\xi = 0.03`, the default that the manual gives.
 
+**Friction** (:func:`stick_slip`). With the relative displacement `\Delta u_t` of the increment in the tangent plane, the old elastic friction force `s_0` and the stiffness `k`, the damping `c` and the penetration `e` of the pair
+
+.. math::
+    s = R(s_0 - k\,\Delta u_t,\; \mu k e), \qquad F_t = s + \frac{c}{k\,\Delta t}\left(s - R(s_0,\; \mu k e)\right),
+
+where `R(x, r)` shortens `x` to the length `r` if it is longer. `s` is kept for the next increment and is zero when the contact is lost. The slip dissipates `(s_0 - k\Delta u_t - s)\cdot s/k`, the damping the rest.
+Documented (Interactions Guide, "Frictional behavior" and "Contact damping"): penalty friction with an elastic slip, and the damping of the tangential direction with the coefficient of the normal one, on the rate of the elastic slip.
+Observed (``verif/crash/friction/given_slip.py``, prescribed motions of nodes on faces and of crossing borders): the tangential stiffness is that of the normal direction; the limit counts the elastic normal force, without its damping; the damping force
+comes on top of the limit and is zero while the limit falls during a slip; nothing is left after a loss of contact. The forces agree within 3e-7 of the peak. Where the direction of the slip turns, Abaqus damps each of two
+local axes by itself, here the rule does not depend on axes: 1 % difference. Not measured: the shear force of a pair that sticks while its stiffness changes; it is kept here.
+
 What is documented and what is observed. Documented (Abaqus 2021, Interactions Guide, "Contact constraint enforcement methods in Abaqus/Explicit" and "Contact damping"):
 penalty enforcement, a stiffness scaled from that of the elements beside the contact and chosen so that their increment falls by about 4 %, equal weights of
 both sides, the form and the fraction of the damping with "the nodal mass". Observed in runs of Abaqus/Explicit 2021 with the automatic increment
@@ -379,6 +390,43 @@ class _Loops:
         from ..ext_build import load_ext
         from .edge_contact import LATERAL
         self.x, self.load = load_ext('contact_cpu').Sharing([A, TOP, SHARE, LATERAL]), torch.zeros(nn, dtype=torch.float64)
+
+
+def stick_slip(old, dl, n, k, c, lim, dt):
+    r"""Friction force of the pairs: elastic slip with the stiffness of the pair, a limit, and damping of the elastic slip
+
+    Parameters
+    ----------
+    old : Tensor (n, 3)
+        Elastic friction force of the last increment.
+    dl, n : Tensor (n, 3)
+        Relative displacement of the increment (length) and normal.
+    k, c : Tensor (n,)
+        Normal stiffness (force/length) and damping coefficient (force time/length) of the pairs.
+    lim : Tensor (n,)
+        Friction coefficient times the elastic normal force `k e`.
+    dt : float
+        Increment.
+
+    Returns
+    -------
+    F, elastic : Tensor (n, 3)
+        Friction force, and its elastic part for the next increment.
+    loss, power : Tensor (n,)
+        Dissipation of the slip (energy) and power of the damping.
+
+    Notes
+    -----
+    See "Friction" in the notes of :mod:`crashproof.explicit.increment_penalty`. The compiled twin is ``stick_slip`` of ``csrc/fex_contact.h``, for CPU and CUDA."""
+    dot = lambda a, b: (a * b).sum(-1)
+    fit = lambda b: torch.where(b > lim, lim / b.clamp_min(1e-300), torch.ones_like(b))[:, None]
+    dt_ = dl - dot(dl, n)[:, None] * n
+    a = old - dot(old, n)[:, None] * n
+    tr = a - k[:, None] * dt_
+    e = tr * fit(dot(tr, tr).sqrt())
+    kk = k.clamp_min(1e-300)
+    d = (c / (kk * dt))[:, None] * (e - a * fit(dot(a, a).sqrt()))
+    return e + d, e, dot(tr - e, e) / kk, -dot(d, dt_) / dt
 
 
 def _larger_side(a):
