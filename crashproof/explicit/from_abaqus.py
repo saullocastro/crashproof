@@ -598,7 +598,7 @@ class _Materials:
             if controls.has('MAX DEGRADATION'):
                 dmax = float(controls.p('MAX DEGRADATION'))
             delete = (controls.pname('ELEMENT DELETION') or 'YES') != 'NO'
-        dam = dc.DuctileDamage(mech, dmax=dmax, combination=comb, delete=delete)
+        dam = dc.DuctileDamage(mech, dmax=dmax, combination=comb, delete=delete, one_left=True)
         out = dc.ductile_material(m, dam, charlen='area' if plane else 'volume')
         out._abaqus_ductile = True
         return out
