@@ -238,6 +238,8 @@ take the section "Unreleased".
   steps of the elements of one increment earlier. The increments of such models change slightly; with the joints last nothing changes.
 - **`TShell8` warns at set-up** when elements are too thick for the default `length='radioss'` (square elements thicker than about 0.65 of
   their side with the factor 0.9). The default is unchanged.
+- **Numbers that go on in device time keep double precision.** The work of a wall, a pressure or a damping of a restart file, and the start and end times of sensors, were rounded to single precision (6e-8 of their value) when a run entered the
+  device-time mode. A restart file of the default mode is now continued in the mode of the new solver; before, it switched the device-time mode off without a message.
 - **Restart files keep the envelope of `StrengthAssessment`.** Before, a continued run started a new one without a message; now it warns
   when the rules differ or the file is older.
 - **Surfaces of 3-node shells built in Python gave wrong results.** Contacts, ties, rupture ties, fasteners, cohesive contacts, pressures

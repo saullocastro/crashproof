@@ -22,7 +22,7 @@ import check_devloads as cd  # noqa: E402
 from crashproof.explicit import fused_gravity, fused_line, fused_rbe2, fused_rbe3, fused_rigid, fused_tied, step_graph  # noqa: E402
 from crashproof.explicit.agent_output import AgentOutput  # noqa: E402
 from crashproof.explicit.determinism import set_deterministic  # noqa: E402
-from crashproof.explicit.device_loads import AmplitudeTable, amplitude_why_not  # noqa: E402
+from crashproof.explicit.device_loads import AmplitudeTable, amplitude_why_not, to_device_scalars  # noqa: E402
 from crashproof.explicit.model import Amplitude, Load, Prescribed  # noqa: E402
 from crashproof.explicit.restart import load_restart, save_restart  # noqa: E402
 from crashproof.explicit.sensors import GatedContact, SensorAmplitude, TimeSensor  # noqa: E402
@@ -315,6 +315,17 @@ def test_mass_scaling(mode):
         assert s.dt == dt and s.inc == math.ceil(s.model.T / dt - 0.5 + 1e-9) + 1
         out.append(cd.state(s))
     _equal(*out, mode)
+
+
+def test_device_scalars_keep_every_digit():
+    r"""A number that goes on in device time (the work of a wall in a restart file, the time of a sensor) is not rounded to single precision"""
+    class Holder:
+        pass
+    a = Holder()
+    a.x, a.y, a.n, a.t = 0.1, np.float64(1. / 3.), 7, torch.tensor(0.7, dtype=torch.float64)
+    to_device_scalars(a, ('x', 'y', 'n', 't'), mock.Mock(dev=torch.device('cpu'), dtype=torch.float64))
+    assert (float(a.x), float(a.y), int(a.n), float(a.t)) == (0.1, 1. / 3., 7, 0.7)
+    assert [v.dtype for v in (a.x, a.y, a.n, a.t)] == [torch.float64, torch.float64, torch.int64, torch.float64]
 
 
 def test_support():

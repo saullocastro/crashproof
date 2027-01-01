@@ -92,7 +92,7 @@ def kinematic(**kw):
 
 
 @pytest.mark.filterwarnings('ignore')
-@pytest.mark.parametrize('cut', [150, 300])
+@pytest.mark.parametrize('cut', [300, 350])
 def test_restart_is_exact(cut, tmp_path):
     r"""A run continued between two increments, in contact with friction, keeps every bit"""
     import torch
@@ -115,7 +115,8 @@ def test_restart_is_exact(cut, tmp_path):
         a.step()
         b.step()
         touched = touched or float(a.fcont.abs().max()) > 0.
-    assert touched and all(torch.equal(getattr(a, k), getattr(b, k)) for k in ('u', 'v', 'w', 'a', 'fcont'))
+    assert not [k for k in ('u', 'v', 'w', 'a', 'fcont') if not torch.equal(getattr(a, k), getattr(b, k))]
+    assert touched, 'the increments after the cut must be in contact'
 
 
 @pytest.mark.filterwarnings('ignore')

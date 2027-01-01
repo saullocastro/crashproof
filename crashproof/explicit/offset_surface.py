@@ -1,6 +1,6 @@
 r"""
 Contact surface of shells with an offset (:mod:`crashproof.explicit.offset_surface`)
-===================================================================================
+====================================================================================
 
 The nodes of a shell with ``offset`` are not on its mid-surface, and its gaps to the two sides differ. The contacts of crashproof count half a thickness to both
 sides of the surface through the nodes. This module gives them the mid-surface: a view of the solver with the nodes moved to it. The contacts, torch or

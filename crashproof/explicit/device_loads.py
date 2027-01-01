@@ -71,8 +71,10 @@ def to_device_scalars(obj, names, solver):
         Gives the device and the floating-point type.
     """
     for k in names:
-        v = torch.as_tensor(obj.__dict__[k], device=solver.dev)
-        obj.__dict__[k] = v.to(solver.dtype if v.is_floating_point() else torch.int64, copy=True)
+        v = obj.__dict__[k]
+        if not torch.is_tensor(v):                         # by NumPy: torch rounds a Python number to single precision
+            v = torch.as_tensor(np.asarray(v))
+        obj.__dict__[k] = v.to(solver.dev, solver.dtype if v.is_floating_point() else torch.int64, copy=True)
 
 
 class FixedSum:
