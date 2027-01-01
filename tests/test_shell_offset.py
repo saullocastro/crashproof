@@ -241,3 +241,10 @@ def test_same_bits_without_offset(tmp_path):
     for _ in range(40):
         s.step(), r.step()
     assert torch.equal(s.u, r.u)
+
+
+def test_not_covered(tmp_path):
+    from crashproof.explicit import batch_models, distributed
+    m = _read(tmp_path, _deck())
+    assert any('contact_shift' in q for q in distributed.why_not(m)) and any('contact_shift' in q for q in batch_models.why_not([m]))
+    assert not any('contact_shift' in q for q in distributed.why_not(_read(tmp_path, _deck(offset=None))))
