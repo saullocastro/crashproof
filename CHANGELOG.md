@@ -11,6 +11,8 @@ take the section "Unreleased".
 - **C3D8R of Abaqus decks has the hourglass controls of Abaqus/Explicit 2021** (`RELAX STIFFNESS`, the default, `STIFFNESS` and `ENHANCED`; `crashproof.explicit.c3d8r_hourglass`). They follow the plastic flow and give no energy back that they did not take.
   **Results of all Abaqus decks with C3D8R change**: the internal energy of a crushed thick tube is 19136 J, in Abaqus 19069, before 17322. `Hex8R` has the values `hourglass='abaqus'`, `'abaqus_stiffness'` and `'enhanced'`; Radioss decks and models made by hand keep
   every bit. The CUDA kernel `solid_cuda` has to be built anew.
+- **`Tet10M` in a batch (`BatchSolver`) keeps the closer bound of its increment when a design has beams or other blocks that the batch evaluates on their own.** It fell back to the standard step: shorter increments, and with mass scaling another added
+  mass than in a single run (three times the mass in a small model). **Results of such batches change.**
 - **C3D10M of Abaqus decks is an element of its own, `crashproof.explicit.c3d10m.C3D10M`**: four quarters with one point each and a free internal node, as observed in Abaqus/Explicit 2021. It was the composite tetrahedron `Tet10M`, 27 to 54 % too stiff in folding walls.
   **Results of all Abaqus decks with C3D10M change**: the internal energy of a crushed thick tube is 12039 J, in Abaqus 12021, before 13365. The model has one more node per element, after those of the deck. `set_global_step` does not take the element.
   `Tet10M` stays for Radioss decks and models made by hand and keeps every bit.

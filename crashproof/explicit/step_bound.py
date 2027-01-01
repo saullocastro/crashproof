@@ -136,6 +136,8 @@ def settle_bounds(model):
     from .tied_rupture import TiedType2Rupture
     from .truss import Truss
     from .tshell import TShell8
+    if getattr(model, 'designs', None) is not None:             # a batch: each design has chosen, and equal choices were joined
+        return
     auto = [b for b in model.blocks if getattr(b, 'dt_bound', None) == 'auto' or getattr(b, '_dt_auto', None) == getattr(b, 'dt_bound', 0)]
     if not auto:
         return
