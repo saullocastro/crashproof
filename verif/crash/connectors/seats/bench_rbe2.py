@@ -1,6 +1,6 @@
 r"""Share of RBE2 elements in an increment: a plate of 412 x 412 shells with 30 rigid elements of 200 nodes, a mass of 100 kg on each
 
-    python bench_rbe2.py [--threads 1] [--shell s4|s4r] [--elements 412] [--seats 30] [--steps 50] [--torch]
+    python bench_rbe2.py [--threads 1] [--shell s4|s4r] [--elements 412] [--seats 30] [--steps 50] [--torch] [--device cpu] [--device-time] [--graph]
 
 Shells, loop over the nodes and time step are compiled; ``--torch`` leaves the elements and the weight in torch. The same model without the elements
 runs first. The last line is the time of the weight of the plate (``*DLOAD, GRAV``): increments with and without it in turn, the smallest of each.
@@ -71,13 +71,17 @@ if __name__ == '__main__':
     p.add_argument('--seats', type=int, default=30)
     p.add_argument('--steps', type=int, default=50)
     p.add_argument('--torch', action='store_true')
+    p.add_argument('--device', default='cpu')
+    p.add_argument('--device-time', action='store_true')
+    p.add_argument('--graph', action='store_true')
     A = p.parse_args()
     torch.set_num_threads(A.threads)
     for seats in (0, A.seats):
-        s = CrashSolver(model(A.elements, seats, A.shell, compiled=not A.torch))
+        s = CrashSolver(model(A.elements, seats, A.shell, compiled=not A.torch), device=A.device, device_time=A.device_time or A.graph, cuda_graph=A.graph)
         for _ in range(5):
             s.step()
         r = measure(s, A.steps)
         rigid = r.get('RBE3', 0.)                               # the name that measure() gives to all rigid elements
         print('%d shells, %d RBE2, %d threads: increment %.1f ms, RBE2 %.1f ms (%.0f %%)' % (A.elements ** 2, seats, A.threads, r['increment'], rigid, 100. * rigid / r['increment']))
-    print('weight of %d nodes: %.2f ms' % (s.nn, weight(s)))
+    if not (A.device_time or A.graph or A.device != 'cpu'):
+        print('weight of %d nodes: %.2f ms' % (s.nn, weight(s)))
