@@ -12,8 +12,8 @@ Notes
 ``fint`` and ``mint``, in the order of the ``index_add_`` calls of the torch block. No atomic operations, so the sums are reproducible on CUDA and do not depend on the
 number of threads.
 
-**Differences from torch.** The sine of the rotation of an increment comes from another library, and the products of a surface average with more than 16 main nodes are
-added in another order: round-off. On CUDA the compiler may join a product and a sum (one rounding in place of two).
+**Differences from torch.** Round-off: the sine of the rotation of an increment comes from another library, the cross products of torch on the CPU join a product and the
+difference, and its sums over the weights of a row have another order. Without a rotation the forces are equal bit for bit on the CPU. On CUDA the compiler may join a product and a sum (one rounding in place of two).
 
 **Modes.** The default mode, the device-time mode and its CUDA graphs call the same kernels. The increment is a number on the device; the
 host writes it in the default mode.
