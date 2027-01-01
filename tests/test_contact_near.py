@@ -600,3 +600,20 @@ def test_search_with_faces_of_many_sizes(threads):
         assert c._kz.search(0, s.X0, s.u, 1., 0.5, 1e-9) == -1
     finally:
         torch.set_num_threads(n)
+
+
+def test_candidates_without_a_reset_are_refused():
+    r"""The sleeping pairs have a number per candidate: another list without ``near_reset`` is an error, not a read beyond the numbers of the old one"""
+    s = CrashSolver(_assembly('near'), device_time=False)
+    for _ in range(3):
+        s.step()
+    c = next(c for c in s.model.contacts if hasattr(c, '_kz'))
+    p = c.passes[0]
+    cptr, cj, ci = (t.clone() for t in p._cand32)
+    assert len(cj)
+    cptr[-1] -= 1
+    c._kz.set_candidates(p._kidx, cptr, cj, ci)
+    with pytest.raises(RuntimeError, match='near_reset'):
+        s.step()
+    c._kz.near_reset()
+    s.step()

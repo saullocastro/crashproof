@@ -13,6 +13,8 @@ take the section "Unreleased".
 - **The contact stiffness of Abaqus decks follows `*BULK VISCOSITY`** (`viscous_penalty=True`). It was that of the default 0.06, 12.7 % too stiff for shells that set the increment in decks with 0. **Results of Abaqus decks with another linear bulk viscosity than 0.06 change.**
 - **Shells of Abaqus decks with ductile damage are deleted when one place in their plane has at most one section point left**, the rule that the Abaqus manual gives (`DuctileDamage(one_left=True)`). All points had to fail, and the one on the mid-surface held bent shells much
   longer: a leaning row tore after 3.0 microseconds, now 1.4, in Abaqus 1.4. **Results of Abaqus decks with ductile damage in homogeneous shells change.** Composite sections keep their rule.
+- **Repaired: general contact of Abaqus decks with the jump law of TYPE25** (`jump_shift = False`, `--jumps blend` of `run_drop.py`). A new run stopped with an error. A run continued from a restart file of the default law went on without a message, and
+  shared the stiffness of the pairs with the normals and weights of the file: pairs that touched after the restart were too stiff (six times the strain energy in a small plate on plate). **Results of such continued runs change**; all others keep every bit.
 - On a GPU the contacts keep the masses of tied nodes between increments in the default mode, as on the CPU; they were combined anew at every use.
 - Radioss decks and models made by hand keep every bit. The CPU and CUDA extensions of the contact (`contact_cuda`, `edge_cuda`) have to be built anew.
 

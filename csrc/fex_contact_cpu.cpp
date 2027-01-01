@@ -163,11 +163,17 @@ struct Type25Kernels : fexc::T25Base {
         Z.mark.clear();
         Z.path = 0.;
     }
+    // the sleeping pairs belong to the present candidates
+    void check_near() const {
+        for (int p = 0; p < npass; p++)
+            TORCH_CHECK(Z.p[p].all || (int64_t)Z.p[p].wake.size() == (S.p[p].nsec ? S.p[p].cptr[S.p[p].nsec] : 0), "fex_contact: near_reset() after new candidates");
+    }
     // forces and the assembly with the pairs that can touch; `path`: growth of the path in this increment. Returns the work of the
     // contact forces, then per pass 22 sums over `out` and the smallest contact time step
     std::vector<double> increment(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor mass, torch::Tensor stifn, torch::Tensor u_prev,
                                   torch::Tensor f_prev, torch::Tensor fcont, double dt, double alpha, double dtK, double path) {
         for (int p = 0; p < npass; p++) TORCH_CHECK(S.p[p].cptr, "fex_contact: candidates of pass ", p, " not set");
+        check_near();
         const int nn = (int)u.size(0);
         fexc::NodeArrays N = nodes(X0, u, v, mass, f_prev, stifn);
         for (auto* t : {&u, &v, &u_prev, &f_prev, &fcont})
@@ -181,9 +187,11 @@ struct Type25Kernels : fexc::T25Base {
     // before the sharing of the stiffnesses: the pairs that begin go to the history (t25_announce); near: only the pairs that can touch, `path` as in
     // increment
     void announce(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor mass, double dt, double alpha, double dtK, double path, bool near) {
+        check_last();
         for (int p = 0; p < npass; p++) TORCH_CHECK(S.p[p].cptr, "fex_contact: candidates of pass ", p, " not set");
         fexc::NodeArrays N = nodes(X0, u, v, mass, v, mass);
         if (near) {
+            check_near();
             Z.path += path;
             fexc::loop_announce(P, S_passes(), npass, N, Z, dt, alpha, dtK, keep);
         } else

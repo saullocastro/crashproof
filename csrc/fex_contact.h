@@ -115,7 +115,7 @@ struct PassArrays : fexb::DesignRows {
     const int32_t *skey, *mkey;
     const bool *s_in_m, *m_in_s;
     double *p0, *pold, *kold, *ft, *side, *pshift, *kimp;
-    double* last;                      // pen_jump 2: n, ws (2), wm (4) of the previous pair (nsec, 9), or null
+    double* last;                      // pen_jump 2 or istf 8: n, ws (2), wm (4) of the previous pair (nsec, 9), or null
     double xcap;                       // largest gap extension of pen_jump 2
     const double* xcapd = nullptr;     // the same per design of a batch (row des), or null: xcap
     int64_t* hseg;
@@ -1159,9 +1159,6 @@ FEX_HD inline void pair_forces(const T25Params& P, const PassArrays& A, const No
         A.pshift[i] = snew;
         pen = e;
         A.hseg[i] = j;
-        double* a = A.last + 9 * i;
-        for (int c = 0; c < 3; c++) a[c] = n[c];
-        for (int q = 0; q < 6; q++) a[3 + q] = g.w[q];
     } else if (P.pen_jump) {
         double dpen = dmax(-vn * dt, 0.);
         double pold = A.pold[i], kold = A.kold[i];
@@ -1173,6 +1170,11 @@ FEX_HD inline void pair_forces(const T25Params& P, const PassArrays& A, const No
     }
     A.pold[i] = pen;
     A.kold[i] = k;
+    if (A.last) {
+        double* a = A.last + 9 * i;
+        for (int c = 0; c < 3; c++) a[c] = n[c];
+        for (int q = 0; q < 6; q++) a[3 + q] = g.w[q];
+    }
     if (A.kind == 0) {
         A.side[i] = g.side;
         A.hseg[i] = j;
@@ -1319,7 +1321,7 @@ FEX_HD inline void t25_secondary(const T25Params& P, const PassArrays& A, const 
 
 // t25_announce: if secondary entity i gets a force in this increment and had none, its pair with the stiffness of a pair alone goes to the
 //   history (pold, kold, hseg, last), and kimp = -1 marks it: the sharing of the stiffnesses counts it, and t25_secondary takes the
-//   shared one for a new pair. Nothing else is written. Parameters as t25_secondary; pen_jump 2 only. Returns true if the entity has no
+//   shared one for a new pair. Nothing else is written. Parameters as t25_secondary; needs A.last. Returns true if the entity has no
 //   valid pair: t25_secondary would only reset it (no_contact).
 // References:
 //   contact.py, _Interface._announce (torch reference).

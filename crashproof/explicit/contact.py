@@ -930,7 +930,7 @@ class _Pass:
         # Type25: largest stiffness of the pairs of a hand-over (inf: no limit)
         self.kimp = torch.full((nsec,), float('inf'), dtype=dt, device=dev)
         self.xcap = 0.
-        # Type25 'shift': normal and weights (n, ws, wm) of the pair of the previous increment
+        # Type25 with 'shift' or istf 8: normal and weights (n, ws, wm) of the pair of the previous increment
         self.last = torch.zeros(0, 9, dtype=dt, device=dev)
         self.cand = (torch.zeros(0, dtype=torch.long, device=dev),) * 2
 
@@ -2575,7 +2575,7 @@ class Type25(_Interface):
         for p in self.passes:
             # largest gap extension of the 'shift' jump law (Type25._jump_shift)
             p.xcap = self._extension_cap(p) if self.jump_shift else 0.
-            if self.jump_shift:
+            if self.jump_shift or self.istf == 8:           # istf 8: the sharing takes the nodes and weights of the pairs from it, with every jump law
                 p.last = torch.zeros(len(p.sec), 9, dtype=dt, device=solver.dev)
         self._setup_common(solver)
         self.K7 = None
@@ -2867,7 +2867,7 @@ class Type25(_Interface):
     def _pass_forces(self, p, g, solver, dt):
         self._x = solver.X0 + solver.u
         begin = None
-        if self.jump_shift and self.first_touch == 'shared':                 # announced pairs: new ones with a given stiffness (_announce)
+        if self.istf == 8 and self.first_touch == 'shared':                  # announced pairs: new ones with a given stiffness (_announce)
             new = p.kimp < 0
             begin = torch.where(new, p.kold, torch.full_like(p.kold, -1.))
             p.pold, p.kold = (torch.where(new, torch.zeros_like(q), q) for q in (p.pold, p.kold))
@@ -2962,7 +2962,7 @@ class Type25(_Interface):
                 return None
         p.pold[isec] = pen
         p.kold[isec] = k
-        if on is not None:
+        if on is not None or self.istf == 8:
             pad = lambda w, c: torch.nn.functional.pad(w, (0, c - w.shape[1]))
             p.last[isec] = torch.cat([n, pad(g['ws'], 2), pad(g['wm'], 4)], 1)
         mh = ms * mm / (ms + mm).clamp_min(_TINY)

@@ -341,6 +341,7 @@ sub-tetrahedron (:func:`~crashproof.explicit.tetpenta.face_stiffness`).
 
 General contact uses :class:`~crashproof.explicit.contact.Type25` with ``penetration_jump='shift'`` and
 ``crossing='passage'``, which keep the energy when shells fold (:doc:`contact`), with the stiffness, the damping and the friction of Abaqus/Explicit 2021 (``istf=8``, measured in small runs), and an :class:`~crashproof.explicit.edge_contact.EdgeContact` for the edges.
+``jump_shift = False`` and ``crossing = 'normal'``, set on the contact before the solver is made, give the laws of TYPE25 with the same shared stiffness; the energy of a pair that jumps is then limited, not kept.
 Without further options the free borders of the shells take part, not the folds. This is what Abaqus/Explicit 2021 does: 16 pairs of folded and flat
 plates that can touch only with their edges move exactly as with ``PERIMETER EDGES`` (``verif/crash/edge_contact``). The documentation of release 2025
 gives another default, folds from 40 degrees and secondary edges from 30 degrees, followed during the run; for a deck of such a release write the option

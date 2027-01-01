@@ -51,6 +51,7 @@ struct Type25Kernels : fexc::T25Base {
     }
     void begin(const fexc::NodeArrays& N, double dt, double alpha, double dtK, const double* dtv) {
         check_ready();
+        check_last();
         cudaStream_t st = c10::cuda::getCurrentCUDAStream().stream();
         for (int p = 0; p < npass; p++) fexc::launch_announce(P, S.p[p], N, dt, alpha, dtK, dtv, keep, block_s, st);
         C10_CUDA_KERNEL_LAUNCH_CHECK();
