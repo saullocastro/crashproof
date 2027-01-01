@@ -215,6 +215,15 @@ struct ShellBlockBase {
             T.push_back(*t[i]);
         }
     }
+    // set_hourglass: constants (ne, 7) and forces and factors (ne, 12) of the hourglass control of S4R (fex_shell_hg.h); without this call that of hm, hf, hr
+    void set_hourglass(torch::Tensor khg, torch::Tensor hga) {
+        TORCH_CHECK(P.kind == 0, "fex_shell: this hourglass control is for Shell4");
+        for (const torch::Tensor* t : {&khg, &hga})
+            TORCH_CHECK(t->is_contiguous() && t->scalar_type() == torch::kFloat64 && t->numel() == (t == &khg ? 7 : 12) * (int64_t)P.ne &&
+                        t->device() == T[4].device(), "fex_shell: tensors of the hourglass control");
+        A.khg = khg.data_ptr<double>(); A.hga = hga.data_ptr<double>();
+        T.push_back(khg); T.push_back(hga);
+    }
     static ShellParams params_and_mats(const std::vector<double>& p, const torch::Tensor& like, torch::Tensor& mats,
                                        int& lay) {
         const size_t o = MAXPLY * (sizeof(PlyMat) + sizeof(CCF3DProps));   // offset of the ShellMat

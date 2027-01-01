@@ -2214,11 +2214,17 @@ def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem
     drill = _drill_factor(ctl, et, rep)
     if et in ('S4R', 'S4RS'):
         from crashproof.explicit.shell4 import Shell4
+        own = dict(hourglass='abaqus', rotary='scaled', ishell=4) if et == 'S4R' else {}
         blk = Shell4(conn, t_total, material, N=N, drilling=drill, ithick=shell_ithick,
-                     thickness_rule=hrule, shear_factor=shear, offset=offset)
+                     thickness_rule=hrule, shear_factor=shear, offset=offset, **own)
         hg = (ctl.pname('HOURGLASS') if ctl is not None else None) or 'RELAX STIFFNESS'
-        rep.approx(kw, '%s -> Shell4 (Belytschko-Tsay, drill penalty %g); hourglass %s by the '
-                   'Shell4 coefficients' % (et, drill, hg))
+        if not own:
+            how = 'hourglass %s by the Shell4 coefficients' % hg
+        elif hg == 'RELAX STIFFNESS':
+            how = 'hourglass control of S4R'
+        else:
+            how = 'hourglass %s by the control that relaxes, the default of S4R' % hg
+        rep.approx(kw, '%s -> Shell4 (Belytschko-Tsay, drill penalty %g); %s' % (et, drill, how))
     elif et == 'S4' and s4 == 'qeph' and offset:
         rep.error(kw, "OFFSET=%g with s4='qeph': ShellQEPH has no offset" % offset)
         return None

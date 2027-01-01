@@ -10,6 +10,10 @@ take the section "Unreleased".
 
 - **`OFFSET` of `*SHELL SECTION` in Abaqus decks is read** (-0.5 to 0.5, `SPOS`, `SNEG`; S4, S4R, S3R; homogeneous and `COMPOSITE`), with contact: `offset` of `Shell4`, `Shell4FI` and `Shell3`, `crashproof.explicit.offset_surface`.
   It was an error. Ran with `strict=False` the nodes were taken as the mid-surface: **results of such runs change**; all other models keep every bit.
+- **S4R of Abaqus decks has the hourglass control, the transverse shear and the rotary inertia of Abaqus/Explicit 2021.** The control against the hourglass patterns in the plane and of the rotations relaxes and damps them, and is softer while the
+  material flows; the old one left the pattern of the rotations nearly undamped (98 % of its energy after a hit, in Abaqus 0.02 %, now 0.04 %). A warped element that rotates no longer gathers hourglass energy. **Results of all Abaqus decks with S4R
+  change**: a plate that lands obliquely slides 0.95 mm (1.12 to 1.14 before, 0.96 to 1.00 in Abaqus), the hourglass and drill energy of a crushed tube is within 1 % of Abaqus (-22 to -1 % before). S4RS, Radioss decks and models made by hand keep
+  every bit. `Shell4` has the parameters `hourglass` and `rotary`. The CUDA kernel `shell_cuda` has to be built anew.
 - **Friction of the general contact of Abaqus decks follows Abaqus/Explicit 2021.** A pair sticks with its normal stiffness (it was twice as stiff), slips at the friction coefficient times the elastic normal force (the damping of the normal
   direction counted too), and its elastic slip is damped like the normal direction (it was not). **Results of all Abaqus decks with general contact and friction change**: a plate that lands obliquely gets 350 mm/s back sideways, in Abaqus 341,
   before 249. Contact pairs (`*CONTACT PAIR`), Radioss decks and models made by hand keep every bit. The CUDA kernels (`contact_cuda`, `edge_cuda`) have to be built anew.

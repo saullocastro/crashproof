@@ -21,7 +21,7 @@ import numpy as np
 import torch
 
 from .plane_stress import shell_equivalent_strain_rate
-from .shell4 import Shell4, check_offset, section_points, _accepts, _check_rule, dmg_dt_factor
+from .shell4 import Shell4, check_offset, section_points, _accepts, _check_rule, dmg_dt_factor, scaled_gyration2
 from .determinism import index_add
 from . import s4_kinematics, shell_viscosity
 from .section_shear import bind_section, check_factor
@@ -618,10 +618,7 @@ class Shell4FI:
         t = self.thk
         if self.rotary == 'area':
             return self._with_offset(self.A0 / self.inertia_factor + t * t / 12.)
-        x = self.X0[self.c]
-        a, b = 0.25 * (x[:, 1] + x[:, 2] - x[:, 0] - x[:, 3]), 0.25 * (x[:, 2] + x[:, 3] - x[:, 0] - x[:, 1])
-        L = 2. * torch.linalg.cross(a, b).norm(dim=1) / torch.maximum(a.norm(dim=1), b.norm(dim=1))
-        return self._with_offset(self.A0 / 12. + t * t / 12. * (16. + (0.75 * L * L / (t * t)) ** 4) ** 0.25)
+        return self._with_offset(scaled_gyration2(self.X0[self.c], self.A0, t))
 
     def _dmg_factor(self, xe):
         r"""Factor `1/\sqrt{r_e}` of the time step on the damaged moduli (Notes of
