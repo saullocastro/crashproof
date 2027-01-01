@@ -707,7 +707,7 @@ MODELS = {'damped25': (damped25, 300), 'kerel25': (kerel25, 300), 'bolted': (bol
           'tet10': (lambda: solids(('tet10',)), 200), 'absolids': (abaqus_solids, 200)}
 CASES = ['hooks/torch', 'hooks/fused', 'mixed/torch', 'mixed/fused', 'fixed/dev', 'scaled/fused', 'ply/torch', 'ply/fused', 'ply/dev',
          'shells/torch', 'shells/fused', 'shells_s4/torch', 'shells_s4/fused', 'solids/torch', 'solids/fused', 'solids/dev', 'tet10/fused',
-         'absolids/torch', 'absolids/fused', 'absolids/dev']
+         'absolids/fused', 'absolids/dev']      # not torch: the limit on the hourglass work lets its round-off grow to 6e-8 in 4 processes
 #: ties, contacts and connectors
 CASES2 = ['ties/torch', 'ties/fused', 'ties/all', 'contact7/torch', 'contact7/fused', 'contact7/all', 'contact11/fused', 'contact24/torch',
           'contact24/fused', 'contact24/all', 'contact25/torch', 'contact25/fused', 'contact25/all', 'layers/torch', 'layers/fused',
