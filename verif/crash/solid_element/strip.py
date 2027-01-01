@@ -75,8 +75,9 @@ def abaqus(folder, name='strip', cpus=4):
     subprocess.call(['bash', '-c', MODULES + 'abaqus job=%s cpus=%d double=both ask=off interactive > %s.log 2>&1; abaqus python read_strip.py %s >> %s.log 2>&1' % (name, cpus, name, name, name)], cwd=folder, env=env)
 
 
-def ours(folder, names=None, change=None, threads=1):
-    r"""Energies of the strips ``names`` (all), each run alone; a run that stops keeps what it has"""
+def ours(folder, names=None, change=None, threads=1, limit=60.):
+    r"""Energies of the strips ``names`` (all), each run alone; a run that stops or takes more than ``limit`` seconds keeps what it has"""
+    import time
     import warnings
     import torch
     from crashproof.explicit.from_abaqus import model_from_abaqus
@@ -94,9 +95,12 @@ def ours(folder, names=None, change=None, threads=1):
         fuse_model(m)
         s, r = CrashSolver(m), dict(ALLIE=[], ALLAE=[], ALLPD=[])
         b = next(b for b in m.blocks if hasattr(b, 'conn'))
+        t0 = time.time()
         try:
             while s.t < m.T * (1. - 1e-9):
                 s.step()
+                if time.time() - t0 > limit:
+                    raise RuntimeError('time limit at t = %.4g, increment %.2g' % (s.t, s.dt))
                 if s.t >= len(r['ALLIE']) * m.T / 40:
                     for k, a in (('ALLIE', b.eint), ('ALLAE', getattr(b, 'ehg', 0. * b.eint)), ('ALLPD', b.edis)):
                         r[k].append((s.t, float(a.sum())))

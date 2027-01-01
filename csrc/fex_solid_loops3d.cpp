@@ -128,7 +128,7 @@ void loop_pt(PtLoop el, const PtParams& P, const PtArrays& S, double dt, double 
 // Notes: dispatch only; the vector loops of the tetrahedra have the same arguments (hv_*::loop_pt).
 // References: none (dispatch).
 PtLoop pt_loop(int kind) {
-    return kind == 0 ? loop_pt_kind<4, 1> : (kind == 1 ? loop_pt_kind<10, 4> : loop_pt_kind<6, 6>);
+    return kind == 0 ? loop_pt_kind<4, 1> : (kind == 1 ? loop_pt_kind<10, 4> : (kind == 3 ? loop_pt_kind<11, 4> : loop_pt_kind<6, 6>));
 }
 // loop_pt_dt: element time steps of a point-solid block, by the loop of its kind.
 // Notes: Dispatch on P.kind; writes S.dte.
@@ -137,6 +137,7 @@ PtLoop pt_loop(int kind) {
 void loop_pt_dt(const PtParams& P, const PtArrays& S) {
     if (P.kind == 0) loop_pt_kind_dt<4, 1>(P, S);
     else if (P.kind == 1) loop_pt_kind_dt<10, 4>(P, S);
+    else if (P.kind == 3) loop_pt_kind_dt<11, 4>(P, S);
     else loop_pt_kind_dt<6, 6>(P, S);
 }
 }  // namespace fexv

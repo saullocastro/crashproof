@@ -17,7 +17,7 @@
 //   point (OWN): P_gI = B_gI, C_ga = 1 / W_g for a = g and 0 else, which the sums over a leave out.
 template <int NEN, int NG>
 struct TetGeo {
-    static constexpr bool OWN = NEN == 6;
+    static constexpr bool OWN = NEN == 6 || NEN == 11;
     V P[NG][NEN][3], C[NG][NG], W[NG], vol;
     VI ok;
 };
@@ -109,6 +109,18 @@ inline void tet_geo(const double* gt, const V x[10][3], TetGeo<10, 4>& G) {
         for (int g = 0; g < 4; g++) G.C[g][a] = (p - q) * M[g][a] + c;
         G.W[a] = sel(G.ok, G.W[a], V{} + 1.);
         G.vol += G.W[a];
+    }
+}
+
+// tet_geo: geometry of C3D10M (fex_c3d10m.h).
+inline void tet_geo(const double*, const V x[11][3], TetGeo<11, 4>& G) {
+    qt_geo<V>(x, G.P, G.W);
+    G.ok = (G.W[0] > 0.) & (G.W[1] > 0.) & (G.W[2] > 0.) & (G.W[3] > 0.);
+    G.vol = V{};
+    for (int g = 0; g < 4; g++) {
+        G.W[g] = sel(G.ok, G.W[g], V{} + 1.);
+        G.C[g][g] = 1. / G.W[g];
+        G.vol += G.W[g];
     }
 }
 
@@ -475,10 +487,34 @@ inline void tet_batch(const PtParams& P, const PtArrays& S, int e, int nl, doubl
         const V St[9] = {R[0], R[3], R[5], R[3], R[1], R[4], R[5], R[4], R[2]};
         for (int I = 0; I < NEN; I++) for (int i = 0; i < 3; i++) f[I][i] += vdot(St + 3 * i, G.P[a][I]);
     }
+    V dEh = V{};
+    if constexpr (NEN == 11) {                          // hourglass control of C3D10M
+        for (int g = 0; g < NG; g++) {
+            double* so7 = S.wk + (long)QT_HG * e + 7 * g;
+            V st[7], sn7[7], xs[NEN][3];
+            vgetn<7>(so7, QT_HG, nl, st);
+            for (int k = 0; k < 7; k++) sn7[k] = st[k];
+            if (MAT) {
+                V ep = V{}, H = V{}, s[2];
+                const double* sv = S.sv + (long)P.nsv * (NG * (long)e + g);
+                if (M.type == 1) {
+                    vgetn<2>(sv, P.nsv * NG, nl, s);
+                    ep = s[0];
+                    for (int l = 0; l < FEX_VL; l++) H[l] = hard_slope(M, S.tab, sv + (long)P.nsv * NG * (l < nl ? l : nl - 1));
+                }
+                sn7[6] = hh_hard<V>(M.E, M.G, H, ep, hh_modulus<V>(M.G, de[g], so[g], sn[g]), st[6], M.type == 1 && M.htype == 1);
+            }
+            for (int a = 0; a < NEN; a++) for (int i = 0; i < 3; i++) xs[a][i] = sel(on, x1[a][i], V{} + (i == a % 3 ? 1. + a : 0.));
+            dEh += qt_hourglass<V>(S.gt, g, xs, v, G.P[g], G.W[g], M.G / 216. * vmax(sn7[6], V{} + HH_FLOOR_ENHANCED), HH_NOISE * M.G * V1, dt, sn7, f);
+            for (int k = 0; k < 7; k++) sn7[k] = sel(on, sn7[k], st[k]);
+            vputn<7>(so7, QT_HG, nl, sn7);
+        }
+        dEh = sel(on, dEh, V{});
+    }
     double* fo = S.fe + 3L * NEN * e;
     for (int I = 0; I < NEN; I++) for (int i = 0; i < 3; i++) f[I][i] = sel(on, f[I][i], V{});
     vputn<3 * NEN>(fo, 3 * NEN, nl, f[0]);
-    vput(S.eint + e, 1, nl, vget(S.eint + e, 1, nl) + dW + dvd);
+    vput(S.eint + e, 1, nl, vget(S.eint + e, 1, nl) + dW + dvd + dEh);
     vput(S.V + e, 1, nl, sel(on, V1, vget(S.V + e, 1, nl)));
     VI dead = P.ero == 0 ? VI{} : ~VI{};
     for (int g = 0; g < NG; g++) dead = P.ero == 0 ? dead | fl[g] : dead & fl[g];

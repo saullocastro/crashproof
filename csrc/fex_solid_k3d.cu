@@ -244,6 +244,7 @@ void launch_pt(const PtParams& P, const PtArrays& S, double dt, double alpha, co
     auto el = [&](int phase) {
         if (P.kind == 0) launch_pt4(P, S, dt, alpha, dtv, phase, be, st);
         else if (P.kind == 1) launch_pt10(P, S, dt, alpha, dtv, phase, be, st);
+        else if (P.kind == 3) launch_pt11(P, S, dt, alpha, dtv, phase, be, st);
         else launch_pt6(P, S, dt, alpha, dtv, phase, be, st);
     };
     if (P.ne > 0) {
@@ -267,6 +268,7 @@ void launch_pt_dt(const PtParams& P, const PtArrays& S, int be, cudaStream_t st)
     if (P.ne <= 0) return;
     if (P.kind == 0) launch_pt4_dt(P, S, be, st);
     else if (P.kind == 1) launch_pt10_dt(P, S, be, st);
+    else if (P.kind == 3) launch_pt11_dt(P, S, be, st);
     else launch_pt6_dt(P, S, be, st);
 }
 

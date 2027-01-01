@@ -333,8 +333,8 @@ inline PtParams make_pt_params(const std::vector<double>& p) {
     for (int k = 0; k < NMATX; k++) h[NHEXPAR + 2 + k] = p[NPTPAR + k];
     h[1] = p[1];
     P.m = make_hex_params(h).m;
-    const int nen[3] = {4, 10, 6}, ng[3] = {1, 4, 6};
-    TORCH_CHECK(P.kind >= 0 && P.kind <= 2 && P.nen == nen[P.kind] && P.ng == ng[P.kind],
+    const int nen[4] = {4, 10, 6, 11}, ng[4] = {1, 4, 6, 4};
+    TORCH_CHECK(P.kind >= 0 && P.kind <= 3 && P.nen == nen[P.kind] && P.ng == ng[P.kind],
                 "fex_solid: point-solid kind");
     TORCH_CHECK(!P.nodal || P.kind == 0, "fex_solid: nodal pressure of Tet4 only");
     return P;
@@ -366,6 +366,7 @@ struct PtBlockBase {
         TORCH_CHECK(!P.nodal || (T[22].numel() == PTWK * ng * ne && T[23].numel() == ne && T[24].numel() == ne),
                     "fex_solid: nodal pressure work arrays");
         TORCH_CHECK(P.kind != 1 || T[19].numel() == 256, "fex_solid: Tet10M tables");
+        TORCH_CHECK(P.kind != 3 || (T[19].numel() == sb::QT_GT && T[22].numel() == sb::QT_HG * (int64_t)ne), "fex_solid: C3D10M tables");
         TORCH_CHECK(P.kind != 2 || T[19].numel() == 126, "fex_solid: Penta6 tables");
         A.conn = T[0].data_ptr<int32_t>(); A.nlist = T[1].data_ptr<int32_t>();
         A.nptr = T[2].data_ptr<int32_t>(); A.nadj = T[3].data_ptr<int32_t>();

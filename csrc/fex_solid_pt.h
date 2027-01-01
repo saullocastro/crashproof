@@ -32,7 +32,7 @@
 namespace fexv {
 
 // Point-solid settings.
-//   kind  0 Tet4, 1 Tet10M, 2 Penta6;  nen, ng  nodes and points per element
+//   kind  0 Tet4, 1 Tet10M, 2 Penta6, 3 C3D10M (wk: its hourglass state (ne, 4, 7));  nen, ng  nodes and points per element
 //   su  0 'corotational', 1 'jaumann';  bvf  0 'radioss', 1 'abaqus', + 2 for bv_energy
 //   'trapezoid';  ero  0 'any', 1 'all'
 //   vol  0 'point', 1 'mean';  nodal  1: Tet4 pressure = 'nodal'
@@ -266,6 +266,16 @@ FEX_HD inline bool pt_geom<10, 4>(int kind, const double* gt, const double x[10]
 template <>
 FEX_HD inline bool pt_geom<6, 6>(int kind, const double* gt, const double x[6][3], double B[6][6][3], double W[6]) {
     return penta_geom(gt, x, B, W);
+}
+
+// pt_geom<11, 4>: C3D10M (fex_c3d10m.h).
+// Notes: kind and gt are not used.
+// References:
+//   c3d10m.py, C3D10M._geom (torch reference).
+template <>
+FEX_HD inline bool pt_geom<11, 4>(int kind, const double* gt, const double x[11][3], double B[4][11][3], double W[4]) {
+    sb::qt_geo<double>(x, B, W);
+    return W[0] > 0 && W[1] > 0 && W[2] > 0 && W[3] > 0;
 }
 
 // pt_frame: rotation R of the corotational frame of element e (_PointSolid._frame).
@@ -565,7 +575,17 @@ FEX_HD inline void pt_element(const PtParams& P, const PtArrays& S, int e, doubl
             }
             fo[3 * a + i] = (f - q * bb) * actf;
         }
-    S.eint[e] = S.eint[e] + dW + dvd + 0.;
+    double dEh = 0.;
+    if constexpr (NEN == 11) {                          // hourglass control of C3D10M
+        const bool J2 = M.type == 1;
+        for (int g = 0; g < NG && act; g++) {
+            double* st = S.wk + sb::QT_HG * (long)e + 7 * g;
+            const double* sv = S.sv + ns * (NG * (long)e + g);
+            if (ns) st[6] = sb::hh_hard<double>(M.E, M.G, J2 ? hard_slope(M, S.tab, sv) : 0., sv[0], sb::hh_modulus<double>(M.G, deps[g], sold[g], snew[g]), st[6], J2 && M.htype == 1);
+            dEh += sb::qt_hourglass<double>(S.gt, g, x1, ve, B1[g], W1[g], M.G / 216. * fmax(st[6], sb::HH_FLOOR_ENHANCED), sb::HH_NOISE * M.G * V1, dt, st, (double (*)[3])fo);
+        }
+    }
+    S.eint[e] = S.eint[e] + dW + dvd + dEh;
     if (act) S.V[e] = V1;
     bool dead = P.ero == 0 ? false : true;
     for (int g = 0; g < NG; g++) dead = P.ero == 0 ? (dead || fl[g]) : (dead && fl[g]);
@@ -643,6 +663,7 @@ FEX_HD inline void pt_dt(const PtParams& P, const PtArrays& S, int e) {
 FEX_HD inline void pt_element_any(const PtParams& P, const PtArrays& S, int e, double dt, double alpha, int phase) {
     if (P.kind == 0) pt_element<4, 1>(P, S, e, dt, alpha, phase);
     else if (P.kind == 1) pt_element<10, 4>(P, S, e, dt, alpha, phase);
+    else if (P.kind == 3) pt_element<11, 4>(P, S, e, dt, alpha, phase);
     else pt_element<6, 6>(P, S, e, dt, alpha, phase);
 }
 
@@ -653,6 +674,7 @@ FEX_HD inline void pt_element_any(const PtParams& P, const PtArrays& S, int e, d
 FEX_HD inline void pt_dt_any(const PtParams& P, const PtArrays& S, int e) {
     if (P.kind == 0) pt_dt<4, 1>(P, S, e);
     else if (P.kind == 1) pt_dt<10, 4>(P, S, e);
+    else if (P.kind == 3) pt_dt<11, 4>(P, S, e);
     else pt_dt<6, 6>(P, S, e);
 }
 

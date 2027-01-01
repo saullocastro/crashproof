@@ -161,6 +161,7 @@ from .cohesive import BilinearTractionSeparation, Cohesive8
 from .foam import CurveTable, Hex8RAxes, Honeycomb, TabulatedFoam
 from .hex8r import ElasticSolid, Hex8R
 from .tshell import TShell8
+from .c3d10m import C3D10M
 from .tetpenta import Tet4, Tet10M, Penta6, _tet10_tables
 from .plane_stress import JohnsonCookHardening, AdiabaticHeating
 from .solid_materials import J2JohnsonCookSolid
@@ -172,7 +173,7 @@ from .hyperelastic import (PolynomialHyperelastic, OgdenHyperelastic, ArrudaBoyc
 from .ductile import (DuctileDamage, DuctileInitiation, ShearInitiation, JohnsonCookInitiation,
                       DamageEvolution)
 
-__all__ = ['FusedHex8R', 'FusedHex8RAxes', 'FusedCohesive8', 'FusedTShell8', 'FusedTet4', 'FusedTet10M',
+__all__ = ['FusedHex8R', 'FusedHex8RAxes', 'FusedCohesive8', 'FusedTShell8', 'FusedTet4', 'FusedTet10M', 'FusedC3D10M',
            'FusedPenta6', 'fuse_solids', 'supported', 'why_not']
 
 MAXRATE = 16       # curves of a tabulated hardening (csrc/fex_solid.h)
@@ -441,7 +442,7 @@ def why_not(block):
         if getattr(block.material, 'uses_F', False):
             return 'TShell8 takes no hyperelastic material'
         return _bv_reason(block) or _material_reason(block.material, block.N)
-    if t in (Tet4, FusedTet4, Tet10M, FusedTet10M, Penta6, FusedPenta6):
+    if t in (Tet4, FusedTet4, Tet10M, FusedTet10M, C3D10M, FusedC3D10M, Penta6, FusedPenta6):
         return _bv_reason(block) or _material_reason(block.material, block.ng,
                                                      t in (Tet4, FusedTet4) and block.pressure == 'element')
     if t in (Cohesive8, FusedCohesive8):
@@ -1268,7 +1269,7 @@ class _FusedPoint(_FusedLoops):
     r"""Compiled ``forces`` and ``stable_dt_current`` of the point solids of
     :mod:`crashproof.explicit.tetpenta` (``PtBlock`` of ``csrc/fex_solid_pt.h``): Tet4 with
     ``pressure = 'nodal'``, Tet10M, Penta6"""
-    _kind = {'tet4': 0, 'tet10': 1, 'wedge6': 2}
+    _kind = {4: 0, 10: 1, 6: 2, 11: 3}                                                   # by the nodes of the element
 
     def setup(self, solver):
         r"""Create the state tensors (torch block ``setup``) and the compiled block on the device
@@ -1290,6 +1291,9 @@ class _FusedPoint(_FusedLoops):
     def _gtab(self, dev):
         r"""Element tables of the kernel (Tet10M: ``msab``, ``rs``, ``lam``; Penta6: ``dNg``, ``dN0``)"""
         f64 = dict(dtype=torch.float64, device=dev)
+        if self.nen == 11:
+            h, nat = self._folded()
+            return torch.cat((h.reshape(-1), nat.reshape(-1))).to(**f64).contiguous()
         if self.elem_type == 'tet10':
             msab, rs, lam = _tet10_tables()
             return torch.as_tensor(np.concatenate([msab.ravel(), rs.ravel(), lam.ravel()]), **f64).contiguous()
@@ -1309,6 +1313,8 @@ class _FusedPoint(_FusedLoops):
         nodal = getattr(self, 'pressure', 'element') == 'nodal'
         z = torch.zeros(0, **f64)
         wk = torch.zeros(ne, ng, 27, **f64) if nodal else z
+        if nen == 11:
+            wk = self.hgs = self.hgs.contiguous()
         pv = torch.zeros(ne, **f64) if nodal else z
         vv = torch.zeros(ne, **f64) if nodal else z
         pa = torch.zeros(solver.nn, **f64) if nodal else z
@@ -1325,7 +1331,7 @@ class _FusedPoint(_FusedLoops):
     def _params(self, extra):
         r"""Settings vector of the compiled block (layout in ``csrc/fex_solid_bind.h``)"""
         nodal = getattr(self, 'pressure', 'element') == 'nodal'
-        p = [self.ne, int(getattr(self.material, "nsv", 0)), _FusedPoint._kind[self.elem_type], self.nen, self.ng,
+        p = [self.ne, int(getattr(self.material, "nsv", 0)), _FusedPoint._kind[self.nen], self.nen, self.ng,
              0 if self.stress_update == 'corotational' else 1, _bvf(self),
              0 if self.erosion == 'any' else 1, 1 if self.volumetric == 'mean' else 0, 1 if nodal else 0,
              self.b_lin, self.b_quad, self._c, math.sqrt(1. + self.b_lin ** 2) - self.b_lin]
@@ -1362,6 +1368,11 @@ class FusedTet10M(_FusedPoint, Tet10M):
     ``stable_dt_current`` (same parameters)"""
 
 
+class FusedC3D10M(_FusedPoint, C3D10M):
+    r""":class:`~crashproof.explicit.c3d10m.C3D10M` with compiled ``forces`` and
+    ``stable_dt_current`` (same parameters)"""
+
+
 class FusedPenta6(_FusedPoint, Penta6):
     r""":class:`~crashproof.explicit.tetpenta.Penta6` with compiled ``forces`` and
     ``stable_dt_current`` (same parameters)"""
@@ -1395,11 +1406,11 @@ def fuse_solids(model, strict=False):
         t = type(b)
         if t.__name__.startswith('Fused'):
             continue
-        if t in (Hex8R, Hex8RAxes, Cohesive8, TShell8, Tet4, Tet10M, Penta6):
+        if t in (Hex8R, Hex8RAxes, Cohesive8, TShell8, Tet4, Tet10M, C3D10M, Penta6):
             r = why_not(b)
             if not r:
                 b.__class__ = {Hex8R: FusedHex8R, Hex8RAxes: FusedHex8RAxes, Cohesive8: FusedCohesive8,
-                               TShell8: FusedTShell8, Tet4: FusedTet4, Tet10M: FusedTet10M, Penta6: FusedPenta6}[t]
+                               TShell8: FusedTShell8, Tet4: FusedTet4, Tet10M: FusedTet10M, C3D10M: FusedC3D10M, Penta6: FusedPenta6}[t]
                 n += 1
                 continue
             if strict:

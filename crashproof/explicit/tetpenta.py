@@ -113,6 +113,8 @@ class _PointSolid:
     #: bound of the time step: 'standard', 'element' or 'auto' (:mod:`crashproof.explicit.step_bound`)
     dt_bound = 'standard'
 
+    _keep_increment, _inc = False, None
+
     def __init__(self, conn, material, stress_update='jaumann', bulk_viscosity=(0.06, 1.2),
                  bv_form='abaqus', volumetric='point', erosion='any', bv_energy='end'):
         self.conn = np.asarray(conn, dtype=np.int64).reshape(-1, self.nen)
@@ -279,6 +281,8 @@ class _PointSolid:
         sig_new, sv_new, dener = mat.update(deps.reshape(ne * ng, 6), sig_old.reshape(ne * ng, 6),
                                             self.sv.reshape(ne * ng, -1), dt, **kw)
         sig_new = sig_new.reshape(ne, ng, 6)
+        if self._keep_increment:                     # for the hourglass control of C3D10M
+            self._inc = (deps, sig_new - sig_old)
         sv_new = sv_new.reshape(ne, ng, -1)
         dener = dener.reshape(ne, ng)
         keep = act[:, None, None]

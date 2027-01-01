@@ -150,9 +150,14 @@ def ours(cases, change=None):
         sig.append({id(b): b.sig.reshape(b.ne, -1, 6).numpy().copy() for b in blocks})
     s.fint[:] = 0.
     keep()
+    n0 = U.shape[1]
+    mass = sum(b.masses(b.V0)[0] for b in blocks if len(s.v) > n0)
     for a, e in zip(U[:-1], U[1:]):
-        s.v[:] = torch.as_tensor((e - a) / DT)
-        s.u[:] = torch.as_tensor(e)
+        s.v[:n0] = torch.as_tensor((e - a) / DT)
+        s.u[:n0] = torch.as_tensor(e)
+        if len(s.v) > n0:                                                            # internal nodes of C3D10M
+            s.v[n0:] -= DT * s.fint[n0:] / mass[n0:, None]
+            s.u[n0:] += DT * s.v[n0:]
         s.fint[:] = 0.
         for b in blocks:
             b.forces(s, DT)

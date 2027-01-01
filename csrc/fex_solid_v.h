@@ -429,6 +429,7 @@ inline void frame_v(const V* J0i, const V* E0, VI on, const V X[7][3], V* E) {
 
 inline V sb_cbrt(V a) { return vexp((1. / 3.) * vlog(a)); }
 #include "fex_hex_hg.h"
+#include "fex_c3d10m.h"
 #include "fex_step_bound.h"
 // sb_lam_v: Lame constant of the bound of the time step for NG points per element (sb_lam).
 inline V sb_lam_v(const SolidMat& M, const double* sv, int nsv, int NG, int nl) {

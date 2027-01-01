@@ -1811,6 +1811,7 @@ namespace sb {
 #include "fex_simd.h"
 FEX_HD inline double sb_cbrt(double a) { return pow(a, 1. / 3.); }
 #include "fex_hex_hg.h"
+#include "fex_c3d10m.h"
 #include "fex_step_bound.h"
 }  // namespace sb
 // sb_lam: Lame constant of the bound of the time step, not negative, for the NG points of an element with the state sv (step_bound.py, _moduli).
