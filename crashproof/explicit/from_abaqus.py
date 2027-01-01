@@ -229,7 +229,7 @@ def _tet_volume(x):
 def _solid_volume(xe):
     r"""Volumes of solid elements by their number of nodes (``xe`` (n, nen, 3)): hexahedra
     (8), tetrahedra (4), wedges (6, three tetrahedra), ten-node composite tetrahedra (10, the
-    twelve sub-tetrahedra of :class:`~crashproof.explicit.tetpenta.Tet10M`)"""
+    twelve sub-tetrahedra of :class:`~crashproof.explicit.tetpenta.Tet10M`; 11, the quarters of :class:`~crashproof.explicit.c3d10m.C3D10M`)"""
     nen = xe.shape[1]
     if nen == 8:
         return _hex_volume(xe)
@@ -241,6 +241,9 @@ def _solid_volume(xe):
         from crashproof.explicit.tetpenta import TET10_SUBTETS
         x11 = np.concatenate((xe, xe[:, 4:10].mean(1, keepdims=True)), 1)
         return sum(_tet_volume(x11[:, t]) for t in TET10_SUBTETS)
+    if nen == 11:
+        from crashproof.explicit.c3d10m import quarter_volumes
+        return quarter_volumes(xe).sum(1)
     raise ValueError(nen)
 
 
@@ -1236,13 +1239,12 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
       `(n + 1) // 2` Gauss points (homogeneous only).
     - ``*SOLID SECTION`` on ``C3D8R`` -> :class:`~crashproof.explicit.hex8r.Hex8R`
       (Jaumann stress rate, Abaqus bulk viscosity form; ``*SECTION CONTROLS, HOURGLASS``
-      ``ENHANCED`` -> ``'physical'`` (verified, 1e-3), ``RELAX STIFFNESS`` (default),
-      ``STIFFNESS``, ``COMBINED`` -> ``'stiffness'`` (approximated), ``VISCOUS`` ->
-      ``'viscous'``); ``C3D8`` see ``c3d8``.
+      ``ENHANCED`` -> ``'enhanced'``, ``RELAX STIFFNESS`` (default) -> ``'abaqus'``,
+      ``STIFFNESS`` -> ``'abaqus_stiffness'`` (:mod:`crashproof.explicit.c3d8r_hourglass`),
+      ``COMBINED`` -> ``'stiffness'`` (approximated), ``VISCOUS`` -> ``'viscous'``); ``C3D8`` see ``c3d8``.
     - ``*SOLID SECTION`` on ``C3D4`` -> :class:`~crashproof.explicit.tetpenta.Tet4` (constant
-      strain, as C3D4); ``C3D10M`` -> :class:`~crashproof.explicit.tetpenta.Tet10M`
-      (approximated: the composite tetrahedron of Thoutireddy et al. 2002, not the
-      unpublished C3D10M formulation); ``C3D6`` ->
+      strain, as C3D4); ``C3D10M`` -> :class:`~crashproof.explicit.c3d10m.C3D10M`
+      (with an internal node per element, after the nodes of the deck); ``C3D6`` ->
       :class:`~crashproof.explicit.tetpenta.Penta6` (approximated: six points with mean
       dilatation; Abaqus/Explicit runs C3D6 as the one-point C3D6R); ``C3D10`` see ``c3d10``.
       Element faces ``S1``-``S4`` (tetrahedra) and ``S1``-``S5`` (wedges) in surfaces,
@@ -2023,7 +2025,9 @@ def _section_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, bulk, shell_ithi
                 return None
             h = hgmap[hg]
             if hg == 'ENHANCED':
-                rep.mapped(kw, 'C3D8R -> Hex8R, physical hourglass stabilisation (= ENHANCED)')
+                rep.mapped(kw, 'C3D8R -> Hex8R, hourglass control of C3D8R (ENHANCED)')
+            elif h in ('abaqus', 'abaqus_stiffness'):
+                rep.mapped(kw, 'C3D8R -> Hex8R, hourglass control of C3D8R (%s)' % hg)
             else:
                 rep.approx(kw, 'C3D8R hourglass %s -> Hex8R %r (own coefficients)' % (hg, h))
         if Q is not None and not np.allclose(Q, np.eye(3)):

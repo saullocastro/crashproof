@@ -117,20 +117,21 @@ Supported keywords
       - :class:`~crashproof.explicit.tshell.TShell8`, homogeneous only
     * - ``*SOLID SECTION`` on ``C3D8R``
       - :class:`~crashproof.explicit.hex8r.Hex8R`, Jaumann rate, Abaqus bulk
-        viscosity; ``HOURGLASS=ENHANCED`` -> physical stabilisation; relax
-        stiffness (default), stiffness, combined -> ``'stiffness'``
-        (approximated); viscous -> ``'viscous'``
+        viscosity; ``HOURGLASS=ENHANCED`` -> ``'enhanced'``, relax stiffness
+        (default) -> ``'abaqus'``, stiffness -> ``'abaqus_stiffness'``, the
+        controls measured in Abaqus/Explicit (:ref:`c3d8r-hourglass`);
+        combined -> ``'stiffness'`` (approximated); viscous -> ``'viscous'``
     * - ``C3D8``
       - :class:`~crashproof.explicit.hex8r.Hex8R` with physical stabilisation
         (approximated; ``c3d8='error'`` refuses it)
     * - ``*SOLID SECTION`` on ``C3D4``
       - :class:`~crashproof.explicit.tetpenta.Tet4` (constant strain, as C3D4)
     * - ``C3D10M``
-      - :class:`~crashproof.explicit.tetpenta.Tet10M` (approximated: the
-        composite tetrahedron of Thoutireddy et al. 2002, not the unpublished
-        C3D10M formulation; stiffer in coarse bending, see
-        :doc:`solids`); ``HOURGLASS`` of the section controls not
-        used
+      - :class:`~crashproof.explicit.c3d10m.C3D10M`, the element measured in
+        Abaqus/Explicit (:ref:`c3d10m`): every element gets an internal node,
+        after the nodes of the deck; ``HOURGLASS`` of the section controls
+        not used. ``C3D10`` with ``c3d10='tet10m'`` ->
+        :class:`~crashproof.explicit.tetpenta.Tet10M`
     * - ``C3D6``
       - :class:`~crashproof.explicit.tetpenta.Penta6` (approximated: six points
         with mean dilatation; Abaqus/Explicit runs C3D6 as the one-point C3D6R)
@@ -357,7 +358,7 @@ A tie whose main shell is thicker than twice the offset (`t/2` of the main shell
 (DOI 10.5281/zenodo.7724227, CC-BY-4.0) are not of this kind: the offset is larger than `t/2` by 0.05 mm at least.
 
 Approximations to keep in mind when comparing with Abaqus: the hourglass
-controls of C3D8R other than ``ENHANCED`` (crashproof's own
+controls ``COMBINED`` and ``VISCOUS`` of C3D8R (crashproof's own
 coefficients), those of S4R other than the default (the default is taken) and the scale factors of ``*SECTION CONTROLS``, Gauss integration through the thickness of homogeneous
 sections and the Gauss rule of the plies of composite sections, penalty contact
 instead of the kinematic contact pairs, the increment (element-by-element estimate times 0.9, not

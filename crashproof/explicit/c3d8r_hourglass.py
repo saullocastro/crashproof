@@ -2,8 +2,11 @@ r"""
 Hourglass control of C3D8R of Abaqus/Explicit (:mod:`crashproof.explicit.c3d8r_hourglass`)
 ===========================================================================================
 
-The controls that :class:`~crashproof.explicit.hex8r.Hex8R` has with ``hourglass='abaqus'`` (``RELAX STIFFNESS``, the default of C3D8R), ``'abaqus_stiffness'`` (``STIFFNESS``) and
-``'enhanced'`` (``ENHANCED``), which the reader of Abaqus decks takes. :class:`Hex8R` calls :func:`hourglass_forces`; the compiled kernel has the same in ``csrc/fex_solid.h`` and ``csrc/fex_solid_v.h``.
+The controls that :class:`~crashproof.explicit.hex8r.Hex8R` has with ``hourglass='abaqus'``
+(``RELAX STIFFNESS``, the default of C3D8R), ``'abaqus_stiffness'`` (``STIFFNESS``) and
+``'enhanced'`` (``ENHANCED``), which the reader of Abaqus decks takes. :class:`Hex8R` calls the
+functions of this module; the compiled kernel has the same in ``csrc/fex_hex_hg.h``. The flow
+factor and the limit of the work also serve :class:`~crashproof.explicit.c3d10m.C3D10M`.
 """
 import math
 

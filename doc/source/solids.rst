@@ -41,6 +41,26 @@ Elastic blocks keep the initial step, so their results do not change.
 element frames to an orthotropic material.
 
 
+.. _c3d8r-hourglass:
+
+Hourglass control of C3D8R
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Blocks of C3D8R from Abaqus decks have the control of Abaqus/Explicit 2021 (:mod:`crashproof.explicit.c3d8r_hourglass`). The Elements Guide of Abaqus (Section controls) names the controls and says that the default is a
+stiffness that relaxes, and that ``ENHANCED`` uses the coefficients of an assumed strain; the numbers and the behaviour in plastic flow are not documented. They were measured with single bricks whose nodes all
+move as prescribed. All of the following is observed:
+
+- ``RELAX STIFFNESS`` (default) and ``STIFFNESS``: one stiffness for all twelve patterns, `G \sum_I |\boldsymbol b_I|^2 / (120 V)` on `\boldsymbol\gamma\cdot\Delta\boldsymbol u`. A tenth of the default stays, the rest relaxes with the number of
+  the increments, `e^{-n/1000}`. The former control of crashproof was 3.5 times as stiff on a cube and did not relax.
+- ``ENHANCED``: the elastic stiffness of the assumed strain element in the natural axes of the element, as ``'physical'``, but softer for the trilinear patterns.
+- During plastic flow the increments of the stiffness are multiplied by a factor that follows the flow with a delay of some increments: down to 0.1 for the first two, to the hardening slope over Young's modulus, at least 0.02, for ``ENHANCED``.
+- The work of each of the twelve forces never becomes negative: a force that would give back more than it took is reset. Without this rule coarse meshes gain energy and fail.
+
+.. code-block:: python
+
+    from crashproof.explicit.hex8r import Hex8R
+    block = Hex8R(conn, material, hourglass='enhanced')        # a model made by hand keeps 'physical' unless it asks
+
 Solid-shell
 -----------
 
@@ -160,6 +180,26 @@ versions, see :ref:`explicit-compiled-solids`. Not yet available for them:
 selective mass scaling (:mod:`~crashproof.explicit.ams`) and the ``/INIBRI``
 initial state.
 
+
+.. _c3d10m:
+
+The element C3D10M
+~~~~~~~~~~~~~~~~~~
+
+:class:`~crashproof.explicit.c3d10m.C3D10M` is the modified ten-node tetrahedron of Abaqus/Explicit, whose formulation is not published. Unit displacements of single elements show what it is: four hexahedral quarters, each with a corner,
+three mid-edge nodes, the centres of three faces and an internal node, and with one point that has the mean gradient of the quarter. The centre of a face is `\tfrac25` of the sum of its mid-edge nodes minus
+`\tfrac1{15}` of the sum of its corners. The internal node is free and has 5/64 of the mass. Only the trilinear pattern of a quarter needs an hourglass stiffness, which is small.
+
+The reader adds the internal nodes after those of the deck. In a model made by hand:
+
+.. code-block:: python
+
+    from crashproof.explicit.c3d10m import C3D10M, add_internal_nodes
+    block = C3D10M(conn, material)                             # conn: ten nodes per element
+    X, parents = add_internal_nodes([block], X)                # before the CrashModel is made
+
+``Tet10M`` has the internal node too, but fixed to the mean of the mid-edge nodes, which makes it 27 to 54 % stiffer in folding strips with two and one elements over the thickness. :func:`~crashproof.explicit.global_step.set_global_step` does not
+take C3D10M.
 
 References
 ----------

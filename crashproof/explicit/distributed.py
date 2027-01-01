@@ -184,7 +184,7 @@ __all__ = ['partition_elements', 'Decomposition', 'InterfaceSum', 'SharedNodes',
            'DistributedOutput', 'why_not', 'spawn']
 
 #: element blocks whose only sum over nodes is that of the corner forces and masses
-BLOCKS = ('Shell4', 'ShellQEPH', 'Shell3', 'Shell4FI', 'Hex8R', 'Hex8RAxes', 'TShell8', 'Tet4', 'Tet10M', 'Penta6')
+BLOCKS = ('Shell4', 'ShellQEPH', 'Shell3', 'Shell4FI', 'Hex8R', 'Hex8RAxes', 'TShell8', 'Tet4', 'Tet10M', 'C3D10M', 'Penta6')
 #: hooks of ``model.walls`` that are covered
 WALLS = (RigidWallPlane, RigidWallCylinder, RigidWallSphere, RigidWallParallelogram, RigidPredictor, PretensionSection) + DAMPING
 #: hooks of ``model.rigid`` that are covered

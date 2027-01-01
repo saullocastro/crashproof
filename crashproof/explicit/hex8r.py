@@ -210,10 +210,11 @@ class Hex8R:
         ``wave_modulus``, ``nsv``, ``sv0``, ``delete_flag``, ``update``), e.g.
         :class:`ElasticSolid` or :class:`~crashproof.explicit.solid_materials.J2JohnsonCookSolid`;
         ``G`` and ``nu`` are needed by ``hourglass = 'physical'``.
-    hourglass : {'viscous', 'stiffness', 'physical', 'none'}
+    hourglass : {'viscous', 'stiffness', 'physical', 'none', 'abaqus', 'abaqus_stiffness', 'enhanced'}
         Hourglass control, see Notes. ``'viscous'`` (default) is that of OpenRadioss
         ``Isolid = 1``; ``'stiffness'`` the stiffness form plus the viscous form;
-        ``'physical'`` the physical stabilisation of OpenRadioss ``Isolid = 24`` (HEPH).
+        ``'physical'`` the physical stabilisation of OpenRadioss ``Isolid = 24`` (HEPH). The last three are the controls of C3D8R of Abaqus/Explicit (``RELAX STIFFNESS``,
+        ``STIFFNESS``, ``ENHANCED``), see :mod:`crashproof.explicit.c3d8r_hourglass`; Abaqus decks use them.
     h : float
         Viscous hourglass coefficient (``/PROP/SOLID`` ``h``, default 0.1). Used by
         ``'viscous'`` and ``'stiffness'``.
@@ -277,7 +278,8 @@ class Hex8R:
         State variables of the material.
     hgs : (ne, 3, 4) tensor
         Elastic generalised hourglass forces (stiffness form) or hourglass stress integrals
-        (physical form), corotational frame.
+        (physical form), corotational frame. With the controls of C3D8R a row per element: 12 forces, for ``'abaqus'`` and ``'abaqus_stiffness'`` the 12 relaxing forces of an elastic
+        element, the work of the 12 forces, and the factor of the flow (37 or 25 numbers).
     V : (ne,) tensor
         Current volume.
     active : (ne,) bool tensor

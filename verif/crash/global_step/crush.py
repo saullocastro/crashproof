@@ -113,6 +113,8 @@ def eigenvalue(s, tol=1e-4):
     r"""Largest eigenvalue of `M^{-1}A` of the solid blocks at the increment to come, before the safety factor"""
     from crashproof.explicit.global_step import GlobalStep
     f = GlobalStep(s)
+    if not f.ids:                                                                    # C3D10M has no estimate
+        return float('nan')
     f.store(s, s.dt / s.model.dt_factor)
     return f.largest(kmax=300, tol=tol)
 

@@ -10,7 +10,7 @@ import torch
 from . import c3d8r_hourglass as c3d8r
 from .tetpenta import Tet10M, _PointSolid, external_faces
 
-__all__ = ['C3D10M', 'add_internal_nodes']
+__all__ = ['C3D10M', 'add_internal_nodes', 'quarter_volumes']
 
 #: shares of the mass: corners, mid-edge nodes, internal node
 CORNER, EDGE, INSIDE = 1. / 32., 17. / 128., 5. / 64.
@@ -42,6 +42,13 @@ def _tables():
             t = np.einsum('I,J,K->IJK', d[:, i], d[:, j], d[:, k])
             C += t - t.transpose(0, 2, 1)
     return T[QUARTERS], C
+
+
+def quarter_volumes(xe):
+    r"""Volumes (ne, 4) of the quarters of elements with the nodes ``xe`` (ne, 11, 3)"""
+    T, C = _tables()
+    x = np.einsum('qIa,eai->eqIi', T, np.asarray(xe, float))
+    return np.einsum('IJK,eqI,eqJ,eqK->eq', C, x[..., 0], x[..., 1], x[..., 2])
 
 
 class C3D10M(Tet10M):
@@ -82,6 +89,9 @@ class C3D10M(Tet10M):
 
     **Masses.** 1/32 of the element at each corner, 17/128 at each mid-edge node, 5/64 at the internal node.
 
+    **Strain increment.** Taken on the geometry of the middle of the increment, as in the other solids. Abaqus takes that of its end, which adds to the volume strain half the square of the increment of
+    the displacement gradient: nothing in a crash (increments of 1e-4), some per cent of the pressure in tests with 200 increments.
+
     **Source.** All observed (Abaqus/Explicit 2021, double precision); the documentation says: modified second-order interpolation, lumped masses, four points, internal degrees of freedom, minimal
     volumetric locking. The strain operator of a regular and a right-angled tetrahedron agrees to 3e-6, the stiffness with the internal node at rest to 1e-3, also with curved edges.
 
@@ -121,11 +131,20 @@ class C3D10M(Tet10M):
 
     def _mass_fractions(self, x0):
         f = torch.tensor([CORNER] * 4 + [EDGE] * 6 + [INSIDE], dtype=x0.dtype, device=x0.device)
-        return f.expand(len(x0), 11).clone()
+        return self._geom(x0)['W'].sum(1)[:, None] * f
 
     def _setup_extra(self, solver):
         self.hgs = torch.zeros(self.ne, 4, 7, dtype=self.dtype, device=self.dev)
         self.hgs[:, :, 6] = 1.
+
+    @property
+    def ehg(self):
+        r"""Hourglass energy (ne,), part of ``eint``: the work of the forces in :attr:`hgs`"""
+        return self.hgs[:, :, 3:6].sum((1, 2)) if getattr(self, 'hgs', None) is not None else None
+
+    @ehg.setter
+    def ehg(self, value):
+        pass
 
     def faces(self, X0=None):
         r"""External faces, four flat triangles each, see :func:`~crashproof.explicit.tetpenta.external_faces`"""

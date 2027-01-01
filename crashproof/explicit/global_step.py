@@ -60,7 +60,7 @@ def set_global_step(model, every=200, check=10, drift=0.03, margin=0.02):
         raise ValueError('set_global_step: not with mass scaling to an increment or the nodal time step')
     blocks = [b for b in model.blocks if _estimated(b)]
     if not blocks:
-        raise ValueError('set_global_step: no solid block with elastic or J2 points')
+        raise ValueError('set_global_step: no solid block with elastic or J2 points (C3D10M keeps the step of its elements)')
     for b in blocks:
         if hasattr(b, 'time_step'):
             b.time_step = 'current'                         # the changes of the element steps guard the time between two evaluations of the drift

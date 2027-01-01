@@ -151,7 +151,7 @@ def ours(cases, change=None):
     s.fint[:] = 0.
     keep()
     n0 = U.shape[1]
-    mass = sum(b.masses(b.V0)[0] for b in blocks if len(s.v) > n0)
+    mass = sum(b.masses(torch.ones_like(b.V0))[0] for b in blocks if len(s.v) > n0)
     for a, e in zip(U[:-1], U[1:]):
         s.v[:n0] = torch.as_tensor((e - a) / DT)
         s.u[:n0] = torch.as_tensor(e)
