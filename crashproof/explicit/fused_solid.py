@@ -893,7 +893,7 @@ class FusedHex8R(_FusedLoops, Hex8R):
     def _params(self, extra):
         r"""Settings vector of the compiled block (layout in ``csrc/fex_solid_bind.h``)"""
         p = [self.ne, int(getattr(self.material, 'nsv', 0)),
-             {'viscous': 0, 'stiffness': 1, 'physical': 2, 'none': 3}[self.hourglass],
+             {'viscous': 0, 'stiffness': 1, 'physical': 2, 'none': 3, 'abaqus': 4, 'abaqus_stiffness': 5, 'enhanced': 6}[self.hourglass],
              0 if self.stress_update == 'corotational' else 1, 0 if self.gradient == 'fb' else 1,
              _bvf(self), 0 if self.length == 'fb' else 1, 1 if self.icpre else 0,
              self.h, self.hq, self.hs, self.dn, self.b_lin, self.b_quad, self._c]

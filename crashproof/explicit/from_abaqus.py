@@ -1997,8 +1997,8 @@ def _section_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, bulk, shell_ithi
         if m is None:
             return None
         from crashproof.explicit.hex8r import Hex8R
-        hgmap = {'ENHANCED': 'physical', 'RELAX STIFFNESS': 'stiffness', 'STIFFNESS': 'stiffness',
-                 'COMBINED': 'stiffness', 'VISCOUS': 'viscous', 'DEFAULT': 'stiffness'}
+        hgmap = {'ENHANCED': 'enhanced', 'RELAX STIFFNESS': 'abaqus', 'STIFFNESS': 'abaqus_stiffness',
+                 'COMBINED': 'stiffness', 'VISCOUS': 'viscous', 'DEFAULT': 'abaqus'}
         if et == 'C3D8':
             if c3d8 != 'hex8r':
                 rep.error(kw, 'C3D8 (full integration) not in the general solver')

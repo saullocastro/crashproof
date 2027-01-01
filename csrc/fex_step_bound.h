@@ -105,15 +105,17 @@ struct SbHg {
 };
 
 // sb_hourglass: bounds ks and cv of the stiffness and viscosity of the hourglass control (kind 0 to 2) on an hourglass vector and direction.
-// Parameters: qd largest square of gamma_k . v; the others as in sb_hex.
+// Parameters: qd largest square of gamma_k . v; ax (3, 3) the natural axes as columns, bb the sum of the squares of b (kinds 4 to 6); the others as in sb_hex.
 // Notes: for the physical control the largest row sum of its matrix takes the place of the matrix.
 // References: step_bound.py, hourglass_bounds.
 template <class T>
-FEX_HD inline void sb_hourglass(const SbHg& P, T qd, T V, T V0, const T* a, double mu, double rho, T& ks, T& cv) {
+FEX_HD inline void sb_hourglass(const SbHg& P, T qd, T V, T V0, const T* a, double mu, double rho, T& ks, T& cv, const T* ax, T bb) {
     const T c3 = sb_cbrt(V), rh = rho * V0 / V;
     ks = 0. * V;
     cv = 0. * V;
-    if (P.kind <= 1) {
+    if (P.kind >= 4) {
+        ks = hh_bound(P.kind, mu, P.nu, ax, V, bb);
+    } else if (P.kind <= 1) {
         cv = (P.h / 4.) * rh * (c3 * c3) * (P.cs + P.hq * P.h / 4. * vsqrt(qd));
         if (P.kind == 1) ks = (P.hs / 4.) * P.wave * c3;
     } else {
@@ -196,8 +198,13 @@ FEX_HD inline T sb_hex(const SbHg& P, const T x[8][3], const T v[8][3], const T 
         }
         S = vmax(S, r);
     }
-    T ks, cv;
-    sb_hourglass(P, qd, V, V0, a, mu, rho, ks, cv);
+    T ks, cv, ax[9];
+    for (int i = 0; i < 3 && P.kind >= 4; i++) {
+        ax[3 * i] = 0.125 * ((x[1][i] - x[0][i]) + (x[2][i] - x[3][i]) + (x[5][i] - x[4][i]) + (x[6][i] - x[7][i]));
+        ax[3 * i + 1] = 0.125 * ((x[3][i] - x[0][i]) + (x[2][i] - x[1][i]) + (x[7][i] - x[4][i]) + (x[6][i] - x[5][i]));
+        ax[3 * i + 2] = 0.125 * ((x[4][i] - x[0][i]) + (x[5][i] - x[1][i]) + (x[6][i] - x[2][i]) + (x[7][i] - x[3][i]));
+    }
+    sb_hourglass(P, qd, V, V0, a, mu, rho, ks, cv, ax, tr);
     const T u = (0.25 * t * t * ks + 0.5 * t * cv) * im, be = u * S;
     const T c2 = u * (0.25 * t * t * (3. * lam + 2. * mu) + 1.5 * t * kv) * X2 * sc;
     const T phi = 0.5 * (1. + be) + vsqrt(0.25 * (1. - be) * (1. - be) + c2);
