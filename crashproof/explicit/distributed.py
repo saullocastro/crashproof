@@ -238,6 +238,8 @@ def why_not(model):
     out = []
     names = lambda x: ', '.join(sorted({type(i).__name__ for i in x}))
     contacts = [ungate(c)[0] for c in model.contacts]
+    if getattr(model, 'contact_shift', None) is not None:
+        out.append('contact of shells with an offset (contact_shift)')
     bad = [c for c in contacts if isinstance(c, Pressure)]
     if bad:
         out.append('Pressure in model.contacts: put it in model.loads')

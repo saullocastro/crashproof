@@ -168,6 +168,7 @@ class _Rep:
 
     def __init__(self, info):
         self.info = info
+        self.offset_elements = set()            # shells with an OFFSET
 
     def mapped(self, kw, msg='mapped'):
         kw.actions.append(('mapped', msg))
@@ -1801,6 +1802,12 @@ def model_from_abaqus(path, strict=True, shell_ithick=True, c3d8='hex8r', c3d10=
                        dt_min_target=dt_min_target)
     model.abaqus = info
     model.node_groups = {k: v for k, v in inp.nsets.items()}
+    if rep.offset_elements:
+        from crashproof.explicit.offset_surface import set_offset_surface
+        try:
+            set_offset_surface(model)
+        except NotImplementedError as e:
+            rep.error(next(s['kw'] for s in inp.sections if s['kw'].has('OFFSET') and rep.offset_elements.intersection(int(i) for i in s['elements'])), 'contact: %s' % e)
 
     # ---------------------------------------------------------------- report
     for name, mkw in inp.materials.items():
@@ -2105,8 +2112,9 @@ def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem
         rep.mapped(kw, 'POISSON=0: constant thickness')
     elif psn != 'MATERIAL':
         rep.approx(kw, 'POISSON=%s: the thickness follows the thickness strain of the material, as without it' % psn)
-    if kw.has('OFFSET') and str(kw.p('OFFSET')).upper() not in ('0', '0.', '0.0', 'SMID'):
-        rep.error(kw, 'shell offset %s' % kw.p('OFFSET'))
+    offset = _shell_offset(kw, rep)
+    if offset is None:
+        return None
     if kw.has('SYMMETRIC'):
         rep.error(kw, 'SYMMETRIC layup')
         return None
@@ -2207,30 +2215,53 @@ def _shell_block(inp, sec, kw, et, conn, sel, ctl, mats, rep, shell_ithick, elem
     if et in ('S4R', 'S4RS'):
         from crashproof.explicit.shell4 import Shell4
         blk = Shell4(conn, t_total, material, N=N, drilling=drill, ithick=shell_ithick,
-                     thickness_rule=hrule, shear_factor=shear)
+                     thickness_rule=hrule, shear_factor=shear, offset=offset)
         hg = (ctl.pname('HOURGLASS') if ctl is not None else None) or 'RELAX STIFFNESS'
         rep.approx(kw, '%s -> Shell4 (Belytschko-Tsay, drill penalty %g); hourglass %s by the '
                    'Shell4 coefficients' % (et, drill, hg))
+    elif et == 'S4' and s4 == 'qeph' and offset:
+        rep.error(kw, "OFFSET=%g with s4='qeph': ShellQEPH has no offset" % offset)
+        return None
     elif et == 'S4' and s4 == 'qeph':
         from crashproof.explicit.shell4 import ShellQEPH
         blk = ShellQEPH(conn, t_total, material, N=N, dn=0., dm=0., ithick=shell_ithick, drilling=drill, thickness_rule=hrule, shear_factor=shear)
         rep.approx(kw, "S4 -> ShellQEPH (one point in the plane, physical stabilisation; s4='qeph')")
     elif et == 'S4' and s4 == 'shell4':
         from crashproof.explicit.shell4 import Shell4
-        blk = Shell4(conn, t_total, material, N=N, ithick=shell_ithick, drilling=drill, thickness_rule=hrule, shear_factor=shear)
+        blk = Shell4(conn, t_total, material, N=N, ithick=shell_ithick, drilling=drill, thickness_rule=hrule, shear_factor=shear, offset=offset)
         rep.approx(kw, "S4 -> Shell4 (Belytschko-Tsay, one point in the plane, viscous-elastic hourglass control; s4='shell4')")
     elif et == 'S4':
         from crashproof.explicit.shell4fi import Shell4FI
         blk = Shell4FI(conn, t_total, material, N=N, ithick=shell_ithick, thickness_rule=hrule, shear_factor=shear,
-                       drilling=drill, drill_model='nodal', dn=0., rotary='scaled', kinematics='s4')      # dn: numerical damping of Radioss, not in Abaqus
+                       drilling=drill, drill_model='nodal', dn=0., rotary='scaled', kinematics='s4', offset=offset)      # dn: numerical damping of Radioss, not in Abaqus
         rep.approx(kw, 'S4 -> Shell4FI (fully integrated, kinematics of S4, drill penalty %g)' % drill)
     else:
         from crashproof.explicit.shell3 import Shell3
-        blk = Shell3(conn, t_total, material, N=N, ithick=shell_ithick, thickness_rule=hrule, shear_factor=shear, drilling=drill, lumping='equal')
+        blk = Shell3(conn, t_total, material, N=N, ithick=shell_ithick, thickness_rule=hrule, shear_factor=shear, drilling=drill, lumping='equal', offset=offset)
         rep.approx(kw, '%s -> Shell3 (C0 triangle, a third of the mass at each node, drill penalty %g)' % (et, drill))
     for r, e in enumerate(sel):
         elem_seg_k[int(e)] = (t_total, Emax * t_total)
+    if offset:
+        rep.offset_elements.update(int(e) for e in sel)
     return blk
+
+
+def _shell_offset(kw, rep):
+    r"""``OFFSET`` of a shell section as a fraction of the thickness, or ``None`` with an entry in the report"""
+    if not kw.has('OFFSET'):
+        return 0.
+    v = str(kw.p('OFFSET')).strip().upper()
+    try:
+        o = {'SPOS': 0.5, 'SNEG': -0.5, 'SMID': 0.}[v] if v in ('SPOS', 'SNEG', 'SMID') else _float(v)
+    except ValueError:
+        rep.error(kw, 'OFFSET=%s: a distribution of offsets is not supported' % kw.p('OFFSET'))
+        return None
+    if not abs(o) <= 0.5:
+        rep.error(kw, 'OFFSET=%g: only offsets from -0.5 to 0.5 (the rotary inertia of Abaqus is not known beyond)' % o)
+        return None
+    if o:
+        rep.mapped(kw, 'OFFSET=%g: points through the thickness shifted, rotary inertia scaled as in Abaqus, contact surface on the mid-surface' % o)
+    return o
 
 
 def _bulk_text(b):
@@ -3693,6 +3724,11 @@ def _tie(inp, kw, scope, rep, rigid, elem_seg_k, X, add_mass=False):
             msegs, mels = inp.surface_segments(r[1], scope)
         except (KeyError, NotImplementedError) as e:
             rep.error(kw, str(e))
+            continue
+        sides = list(mels) + (list(inp.surface_segments(r[0], scope)[1]) if sd['type'] != 'NODE' else [])
+        if rep.offset_elements.intersection(int(e) for e in sides) or (sd['type'] == 'NODE' and rep.offset_elements.intersection(
+                int(e) for e, c in inp.conn.items() if int(e) in rep.offset_elements and set(c) & set(int(n) for n in sd['nodes']))):
+            rep.error(kw, 'a tie on shells with an OFFSET is not supported')
             continue
         if sd['type'] == 'NODE':
             sec = sd['nodes']
