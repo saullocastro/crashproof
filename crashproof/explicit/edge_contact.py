@@ -150,8 +150,6 @@ class EdgeContact(_Interface):
     border = 'node'
     #: every pair of edges has its own history (ContactAudit)
     pair_memory = True
-    #: why the device-time mode of the solver refuses it
-    device_time = 'contact edge to edge (EdgeContact): its deletions and its search need numbers on the host'
 
     def __init__(self, surface=None, lines=None, angle=None, angle2=None, borders=True, evolving=False, fric=0., vis_s=None, stfac=1., stfac_mdt=(0.3, 0.1),
                  idel=1, new_borders=True, tstart=0., tstop=0., rebuild_every=20, margin=None, name='edges', increment_penalty=False, partner=None, border='node'):
@@ -356,7 +354,8 @@ class EdgeContact(_Interface):
         n = len(p.sec)
         old_i, old_j = p.cand
         on = p.state[:, S_ON] > 0 if len(old_i) else torch.zeros(0, dtype=torch.bool, device=self.dev)
-        on = on & (p.level[old_i] > 0) & (p.level[old_j] > 0)
+        if not self._keeps_gone:
+            on = on & (p.level[old_i] > 0) & (p.level[old_j] > 0)
         old_key = (old_i * n + old_j)[on]                   # increasing, as the list
         key = torch.unique(torch.cat([i * n + j, old_key]))        # a tracked pair stays, whatever its distance
         state = torch.zeros(len(key), NSTATE, dtype=self.dtype, device=self.dev)
@@ -364,6 +363,9 @@ class EdgeContact(_Interface):
         self._set_pairs(p, key // n, key % n, state)
         self.u_build = solver.u.clone()
         self.inc_build = self.inc
+
+    #: the device-time mode on CUDA searches before the stiffnesses are shared: the pairs of deleted edges stay until then
+    _keeps_gone = False
 
     def _set_pairs(self, p, i, j, state):
         r"""Take the pairs ``(i, j)`` with their ``state``, and the lists of the pairs that have a node of both edges in common"""

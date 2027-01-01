@@ -79,12 +79,17 @@ batch have equal stiffnesses.
 **Compiled.** The compiled contacts run :meth:`IncrementPenalty.share` on the CPU in the loops of ``csrc/fex_contact_share.h``. CUDA runs the torch operations, with one transfer to the host per
 increment for the numbers of pairs, and none for the masses as long as nobody writes to them.
 
+**Device time.** The nominal increment is a device scalar there. On the CPU the contacts read it and run the loops of the default mode. On CUDA :meth:`IncrementPenalty.follow_dev` does the operations of
+:meth:`~IncrementPenalty.update` and :meth:`~IncrementPenalty.share` for all rows, those without contact with the weight zero, so the host needs no number of pairs and a CUDA graph can repeat them. The loads
+are added there as integers of `2^{-48}` (:func:`add_loads`), whose sum does not depend on the order of the threads.
+
 With a fixed increment of the user Abaqus has other numbers (0.55 in place of 0.38); they are not used.
 """
 import torch
 
 from .determinism import index_add
 from .near_contact import kept_masses
+from .rigid import contact_masses
 
 #: share of the stiffness that brings a node to the allowed eigenvalue; that eigenvalue is 1/(A dt^2) or TOP times that of the elements
 A, TOP = 1.323488, 1.1
@@ -267,8 +272,9 @@ class IncrementPenalty:
 
     def update(self, solver, passes):
         r"""Take the capacities again if the increment or the masses have changed; returns whether they have"""
-        dt = nominal_increment(solver) * (STANDARD / float(getattr(solver.model, 'dt_factor', STANDARD)))
+        dt = nominal_increment(solver) * _standard(solver)
         m = kept_masses(solver)
+        self.dt = float(self.dt)                                # a tensor after increments of :meth:`follow_dev`
         if not len(self.w2):
             self.w2 = node_frequency(solver)
         if self.dt and abs(dt - self.dt) <= TOL * self.dt and (self._source is not None and self._source.holds(m) or torch.equal(m, self.mass)):
@@ -277,11 +283,7 @@ class IncrementPenalty:
         self._source = _Source(m)
         self.dt, self.mass, self.cap = dt, m.clone(), capacity(m, self.w2, dt)
         for p in passes:
-            for k, nodes in ((p.ks, p.sec), (p.km, p.main)):
-                q = self.cap[nodes]
-                if nodes.dim() > 1:
-                    q = nodes.shape[1] / (1. / q.clamp_min(1e-300)).sum(1)
-                k.copy_(self.factor * q)
+            self._stiffen(p)
         return True
 
     def share(self, passes, solver, dt, total=None, edges=()):
@@ -349,6 +351,95 @@ class IncrementPenalty:
                 p.state[:, S_K][i], p.state[:, S_E][i] = k[r], e[r]
             else:
                 p.kold[i], p.pold[i] = k[r], e[r]
+
+    def start_dev(self, solver, passes):
+        r"""Tensors of :meth:`follow_dev`, which writes them in place; called on the host, before an increment that a graph records"""
+        f64 = dict(dtype=solver.dtype, device=solver.dev)
+        if not isinstance(self.dt, torch.Tensor):
+            self.dt = torch.tensor(float(self.dt), **f64)
+        if not len(self.w2):
+            self.w2 = node_frequency(solver)
+        if len(self.mass) != solver.nn:
+            self.mass, self.cap = torch.zeros(solver.nn, **f64), torch.zeros(solver.nn, **f64)
+        n = sum(len(p.sec) for p in passes)
+        if len(self.seen) != n:
+            self.seen = torch.zeros(n, **f64)
+        if passes and len(self.slip) != solver.nn:
+            self.slip = torch.zeros(solver.nn, 3, **f64)
+
+    def follow_dev(self, solver, passes, dt, edges=(), own=None):
+        r""":meth:`update` and :meth:`share` for a device scalar ``dt``, without a synchronisation (module Notes, "Device time")
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            In the device-time mode, after :meth:`start_dev`.
+        passes : list
+            Passes of the contact of nodes and faces; empty for an edge contact without a ``partner``.
+        dt : 0-d tensor
+            Increment.
+        edges : sequence
+            Pairs of the edge contacts that share the capacity of the nodes, each ``(contact, pass)`` with lists of a fixed length.
+        own : pass, optional
+            Pass of an edge contact whose ``ks`` and ``km`` follow. Default: those of ``passes``."""
+        new, m = solver._dt_dev() * _standard(solver), contact_masses(solver)
+        other = ((new - self.dt).abs() > TOL * self.dt) | (self.dt == 0.) | (m != self.mass).any()
+        self.dt.copy_(torch.where(other, new, self.dt))
+        self.mass.copy_(m)
+        self.cap.copy_(capacity(self.mass, self.w2, self.dt))
+        for p in passes if own is None else [own]:
+            self._stiffen(p)
+        if own is not None and not edges:
+            return
+        rows, masks, at = [], [], 0
+        on = [(p.pold > 0) & (p.hseg >= 0) for p in passes]
+        for p, q in zip(passes, on):
+            n = len(p.sec)
+            if n and len(p.main):
+                rows.append(_faces(p, torch.arange(n, device=q.device)) + (self.seen[at:at + n] == 0,))
+                masks.append((p, q, n))
+            at += n
+        nf = sum(n for _, _, n in masks)
+        for c, p in edges:
+            n = len(p.state)
+            q = p.state[:, S_E] > 0
+            rows.append(_borders(c, p, torch.arange(n, device=q.device)) + (torch.zeros_like(q),))
+            masks.append((p, q, n))
+        if rows:
+            nodes, w, places, G, k0, e, beside, fresh = (torch.cat(q) if len(q) > 1 else q[0] for q in zip(*rows))
+            act = torch.cat([q for _, q, _ in masks])
+            w2 = self.w2[nodes]
+            a = w / capacity(self.mass[nodes], w2, self.dt, eigenvalue(w2.amax(1, keepdim=True), self.dt)).clamp_min(1e-300)
+            k1 = 1. / _larger_side(a) / beside
+            L = torch.where(act[:, None], a * k1[:, None], torch.zeros_like(a))
+            load = add_loads(nodes.reshape(-1), L.reshape(-1), len(self.cap))
+            k = torch.minimum(1. / _larger_side(a * load.clamp_min(1.)[nodes]), k1)
+            c0 = (G * solver.v[places]).sum((1, 2)) * dt
+            back = 0.
+            if nf:
+                back = torch.where(fresh, (k0 - k) * e * ((G * self.slip[places]).sum((1, 2)) - e), torch.zeros_like(k)).clamp_min(0.)
+            k, e = _restiffen(k0, e, k, c0, back)
+            at = 0
+            for p, q, n in masks:
+                kq, eq = k[at:at + n], e[at:at + n]
+                if at >= nf:
+                    p.state[:, S_K] = torch.where(q, kq, p.state[:, S_K])
+                    p.state[:, S_E] = torch.where(q, eq, p.state[:, S_E])
+                else:
+                    p.kold.copy_(torch.where(q, kq, p.kold))
+                    p.pold.copy_(torch.where(q, eq, p.pold))
+                at += n
+        if passes:
+            self.seen.copy_(torch.cat(on).to(self.seen.dtype))
+            self.slip.copy_(dt * solver.v)
+
+    def _stiffen(self, p):
+        r"""Capacities of the nodes, edges and faces of a pass, in place"""
+        for k, nodes in ((p.ks, p.sec), (p.km, p.main)):
+            q = self.cap[nodes]
+            if nodes.dim() > 1:
+                q = nodes.shape[1] / (1. / q.clamp_min(1e-300)).sum(1)
+            k.copy_(self.factor * q)
 
     def _share_compiled(self, passes, solver, dt, total, edges):
         r""":meth:`share` in compiled loops over the pairs in contact (CPU, ``float64``), equal to round-off"""
@@ -427,6 +518,65 @@ def stick_slip(old, dl, n, k, c, lim, dt):
     kk = k.clamp_min(1e-300)
     d = (c / (kk * dt))[:, None] * (e - a * fit(dot(a, a).sqrt()))
     return e + d, e, dot(tr - e, e) / kk, -dot(d, dt_) / dt
+
+
+def _standard(solver):
+    r"""Factor from the nominal increment to that at :data:`STANDARD`"""
+    return STANDARD / float(getattr(solver.model, 'dt_factor', STANDARD))
+
+
+def device_why_not(contacts, where):
+    r"""Reason why a run with more than one process or design has no device-time mode, ``''`` if it has
+
+    Parameters
+    ----------
+    contacts : sequence
+        The contacts of the model.
+    where : str
+        The kind of run, for the message.
+
+    Returns
+    -------
+    str
+        Names the first contact whose stiffness follows the increment or that has a memory per pair of edges: both share lists of the whole model with the device.
+    """
+    for c in contacts:
+        c = getattr(c, 'contact', c)
+        edge = hasattr(c, 'pairs_at')
+        if edge or getattr(c, 'istf', None) == 8:
+            return 'contact %s (%s) in %s' % (c.name, 'edge to edge' if edge else 'its stiffness follows the increment, istf = 8', where)
+    return ''
+
+
+def add_loads(nodes, L, nn, exact=None):
+    r"""Sum of the loads ``L`` of the pairs at their ``nodes``, (nn,) tensor, without a synchronisation
+
+    Parameters
+    ----------
+    nodes : (m,) int64 tensor
+    L : (m,) tensor
+        Loads, each between 0 and 1.
+    nn : int
+        Number of nodes.
+    exact : bool, optional
+        Add integers of `2^{-48}`, in any order. Default: on CUDA, where the order of a floating-point sum changes from run to run. Only the larger of 1 and the load of a
+        node counts, so the rounding is that of the floating-point numbers, and 32 000 pairs fit at a node.
+
+    Returns
+    -------
+    (nn,) tensor
+
+    Examples
+    --------
+    >>> import torch
+    >>> L = torch.tensor([0.5, 0.25, 1.], dtype=torch.float64)
+    >>> [add_loads(torch.tensor([1, 1, 0]), L, 3, exact=q).tolist() for q in (False, True)]
+    [[1.0, 0.75, 0.0], [1.0, 0.75, 0.0]]
+    """
+    if not (L.is_cuda if exact is None else exact):
+        return L.new_zeros(nn).index_add_(0, nodes, L)
+    one = 2. ** 48
+    return torch.zeros(nn, dtype=torch.int64, device=L.device).index_add_(0, nodes, torch.round(L * one).long()).to(L.dtype) / one
 
 
 def _larger_side(a):

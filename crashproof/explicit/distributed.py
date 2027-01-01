@@ -158,7 +158,7 @@ from .fused_rbe3 import FusedRBE3
 from .fused_rigid import FusedRigidBody
 from .fused_tied import FusedTiedType2
 from .handover import StateHook
-from .increment_penalty import node_frequency
+from .increment_penalty import device_why_not, node_frequency
 from .initial_state import _CONTACT_ACCUMULATORS
 from .joint_sum import joint_groups, needs_sum, start_joints
 from .joints import KJoint2
@@ -2033,6 +2033,9 @@ class DistributedSolver(CrashSolver):
             return False, "dt_bound = 'element' with contacts: their step is added to that of the elements of one process only"
         if any(sh.gates):
             return False, 'a contact is switched by a sensor (GatedContact), which a decomposed run evaluates on the host'
+        why = device_why_not(m.contacts, 'a decomposed run')
+        if why:
+            return False, why
         ok, why = CrashSolver.device_time_support(SimpleNamespace(model=m))
         if ok and sh.contact is not None and len(sh.contact.divided) < len(m.contacts):
             return False, 'a contact is not divided among the processes'

@@ -181,9 +181,10 @@ class _CpuGraph(StepGraph):
             b._blk = _Native(x, rec)
         contacts = [c.__dict__.get('x', c) for c in self.s.model.contacts]
         contacts = [c.contact if isinstance(c, GatedContact) else c for c in contacts]
-        contacts = [(c, c._kz) for c in contacts]
-        for c, x in contacts:
-            c._kz = _Native(x, rec)
+        contacts = [(c, '_kz') if hasattr(c, '_kz') else (c._dev, 'ext') for c in contacts]     # an edge contact has its kernels in the lists on the device
+        contacts = [(c, name, getattr(c, name)) for c, name in contacts]
+        for c, name, x in contacts:
+            setattr(c, name, _Native(x, rec))
         with mock.patch.object(torch.cuda, 'CUDAGraph'), mock.patch.object(torch.cuda, 'graph', lambda g, pool: rec), \
                 mock.patch.object(fused_rigid, '_ext', lambda dev: _Native(ext(dev), rec)), \
                 mock.patch.object(fused_tied, '_ext', lambda dev: _Native(ext(dev), rec)), \
@@ -194,8 +195,8 @@ class _CpuGraph(StepGraph):
             super()._capture(phase, pool)
         for b, x in blocks:
             b._blk = x
-        for c, x in contacts:
-            c._kz = x
+        for c, name, x in contacts:
+            setattr(c, name, x)
         for t, v in old:
             t.copy_(v)
         return _Graph(rec.ops)

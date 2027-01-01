@@ -264,6 +264,7 @@ class AtPoints:
     r"""A solver whose nodes stand at the contact points: ``X0``, ``u``, ``v`` of the nodes in use and an ``fcont`` of its own; all else is that of the solver"""
 
     restart_state = False           # made again after a restart
+    graph_hidden = 'used', '_last'  # lists of the host (step_graph.py)
     loop = None                     # compiled form of :meth:`follow` (csrc/fex_edge_cpu.cpp)
 
     def __init__(self, solver, points):
@@ -286,6 +287,39 @@ class AtPoints:
             return self
         self.u[n], self.v[n] = self.points.values(s.u, n), self.points.values(s.v, n)
         return self
+
+    # --- device-time mode on CUDA: all nodes, without numbers on the host
+    def follow_dev(self):
+        r"""As :meth:`follow`, for all nodes"""
+        s, p = self.real, self.points
+        for a, b in ((self.u, s.u), (self.v, s.v)):
+            a.copy_(b)
+            a[p.at] = (p.w[:, :, None] * b[p.host]).sum(1)
+
+    def give_dev(self, f):
+        r"""Add the forces ``f`` (nn, 3) at the points to the contact forces of the solver, as :meth:`give`, in the same order at every node on all devices"""
+        p = self.points
+        if self._table is None:                                 # row c: the c-th share of each node in `to`, in the order of the points
+            h = p.host.reshape(-1)
+            order = torch.sort(h, stable=True)[1]
+            to, n = torch.unique(h, return_counts=True)
+            first = torch.cumsum(n, 0) - n
+            c = torch.arange(int(n.max()) if len(n) else 0, device=h.device)[:, None]
+            row = torch.where(c < n, first + c, len(h))
+            self._table = to, torch.cat([order, order.new_full((1,), len(h))])[row]
+        to, rows = self._table
+        x = (p.w[:, :, None] * f[p.at][:, None]).reshape(-1, 3)
+        x = torch.cat([x, x.new_zeros(1, 3)])
+        f = f.clone()
+        f[p.at] = 0.
+        t = self.real.fcont
+        t += f
+        y = t[to]
+        for r in rows:
+            y = y + x[r]
+        t[to] = y
+
+    _table = None
 
     def give(self, nodes):
         r"""Add the forces collected at the points of ``nodes`` to the contact forces of the solver"""

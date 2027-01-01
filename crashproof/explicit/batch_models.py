@@ -36,6 +36,7 @@ from .device_loads import DeviceLoads, hostprop
 from .distributed import _CONSTANT, _PER_ELEMENT, BLOCKS, _torch_class
 from .finite import NotFiniteError, check_input
 from .handover import StateHook
+from .increment_penalty import device_why_not
 from .joint_sum import start_joints
 from .model import Amplitude, CrashModel, Load, Prescribed
 from .pretension import PretensionSection
@@ -166,7 +167,9 @@ def why_not(models, device_time=False):
             out.append(w + 'contacts or walls that were already set up by a solver')
         if device_time:
             ok, why = CrashSolver.device_time_support(SimpleNamespace(model=m))
-            if not ok:
+            alone = device_why_not(m.contacts, 'a batch of designs')
+            if not ok or alone:
+                why = why or alone
                 out.append(w + 'device-time mode: ' + why)
         for i, x in _reach([m.blocks, m.rigid, m.contacts, m.walls, m.loads, m.monitors], {}).items():
             if i in seen and seen[i] != k:
@@ -1244,7 +1247,8 @@ class BatchSolver(CrashSolver):
         r"""``(True, '')`` if all designs support the device-time mode, else ``(False, reason)``"""
         for v in self.views:
             ok, why = CrashSolver.device_time_support(v)
-            if not ok:
+            why = why or device_why_not(v.model.contacts, 'a batch of designs')
+            if why:
                 return False, 'design %s: %s' % (v.name, why)
         return True, ''
 

@@ -11,7 +11,7 @@ import torch
 from ..ext_build import load_ext
 from .rigid import contact_masses
 
-__all__ = ['Motion', 'kept_masses', 'cpu_loops']
+__all__ = ['Motion', 'kept_masses', 'cpu_loops', 'on_device']
 
 
 class Motion:
@@ -130,6 +130,24 @@ def cpu_loops(contact, solver):
         if why_not(solver) is None:         # else the solver itself found a reason against its own loops, none against these
             return ''
     return contact._LOOPS
+
+
+def on_device(contact, solver):
+    r"""Whether a contact does an increment of the device-time mode without numbers on the host
+
+    Parameters
+    ----------
+    contact : object
+        The contact.
+    solver : CrashSolver
+        The solver, in the device-time mode.
+
+    Returns
+    -------
+    bool
+        ``True`` on CUDA and where the increment is recorded; otherwise the CPU, which reads the increment and runs the loops of the default mode.
+    """
+    return contact.dev.type != 'cpu' or solver.__dict__.get('_graph') is not None
 
 
 def kept_masses(solver):

@@ -78,7 +78,7 @@ from .contact_extra import Type24
 from .edge_contact import EdgeContact
 from .fused_edge import FusedEdgeContact
 from .increment_penalty import nominal_increment
-from .near_contact import Motion, cpu_loops, kept_masses
+from .near_contact import Motion, cpu_loops, kept_masses, on_device
 from .rigid import contact_masses
 from .sensors import GatedContact
 
@@ -764,8 +764,11 @@ class CompiledContact:
             self.stifn.zero_()
             self._assemble_fused(solver, torch.zeros(self.nn, 3, dtype=self.dtype, device=self.dev))
             return
-        if self.idel:
+        if self.idel and self.dev.type == 'cpu':
+            self._update_deleted()                             # with a comparison of its own (_same_elements)
+        elif self.idel and self._deletions():
             self._update_deleted()
+            self._deletions_done()
         if self._need_rebuild(solver):
             self._rebuild(solver, dt)
         self._follow_increment(solver, dt)
@@ -838,8 +841,10 @@ class CompiledContact:
         """
         self.inc += 1
         if len(self.nodes) and '_margin_t' in self.__dict__:
-            du = (solver.u[self.nodes] - self.u_build[self.nodes]).norm(dim=-1).max()
-            self._rb_flag = 2. * du > self._margin_t
+            d = solver.u[self.nodes] - self.u_build[self.nodes]
+            if self.rebuild_every <= 0:                        # by the distance alone: a common translation does not count
+                d = d - 0.5 * (d.amin(0) + d.amax(0))
+            self._rb_flag = 2. * d.norm(dim=-1).max() > self._margin_t
         else:
             self._rb_flag = torch.zeros((), dtype=torch.bool, device=self.dev)
 
@@ -876,8 +881,50 @@ class CompiledContact:
         self._rebuild(solver, float(dt))
         self._gather_lists()                    # here, not in post_dev: a recorded increment repeats only the kernels of post_dev
 
+    def deletions_t(self):
+        r"""Whether :meth:`deleted_dev` has something to do, for the solver, which looks at all contacts at once after the element forces
+
+        Returns
+        -------
+        0-d bool tensor, or None
+            ``None``: no element behind this contact can be deleted.
+        """
+        w = self._watched()
+        if w is None or not w.blocks and w.old is not None:
+            return None
+        self._watch.by_host = True                             # post_dev leaves the switches alone from now on
+        return torch.ones((), dtype=torch.bool, device=self.dev) if self._switched() else w.changed_t()
+
+    def deleted_dev(self, solver):
+        r"""Take the deleted elements out, before the search (host)
+
+        Parameters
+        ----------
+        solver : CrashSolver
+            The solver.
+        """
+        self._update_deleted()
+        self._deletions_done()
+
+    def _follow_dev(self, solver, dt):
+        r"""Stiffnesses of ``istf=8`` for the increment ``dt``, a device scalar. On the CPU, where reading it costs nothing, by the loops of the default mode"""
+        if self.istf != 8:
+            return
+        if not on_device(self, solver):
+            return self._follow_increment(solver, float(dt))
+        q = self._penalty
+        q.start_dev(solver, self.passes)
+        edges = [getattr(c, 'contact', c) for c in solver.model.contacts if getattr(c, 'partner', None) and c.partner == self.name]
+        for c in edges:
+            c._shared = True
+        q.follow_dev(solver, self.passes, dt, [(c, c.pairs_dev(solver)) for c in edges])
+
+    def graph_objects(self):
+        r"""Further objects whose tensors belong to the state of the increment (:mod:`~crashproof.explicit.step_graph`)"""
+        return [self._penalty] if hasattr(self, '_penalty') else []
+
     def post_dev(self, solver, dt):
-        r"""Second part of :meth:`forces_dev`: deletion switches, compiled kernels, sums
+        r"""Second part of :meth:`forces_dev`: deletion switches, unless :meth:`deleted_dev` writes them, compiled kernels, sums
         (no synchronisation)
 
         Parameters
@@ -890,8 +937,9 @@ class CompiledContact:
         self.fn_sum = torch.zeros(3, dtype=self.dtype, device=self.dev)
         self.ft_sum = torch.zeros(3, dtype=self.dtype, device=self.dev)
         self._zero_increment()
-        if self.idel:
+        if self.idel and not (self._watch is not None and self._watch.by_host):
             self._update_deleted()
+        self._follow_dev(solver, dt)
         self._gather_lists()
         f = torch.empty(self.nn, 3, dtype=self.dtype, device=self.dev)
         dtv = torch.stack([dt, self._alpha_t(dt), solver._dt_dev()])

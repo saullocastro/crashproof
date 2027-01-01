@@ -1,0 +1,165 @@
+r"""The general contact of Abaqus decks in the device-time mode: the stiffness that follows the increment (``istf=8``) and the contact edge to edge
+
+On the CPU both modes run the same loops: bit for bit. The operations of CUDA run here as well, in an increment that is recorded and repeated (:class:`_CpuGraph` refuses a read by the
+host); they share the capacity of the nodes in torch, so the reference does too, and they agree to round-off."""
+import os
+import sys
+from unittest import mock
+
+import pytest
+import torch
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [os.path.join(ROOT, 'verif', 'crash', 'matrix'), os.path.join(ROOT, 'tests')]
+
+import matrix
+import ways
+from crashproof.explicit import increment_penalty
+from crashproof.explicit.contact import _Interface
+from crashproof.explicit.deletion import DeletionWatch
+from crashproof.explicit.restart import load_restart, save_restart
+from crashproof.explicit.solver import CrashSolver
+from test_device_loads import _CpuGraph
+
+CASES = {'increment': {}, 'apart': dict(contact='increment-apart'), 'edges': dict(contact='edges'), 'eroded': dict(delete='eps_max'),
+         'eroded-edges': dict(contact='edges', delete='eps_max')}
+
+
+def _new(case='increment', **kw):
+    return ways.new({**matrix.BASE, 'contact': 'increment', **CASES[case]}, 'compiled', **kw)
+
+
+def _state(s):
+    x = {k: getattr(s, k).clone() for k in ('u', 'v', 'a', 'w', 'fcont', 'rf', 'rm')}
+    for i, c in enumerate(s.model.contacts):
+        x['stifn%d' % i] = c.stifn.clone()
+        x.update({'c%d.%s' % (i, k): torch.tensor(float(v)) for k, v in c.history().items()})
+    x.update({k: torch.tensor(float(v)) for k, v in s.E.items()}, dt=torch.tensor(s.dt), inc=torch.tensor(s.inc))
+    return x
+
+
+def _differ(x, y, tol=0.):
+    assert x.keys() == y.keys()
+    top = max(float(x[k].abs()) for k in x if k.startswith('ALL'))
+    size = lambda k: top if k.startswith('ALL') or x[k].dim() == 0 and k.startswith('c') and not k.endswith('npairs') else float(x[k].abs().max())
+    return {k: (x[k], y[k]) for k in x if not torch.equal(x[k], y[k]) and not float((x[k] - y[k]).abs().max()) <= tol * size(k)}
+
+
+def _run(s, most=None):
+    while s.t < s.model.T * (1 - 1e-12):
+        s.step()
+        if most is not None:
+            most[:] = [max(a, c.npairs) for a, c in zip(most, s.model.contacts)]
+    return s
+
+
+def _dead(s):
+    return sum(int((~b.active).sum()) for b in s.model.blocks if hasattr(b, 'active'))
+
+
+@pytest.mark.parametrize('case', list(CASES))
+def test_equals_default_mode(case):
+    r"""The same bits on the CPU, also with elements that are deleted in contact"""
+    most = [0, 0]
+    a, b = _run(CrashSolver(_new(case), device_time=False), most), _run(CrashSolver(_new(case), device_time=True))
+    assert b.device_time and min(most) > 5 and (_dead(a) > 10) == case.startswith('eroded')
+    assert _differ(_state(a), _state(b)) == {}
+
+
+@pytest.mark.parametrize('case', list(CASES))
+def test_increment_can_be_replayed(case):
+    r"""One recording lasts for the run, through searches and deletions, and no value of the recorded increment stays in it"""
+    with mock.patch.object(increment_penalty.IncrementPenalty, 'compiled', property(lambda s: False, lambda s, v: None), create=True):
+        a = CrashSolver(_new(case), device_time=False)
+        a.compiled_step = False
+        a = _run(a)
+        s = CrashSolver(_new(case), device_time=True)
+        s._to_device_time()
+        s._graph = g = _CpuGraph(s)
+        with mock.patch.object(torch.cuda, 'synchronize'), mock.patch.object(torch.cuda, 'graph_pool_handle'):
+            s.run()
+    assert g.captures <= 2 and g.replays > 0.8 * s.inc and g.kept == {}
+    assert _differ(_state(a), _state(s), 1e-10) == {}
+
+
+@pytest.mark.parametrize('first', [False, True])
+@pytest.mark.parametrize('case', ['increment', 'eroded'])
+def test_restart_between_the_modes(case, first, tmp_path):
+    r"""Saved half way in one mode and continued in the other: the run without a break"""
+    a = _run(CrashSolver(_new(case), device_time=False))
+    s = CrashSolver(_new(case), device_time=first)
+    for _ in range(a.inc // 2):
+        s.step()
+    save_restart(s, str(tmp_path / 'r.rst'))
+    r = CrashSolver(_new(case), device_time=not first)
+    load_restart(r, str(tmp_path / 'r.rst'))
+    assert _differ(_state(a), _state(_run(r))) == {}
+
+
+def test_given_increments_keep_the_nominal_one():
+    r"""``step(dt)``: the stiffness follows the increment of the model in both modes, not the given one"""
+    s = [CrashSolver(_new(), device_time=q) for q in (False, True)]
+    given = 0.7 * s[0].dt
+    while s[0].t < 0.8 * s[0].model.T:
+        for x in s:
+            x.step(given)
+    assert s[0].inc > 50 and s[0].dt != s[0].dt_prev
+    assert _differ(_state(s[0]), _state(s[1])) == {}
+
+
+@pytest.mark.parametrize('way', ['torch', 'compiled'])
+def test_switches_are_written_only_after_a_deletion(way):
+    r"""The entities of deleted elements are looked for in a few increments, with the result of a look in every increment"""
+    def run(always):
+        s = CrashSolver(ways.new({**matrix.BASE, 'contact': 'increment', 'delete': 'eps_max'}, way), device_time=False)
+        c, n = s.model.contacts[0], []
+        put = c._update_deleted if way == 'torch' else c._alive
+        name = '_update_deleted' if way == 'torch' else '_alive'
+        setattr(c, name, lambda *q: (n.append(s.inc), put(*q))[1])
+        more = mock.patch.object(_Interface, '_deletions', lambda self: True) if always else mock.patch.object(_Interface, 'TRAVEL', _Interface.TRAVEL)
+        with more:
+            _run(s)
+        return s, len(set(n))
+    a, n = run(False)
+    assert _dead(a) > 10 and 1 < n < 0.3 * a.inc
+    if way == 'torch':
+        b, m = run(True)
+        assert m == b.inc and _differ(_state(a), _state(b)) == {}
+
+
+def test_deletion_watch_sees_every_change():
+    class Block:
+        pass
+    a, b = Block(), Block()
+    a.active = torch.ones(3, dtype=torch.bool)
+    w = DeletionWatch([a, b, a], torch.device('cpu'))
+    assert w.blocks == [a] and w.changed() and bool(w.changed_t())
+    w.take()
+    assert not w.changed() and not bool(w.changed_t())
+    a.active[1] = False                                         # in place
+    assert w.changed() and bool(w.changed_t())
+    w.take()
+    a.active = torch.tensor([True, True, False])                # as many, others
+    assert w.changed() and bool(w.changed_t())
+    w = DeletionWatch([b], torch.device('cpu'))
+    assert w.changed()
+    w.take()
+    assert not w.changed()
+
+
+def test_loads_as_integers():
+    r"""The sum of CUDA against that in floating point, at nodes with up to 400 pairs"""
+    g = torch.Generator().manual_seed(3)
+    n, L = torch.randint(0, 50, (20000,), generator=g), torch.rand(20000, generator=g, dtype=torch.float64)
+    a, b = (increment_penalty.add_loads(n, L, 50, exact=q) for q in (False, True))
+    assert float((a - b).abs().max()) < 1e-12 and float(a.max()) > 200.
+    k = torch.randperm(20000, generator=g)
+    assert torch.equal(b, increment_penalty.add_loads(n[k], L[k], 50, exact=True))
+
+
+def test_batch_refuses_by_name():
+    from crashproof.explicit.batch_models import why_not
+    for case, want in (('increment', 'istf = 8'), ('edges', 'edge to edge')):
+        bad = why_not([_new(case), _new(case)], device_time=True)
+        assert any(want in q and 'a batch of designs' in q for q in bad), bad
+        assert why_not([_new(case), _new(case)]) == []

@@ -78,7 +78,7 @@ def test_histories_and_restart(tmp_path):
 
 
 def kinematic(**kw):
-    """The deck with a rigid coupling for the second seat and a largest increment; no contact, whose stiffness needs the increment on the host"""
+    """The deck with a rigid coupling for the second seat and a largest increment; no contact"""
     d = deck(**kw)
     i, j = d.index('*CONTACT\n'), d.index('*SURFACE, TYPE=ELEMENT, NAME=GROUND_BOTH')
     d = d[:i] + d[j:]
@@ -91,11 +91,13 @@ def kinematic(**kw):
 
 
 @pytest.mark.filterwarnings('ignore')
-def test_device_time_has_the_curves_of_the_default_mode(tmp_path, capsys):
-    """Gravity, largest increment, distributing and rigid couplings: nothing stays in torch, and a run in device time in two parts has the samples of the default mode"""
+@pytest.mark.parametrize('make', ['kinematic', 'general-contact'])
+def test_device_time_has_the_curves_of_the_default_mode(make, tmp_path, capsys):
+    """Gravity, largest increment, distributing and rigid couplings, or the whole deck with its general contact: nothing stays in torch, and a run in device time in two parts
+    has the samples of the default mode"""
     import torch
     run, p, out = load('run_drop').main, tmp_path / 'd.inp', {}
-    p.write_text(kinematic())
+    p.write_text(kinematic() if make == 'kinematic' else deck())
     gpu = torch.cuda.is_available()
     more = dict(default=[[]], device=[['--device-time', '--until', '3e-4'], ['--device-time']])
     if gpu:
@@ -122,9 +124,6 @@ def test_device_time_is_strict(tmp_path):
     (tmp_path / 'g').mkdir()
     with pytest.raises(SystemExit, match='cuda_graph needs'):
         drop.main([str(p), str(tmp_path / 'g'), '--graph'])
-    (tmp_path / 'c.inp').write_text(deck())
-    with pytest.raises(SystemExit, match='contact whose stiffness follows the increment'):
-        drop.main([str(tmp_path / 'c.inp'), str(tmp_path / 'g'), '--device-time'])
     a = drop.arguments([str(p), str(tmp_path / 'g'), '--device-time'])
     from crashproof.explicit import from_abaqus
     from crashproof.explicit.rbe import RBE2
