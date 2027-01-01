@@ -375,6 +375,9 @@ Shell elements
       - 64 given motions of one element (stretch, shear, bending, twist, spin, 0.3 strain, cycles, skew, warped), 46 plane shapes of the in-plane mode, 17 of the shear mode, 20 motions of 2 x 2 patches with a skew and a warped element, ten elements with the motion of the folding column, nine variants of the column, five triangles, all
         against Abaqus/Explicit 2021 (``tests/test_s4_kinematics.py``, ``tests/test_shell4fi_abaqus.py``, ``verif/crash/shell_s4``)
       - in-plane operator 3e-6; patches: forces 1.7 %, stresses 1.5 % in twist, below 0.5 % else (20 and 33 % before); plastic strain of the ten elements below 0.1 % (0.4 to 2.9 % before); plastic work of the column -0.02 %, of its variants 0.0 to -0.2 % (+0.9 to +4.2 % before); thirds 1e-5; compiled = torch < 1e-10. CUDA has not run
+    * - bending waves and increment of sheets of S3R (``Shell3`` of the Abaqus reader)
+      - 15 free strips of triangles, `L/t` from 1 to 33, short waves, against Abaqus/Explicit 2021 with the same increments (``verif/crash/shell3/waves.py``)
+      - displacements within 0.1 to 1.2 % of the peak, 1.8 to 3.0 % for waves along the short side of cells of 1:3. With the rotary inertia of Abaqus 0.1 to 1.7 %, but worse in thick regular sheets, and the same increment: not adopted. Element increment 4 to 26 % above that of Abaqus before the factor 0.9
     * - contact stiffness from the increment (``istf=8``, ``increment_penalty``), torch and compiled
       - falling plates with twelve moduli against Abaqus/Explicit 2021 (``tests/test_increment_penalty.py``, ``verif/crash/contact_force``); light plate on a stiff ground
         with the increment of the solver (``tests/test_contact_first_touch.py``)

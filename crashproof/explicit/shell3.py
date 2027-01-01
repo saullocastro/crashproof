@@ -200,7 +200,10 @@ class Shell3:
     to the interior angles `\alpha_I / \pi` (``lumping = 'angle'``, which matches
     the OpenRadioss runs of ``verif/crash/shell3``) or equally; rotary inertia of the element
     `\rho t A_0 (2 A_0 / 9 + t^2 / 12)`, distributed in the same proportions, isotropic
-    (the value OpenRadioss takes for compatibility with its four-node shells).
+    (the value OpenRadioss takes for compatibility with its four-node shells). S3R of Abaqus/Explicit 2021 has up to 1.9 times less
+    (``verif/crash/shell_s4/triangle.py``). It was tried here and left out (``verif/crash/shell3/waves.py``, 15 strips with short bending waves): the increment stays the same for usual shapes, since the membrane
+    sets it in both programs; the waves come closer where triangles are slender or irregular (error 3.0 to 1.5 % of the peak, 0.8 to 0.2 %) and move away in
+    regular sheets with a thickness of half a side (0.2 to 0.6 %).
 
     **Time step** (:meth:`stable_dt`): `\Delta t_e = (L_c / c) \min(1, r_{eq}/r_e)` with the
     smallest height of the triangle `L_c = 2 A / \max(l_{12}, l_{23}, l_{31})` (Radioss Theory
