@@ -27,6 +27,8 @@ take the section "Unreleased".
 - **Contacts look for deleted elements only after a deletion**, in every mode but the device time of batches and decomposed runs. Same bits.
 - **Repaired: ties with a face distance in CUDA graphs** (`cuda_graph=True`, ties of Abaqus decks with a compiled contact): when the lists of the contact grew, the arms of the ties stopped to turn without a message. **Results of such runs change.**
 
+- **Repaired: CUDA graphs near the end of a run** (`cuda_graph=True`). When the graphs had to be made anew in one of the last increments before the host checks each of them (a sensor that switches a contact there), or in a run of some ten increments, the
+  increments after it took their own length for that of the one before. It matters where the length changes, as in the shortened last increment: velocities there were off by 0.3 %, accelerations by 2 %, angular ones by 19 % in a small model. **Results of such runs change.**
 - **Recorded increments are watched** (`cuda_graph=True`, `crashproof.explicit.step_guard`): a number that the host reads, or a tensor that is replaced outside the state of the graph, stops the run with its name and line in place of a CUDA error or a wrong result.
   `verif/crash/matrix/guard.py` looks for such faults in every feature on the CPU.
 - **Repaired for device time and CUDA graphs**: `RBE2` with the nodal time step and with kinetic relaxation (numbers read on the host), forces at the border points of the general contact, and general contact held back by a sensor (numbers of the host in a recorded

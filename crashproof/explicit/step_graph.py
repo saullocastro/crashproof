@@ -266,6 +266,7 @@ class StepGraph:
                 s._dev_rebuild()
             ch[ph] = _changed(before, _slots(s))
         self.changed = ch
+        self._dealias()                             # the next increment may be one that the host checks (eager), without a recording
 
     def _dealias(self):
         r"""Give every slot rebound by a phase a tensor of its own"""
@@ -297,6 +298,8 @@ class StepGraph:
         """
         s = self.s
         self.keep()
+        if self.changed is None:                    # dropped with the graphs: nothing to keep valid
+            return fn()
         before = _slots(s)
         fn()
         after = _slots(s)
