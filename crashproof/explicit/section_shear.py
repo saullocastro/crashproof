@@ -162,11 +162,11 @@ def bind_section(block, R0):
         m.bind(R0)
 
 
-def _section_matrix(section, factor='section'):
+def _section_matrix(section, factor='section', offset=0.):
     r"""Stiffness (8, 8) per unit thickness on the strains, the curvatures times the thickness and the transverse shear
-    strains, section axes, from the points through the thickness; ``factor``: the ``shear_factor`` of the shell"""
+    strains, section axes, from the points through the thickness; ``factor``: the ``shear_factor`` of the shell, ``offset`` the one of the shell"""
     Q = np.array([_turned(ply_stiffness(p.material), math.radians(p.angle)) for p in section.plies])[section.ply_of_point]
-    z, w = np.asarray(section.zeta), np.asarray(section.wN)
+    z, w = np.asarray(section.zeta) - offset, np.asarray(section.wN)
     A, B, D = [((w * z ** k)[:, None, None] * Q).sum(0) for k in (0, 1, 2)]
     C = np.zeros((8, 8))
     C[:3, :3], C[:3, 3:6], C[3:6, :3], C[3:6, 3:6] = A, B, B, D
@@ -188,14 +188,14 @@ def _operators(block, xe):
         R, bx, by, xl, yl, A = block.geometry(xe)
         cxx, cxy, cyx, cyy = block.shear_operator(bx, by, xl, yl)
         m = (t * A)[:, None] * block._node_fractions(xe)
-        Ir = m * (2. * A / 9. + t * t / 12.)[:, None]
+        Ir = m * block._with_offset(2. * A / 9. + t * t / 12.)[:, None]
     else:
         R, bx, by, _, _, _, A = Shell4.geometry(block, xe)
         q = torch.full_like(bx, 0.25)
         cxx, cxy, cyx, cyy = torch.zeros_like(q), q, -q, torch.zeros_like(q)
         m = (0.25 * t * A)[:, None].expand_as(bx)
         a = getattr(block, 'inertia_factor', 12. if isinstance(block, ShellQEPH) else 9.)
-        Ir = m * (block.gyration2() if getattr(block, 'rotary', 'area') == 'scaled' else A / a + t * t / 12.)[:, None]
+        Ir = m * (block.gyration2() if getattr(block, 'rotary', 'area') == 'scaled' else block._with_offset(A / a + t * t / 12.))[:, None]
     z, h = torch.zeros_like(bx), t[:, None]
     row = lambda *x: torch.cat(x, 1)
     B = torch.stack((row(bx, z, z, z, z), row(z, by, z, z, z), row(by, bx, z, z, z),
@@ -241,7 +241,7 @@ def element_frequencies(block, xe):
             for j, x in enumerate(r):
                 T[:, o + i, o + j] = x
     T[:, 6, 6], T[:, 6, 7], T[:, 7, 6], T[:, 7, 7] = c, s, -s, c
-    C = _section_matrix(sec, 'section' if getattr(block, 'shear_factor', None) == 'section' else float(block.kshear))
+    C = _section_matrix(sec, 'section' if getattr(block, 'shear_factor', None) == 'section' else float(block.kshear), block.offset)
     e, V = np.linalg.eigh(C)
     root = torch.as_tensor((V * np.sqrt(np.clip(e, 0., None))) @ V.T, dtype=xe.dtype, device=xe.device)
     em, Vm = np.linalg.eigh(C[:3, :3])

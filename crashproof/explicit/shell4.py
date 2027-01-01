@@ -364,7 +364,7 @@ def _accepts(fn, name):
         return False
 
 
-def section_points(material, N, rule='trapezoid'):
+def section_points(material, N, rule='trapezoid', offset=0.):
     r"""Points through the thickness of a shell with ``material``
 
     Parameters
@@ -376,16 +376,105 @@ def section_points(material, N, rule='trapezoid'):
         Number of points of :func:`thickness_rule`, used when the material has no ``zeta``.
     rule : {'trapezoid', 'simpson'}
         Rule of :func:`thickness_rule` (not used for a layered section).
+    offset : float
+        Distance from the mid-surface to the surface of the nodes along the normal, as a fraction of the thickness. Default 0.
 
     Returns
     -------
     zeta, wN, wM : (N,) ndarrays
-        Positions and weights, the meaning of :func:`thickness_rule`.
+        Positions and weights, the meaning of :func:`thickness_rule`; with an offset measured from the surface of the nodes.
+
+    Notes
+    -----
+    With the offset `o` the point at `\zeta` from the mid-surface is at `\zeta - o` from the nodes: `w^N` stays, and the moment about the
+    surface of the nodes `\int \sigma (\zeta - o)\, d\zeta` gives `w^M - o\,w^N`, for every rule.
     """
     if hasattr(material, 'zeta'):
-        return (np.asarray(material.zeta, float), np.asarray(material.wN, float),
-                np.asarray(material.wM, float))
-    return thickness_rule(N, rule)
+        z, wN, wM = (np.asarray(getattr(material, k), float) for k in ('zeta', 'wN', 'wM'))
+    else:
+        z, wN, wM = thickness_rule(N, rule)
+    return (z - offset, wN, wM - offset * wN) if offset else (z, wN, wM)
+
+
+def check_offset(offset, material):
+    r"""The argument ``offset`` of a shell block
+
+    Parameters
+    ----------
+    offset : float
+        Distance from the mid-surface to the surface of the nodes along the normal, as a fraction of the thickness.
+    material : object
+        Material or layered section of the block.
+
+    Returns
+    -------
+    float
+        The offset.
+
+    Raises
+    ------
+    ValueError
+        An offset outside of -0.5 to 0.5: the rotary inertia of Abaqus/Explicit is not known there (:func:`offset_gyration2`).
+    NotImplementedError
+        With a material whose strain rate is that of the element (``vp = 2``): its bending part is that of the mid-surface.
+    """
+    o = float(offset)
+    if not abs(o) <= 0.5:
+        raise ValueError('offset must be a fraction of the thickness from -0.5 to 0.5, not %g' % o)
+    if o:
+        todo = [p.material for p in material.plies] if hasattr(material, 'plies') else [material]
+        for m in todo:
+            m = getattr(m, 'material', m)                       # within a failure model
+            h = getattr(m, 'h', None)
+            if getattr(h, 'vp', 1) == 2 and (getattr(h, 'c', 0.) != 0. or np.size(getattr(h, 'rates', None) or 0.) > 1):
+                raise NotImplementedError('a shell with an offset and a material with the strain rate of the element (vp = 2)')
+    return o
+
+
+def offset_gyration2(offset, t, L):
+    r"""Rotary inertia that an offset adds to a node of a shell, over the mass of the node, as Abaqus/Explicit has it
+
+    Parameters
+    ----------
+    offset : float
+        Offset `o` as a fraction of the thickness, -0.5 to 0.5.
+    t : (ne,) tensor
+        Thickness `h`, unit of length.
+    L : (ne,) tensor
+        Length of the element in the scaling of the rotary inertia: `2|\boldsymbol g_1\times\boldsymbol g_2| / \max(|\boldsymbol g_1|,
+        |\boldsymbol g_2|)` of a quadrilateral, the shortest side of a triangle (:func:`~crashproof.explicit.shell_viscosity.viscous_lengths`).
+
+    Returns
+    -------
+    (ne,) tensor
+        The addition, unit of length squared; 0 without an offset.
+
+    Notes
+    -----
+    Abaqus/Explicit keeps the mass and its centre on the surface of the nodes: there is no coupling between translation and rotation. Its manual
+    says that the rotary inertia is scaled with the square of the offset, for stability, and that this can be an error for large
+    offsets (Elements Guide 2021, *Defining the initial geometry of conventional shell elements*). It gives no equation. Measured on the kinetic
+    energy of single elements (S4R, S4, S3R, ``verif/crash/shell_offset``), with `h_o = h\,(1 + |o|)`:
+
+    .. math::
+        \frac{I}{m} = \frac{A}{12} + \frac{h_o^2}{12} R(h_o) + k\,R(h_o)^2\,(o h)^2, \qquad
+        R(h) = \left[16 + \left(\frac{3 L^2}{4 h^2}\right)^4\right]^{1/4} .
+
+    `k = 3/4` for `h \le L/4`, where the equation meets Abaqus to 1e-5. In thicker elements `k` changes to 3 without a simple law; here it is
+    linear up to `h = L/3` (the difference from Abaqus is at most 25 % at the offset 0.5, more for small ones near `h = 0.44 L`).
+    The addition is this value less the one for `o = 0`.
+
+    **It is large**: for `h \ll L` about `0.083\,L^4/h^2` at the offset 0.5, a radius of gyration of `3.6\,L` for `h = 0.08\,L`. The true one is
+    `|o| h`. Waves shorter than some ten times this radius are slowed down, in Abaqus and here; the remedy is a shell with its
+    nodes on the mid-surface.
+    """
+    if not offset:
+        return torch.zeros_like(t)
+    o = abs(float(offset))
+    R = lambda h: (16. + (0.75 * L * L / (h * h)) ** 4) ** 0.25
+    ho = t * (1. + o)
+    k = 0.75 + 2.25 * ((t / L - 0.25) * 12.).clamp(0., 1.)
+    return ho * ho / 12. * R(ho) - t * t / 12. * R(t) + k * (R(ho) * o * t) ** 2
 
 
 # ---------------------------------------------------------------------------------------------
@@ -827,7 +916,7 @@ class Shell4:
     def __init__(self, conn, t, material, N=5, ishell=1, hm=0.01, hf=0.01, hr=0.01,
                  shear_factor=5. / 6., ithick=False, frame='bisector', rotation_correction='full',
                  hg_energy='trapezoid', wave_speed=None, drilling=0., drill_geometry=None,
-                 thickness_rule='trapezoid', hg_visc_energy='end'):
+                 thickness_rule='trapezoid', hg_visc_energy='end', offset=0.):
         self.conn = np.asarray(conn, dtype=np.int64)
         self.ne = len(self.conn)
         self.t0 = np.broadcast_to(np.asarray(t, float), (self.ne,)).copy()
@@ -835,6 +924,7 @@ class Shell4:
         # a layered section fixes the points through the thickness
         self.N = int(material.N) if hasattr(material, 'zeta') else int(N)
         self.thickness_rule = _check_rule(thickness_rule, material, self.N)
+        self.offset = check_offset(offset, material)
         if ishell not in (1, 4):
             raise ValueError('ishell must be 1 or 4')
         self.ishell = ishell
@@ -882,6 +972,8 @@ class Shell4:
     #: linear bulk viscosity (:mod:`crashproof.explicit.shell_viscosity`): coefficient, points of an element that have it
     b_lin = 0.
     bv_section = 1
+    #: surface of the nodes above the mid-surface, fraction of the thickness (:func:`section_points`, :func:`offset_gyration2`)
+    offset = 0.
     #: bound of the time step: 'standard' or 'element' (:mod:`crashproof.explicit.step_bound`)
     dt_bound = 'standard'
     #: geometry of the drilling stiffness: ``'initial'`` area and thickness (default, constant
@@ -901,7 +993,7 @@ class Shell4:
         ne, N = self.ne, self.N
         self.c = torch.as_tensor(self.conn, device=dev)
         self.tri = self.c[:, 2] == self.c[:, 3]
-        z, wN, wM = section_points(self.material, N, getattr(self, 'thickness_rule', 'trapezoid'))
+        z, wN, wM = section_points(self.material, N, getattr(self, 'thickness_rule', 'trapezoid'), self.offset)
         if not np.any(np.asarray(wM) != 0.):
             warnings.warn(
                 '%s: the section has no bending stiffness (all points on the mid-surface, e.g. '
@@ -1044,12 +1136,19 @@ class Shell4:
         """
         t = self.thk
         me = self.material.rho * t * self.A0 * scale / 4.
-        Ie = me * (self.A0 / 9. + t * t / 12.)
+        Ie = me * self._with_offset(self.A0 / 9. + t * t / 12.)
         m = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         Ir = torch.zeros_like(m)
         index_add(m, self.c.flatten(), me[:, None].expand(-1, 4).flatten())
         index_add(Ir, self.c.flatten(), Ie[:, None].expand(-1, 4).flatten())
         return m, Ir
+
+    def _with_offset(self, r2):
+        r"""Rotary inertia over mass ``r2`` of the nodes, with the part of the offset (:func:`offset_gyration2`)"""
+        if not self.offset:
+            return r2
+        _, _, _, xl, yl = self.geometry(self.X0[self.c])[:5]
+        return r2 + offset_gyration2(self.offset, self.thk, shell_viscosity.viscous_lengths(xl, yl, self.A0)[1])
 
     def char_length(self, xe=None):
         r"""Characteristic length `L_c` of each element (initial geometry by default); see the
@@ -1145,6 +1244,8 @@ class Shell4:
         self._dt_del = self.dt_delete_threshold()
         self._dt_rel = float(self.dt_delete_ratio) if self.dt_delete_per_element else 0.
         self._dte0 = self.stable_dt().clone() if self._dt_rel > 0 else None
+        if self.dt_damaged and self.offset:
+            raise NotImplementedError('%s: dt_damaged with an offset' % type(self).__name__)
         if self.dt_damaged and not _dmg_section_ok(self.material):
             raise ValueError('%s: dt_damaged needs a layered section of PlyDamage / OrthotropicPlaneStress plies'
                              % type(self).__name__)
