@@ -33,7 +33,7 @@ PAGE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HERE))), 'do
 OTHER = {
     'solver, batch and decomposition themselves': (
         'CrashModel CrashSolver BatchModel BatchSolver DesignView MemberContact JoinedContact Decomposition InterfaceSum SharedNodes NodalDt '
-        'DistributedSolver DividedContacts SharedAMS NodalPressureSum GlobalState Monitors StepGraph CompiledStep LazyEnergies DeviceLoads DeviceMonitors '
+        'DistributedSolver DividedContacts SharedAMS NodalPressureSum GlobalState Monitors StepGraph HostReads CompiledStep LazyEnergies DeviceLoads DeviceMonitors '
         'AmplitudeTable FixedSum Derived NodeBounds RigidGroup RBE2Group RBE3Group CouplingCompliance CompiledContact KinematicNodes NodalTimeStep GlobalStep '
         'ShortIncrement JointSum Motion NotFiniteError BorderPoints AtPoints OffsetSurface DeletionWatch'),
     'reader': 'AbaqusWarning AbaqusInfo RadiossInfo SmoothStepAmplitude',
