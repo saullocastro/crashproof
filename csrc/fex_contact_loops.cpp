@@ -29,6 +29,12 @@ void loop_secondary(const T25Params& P, const PassArrays& A, const NodeArrays& N
     else secondary<false>(P, A, N, dt, alpha, dtK);
 }
 // t25_gather for all model nodes.
+void loop_announce(const T25Params& P, const PassArrays& A, const NodeArrays& N, double dt, double alpha, double dtK, bool keep) {
+#pragma omp parallel for schedule(dynamic, 64)
+    for (int i = 0; i < A.nsec; i++)
+        if (keep) t25_announce<true>(P, A, N, i, dt, alpha, dtK);
+        else t25_announce<false>(P, A, N, i, dt, alpha, dtK);
+}
 void loop_gather(const GatherArrays& G, const PassArrays* ps, const NodeArrays& N) {
 #pragma omp parallel for schedule(static)
     for (int n = 0; n < G.nn; n++) t25_gather(G, ps, N, n);

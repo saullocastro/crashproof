@@ -662,6 +662,20 @@ class CompiledContact:
             # the shared stiffnesses are written only for entities in contact, which do not sleep: no reason to wake the others
             q.unchanged(self._history(solver))
 
+    #: the loops of this increment (cpu_loops), for :meth:`_announce`
+    _running = ''
+
+    def _announce(self, solver, dt):
+        if getattr(self, '_kz', None) is None or (getattr(self, 'cohesive_links', None) and not self._LINKS):
+            return super()._announce(solver, dt)
+        a = [t.contiguous() for t in (solver.X0, solver.u, solver.v, contact_masses(solver))] + [float(dt), float(self._alpha(dt)), nominal_increment(solver)]
+        if self.dev.type == 'cpu':
+            near = self._running == 'near'
+            a += [self._motion.step if near else 0., near]
+        else:
+            self._gather_lists()
+        self._kz.announce(*a)
+
     def _increment_near(self, solver, dt):
         r"""Pair forces, nodal sums, energies and assembly in one call for the pairs that can touch (CPU, ``csrc/fex_contact_near.h``)"""
         S = self._kz.increment(solver.X0.contiguous(), solver.u.contiguous(), solver.v.contiguous(), kept_masses(solver), self.stifn, self.u_prev, self.f_prev,
@@ -771,8 +785,8 @@ class CompiledContact:
             self._deletions_done()
         if self._need_rebuild(solver):
             self._rebuild(solver, dt)
+        loops = self._running = cpu_loops(self, solver)
         self._follow_increment(solver, dt)
-        loops = cpu_loops(self, solver)
         if loops == 'near':
             self._increment_near(solver, dt)
         else:
@@ -911,12 +925,18 @@ class CompiledContact:
         if self.istf != 8:
             return
         if not on_device(self, solver):
+            self._running = ''
             return self._follow_increment(solver, float(dt))
         q = self._penalty
         q.start_dev(solver, self.passes)
         edges = [getattr(c, 'contact', c) for c in solver.model.contacts if getattr(c, 'partner', None) and c.partner == self.name]
         for c in edges:
             c._shared = True
+        if q.at_touch:
+            self._gather_lists()
+            self._kz.announce_dev(*(t.contiguous() for t in (solver.X0, solver.u, solver.v, contact_masses(solver))), torch.stack([dt, self._alpha_t(dt), solver._dt_dev()]))
+            for c in edges:
+                c._announce_dev(solver, dt)
         q.follow_dev(solver, self.passes, dt, [(c, c.pairs_dev(solver)) for c in edges])
 
     def graph_objects(self):

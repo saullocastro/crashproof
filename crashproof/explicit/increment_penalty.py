@@ -477,7 +477,7 @@ class IncrementPenalty:
         none = self.seen[:0]
         P = [[p.sec, p.main, p.hseg, none if p.host is None else p.host, none if p.host is None else p.hw, p.pold, p.kold, p.last] for p in passes]
         E = [[p.sec, p.main, *p.cand, p.count, p.state] for p in (c.passes[0] for c in edges) if len(p.cand[0])]
-        N = [solver.v.contiguous(), self.mass, self.w2, self.slip if passes else solver.v.contiguous()]
+        N = [solver.v.contiguous(), self.mass, self.w2, none if self.at_touch else self.slip if passes else solver.v.contiguous()]
         q.x.start(P, E, N, self.seen, fresh, self.dt, q.load)
         load = q.load if total is None else total(q.load)
         q.x.finish(P, E, N, float(dt), load)

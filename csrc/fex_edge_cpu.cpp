@@ -7,12 +7,19 @@
 
 namespace fexe {
 void run_edges(const Arrays& A, double dt);
+void announce_edges(const Arrays& A, double* S, double dt);
 }
 
 struct Near {
     fexe::EdgeNear Z;
     int looked = 0;                 // pairs looked at in the last increment
-    void reset() { Z.all = true; }
+    void reset() { Z.all = true; Z.listed = false; }
+    // before the sharing of the stiffnesses; step of the same increment then takes the lists from here
+    void announce(std::vector<torch::Tensor> D, std::vector<torch::Tensor> I, std::vector<double> par, double dt, double path) {
+        fexe::Arrays A = fexe::arrays(D, I, par);
+        TORCH_CHECK(Z.all || (int)Z.wake.size() == A.m, "fex_edge: reset() after new pairs");
+        fexe::announce_edges_near(A, D[7].data_ptr<double>(), dt, path, Z);
+    }
     std::vector<double> step(std::vector<torch::Tensor> D, std::vector<torch::Tensor> I, std::vector<double> par, double dt, double path,
                              torch::Tensor u_prev, torch::Tensor fcont) {
         fexe::Arrays A = fexe::arrays(D, I, par);
@@ -57,6 +64,10 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("step", [](std::vector<torch::Tensor> D, std::vector<torch::Tensor> I, std::vector<double> par, double dt) {
         fexe::run_edges(fexe::arrays(D, I, par), dt);
     });
+    // before the sharing of the stiffnesses: the pairs that begin go to the state (e_announce)
+    m.def("announce", [](std::vector<torch::Tensor> D, std::vector<torch::Tensor> I, std::vector<double> par, double dt) {
+        fexe::announce_edges(fexe::arrays(D, I, par), D[7].data_ptr<double>(), dt);
+    });
     // the increment dtv (1,) and the number of pairs count (1,) in tensors, as fex_edge_cuda: the lists may hold more rows
     m.def("step_dev", [](std::vector<torch::Tensor> D, std::vector<torch::Tensor> I, std::vector<double> par, torch::Tensor dtv, torch::Tensor count) {
         fexe::Arrays A = fexe::arrays(D, I, par);
@@ -69,5 +80,6 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def(pybind11::init<>())
         .def("reset", &Near::reset)
         .def("step", &Near::step)
+        .def("announce", &Near::announce)
         .def_readonly("looked", &Near::looked);
 }
