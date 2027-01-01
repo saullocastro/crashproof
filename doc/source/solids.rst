@@ -55,6 +55,10 @@ move as prescribed. All of the following is observed:
 - ``ENHANCED``: the elastic stiffness of the assumed strain element in the natural axes of the element, as ``'physical'``, but softer for the trilinear patterns.
 - During plastic flow the increments of the stiffness are multiplied by a factor that follows the flow with a delay of some increments: down to 0.1 for the first two, to the hardening slope over Young's modulus, at least 0.02, for ``ENHANCED``.
 - The work of each of the twelve forces never becomes negative: a force that would give back more than it took is reset. Without this rule coarse meshes gain energy and fail.
+  It acts in elastic elements as well: a cantilever with one ``ENHANCED`` brick through its depth is 9 % stiffer than beam theory, in Abaqus and here.
+
+**Increments.** ``RELAX STIFFNESS`` relaxes with the number of the increments, not with the time. Two runs of one deck with increments of different length differ: a folding strip with two bricks over the thickness
+took 11 % less energy with 2.4 times as many increments. This is a property of the control of Abaqus; ``ENHANCED`` and ``STIFFNESS`` do not have it.
 
 .. code-block:: python
 

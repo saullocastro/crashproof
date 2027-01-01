@@ -500,7 +500,10 @@ inline void tet_batch(const PtParams& P, const PtArrays& S, int e, int nl, doubl
                 if (M.type == 1) {
                     vgetn<2>(sv, P.nsv * NG, nl, s);
                     ep = s[0];
-                    for (int l = 0; l < FEX_VL; l++) H[l] = hard_slope(M, S.tab, sv + (long)P.nsv * NG * (l < nl ? l : nl - 1));
+                    if (MAT == 1) {
+                        V y;
+                        flow_v(M, S.tab, ep, M.htype ? s[1] : M.c == 0. ? V{} + 1. : 1. + M.c * vlog(vmax(s[1], V{} + M.eps_dot0) / M.eps_dot0), y, H);
+                    } else for (int l = 0; l < FEX_VL; l++) H[l] = hard_slope(M, S.tab, sv + (long)P.nsv * NG * (l < nl ? l : nl - 1));
                 }
                 sn7[6] = hh_hard<V>(M.E, M.G, H, ep, hh_modulus<V>(M.G, de[g], so[g], sn[g]), st[6], M.type == 1 && M.htype == 1);
             }

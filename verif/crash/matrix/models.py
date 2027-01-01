@@ -37,6 +37,7 @@ from crashproof.explicit import tabulated as tb  # noqa: E402
 from crashproof.explicit.ams import AMS  # noqa: E402
 from crashproof.explicit.beam import Beam  # noqa: E402
 from crashproof.explicit.beam_sections import abaqus_section  # noqa: E402
+from crashproof.explicit.c3d10m import C3D10M, add_internal_nodes  # noqa: E402
 from crashproof.explicit.cohesive import BilinearTractionSeparation, Cohesive8  # noqa: E402
 from crashproof.explicit.cohesive_contact import CohesiveContact  # noqa: E402
 from crashproof.explicit.contact import Surface, Type7, Type25  # noqa: E402
@@ -143,9 +144,12 @@ SOLID_MATERIALS = {
     'ductile': _duct,
     'jcfail': lambda: fl.FailureMaterial(_solid(), [fl.JohnsonCookFailure(0.02, ifail_so=1)]),
 }
+#: options of the bricks of Abaqus decks
+ABAQUS = dict(stress_update='jaumann', bulk_viscosity=(.06, 1.2), bv_form='abaqus')
 #: elements of the block C
 SOLIDS = {
     'hex': ('hex', Hex8R, {}), 'hex-physical': ('hex', Hex8R, dict(hourglass='physical')),
+    'hex-abaqus': ('hex', Hex8R, dict(ABAQUS, hourglass='abaqus')), 'hex-enhanced': ('hex', Hex8R, dict(ABAQUS, hourglass='enhanced')), 'c3d10m': ('tet10', C3D10M, {}),
     'hex-axes': ('hex', fo.Hex8RAxes, {}), 'tshell': ('hex', TShell8, dict(N=3, length='fb')), 'tet4': ('tet4', Tet4, {}),
     'tet4-nodal': ('tet4', Tet4, dict(pressure='nodal')), 'tet10': ('tet10', Tet10M, {}), 'penta6': ('penta6', Penta6, {}),
     'cohesive8': ('hex', Hex8R, {}),
@@ -245,7 +249,10 @@ def _base(s, r):
         s.v[n, 1] = 8e3 * s.X[n, 2]                            # shears the block: up to 4e4 at its top
         mat = SOLID_MATERIALS[r.get('smat') or 'elastic']
         s.C = cls(idx[c], mat(), **kw)
-        s.c = np.unique(idx)
+        if cls is C3D10M:
+            more, parents = add_internal_nodes([s.C], s.X)
+            s.nodes(more[len(s.X):], False, s.v[parents].mean(1))
+        s.c = np.unique(s.C.conn)
         s.blocks.append(s.C)
         s.cfree = np.setdiff1d(s.c, edge)
         if r['solid'] == 'cohesive8':

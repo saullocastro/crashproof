@@ -17,6 +17,7 @@ import time
 import numpy as np
 import torch
 
+from crashproof.explicit.c3d10m import C3D10M, add_internal_nodes
 from crashproof.explicit.ductile import DamageEvolution, DuctileDamage, DuctileInitiation
 from crashproof.explicit.failure import FailureMaterial, JohnsonCookFailure
 from crashproof.explicit.foam import CurveTable, Hex8RAxes, Honeycomb, TabulatedFoam
@@ -44,17 +45,21 @@ FOAM = lambda ng=1: TabulatedFoam(1e-7, 1., 0., CurveTable([0., .1, .5, .9], [0.
 HONEY = lambda ng=1: Honeycomb(1e-7, (1.,) * 3, (.5,) * 3, [CurveTable([-1., 0., .5, 1.], [.1, .1, .2, 1.])] * 6)
 HYPER = lambda ng=1: neo_hooke(.5, .2, 1.1e-6)
 VISCO = lambda ng=1: Viscoelastic(neo_hooke(.5, .2, 1.1e-6), [.3], [0.], [.1])
-ABQ = dict(stress_update='jaumann', bulk_viscosity=(.06, 1.2), bv_form='abaqus', hourglass='physical')
+ABQ = dict(stress_update='jaumann', bulk_viscosity=(.06, 1.2), bv_form='abaqus', hourglass='abaqus')
+ENH, PHYS = dict(ABQ, hourglass='enhanced'), dict(ABQ, hourglass='physical')          # physical: the control of the decks until January 2027
 
 CASES = {
     'C3D8R elastic': (Hex8R, ELASTIC, ABQ), 'C3D8R JC': (Hex8R, JC, ABQ), 'C3D8R JC rate': (Hex8R, JCR, ABQ), 'C3D8R tabulated': (Hex8R, TAB, ABQ),
     'C3D8R tabulated rates': (Hex8R, TABR, ABQ), 'C3D8R JC failure': (Hex8R, FAIL, ABQ), 'C3D8R ductile damage': (Hex8R, DUCT, ABQ),
+    'C3D8R ENHANCED elastic': (Hex8R, ELASTIC, ENH), 'C3D8R ENHANCED JC': (Hex8R, JC, ENH), 'C3D8R ENHANCED tabulated': (Hex8R, TAB, ENH),
+    'C3D8R physical elastic': (Hex8R, ELASTIC, PHYS), 'C3D8R physical JC': (Hex8R, JC, PHYS), 'C3D8R physical tabulated': (Hex8R, TAB, PHYS),
     'C3D8R neo-Hooke': (Hex8R, HYPER, ABQ), 'C3D8R viscoelastic': (Hex8R, VISCO, ABQ),
     'Isolid24 elastic': (24, ELASTIC, {}), 'Isolid24 JC': (24, JC, {}), 'Isolid24 tabulated': (24, TAB, {}), 'Isolid24 JC failure': (24, FAIL, {}),
     'Isolid24 foam': (24, FOAM, {}), 'Isolid1 honeycomb': (1, HONEY, dict(iframe=2)), 'Isolid1 elastic': (1, ELASTIC, {}), 'Isolid1 JC': (1, JC, {}),
     'C3D4 elastic': (Tet4, ELASTIC, {}), 'C3D4 JC': (Tet4, JC, {}), 'C3D4 tabulated': (Tet4, TAB, {}), 'C3D4 JC failure': (Tet4, FAIL, {}),
     'C3D4 nodal JC': (Tet4, JC, dict(pressure='nodal')), 'C3D4 foam': (Tet4, FOAM, {}),
-    'C3D10M elastic': (Tet10M, ELASTIC, {}), 'C3D10M JC': (Tet10M, JC, {}), 'C3D10M tabulated': (Tet10M, TAB, {}), 'C3D10M JC failure': (Tet10M, FAIL, {}),
+    'C3D10M elastic': (C3D10M, ELASTIC, {}), 'C3D10M JC': (C3D10M, JC, {}), 'C3D10M tabulated': (C3D10M, TAB, {}), 'C3D10M JC failure': (C3D10M, FAIL, {}),
+    'Tet10M elastic': (Tet10M, ELASTIC, {}), 'Tet10M JC': (Tet10M, JC, {}), 'Tet10M tabulated': (Tet10M, TAB, {}), 'Tet10M JC failure': (Tet10M, FAIL, {}),
     'Penta6 elastic': (Penta6, ELASTIC, {}), 'Penta6 JC': (Penta6, JC, {}), 'Penta6 tabulated': (Penta6, TAB, {}),
     'TShell8 elastic': (TShell8, ELASTIC, dict(N=3)), 'TShell8 JC': (TShell8, JC, dict(N=3)), 'TShell8 tabulated': (TShell8, TAB, dict(N=3)),
 }
@@ -71,10 +76,10 @@ def bricks(n, h=5.):
 def model(case, n, rate=3.):
     r"""The stretched block of ``case`` with ``n`` cells per side, compiled"""
     cls, mat, opt = CASES[case]
-    if cls in (Tet4, Tet10M, Penta6):
-        n = {Tet4: n / 1.82, Tet10M: n / 3.3, Penta6: n / 1.26}[cls]                 # about as many elements as bricks (fewer for ten nodes)
+    if cls in (Tet4, Tet10M, C3D10M, Penta6):
+        n = {Tet4: n / 1.82, Tet10M: n / 3.3, C3D10M: n / 3.3, Penta6: n / 1.26}[cls]                 # about as many elements as bricks (fewer for ten nodes)
         n = max(2, round(n))
-        X, conn = box_mesh(n, n, n, (5. * n,) * 3, kind={Tet4: 'tet4', Tet10M: 'tet10', Penta6: 'penta6'}[cls])
+        X, conn = box_mesh(n, n, n, (5. * n,) * 3, kind={Tet4: 'tet4', Tet10M: 'tet10', C3D10M: 'tet10', Penta6: 'penta6'}[cls])
     else:
         X, conn = bricks(n)
     m = mat(getattr(cls, 'ng', opt.get('N', 1)))
@@ -82,6 +87,8 @@ def model(case, n, rate=3.):
         b = (Hex8RAxes if type(m) is Honeycomb else Hex8R).radioss(conn, m, isolid=cls, **opt)
     else:
         b = cls(conn, m, **opt)
+        if cls is C3D10M:
+            X, _ = add_internal_nodes([b], X)
     V = (X - X.mean(0)) * np.array([rate, -.5 * rate, -.5 * rate])
     ends = [np.flatnonzero(np.abs(X[:, 0] - x) < 1e-6) for x in (X[:, 0].min(), X[:, 0].max())]
     M = CrashModel(X0=X, blocks=[b], v0=V, T=1e9, prescribed=[Prescribed(i, (0,), 'velocity', float(V[i[0], 0])) for i in ends])

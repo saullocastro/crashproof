@@ -577,12 +577,15 @@ Solid, cohesive and line elements
     * -
       - single elements with prescribed motion, elastic and in flow, and folding
         strips (``verif/crash/solid_element``)
-      - @STRIPS@
+      - forces after large plastic strain 3e-4 to 1.4e-3 (Abaqus C3D8R); internal energy
+        of folding strips, Johnson-Cook: four elements over the thickness 3e-3, two
+        -2 to +1 %, one -12 to +3 % (``RELAX STIFFNESS`` with the increments of
+        Abaqus; with its own, longer ones +11 and +30 %)
     * -
       - crushed thick-walled tube of bricks, 60 %, self-contact
         (``verif/crash/global_step/crush.py``)
-      - internal energy @TUBEPC@ (Abaqus C3D8R; before the controls of Abaqus -9.2 %);
-        half scale @HALFPC@ (-22 %); two runs of Abaqus with nodes moved
+      - internal energy +0.35 % (Abaqus C3D8R; before the controls of Abaqus -9.2 %);
+        half scale +2.1 % (-22 %); two runs of Abaqus with nodes moved
         by 0.01 mm differ by 0.4 %
     * - :class:`~crashproof.explicit.c3d10m.C3D10M`
       - single elements with prescribed motion, straight and curved, elastic and in flow

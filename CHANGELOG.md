@@ -9,10 +9,10 @@ take the section "Unreleased".
 ### Notes for users of earlier versions of `main`
 
 - **C3D8R of Abaqus decks has the hourglass controls of Abaqus/Explicit 2021** (`RELAX STIFFNESS`, the default, `STIFFNESS` and `ENHANCED`; `crashproof.explicit.c3d8r_hourglass`). They follow the plastic flow and give no energy back that they did not take.
-  **Results of all Abaqus decks with C3D8R change**: the internal energy of a crushed thick tube is @TUBE@ J, in Abaqus 19069, before 17322. `Hex8R` has the values `hourglass='abaqus'`, `'abaqus_stiffness'` and `'enhanced'`; Radioss decks and models made by hand keep
+  **Results of all Abaqus decks with C3D8R change**: the internal energy of a crushed thick tube is 19136 J, in Abaqus 19069, before 17322. `Hex8R` has the values `hourglass='abaqus'`, `'abaqus_stiffness'` and `'enhanced'`; Radioss decks and models made by hand keep
   every bit. The CUDA kernel `solid_cuda` has to be built anew.
 - **C3D10M of Abaqus decks is an element of its own, `crashproof.explicit.c3d10m.C3D10M`**: four quarters with one point each and a free internal node, as observed in Abaqus/Explicit 2021. It was the composite tetrahedron `Tet10M`, 27 to 54 % too stiff in folding walls.
-  **Results of all Abaqus decks with C3D10M change**: the internal energy of a crushed thick tube is @TET@ J, in Abaqus 12021, before 13365. The model has one more node per element, after those of the deck. `set_global_step` does not take the element.
+  **Results of all Abaqus decks with C3D10M change**: the internal energy of a crushed thick tube is 12039 J, in Abaqus 12021, before 13365. The model has one more node per element, after those of the deck. `set_global_step` does not take the element.
   `Tet10M` stays for Radioss decks and models made by hand and keeps every bit.
 - **`OFFSET` of `*SHELL SECTION` in Abaqus decks is read** (-0.5 to 0.5, `SPOS`, `SNEG`; S4, S4R, S3R; homogeneous and `COMPOSITE`), with contact: `offset` of `Shell4`, `Shell4FI` and `Shell3`, `crashproof.explicit.offset_surface`.
   It was an error. Ran with `strict=False` the nodes were taken as the mid-surface: **results of such runs change**; all other models keep every bit.
