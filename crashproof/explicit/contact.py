@@ -1560,10 +1560,38 @@ class _Interface:
             return
         self._penalty.update(solver, self.passes)
         edges = [c for c in solver.model.contacts if getattr(c, 'partner', None) and c.partner == getattr(self, 'name', None)]
+        if getattr(self, 'first_touch', 'alone') == 'shared':
+            for c in edges:
+                c._begin_early(solver, dt)
+            self._announce(solver, dt)
+            for c in edges:
+                c._announce(solver, dt)
         asleep = [c._state_kept(solver) for c in edges]
         self._penalty.share(self.passes, solver, dt, self._load_total, edges)
         for c, kept in zip(edges, asleep):
             c._state_shared(solver, kept)
+
+    def _announce(self, solver, dt):
+        r"""Write the pairs that begin in this increment to the history (``pold``, ``kold``, ``hseg``, ``last``), with the stiffness of a pair alone and ``kimp`` = -1, so that
+        the sharing counts them; :meth:`_pass_forces` takes their stiffness and evaluates them as new ones (``first_touch='shared'``)"""
+        x, names = solver.X0 + solver.u, ('p0', 'ft', 'side', 'hseg', 'pold', 'kold', 'pshift', 'kimp', 'last')
+        sums = ('eelastic', 'edamp', 'efric', 'wfric', 'npairs', 'dt_contact', 'fn_sum', 'ft_sum', 'stifn', 'audit')
+        keep = {k: getattr(self, k) for k in sums}
+        self.stifn, self.audit = self.stifn.clone(), None
+        for p in self.passes:
+            old = {k: getattr(p, k) for k in names}
+            for k, q in old.items():
+                setattr(p, k, q.clone())
+            self._pass_forces(p, self._narrow(p, x, *p.cand), solver, dt)
+            i = torch.nonzero((p.pold > 0) & (old['pold'] <= 0)).reshape(-1)
+            new = {k: getattr(p, k)[i] for k in ('hseg', 'pold', 'kold', 'last')}
+            for k, q in old.items():
+                setattr(p, k, q)
+            for k, q in new.items():
+                getattr(p, k)[i] = q
+            p.kimp[i] = -1.
+        for k, q in keep.items():
+            setattr(self, k, q)
 
     def _pair_stiffness(self, p, ip, jm):
         r"""Stiffness `K` of the pairs ``ip``, ``jm`` at a small penetration"""
@@ -2357,7 +2385,7 @@ class Type25(_Interface):
                  igap=1, gap_scale=1., gap_max_s=0., gap_max_m=0., igap0=1000, iedge=1000,
                  edge_angle=135., fric=0., ifric=0, C=(), ifiltr=0, xfreq=0., inacti=1000,
                  vis_s=None, penetration_jump=True, ishape=1, tstart=0., tstop=0., rebuild_every=20,
-                 margin=None, name='TYPE25', idel=0, one_sided=False, crossing='normal', exclusion='surface', node_erosion=True, border='node', node_thickness='max'):
+                 margin=None, name='TYPE25', idel=0, one_sided=False, crossing='normal', exclusion='surface', node_erosion=True, border='node', node_thickness='max', first_touch='alone', viscous_penalty=False):
         self._common(fric, ifric, C, ifiltr, xfreq, 0.05 if vis_s is None else vis_s, stfac, istf,
                      stmin, stmax, rebuild_every, margin, tstart, tstop, name, idel)
         self.node_erosion = bool(node_erosion)
@@ -2386,7 +2414,12 @@ class Type25(_Interface):
         if crossing not in ('normal', 'passage'):
             raise ValueError("crossing = %r ('normal' or 'passage')" % (crossing,))
         self.crossing = crossing
-        self._penalty = IncrementPenalty(2.)
+        if first_touch not in ('alone', 'shared'):
+            raise ValueError("first_touch = %r ('alone' or 'shared')" % (first_touch,))
+        if (first_touch == 'shared' or viscous_penalty) and self.istf != 8:
+            raise ValueError("first_touch = 'shared' and viscous_penalty need istf = 8")
+        self.first_touch, self.viscous_penalty = first_touch, bool(viscous_penalty)
+        self._penalty = IncrementPenalty(2., self.viscous_penalty, first_touch == 'shared')
         if self.istf == 8 and (self.iedge or not self.jump_shift):
             raise NotImplementedError("istf = 8 needs penetration_jump = 'shift' and no iedge")
         if exclusion not in ('surface', 'pair'):
@@ -2405,6 +2438,9 @@ class Type25(_Interface):
     border = 'node'
     #: thickness of a node between facets of several thicknesses
     node_thickness = 'max'
+
+    #: stiffness with which a pair begins (``istf=8``)
+    first_touch = 'alone'
 
     #: gaps of the self-contact exclusion
     exclusion = 'surface'
@@ -2826,6 +2862,13 @@ class Type25(_Interface):
 
     def _pass_forces(self, p, g, solver, dt):
         self._x = solver.X0 + solver.u
+        begin = None
+        if self.jump_shift and self.first_touch == 'shared':                 # announced pairs: new ones with a given stiffness (_announce)
+            new = p.kimp < 0
+            begin = torch.where(new, p.kold, torch.full_like(p.kold, -1.))
+            p.pold, p.kold = (torch.where(new, torch.zeros_like(q), q) for q in (p.pold, p.kold))
+            p.hseg = torch.where(new, torch.full_like(p.hseg, -1), p.hseg)
+            p.kimp = torch.where(new, torch.full_like(p.kimp, float('inf')), p.kimp)
         if self.crossing == 'passage' and p.kind == 'ns':
             g['slip'] = self._rel_velocity(solver, g) * dt
         pen, n, valid = self._penetration(p, g)
@@ -2864,6 +2907,8 @@ class Type25(_Interface):
         else:
             K = self._combine(p.km[jm], p.ks[isec], scale_ks=True)
         k = 0.5 * K
+        if begin is not None:
+            k = torch.where(begin[isec] >= 0, begin[isec], k)
         vrel = self._rel_velocity(solver, g)
         vn = (vrel * n).sum(-1)
         if self.diag_energy:

@@ -85,6 +85,8 @@ are added there as integers of `2^{-48}` (:func:`add_loads`), whose sum does not
 
 With a fixed increment of the user Abaqus has other numbers (0.55 in place of 0.38); they are not used.
 """
+import math
+
 import torch
 
 from .determinism import index_add
@@ -153,13 +155,27 @@ def _membrane(b, X):
     return (4. if c.shape[1] == 4 else 3. * TRIANGLE) / rho * torch.linalg.eigvalsh(L.T @ G @ L)[:, -1]
 
 
-def node_frequency(solver):
+def viscous_factor(b):
+    r"""Square of the frequency of a shell with the linear bulk viscosity ``b`` over that with 0.06, the value of the calibration: `(\sqrt{1 + 0.06^2} - 0.06)^2 / (\sqrt{1 + b^2} - b)^2`
+
+    Examples
+    --------
+    >>> [round(viscous_factor(b), 5) for b in (0., 0.06, 0.12)]
+    [0.88698, 1.0, 1.12693]
+    """
+    g = lambda q: (math.sqrt(1. + q * q) - q) ** 2
+    return g(0.06) / g(b)
+
+
+def node_frequency(solver, viscous=False):
     r"""Square of the highest frequency of the elements at each node
 
     Parameters
     ----------
     solver : CrashSolver
         After its setup; the undeformed geometry counts.
+    viscous : bool
+        Isotropic shells: times :func:`viscous_factor` of their ``b_lin``. Default False.
 
     Returns
     -------
@@ -179,6 +195,8 @@ def node_frequency(solver):
             q = torch.nan_to_num(4. / torch.as_tensor(b.stable_dt(), device=solver.dev, dtype=solver.dtype) ** 2, nan=0., posinf=0.).reshape(-1)
             if len(q) != len(c):
                 q = q.max().expand(len(c))
+        elif viscous and getattr(b, 'b_lin', 0.06) != 0.06:
+            q = q * viscous_factor(b.b_lin)
         c, q = c.reshape(-1), q.repeat_interleave(c.shape[1])
         w2.scatter_reduce_(0, c[c >= 0], q[c >= 0], 'amax')                  # -1: no node
     return w2
@@ -257,6 +275,10 @@ class IncrementPenalty:
     ----------
     factor : float
         2 for a contact whose pairs take half of the combined stiffness.
+    viscous : bool
+        The frequencies of shells follow their linear bulk viscosity (:func:`viscous_factor`). Default False.
+    at_touch : bool
+        New pairs are announced before :meth:`share` and begin with their shared stiffness (module Notes, "First increment of a pair"). Default False.
 
     Attributes
     ----------
@@ -264,8 +286,9 @@ class IncrementPenalty:
         :meth:`share` in compiled loops, on the CPU only. The compiled contacts set it. Default False: torch.
     """
 
-    def __init__(self, factor=1.):
+    def __init__(self, factor=1., viscous=False, at_touch=False):
         self.factor, self.dt = factor, 0.
+        self.viscous, self.at_touch = bool(viscous), bool(at_touch)
         self.w2 = self.cap = self.mass = torch.zeros(0, dtype=torch.float64)          # tensors from the beginning: a restart fills them
         self.seen, self.slip = torch.zeros(0, dtype=torch.float64), torch.zeros(0, 3, dtype=torch.float64)       # pairs in contact at the last sharing, displacement of the increment before
         self.compiled, self._loops, self._source = False, None, None
@@ -276,7 +299,7 @@ class IncrementPenalty:
         m = kept_masses(solver)
         self.dt = float(self.dt)                                # a tensor after increments of :meth:`follow_dev`
         if not len(self.w2):
-            self.w2 = node_frequency(solver)
+            self.w2 = node_frequency(solver, self.viscous)
         if self.dt and abs(dt - self.dt) <= TOL * self.dt and (self._source is not None and self._source.holds(m) or torch.equal(m, self.mass)):
             self._source = _Source(m)
             return False
@@ -340,7 +363,7 @@ class IncrementPenalty:
         k = torch.minimum(1. / _larger_side(a * load.clamp_min(1.)[nodes]), k1)
         c0 = (G * solver.v[places]).sum((1, 2)) * dt
         back = 0.
-        if nf and len(slip) == solver.nn:
+        if nf and len(slip) == solver.nn and not self.at_touch:
             back = torch.where(new, (k0 - k) * e * ((G * slip[places]).sum((1, 2)) - e), torch.zeros_like(k)).clamp_min(0.)
         k, e = _restiffen(k0, e, k, c0, back)
         at = 0
@@ -358,7 +381,7 @@ class IncrementPenalty:
         if not isinstance(self.dt, torch.Tensor):
             self.dt = torch.tensor(float(self.dt), **f64)
         if not len(self.w2):
-            self.w2 = node_frequency(solver)
+            self.w2 = node_frequency(solver, self.viscous)
         if len(self.mass) != solver.nn:
             self.mass, self.cap = torch.zeros(solver.nn, **f64), torch.zeros(solver.nn, **f64)
         n = sum(len(p.sec) for p in passes)
@@ -416,7 +439,7 @@ class IncrementPenalty:
             k = torch.minimum(1. / _larger_side(a * load.clamp_min(1.)[nodes]), k1)
             c0 = (G * solver.v[places]).sum((1, 2)) * dt
             back = 0.
-            if nf:
+            if nf and not self.at_touch:
                 back = torch.where(fresh, (k0 - k) * e * ((G * self.slip[places]).sum((1, 2)) - e), torch.zeros_like(k)).clamp_min(0.)
             k, e = _restiffen(k0, e, k, c0, back)
             at = 0
