@@ -265,7 +265,7 @@ def outside(found, links, taken, slots):
     """
     out = {}
     for key, (p, o, k, t) in found.items():
-        if key in slots or id(t) not in taken:
+        if key in slots or id(t) not in taken or k in getattr(o, 'graph_hidden', ()):      # the last: lists of the host
             continue
         out[key] = (p, o, k, t)
         while id(o) in links:
