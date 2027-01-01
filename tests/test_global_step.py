@@ -205,7 +205,7 @@ def test_crushed_block(case, fuse):
     assert E[1][0] == pytest.approx(E[0][0], rel=5e-3) and abs(E[1][1]) < 3e-3 * E[1][0]
 
 
-def impact(cls, every=None, tie=False, law='plastic'):
+def impact(cls, every=None, tie=False, law='plastic', lift=15.3):
     r"""A cube that falls on a larger fixed one, contact by penalty; or a skin of shells tied to the top of the fixed one between them"""
     from crashproof.explicit.contact import Surface, Type25
     from crashproof.explicit.plane_stress import ElasticPlaneStress
@@ -213,9 +213,8 @@ def impact(cls, every=None, tie=False, law='plastic'):
     from crashproof.explicit.tied import TiedType2
     X1, c1 = grid(Hex8R, 3)
     X2, c2 = grid(cls, 2, size=5.)
-    lift = 15.3
     X2 = X2 + (2.5, 2.5, lift)
-    top = lambda X, c, z, up: np.array([q for q in quads(c) if np.allclose(X[q, 2], z) and np.cross(X[q[1]] - X[q[0]], X[q[2]] - X[q[0]])[2] * up > 0.])
+    top = lambda X, c, z, up: np.array([q for q in quads(c) if np.allclose(X[q, 2], z, atol=1e-4) and np.cross(X[q[1]] - X[q[0]], X[q[2]] - X[q[0]])[2] * up > 0.])
     X, blocks, walls = np.vstack((X1, X2)), [], []
     mat = lambda: J2JohnsonCookSolid(70., .3, RHO, JohnsonCookHardening(.2, .3, .4)) if law == 'plastic' else ElasticSolid(70., .3, RHO)
     blocks = [Hex8R(c1, mat()), cls(c2 + len(X1), mat())]
@@ -265,6 +264,22 @@ def test_impact(case):
     a, b = out
     assert b[0] < .95 * a[0] and b[1] < max(2. * a[1], 5e-3) and b[4] > 1e-4
     assert b[2] == pytest.approx(a[2], abs=.4) and b[3] == pytest.approx(a[3], abs=.02)
+
+
+def test_touch_in_the_first_increment():
+    r"""Bodies that nearly touch at the start: no search has seen a pair yet, but the first increment is that of the elements with the contact (it gave 5 times the energy error)"""
+    err = []
+    for every in (None, 100):
+        s = CrashSolver(impact(Hex8R, every, law='elastic', lift=15.004))
+        e0 = float(.5 * (s.mass[:, None] * s.v ** 2).sum())
+        s.step()
+        s.step()
+        assert s.E['ALLCT'] > 0.
+        for _ in range(8):
+            s.step()
+        err.append(abs(energy(s) - e0) / e0)
+    print('energy error after the first touch: %.2e with element steps, %.2e' % tuple(err))
+    assert err[1] < 1.5 * err[0] + 1e-5
 
 
 def test_settings_and_refusals():

@@ -1,6 +1,7 @@
 r"""Condense the measurements of ``bench.py`` and write the tables of ``doc/source/performance_openradioss.rst``
 
     python page.py store OUT.jsonl [MORE.jsonl ...]       (medians, spreads and checks into openradioss.json)
+    python page.py update OUT.jsonl                       (new times of crashproof only, for the cases in the file, beside the stored ones of OpenRadioss)
     python page.py page                                   (tables of the page from openradioss.json)
 
 The tables stand between the comments ``.. table NAME`` and ``.. end NAME``. A test compares the page with the JSON file.
@@ -58,7 +59,21 @@ def condense(paths):
                                                        IE=x['IE'] / o['IE'] - 1, KE=x['KE'] / o['KE'] - 1,
                                                        u=float(np.linalg.norm(np.subtract(x['u'], o['u'])) / np.linalg.norm(o['u'])))
     load = [q['load'] for q in Q]
-    return dict(speed=speed, same=same, load=dict(low=min(load), high=max(load), median=float(np.median(load))))
+    hist = {case: q['hist'] for case, c in checks.items() for (code, _), q in c.items() if code == 'crashproof'}
+    return dict(speed=speed, same=same, hist=hist, load=dict(low=min(load), high=max(load), median=float(np.median(load))))
+
+
+def update(d, new):
+    r"""The stored values ``d`` with the crashproof times of ``new`` (:func:`condense`), and the comparison of the results with the stored ones of OpenRadioss"""
+    for case, a in new['speed'].items():
+        for k, b in a.items():
+            d['speed'][case][k]['crashproof'] = b['crashproof']
+    for case, h in new['hist'].items():
+        for q in d['same'].get(case, {}).values():
+            o, x = q['openradioss'], at(h, q['t'])
+            q.update(crashproof=x, IE=x['IE'] / o['IE'] - 1, KE=x['KE'] / o['KE'] - 1, u=float(np.linalg.norm(np.subtract(x['u'], o['u'])) / np.linalg.norm(o['u'])))
+    d['load_update'] = new['load']
+    return d
 
 
 def rst(title, head, rows):
@@ -109,8 +124,16 @@ def page(text, d):
 
 if __name__ == '__main__':
     if sys.argv[1] == 'store':
+        d = condense(sys.argv[2:])
+        d.pop('hist')
         with open(STORE, 'w') as f:
-            json.dump(condense(sys.argv[2:]), f, indent=1)
+            json.dump(d, f, indent=1)
+            f.write('\n')
+    elif sys.argv[1] == 'update':
+        with open(STORE) as f:
+            d = update(json.load(f), condense(sys.argv[2:]))
+        with open(STORE, 'w') as f:
+            json.dump(d, f, indent=1)
             f.write('\n')
     else:
         with open(STORE) as f, open(PAGE, encoding='utf-8') as g:

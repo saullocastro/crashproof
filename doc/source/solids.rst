@@ -195,7 +195,7 @@ Closer bound of the time step
 
 The increment of an explicit analysis must stay below `2/\omega_{max}` of the mesh, and the largest frequency of a mesh is at most that of its worst
 element taken alone. The standard steps bound the frequency of the element by a Cauchy-Schwarz sum, which is simple and too careful: by 1.2 for a tetrahedron of a
-regular mesh and by 2 for a ten-node tetrahedron. With ``dt_bound = 'element'`` (:mod:`crashproof.explicit.step_bound`, off by default) a block takes
+regular mesh and by 2 for a ten-node tetrahedron. With ``dt_bound = 'element'`` (:mod:`crashproof.explicit.step_bound`; the default of ``Tet10M``, off for the others) a block takes
 
 - ``Hex8R`` and ``Tet4``: the exact frequency of the element, the largest root of a cubic in the invariants of `\sum_I \boldsymbol b_I \boldsymbol b_I^T`;
 - ``Tet10M`` and ``Penta6``: a bound from the matrices of the divergence and of the gradient at the points, 5 % above the exact one or less for good shapes;
@@ -209,6 +209,11 @@ regular mesh and by 2 for a ten-node tetrahedron. With ``dt_bound = 'element'`` 
     model = model_from_abaqus('drop.inp')
     set_step_bound(model)                # before the blocks are compiled and the solver is made
     solver = CrashSolver(model)
+
+**Default of** ``Tet10M``. Its closer bound is a proved one and saves the most, so it is on (``dt_bound = 'auto'``) wherever every stiffness of the model is in the bound or added to it, see
+:func:`~crashproof.explicit.step_bound.settle_bounds`. It is as stable but not as accurate in time: the error of the central differences grows with the square of the increment. A freely vibrating elastic bar had 0.13 % error in its displacements with the standard step and has
+0.43 % with this one; the crushed tube below does not change. dt_factor or the standard step bring the accuracy back where vibrations matter. The standard step stays with other materials, the nodal time step, selective mass scaling, cohesive elements, springs or fasteners in the model, and ties by penalty;
+``set_step_bound(model, 'standard')`` brings it back everywhere. A decomposed run in device time with contacts cannot add their stiffness and says so.
 
 The longer increment has its price in each increment; :ref:`performance-cpu-abaqus` has the times. It pays for ``Tet10M`` and laminates and hardly for ``Hex8R``.
 
@@ -264,6 +269,50 @@ with the matrix, which the compiled blocks apply without assembling it. Between 
 
 **What is left to the safety factor** (``dt_factor``, 0.9 by default; keep it): the estimate itself, which approaches the eigenvalue from below. A margin of 2 % covers the largest error of 940 random starts, 1.8 %. Also the stress
 part of the tangent stiffness and the springs of penalty ties, as for the element steps.
+
+**Large crushes with contact.** ``verif/crash/global_step/crush.py``, general contact with friction 0.2, compared with the element steps and with Abaqus/Explicit 2021 in double precision. The eigenvalue is
+that of `\boldsymbol M^{-1}\boldsymbol A` at the increment before the safety factor, iterated to convergence at 41 times of the run; up to 1 the elements are stable without the factor.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 30 14 16 14 26
+
+    * - Case
+      - Increments, element / mesh
+      - Internal energy, J, element / mesh / Abaqus
+      - Largest eigenvalue, element / mesh
+      - Displacements of all nodes, mm rms, mesh and Abaqus from the element steps
+    * - Tube of 57,600 ``C3D8R``, 100 mm long, pushed by 60 mm
+      - 62,320 / 56,308
+      - 17,322 / 17,322 / 19,069
+      - 0.67 / 0.98
+      - 0.007, 0.73 (largest 61)
+    * - Block that hits and slides on another, 150 m/s
+      - 2188 / 1593
+      - 1087 / 1087 / 1071
+      - 0.43 / 0.98
+      - 0.009, 0.10 (largest 14)
+    * - Block through a plate, 785 and 786 elements deleted
+      - 2161 / 1670
+      - 742.4 / 741.4 / 734.4
+      - 0.38 / 0.98
+      - 0.74, 1.2 (largest 80)
+    * - Tube of ``C3D10M``, 60 mm long, pushed by 40 mm
+      - 68,662 / 40,701
+      - 13,365 / 13,364 / 12,021
+      - 0.24 / 0.98
+      - 0.002, 1.0 (largest 41)
+
+The energy balance closes as well as with element steps (3e-4 of the energy in the impacts, 1e-6 in the tubes). The forces of the tubes are the same to 0.1 kN of 300. The difference to Abaqus does not come from the increment: late
+in the crush the tube of bricks carries 21 % less force than there, and that of tetrahedra 24 % more. The elements differ; Abaqus has 9.5 % of the energy of the first tube in its hourglass control, crashproof 2.5 %.
+
+``attack.py`` tries to break the option on 21 small models: factor 1, 100 to 500 m/s, thin layers, distorted cells, five times the bulk viscosity, turning bodies, a soft body, estimates only every 1000 increments. None became unstable; the largest eigenvalue was
+0.986. It found one fault, repaired since: bodies that nearly touch at the start met in an increment that did not know the contact, and gained up to 1 % of energy.
+
+**Why it is off by default.** It is stable, but contact takes most of the gain. Once surfaces lie on each other the stiffness of the pairs, not that of the elements, sets the increment, and the tube of bricks saves only 10 % of its increments and no time.
+The plate takes 23 % fewer increments and 1.8 times as long (22 s for 12 s on 8 threads), the impact 27 % fewer and 9 s for 8 s: each increment costs more with the option.
+Use it where the solids set the increment and little is in contact, most of all with thin layers or a few small elements, where it took 0.35 to 0.6 of the increments. In blocks without contact it saved 20 to 36 % of the
+time on one thread; on 8 threads the result lay between 7 % more and 25 % less (:ref:`performance-cpu-abaqus`).
 
 The option is refused with the nodal time step, with mass scaling to an increment, in batches and in decomposed runs. The device-time mode of CUDA is off with it. Its sums depend in the last digit on the number of
 threads, so two runs agree to the bit only with the same number.

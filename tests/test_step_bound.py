@@ -15,7 +15,7 @@ from crashproof.explicit.shell3 import Shell3
 from crashproof.explicit.shell4 import Shell4, ShellQEPH
 from crashproof.explicit.shell4fi import Shell4FI
 from crashproof.explicit.solid_materials import J2JohnsonCookSolid
-from crashproof.explicit.step_bound import one_point, set_step_bound, step, trace_norm
+from crashproof.explicit.step_bound import one_point, set_step_bound, settle_bounds, step, trace_norm
 from crashproof.explicit.tetpenta import Penta6, Tet4, Tet10M, box_mesh
 
 RHO = 2.7e-6
@@ -320,3 +320,69 @@ def test_material_with_a_failure_model():
         b.setup(solver(X))
         dt.append(float(b.stable_dt()[0]))
     assert dt[0] == dt[1] > 0.
+
+
+def tetrahedra(contact=True, law=None, v=-20., **k):
+    r"""A cube of Tet10M that falls on another one"""
+    from crashproof.explicit.contact import Surface, Type25
+    from crashproof.explicit.model import CrashModel, Prescribed
+    X, c = box_mesh(2, 2, 2, (10.,) * 3, kind='tet10')
+    n = len(X)
+    f = lambda z: np.array([np.r_[q, q[-1]] for e in c for q in (e[[0, 2, 1]], e[[0, 1, 3]], e[[1, 2, 3]], e[[0, 3, 2]]) if np.allclose(X[q, 2], z)])
+    law = law or (lambda: J2JohnsonCookSolid(70., .3, RHO, JohnsonCookHardening(.2, .3, .4)))
+    v0 = np.zeros((2 * n, 3))
+    v0[n:, 2] = v
+    return CrashModel(np.vstack((X, X + (1., 2., 10.2))), blocks=[Tet10M(c, law()), Tet10M(c + n, law())], T=.03, v0=v0, dt_factor=.9,
+                      contacts=[Type25(Surface(f(10.), kseg=300.), Surface(f(0.) + n, kseg=300.), fric=.2)] if contact else [],
+                      prescribed=[Prescribed(np.flatnonzero(X[:, 2] < 1e-6), (0, 1, 2))], **k)
+
+
+def test_default_of_the_ten_node_tetrahedron():
+    r"""The closer bound where it is one, the standard step elsewhere; the choice of the user stays"""
+    from crashproof.explicit.cohesive import Cohesive8
+    from crashproof.explicit.hyperelastic import neo_hooke
+    from crashproof.explicit.solver import CrashSolver
+    m = tetrahedra()
+    assert m.blocks[0].dt_bound == 'auto'
+    CrashSolver(m)
+    assert [b.dt_bound for b in m.blocks] == ['element', 'element']
+    m.dt_nodal = True                                         # the same model again with another setting
+    settle_bounds(m)
+    assert m.blocks[0].dt_bound == 'standard'
+    m.dt_nodal = None
+    settle_bounds(m)
+    assert m.blocks[0].dt_bound == 'element'
+    set_step_bound(m, 'standard')
+    settle_bounds(m)
+    assert m.blocks[0].dt_bound == 'standard'
+    m = tetrahedra(law=lambda: neo_hooke(.5, .2, RHO))
+    settle_bounds(m)
+    assert m.blocks[0].dt_bound == 'standard'
+    m = tetrahedra()
+    m.blocks.append(Cohesive8.__new__(Cohesive8))
+    settle_bounds(m)
+    assert m.blocks[0].dt_bound == 'standard'
+
+
+@pytest.mark.parametrize('fuse,mode', ((False, 'host'), (True, 'host'), (True, 'device')))
+def test_batch_with_contact(fuse, mode):
+    r"""Two designs in one batch take the increments and the motion of their own runs, with the stiffness of the contacts added to that of the elements"""
+    from crashproof.explicit.batch_models import BatchSolver
+    from crashproof.explicit.fused_contact import fuse_contacts
+    from crashproof.explicit.solver import CrashSolver
+
+    def new():
+        ms = [tetrahedra(v=v) for v in ((-20., -20.) if mode == 'host' else (-20., -35.))]
+        for m in ms if fuse else ():
+            fuse_solids(m)
+            fuse_contacts(m)
+        return ms
+    k = dict(device_time=mode == 'device')
+    s = BatchSolver(new(), **k)
+    s.run()
+    for d, m in enumerate(new()):
+        o = CrashSolver(m, **k)
+        o.run()
+        q = s.views[d]
+        assert o.E['ALLCT'] > 0. and m.blocks[0].dt_bound == 'element'
+        torch.testing.assert_close(q.u, o.u, rtol=1e-9, atol=1e-12)

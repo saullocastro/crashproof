@@ -618,7 +618,7 @@ Loads, mass scaling, state and output
       - --
       - :func:`~crashproof.explicit.step_bound.set_step_bound`
       - yes (CUDA not run yet)
-      - yes, with contacts refused
+      - yes
       - eigenvalues of single elements and small meshes; ``test_step_bound``
     * - Increment from the assembled mesh of the solids (:ref:`global-time-step`)
       - --

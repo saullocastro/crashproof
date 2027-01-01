@@ -45,6 +45,7 @@ from crashproof.explicit.rbe import link_ties
 from crashproof.explicit.section_shear import warn_shear_factor
 from crashproof.explicit import shell_viscosity
 from crashproof.explicit.short_increment import ShortIncrement, governing
+from crashproof.explicit.step_bound import settle_bounds
 
 _EKEYS = ('ALLWK', 'ALLIE', 'ALLHG', 'ALLKE', 'ALLCT', 'ALLDMD', 'ALLPD', 'ALLCD')
 #: device-time mode: the increments between two host checks of the end time assume that the
@@ -110,6 +111,18 @@ def _why_torch(block):
     kept = []
     n = fuse_model(SimpleNamespace(blocks=[copy.copy(block)]), report=kept)
     return ' (fuse_model compiles it)' if n else ': %s' % kept[0][2] if kept and kept[0][2] else ''
+
+
+def join_steps(d, x, add):
+    r"""The step ``d`` of elements with a contact of the step ``x``, both floats or both tensors: with ``add`` that of the sum of their stiffnesses, else the smaller one"""
+    if not add:
+        return min(d, x) if isinstance(d, float) else torch.minimum(d, x)
+    if isinstance(d, float):
+        return d if x == math.inf else x if d == math.inf else d * x / math.hypot(d, x) if x > 0. else 0.
+    one = torch.ones_like(d)
+    fd, fx = torch.isfinite(d), torch.isfinite(x)
+    y, z = torch.where(fd, d, one), torch.where(fx, x, one)
+    return torch.where(fd & fx, y * z / torch.sqrt(y * y + z * z), torch.minimum(d, x))
 
 
 class _DevEnergies(dict):
@@ -307,6 +320,7 @@ class CrashSolver:
 
     def __init__(self, model, device='cpu', dtype=torch.float64, device_time=None, cuda_graph=None):
         self._check_input(model)
+        settle_bounds(model)
         self.model = model
         self.dev = torch.device(device)
         if self.dev.type == 'cuda' and self.dev.index is not None:
@@ -924,14 +938,7 @@ class CrashSolver:
     def _join_dt(self, d, x):
         r"""The step ``d`` with a contact of the step ``x``, both floats or both tensors: the smaller one, or with a block that has
         ``dt_bound = 'element'`` that of the sum of the two stiffnesses (:func:`crashproof.explicit.step_bound.step`)"""
-        if not self._sum_dt:
-            return min(d, x) if isinstance(d, float) else torch.minimum(d, x)
-        if isinstance(d, float):
-            return d if x == math.inf else x if d == math.inf else d * x / math.hypot(d, x) if x > 0. else 0.
-        one = torch.ones_like(d)
-        fd, fx = torch.isfinite(d), torch.isfinite(x)
-        y, z = torch.where(fd, d, one), torch.where(fx, x, one)
-        return torch.where(fd & fx, y * z / torch.sqrt(y * y + z * z), torch.minimum(d, x))
+        return join_steps(d, x, self._sum_dt)
 
     @property
     def _sum_dt(self):
@@ -974,13 +981,17 @@ class CrashSolver:
             d = self._join_dt(min(rest, glob(self, [self._dt_last[i] for i in glob.ids], worst)), soft)
         if nod is not None:
             d = min(d, nod(self, dte))
-        free = d
+        free, own = d, self.dt_elem
+        add = glob is not None and any(getattr(b, 'dt_bound', 'standard') == 'element' for b in self.model.blocks)
         for c in self.model.contacts:
             if hasattr(c, 'stable_dt'):                         # the contacts of a decomposed run come as one object: one step each where their stiffnesses add up
                 for x in c.stable_dts() if self._sum_dt and hasattr(c, 'stable_dts') else (c.stable_dt(),):
                     d = self._join_dt(d, float(x))
+                    own = join_steps(own, float(x), add)
         if glob is not None:
             d = min(d, glob.touch(self, free))
+            if soft == math.inf:                                # the increment without the option: the pairs in reach can ask for less
+                d = max(d, own)
         self.dt = self.model.dt_factor * d
         return self.dt
 

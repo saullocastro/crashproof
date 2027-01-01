@@ -36,6 +36,12 @@ take the section "Unreleased".
   188 000 nodes).
 - **Ties `TYPE=SURFACE TO SURFACE` without `POSITION TOLERANCE` take the default of Abaqus**, a tenth of the mean diagonal of the main faces from face to face, and the average over the secondary faces. They were read as node to surface with
   the search distance of Radioss: of the 22 ties of a published fuselage deck that hold nodes, 19 held none, with nothing but a line in the report. **Results of decks with such ties change.**
+- **The increment of `Tet10M` (C3D10M) comes from the closer bound of the element by default** (`dt_bound = 'auto'`, `crashproof.explicit.step_bound.settle_bounds`): 1.8 times as long. **Results of models with these elements change by the increment**;
+  the error of the time integration grows with its square: in a freely vibrating elastic bar the displacements are 0.4 % off instead of 0.13 %, in a crushed tube nothing changes in four digits;
+  with contacts their stiffness is added to that of the elements, for all blocks of the model. The standard step stays with other materials than elastic and Johnson-Cook, the nodal time step, selective mass scaling, blocks without mass and ties
+  by penalty. `set_step_bound(model, 'standard')` gives the old increments. A decomposed run in device time with contacts needs that call.
+- **`set_global_step` with bodies that nearly touch at the start**: the first touch came in an increment that did not know the contact and gave up to 1 % of energy; the pairs are now searched before. The increment is no longer shorter than without the option.
+- Batches take `dt_bound = 'element'` together with contacts.
 - **TYPE25 no longer creates energy when a sheet has contact on both sides.** The nodes of a sheet between two others took the side of one neighbour to the other and were pushed through it; three stacked sheets reached 20 times their
   kinetic energy, at any increment, while the energy balance looked right. **Results of models with the default law change where a node changes between two sheets, or two walls of a fold, that have no common node**: Radioss decks and models made by hand,
   with TYPE25 and TYPE24. Contact on one side of each sheet keeps every bit. Abaqus decks do not change: their law (`crossing='passage'`) never had the fault. The CUDA kernels have to be built anew.
