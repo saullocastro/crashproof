@@ -294,9 +294,9 @@ that of `\boldsymbol M^{-1}\boldsymbol A` at the increment before the safety fac
       - 0.009, 0.10 (largest 14)
     * - Block through a plate, 785 and 786 elements deleted
       - 2161 / 1670
-      - 742.4 / 741.4 / @PLATEIE@
+      - 742.4 / 741.4 / 734.4
       - 0.38 / 0.98
-      - 0.74, @PLATEU@ (largest 80)
+      - 0.74, 1.2 (largest 80)
     * - Tube of ``C3D10M``, 60 mm long, pushed by 40 mm
       - 68,662 / 40,701
       - 13,365 / 13,364 / 12,021
@@ -306,7 +306,7 @@ that of `\boldsymbol M^{-1}\boldsymbol A` at the increment before the safety fac
 The energy balance closes as well as with element steps (3e-4 of the energy in the impacts, 1e-6 in the tubes). The forces of the tubes are the same to 0.1 kN of 300. The difference to Abaqus does not come from the increment: late
 in the crush the tube of bricks carries 21 % less force than there, and that of tetrahedra 24 % more. The elements differ; Abaqus has 9.5 % of the energy of the first tube in its hourglass control, crashproof 2.5 %.
 
-``attack.py`` tries to break the option on @NATT@ small models: factor 1, 100 to 500 m/s, thin layers, distorted cells, five times the bulk viscosity, turning bodies, a soft body, estimates only every 1000 increments. None became unstable; the largest eigenvalue was
+``attack.py`` tries to break the option on 21 small models: factor 1, 100 to 500 m/s, thin layers, distorted cells, five times the bulk viscosity, turning bodies, a soft body, estimates only every 1000 increments. None became unstable; the largest eigenvalue was
 0.986. It found one fault, repaired since: bodies that nearly touch at the start met in an increment that did not know the contact, and gained up to 1 % of energy.
 
 **Why it is off by default.** It is stable, but contact takes most of the gain. Once surfaces lie on each other the stiffness of the pairs, not that of the elements, sets the increment, and the tube of bricks saves only 10 % of its increments, no time.
