@@ -23,7 +23,9 @@ A result is `bit` (equal bit for bit), `round` (below 1e-8), `chaos` (larger, bu
 1e-12 differs as much: growth of round-off, or a switch that round-off decides), `refused` (with the reason), `DIFF` or `ERROR`
 (also a refusal after the first increment). A row with selective mass scaling is also `DIFF` when its energy balance
 is wrong by more than 10 % (`BALANCE` in `ways.py`, with the two exceptions). With `--sens` each level of each row is left out once; a level that changes nothing tests
-nothing.
+nothing. In a batch each design has its own disturbed runs:
+what round-off does to one says nothing about the other. One source of `chaos` with the contacts `increment` and `increment-apart` is a node over the ridge between two segments: both are at the same distance,
+round-off selects one, and the stiffness of the pair follows the highest frequency of all nodes of that face, also of those without weight.
 
 `free` rows have no supports and constant forces. Central differences then satisfy closed forms to round-off, whatever is inside: the
 momentum at the half step is `P0 + F t`, the first moment of the masses moves by `P0 t + F t^2 / 2`, the external work is `F u`.

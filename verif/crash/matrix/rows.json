@@ -847,5 +847,7 @@
 {"shell": "shell4fi", "mat": "cockcroft", "solid": "hex", "smat": "ductile", "line": "spring13", "joint": "tie-penalty", "kin": "tie-twice", "contact": "type24", "load": "force", "hook": "shell-viscosity"},
 {"shell": "shell4-ithick", "mat": "laminate", "solid": "hex", "smat": "polynomial", "line": "beam", "joint": "tie-penalty", "kin": "tie-twice", "contact": "type7", "load": "force", "output": "section"},
 {"shell": "shell4fi", "mat": "j2", "solid": "hex", "smat": "j2", "line": "spring13", "joint": "tie-penalty", "kin": "rbe3", "contact": "type25", "load": "gravity"},
-{"shell": "shell4-ithick", "mat": "j2", "solid": "hex", "smat": "j2-tab", "joint": "tie-penalty", "kin": "tied", "contact": "increment", "load": "force"}
+{"shell": "shell4-ithick", "mat": "j2", "solid": "hex", "smat": "j2-tab", "joint": "tie-penalty", "kin": "tied", "contact": "increment", "load": "force"},
+{"shell": "shell4", "mat": "j2", "solid": "hex", "smat": "polynomial", "contact": "increment"},
+{"shell": "shell4", "mat": "j2", "solid": "hex", "smat": "ogden", "contact": "increment"}
 ]
