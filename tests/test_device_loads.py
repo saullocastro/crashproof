@@ -19,7 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'verif', 'crash', 'fused'))
 
 import check_devloads as cd  # noqa: E402
-from crashproof.explicit import fused_gravity, fused_line, fused_rbe2, fused_rbe3, fused_rigid, fused_tied, step_graph  # noqa: E402
+from crashproof.explicit import fused_gravity, fused_line, fused_rbe2, fused_rbe3, fused_rigid, fused_tie_penalty, fused_tied, step_graph  # noqa: E402
 from crashproof.explicit.agent_output import AgentOutput  # noqa: E402
 from crashproof.explicit.determinism import set_deterministic  # noqa: E402
 from crashproof.explicit.device_loads import AmplitudeTable, amplitude_why_not, to_device_scalars  # noqa: E402
@@ -192,6 +192,7 @@ class _CpuGraph(StepGraph):
                 mock.patch.object(fused_rbe3, '_ext', lambda dev: _Native(ext(dev), rec)), \
                 mock.patch.object(fused_rbe2, '_ext', lambda dev: _Native(ext(dev), rec)), \
                 mock.patch.object(fused_gravity, '_ext', lambda dev: _Native(ext(dev), rec)), \
+                mock.patch.object(fused_tie_penalty, '_ext', lambda dev: _Native(ext(dev), rec)), \
                 mock.patch.object(fused_line, '_ext', lambda dev: _Native(line(dev), rec)):
             super()._capture(phase, pool)
         for b, x in blocks:

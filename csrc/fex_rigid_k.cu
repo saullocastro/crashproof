@@ -7,6 +7,7 @@
 // reduction over the secondary nodes in a fixed order (deterministic).
 // Couplings (fex_rbe3.h): one block of NC threads per coupling with block reductions in a fixed order, one thread per distinct node.
 // Rigid elements (fex_rbe2.h): one block of NC threads per element with the same reductions. Weight (fex_gravity.h): one thread per node.
+// Penalty ties (fex_tie_penalty.h): one thread per spring, then one per distinct node.
 // =======================================================================================
 #include "fex_rigid_launch.h"
 
@@ -230,6 +231,24 @@ __global__ void k_weigh(fexw::WeightArrays W) {
     if (k < W.n) fexw::weigh_node(W, k);
 }
 
+// k_penalty_springs: penalty_spring, one thread per spring.
+__global__ void k_penalty_springs(fexy::PenaltyArrays P, fexy::PenaltyNodes N, const double* dtv) {
+    const int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < P.ns) fexy::penalty_spring(P, N, i, dtv[0]);
+}
+
+// k_penalty_nodes: penalty_node, one thread per distinct node.
+__global__ void k_penalty_nodes(fexy::PenaltyArrays P, fexy::PenaltyNodes N) {
+    const int q = blockIdx.x * blockDim.x + threadIdx.x;
+    if (q < P.nu) fexy::penalty_node(P, N, q);
+}
+
+// k_penalty_dt: penalty_dt, one thread per spring.
+__global__ void k_penalty_dt(fexy::PenaltyArrays P, const double* mass) {
+    const int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < P.ns) fexy::penalty_dt(P, mass, i);
+}
+
 // number of blocks of NT threads for n threads
 inline int nblk(int n) { return (n + NT - 1) / NT; }
 }  // namespace
@@ -314,3 +333,16 @@ void launch_weigh(const WeightArrays& W, cudaStream_t st) {
     if (W.n > 0) k_weigh<<<nblk(W.n), NT, 0, st>>>(W);
 }
 }  // namespace fexw
+
+namespace fexy {
+// Launch k_penalty_springs and k_penalty_nodes in this order on stream st.
+void launch_penalty_forces(const PenaltyArrays& P, const PenaltyNodes& N, const double* dtv, cudaStream_t st) {
+    if (P.ns == 0) return;
+    k_penalty_springs<<<nblk(P.ns), NT, 0, st>>>(P, N, dtv);
+    k_penalty_nodes<<<nblk(P.nu), NT, 0, st>>>(P, N);
+}
+// Launch k_penalty_dt on stream st.
+void launch_penalty_step(const PenaltyArrays& P, const double* mass, cudaStream_t st) {
+    if (P.ns > 0) k_penalty_dt<<<nblk(P.ns), NT, 0, st>>>(P, mass);
+}
+}  // namespace fexy

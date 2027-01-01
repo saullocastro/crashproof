@@ -11,6 +11,7 @@
 #include "fex_rbe3.h"
 #include "fex_rbe2.h"
 #include "fex_gravity.h"
+#include "fex_tie_penalty.h"
 
 namespace fexr {
 void launch_velocity(const RigidArrays& B, const NodeArrays& N, const double* dtv, cudaStream_t st);
@@ -38,3 +39,8 @@ void launch_rbe2_reactions(const Rbe2Arrays& R, const Rbe3Nodes& N, cudaStream_t
 namespace fexw {
 void launch_weigh(const WeightArrays& W, cudaStream_t st);
 }  // namespace fexw
+
+namespace fexy {
+void launch_penalty_forces(const PenaltyArrays& P, const PenaltyNodes& N, const double* dtv, cudaStream_t st);
+void launch_penalty_step(const PenaltyArrays& P, const double* mass, cudaStream_t st);
+}  // namespace fexy
