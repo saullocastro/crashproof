@@ -226,3 +226,26 @@ def test_reasons():
     assert fuse_penalties(m) == 1 and type(m.blocks[0]) is FusedTiePenalty and type(m.blocks[1]) is Other
     with pytest.raises(NotImplementedError, match='float64'):
         b.setup(SimpleNamespace(dtype=torch.float32))
+
+
+def test_decomposed_runs_refuse_the_compiled_springs():
+    from crashproof.explicit.distributed import why_not as refused
+    a, b = (next(q for q in refused(_new(k)) if 'TiePenalty' in q) for k in (False, True))
+    assert 'not evaluated in every process' in a and 'not evaluated in every process' in b
+
+
+def test_run_drop_takes_the_deck(tmp_path):
+    r"""``run_drop.py --device-time``, also continued; ``--graph`` needs a GPU and says so"""
+    import json
+
+    import run_drop
+    deck = tmp_path / 'd.inp'
+    deck.write_text(_deck())
+    run = lambda out, *o: run_drop.main([str(deck), str(tmp_path / out), '--threads', '2', '--ground', 'ground', '--history', '1e-4', '--fields', '1e-4', *o])
+    assert run('a', '--until', '2e-4') == 0
+    assert run('b', '--until', '1e-4', '--device-time') == 0 and run('b', '--until', '2e-4', '--device-time') == 0
+    a, b = ({k: v['value'][-1] for k, v in json.loads((tmp_path / q / 'curves.json').read_text())['energies'].items()} for q in 'ab')
+    assert all(abs(a[k] - b[k]) < 0.02 * a['ALLKE'] for k in a)
+    if not torch.cuda.is_available():
+        with pytest.raises(SystemExit, match='CUDA'):
+            run('c', '--graph')
