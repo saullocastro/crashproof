@@ -758,6 +758,9 @@ The two codes choose different increments, so the last column is what counts: th
 
 .. [#now] The rows of the solids were measured again in January 2027, after all of them went into the vector loops and ``C3D10M`` got the closer bound of its step: three runs of each code in turn at a load of 1 to 16 (median 3), 10 of 102 left out by the same
    rule. Abaqus took 0.85 to 0.99 of its times in the earlier measurement, to which the other rows belong.
+   The rows of ``C3D8R`` were run with the control ``'physical'`` and those of ``C3D10M`` with ``Tet10M``, before the reader had the elements of Abaqus. An increment now takes longer, per element on one thread (``verif/crash/solid_speed/features.py``,
+   46,656 bricks, 7,986 tetrahedra, smallest of three runs at a load of about 20): the default control of ``C3D8R`` 419 / 459 / 395 ns (elastic / Johnson-Cook / tabulated) against 311 / 379 / 350, ``ENHANCED`` 316 / 385 / 353, ``C3D10M``
+   1508 / 1765 / 1257 against 1099 / 1379 / 833.
 
 **Where Abaqus is faster, and why.** For the same model time: for ``C3D8R`` (1.8 to 2.0 times the time of Abaqus in single precision on 8 threads, 1.3 to 1.4 on one), ``C3D10M`` (1.9, 1.2), ``C3D4`` on 8 threads (1.4; on one thread crashproof takes 0.83), the laminate, the small model and
 ``S4R``, flowing ``S4R`` on one thread excepted, where both take the same time. On one thread an increment of ``C3D8R`` and ``C3D4`` takes less time than in Abaqus (0.5 to 0.8): what is left there is the number of increments. On 8 threads the scaling comes on top. Number and time of the increments are measured; what Abaqus does inside is known
