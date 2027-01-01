@@ -5,6 +5,7 @@ The reference is the default mode of the same model on the same device. The case
 as a product, as the device does (``ProductSmooth`` there). On CUDA the default mode divides by the time increment as a number, which torch replaces by a product with
 its reciprocal, so the two modes agree to round-off only; a replay from CUDA graphs equals the increments without graphs bit for bit.
 """
+import contextlib
 import math
 import os
 import sys
@@ -174,33 +175,32 @@ class _CpuGraph(StepGraph):
             return g
         old = [(t, t.clone()) for t in {id(x[3]): x[3] for x in step_graph._slots(self.s).values()}.values()]
         rec = _Recorder()
-        ext, line = fused_rigid._ext, fused_line._ext
+        with self._natives(rec), mock.patch.object(torch.cuda, 'CUDAGraph'), mock.patch.object(torch.cuda, 'graph', lambda g, pool: rec):
+            super()._capture(phase, pool)
+        for t, v in old:
+            t.copy_(v)
+        return _Graph(rec.ops)
+
+    @contextlib.contextmanager
+    def _natives(self, rec):
+        r"""The compiled kernels with :class:`_Native`, so that their calls are recorded by ``rec``"""
         blocks = [b.__dict__.get('x', b) for b in self.s.model.blocks]             # x: a block of one design in a batch
-        blocks = [(b, b._blk) for b in blocks if hasattr(b, '_blk')]
-        for b, x in blocks:
-            b._blk = _Native(x, rec)
+        kept = [(b, '_blk', b._blk) for b in blocks if hasattr(b, '_blk')]
         contacts = [c.__dict__.get('x', c) for c in self.s.model.contacts]
         contacts = [c.contact if isinstance(c, GatedContact) else c for c in contacts]
         # an edge contact has its kernels in the lists on the device, made when it first acts
         contacts = [(c, '_kz') if hasattr(c, '_kz') else (c._dev, 'ext') for c in contacts if hasattr(c, '_kz') or '_dev' in vars(c)]
-        contacts = [(c, name, getattr(c, name)) for c, name in contacts]
-        for c, name, x in contacts:
+        kept += [(c, name, getattr(c, name)) for c, name in contacts]
+        for c, name, x in kept:
             setattr(c, name, _Native(x, rec))
-        with mock.patch.object(torch.cuda, 'CUDAGraph'), mock.patch.object(torch.cuda, 'graph', lambda g, pool: rec), \
-                mock.patch.object(fused_rigid, '_ext', lambda dev: _Native(ext(dev), rec)), \
-                mock.patch.object(fused_tied, '_ext', lambda dev: _Native(ext(dev), rec)), \
-                mock.patch.object(fused_rbe3, '_ext', lambda dev: _Native(ext(dev), rec)), \
-                mock.patch.object(fused_rbe2, '_ext', lambda dev: _Native(ext(dev), rec)), \
-                mock.patch.object(fused_gravity, '_ext', lambda dev: _Native(ext(dev), rec)), \
-                mock.patch.object(fused_line, '_ext', lambda dev: _Native(line(dev), rec)):
-            super()._capture(phase, pool)
-        for b, x in blocks:
-            b._blk = x
-        for c, name, x in contacts:
-            setattr(c, name, x)
-        for t, v in old:
-            t.copy_(v)
-        return _Graph(rec.ops)
+        with contextlib.ExitStack() as stack:
+            for m in (fused_rigid, fused_tied, fused_rbe3, fused_rbe2, fused_gravity, fused_line):
+                stack.enter_context(mock.patch.object(m, '_ext', lambda dev, ext=m._ext: _Native(ext(dev), rec)))
+            try:
+                yield
+            finally:
+                for c, name, x in kept:
+                    setattr(c, name, x)
 
 
 #: all cases of the plastic shells; the table amplitude and the walls with the others

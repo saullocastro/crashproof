@@ -383,23 +383,24 @@ class RBE2(_NoAMS, _Ties):
         of a large model the sum ``X0 + u`` took most of the time of the element"""
         return _position(solver, self.s) - _position(solver, self.ind)
 
-    def _energy(self, solver, v, w):
-        r"""Kinetic energy of the element for the velocities ``v``, ``w`` (nn, 3)"""
+    def _energy(self, solver, v, w, num=float):
+        r"""Kinetic energy of the element for the velocities ``v``, ``w`` (nn, 3); ``num``: see :meth:`_energy_of`"""
         m, s = self.ind, self.s
-        return self._energy_of(solver, v[m], w[m], v[s], w[s])
+        return self._energy_of(solver, v[m], w[m], v[s], w[s], num)
 
-    def _energy_of(self, solver, vm, wm, v, w):
-        r"""Kinetic energy for the velocities ``vm``, ``wm`` (3,) of the independent and ``v``, ``w`` (n, 3) of the dependent nodes"""
+    def _energy_of(self, solver, vm, wm, v, w, num=float):
+        r"""Kinetic energy for the velocities ``vm``, ``wm`` (3,) of the independent and ``v``, ``w`` (n, 3) of the dependent nodes: a
+        number, or a device scalar if ``num`` returns its argument (device-time mode)"""
         s = self.s
-        ke = 0.5 * self.M * float(vm @ vm)
+        ke = 0.5 * self.M * num(vm @ vm)
         if self.energy == 'radioss':
             return ke
-        ke += 0.5 * self.I * float(wm @ wm)
+        ke += 0.5 * self.I * num(wm @ wm)
         if len(self.dep):
             vf = v - v @ self.Pt
             wf = (w - w @ self.Pr) * solver.rot[s, None]
-            ke += 0.5 * float((solver.mass[s, None] * vf ** 2).sum()) \
-                + 0.5 * float((solver.Ir[s, None] * wf ** 2).sum())
+            ke += 0.5 * num((solver.mass[s, None] * vf ** 2).sum()) \
+                + 0.5 * num((solver.Ir[s, None] * wf ** 2).sum())
         return ke
 
     def _collect(self, solver, now=False):

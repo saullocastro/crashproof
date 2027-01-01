@@ -866,7 +866,7 @@ class KineticRelaxation(_NodalControl):
         ke = d(s.mass, v1, v0) + d(s.Ir, w1, w0)
         for r in s.model.rigid:
             if isinstance(r, RBE2):
-                ke += r._energy(s, v1, w1) - r._energy(s, v0, w0)
+                ke += r._energy(s, v1, w1, num) - r._energy(s, v0, w0, num)
             elif hasattr(r, 'Jp'):
                 m, h = r.master, 0.5 * r._dt
                 V, W = r.V + h * r.A, r.w + h * r.wdot

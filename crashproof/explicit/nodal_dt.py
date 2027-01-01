@@ -282,8 +282,9 @@ class KinematicNodes:
         dK = None
         if self.arm:
             dK = torch.zeros_like(self.mass)
+            own = rot[self.main]                          # with the whole index: one of its entries would be read by the host
             for b, dep, r2, g in self.arm:
-                dK[b] = ((kc[dep] * r2 + rot[dep]).sum() + rot[self.main[b]]) / g
+                dK[b] = ((kc[dep] * r2 + rot[dep]).sum() + own[b]) / g
         ok = Ir > 0
         return torch.where(ok, rot * mass / torch.where(ok, Ir, torch.ones_like(Ir)), torch.zeros_like(rot)), dK
 
@@ -335,8 +336,9 @@ class KinematicNodes:
         dK = None
         if self.arm:
             dK = torch.zeros_like(self.mass)
+            own = rot[self.main]
             for b, dep, r2, g in self.arm:
-                dK[b] = ((kc[dep] * r2 + rot[dep]).sum() + rot[self.main[b]]) / g + self.mass[b] * rate[dep].max()
+                dK[b] = ((kc[dep] * r2 + rot[dep]).sum() + own[b]) / g + self.mass[b] * rate[dep].max()
         return rot * mass * inv(Ir) + more + mass * rate, dK
 
     def bodies(self, k, dK=None):
