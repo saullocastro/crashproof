@@ -596,8 +596,8 @@ class Hex8R:
         z = lambda *s: torch.zeros(*s, dtype=dt, device=dev)
         self.sig, self.sig_loc = z(ne, 6), z(ne, 6)
         self.hgs = z(ne, 3, 4)
-        if self.hourglass in c3d8r.KINDS:                                         # forces (the part that stays, the part that relaxes) and the factor of the flow
-            self.hgs = z(ne, 13 if self.hourglass == 'enhanced' else 25)
+        if self.hourglass in c3d8r.KINDS:                                         # forces (the part that stays, the part that relaxes), their work, the factor of the flow
+            self.hgs = z(ne, 25 if self.hourglass == 'enhanced' else 37)
             self.hgs[:, -1] = 1.
         self.eint, self.ehg, self.evd, self.edis = z(ne), z(ne), z(ne), z(ne)
         self.edmd = z(ne)      # damage part of edis (materials with last_dmd: ductile damage)
@@ -926,23 +926,30 @@ class Hex8R:
             dE = dt * ((Qv + 0.5 * (hold + self.hgs)) * qd).sum((1, 2))
             Qf = Q
         elif self.hourglass in ('abaqus', 'abaqus_stiffness'):
-            dq = (c3d8r.CONTROL * Ghg * (b1 * b1).sum((1, 2)) / V1)[:, None, None] * qd * dt
-            k0, k1, d = (c3d8r.STAYS, 1. - c3d8r.STAYS, c3d8r.DECAY) if self.hourglass == 'abaqus' else (1., 0., 1.)
-            a0, r0 = hold[:, :12].reshape(-1, 3, 4), hold[:, 12:24].reshape(-1, 3, 4)
-            a1, r1 = a0 + k0 * dq, torch.where(act[:, None, None], d * r0, r0) + k1 * math.sqrt(d) * dq
-            self.hgs = torch.cat((a1.reshape(-1, 12), r1.reshape(-1, 12), hold[:, 24:]), 1)
-            Qf = a1 + r1
-            dE = dt * (0.5 * (a0 + r0 + Qf) * qd).sum((1, 2))
+            p = qd * dt
+            el = (c3d8r.CONTROL * mat.G * (b1 * b1).sum((1, 2)) / V1)[:, None, None] * p
+            Q0, r0 = hold[:, :12].reshape(-1, 3, 4), hold[:, 12:24].reshape(-1, 3, 4)   # force, relaxing force of an elastic element
+            k1, d = (1. - c3d8r.STAYS, c3d8r.DECAY) if self.hourglass == 'abaqus' else (0., 1.)
+            dr = (d - 1.) * r0 * actf + k1 * math.sqrt(d) * el
+            glob = lambda y: torch.einsum('eij,ejk->eik', E1, y)                  # the work is kept for the components in the global axes
+            Q1 = Q0 + (Ghg / mat.G)[:, None, None] * ((1. - k1) * el + dr)
+            G1 = glob(Q1)
+            Qg, W = c3d8r.positive_work(glob(Q0), G1, glob(p), hold[:, 24:36].reshape(-1, 3, 4), c3d8r.NOISE * mat.G * V1)
+            Qf = Q1 + torch.einsum('eji,ejk->eik', E1, Qg - G1)
+            self.hgs = torch.cat((Qf.reshape(-1, 12), (r0 + dr).reshape(-1, 12), W.reshape(-1, 12), hold[:, 36:]), 1)
+            dE = dt * (0.5 * (Q0 + Qf) * qd).sum((1, 2))
         elif self.hourglass == 'enhanced':
             q = dt * torch.einsum('eka,eai->eik', gam, ve) * actf                 # hourglass displacements, global axes
             g = torch.einsum('eai,ak->eik', x1, self.dN0)                         # natural axes of the element, columns
             g = torch.where(act[:, None, None], g, torch.eye(3, dtype=g.dtype, device=g.device))
             a = g.norm(dim=1)
-            dS = c3d8r.enhanced_stiffness(mat, Ghg, a, V1, torch.einsum('eij,eik->ejk', g, q) / a[:, :, None]) / a[:, :, None]
+            p = torch.einsum('eij,eik->ejk', g, q)
+            dS = c3d8r.enhanced_stiffness(mat, Ghg, a, V1, p / a[:, :, None]) / a[:, :, None]
             S0 = hold[:, :12].reshape(-1, 3, 4)
-            self.hgs = torch.cat(((S0 + dS).reshape(-1, 12), hold[:, 12:]), 1)
-            fl = torch.einsum('eij,ejk,eka->eai', g, S0 + dS, gam)
-            return fl * actf, torch.einsum('eij,ejk,eik->e', g, S0 + 0.5 * dS, q) * act
+            S1, W = c3d8r.positive_work(S0, S0 + dS, p, hold[:, 12:24].reshape(-1, 3, 4), c3d8r.NOISE * mat.G * V1)
+            self.hgs = torch.cat((S1.reshape(-1, 12), W.reshape(-1, 12), hold[:, 24:]), 1)
+            fl = torch.einsum('eij,ejk,eka->eai', g, S1, gam)
+            return fl * actf, (0.5 * (S0 + S1) * p).sum((1, 2)) * act
         else:                                                                     # physical
             r = qd / 8.
             G = Ghg if torch.is_tensor(Ghg) else mat.G

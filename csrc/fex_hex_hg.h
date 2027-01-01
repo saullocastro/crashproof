@@ -7,7 +7,7 @@
 // =======================================================================================
 
 constexpr double HH_CONTROL = 1. / 120., HH_STAYS = 0.1, HH_DECAY = 0.99900049983337502, HH_HALF = 0.99950012497916929;   // e^(-1/1000), its square root
-constexpr double HH_FLOOR = 0.1, HH_STILL = 1e-12, HH_FLOOR_ENHANCED = 0.02, HH_KEEPS = 0.0043;
+constexpr double HH_FLOOR = 0.1, HH_STILL = 1e-12, HH_FLOOR_ENHANCED = 0.02, HH_KEEPS = 0.0043, HH_NOISE = 1e-12;
 
 // hh_enhanced: forces o on the patterns for the displacements q along the unit natural axes ('enhanced').
 // Parameters: f factor of the shear modulus; a (3,) lengths of the natural axes; V volume.
@@ -61,6 +61,46 @@ FEX_HD inline T hh_hard(double E, double G, T H, T ep, T m, T x, bool table) {
     f = sel((t > z) & (ep > z) & (r >= z + HH_KEEPS), one, f);
     const T b = 1. - f * (1. - r);
     return sel(b < x, 0.5 * (x + b), 0.1 * x + 0.9 * b);
+}
+
+// hh_work: the force q1 of the end of an increment such that its work w does not become negative; q0 force of the start, p displacement, lim energy of round-off.
+// References: c3d8r_hourglass.py, positive_work.
+template <class T>
+FEX_HD inline void hh_work(T q0, T& q1, T p, T lim, T& w) {
+    const T n = w + 0.5 * (q0 + q1) * p, z = 0. * p;
+    q1 = sel(n < z - lim, -q0 - 2. * w / sel(n < z - lim, p, z + 1.), q1);
+    w = sel(n < z - lim, z, n);
+}
+
+// hh_relax: kinds 4 (relax) and 5: 12 forces q and 12 relaxing forces r of an elastic element in the frame E (columns), their work w in the global axes; p displacements
+// in the frame, k stiffness of the elastic element, x factor of the flow, lim energy of round-off, d what an increment leaves of r. Returns the work of the increment.
+template <class T>
+FEX_HD inline T hh_relax(const T* E, T k, T x, T lim, T d, bool relax, const T* p, T* q, T* r, T* w) {
+    T sum = 0. * k;
+    for (int c = 0; c < 4; c++) {
+        T q0[3], q1[3], g0[3], g1[3], pg[3];
+        for (int i = 0; i < 3; i++) {
+            const int n = 4 * i + c;
+            const T el = k * p[n], dr = relax ? (d - 1.) * r[n] + (1. - HH_STAYS) * HH_HALF * el : 0. * k;
+            q0[i] = q[n];
+            q1[i] = q[n] + x * ((relax ? HH_STAYS : 1.) * el + dr);
+            r[n] = r[n] + dr;
+        }
+        for (int i = 0; i < 3; i++) {
+            g0[i] = E[3 * i] * q0[0] + E[3 * i + 1] * q0[1] + E[3 * i + 2] * q0[2];
+            g1[i] = E[3 * i] * q1[0] + E[3 * i + 1] * q1[1] + E[3 * i + 2] * q1[2];
+            pg[i] = E[3 * i] * p[c] + E[3 * i + 1] * p[4 + c] + E[3 * i + 2] * p[8 + c];
+            const T old = g1[i];
+            hh_work<T>(g0[i], g1[i], pg[i], lim, w[4 * i + c]);
+            g1[i] = g1[i] - old;
+        }
+        for (int i = 0; i < 3; i++) {
+            const int n = 4 * i + c;
+            q[n] = q1[i] + E[i] * g1[0] + E[3 + i] * g1[1] + E[6 + i] * g1[2];
+            sum = sum + 0.5 * (q0[i] + q[n]) * p[n];
+        }
+    }
+    return sum;
 }
 
 // hh_bound: bound of the stiffness of the control on a vector gamma_k and a direction; g (3, 3) the natural axes as columns, bb the sum of the squares of b.

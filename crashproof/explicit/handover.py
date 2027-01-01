@@ -40,7 +40,7 @@ dataset                                 content
 ``elements/solid/id`` (ne,)             solid element identifiers
 ``elements/solid/stress`` (ne, 6)       Cauchy stress, global axes, ``XX YY ZZ XY YZ ZX``
 ``elements/solid/epsp`` (ne,)           equivalent plastic strain (optional)
-``elements/solid/hourglass`` (ne,3,4)   hourglass stresses of one-point hexahedra with
+``elements/solid/hourglass`` (ne,3,4)   (25 or 37 per element with the controls of C3D8R) hourglass stresses of one-point hexahedra with
                                         physical stabilisation (optional, crashproof only)
 ``elements/shell/id`` (ne,)             shell element identifiers
 ``elements/shell/stress`` (ne, np, 6)   stress at the section points (bottom to top),
@@ -836,7 +836,10 @@ class StateHook:
         if 'epsp' in d and b.sv.shape[-1] >= 1:
             b.sv[r, 0] = torch.as_tensor(d['epsp'], dtype=dt, device=dev).reshape(-1)
         if 'hourglass' in d and hasattr(b, 'hgs'):
-            b.hgs[r] = torch.as_tensor(d['hourglass'], dtype=dt, device=dev).reshape(-1, 3, 4)
+            h = torch.as_tensor(d['hourglass'], dtype=dt, device=dev).reshape((-1,) + tuple(b.hgs.shape[1:]))
+            if len(h) != len(b.hgs[r]):
+                raise ValueError('the hourglass state of the solids was written with another hourglass control')
+            b.hgs[r] = h
 
     # -- shells ------------------------------------------------------------------------------
     def _shell(self, s, b, rows, d):

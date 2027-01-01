@@ -700,7 +700,7 @@ inline void hex_batch(const HexParams& P, const HexArrays& S, int e, int nl, dou
     V F[7][3], dEh = V{};                               // forces on the modes
     if (P.hg != 3) {
         V Ghg = V{} + M.G;
-        const int nh = P.hg >= 4 ? (P.hg == 6 ? 13 : 25) : 12;
+        const int nh = P.hg >= 4 ? (P.hg == 6 ? 25 : 37) : 12;
         double* hg = S.hgs + (long)nh * e;
         if (P.hg >= 4) {
             V x0[1], x[1];
@@ -734,23 +734,20 @@ inline void hex_batch(const HexParams& P, const HexArrays& S, int e, int nl, dou
         const V c3 = P.hg < 3 ? vexp((1. / 3.) * vlog(Vs)) : one;       // V^(1/3)
         V ax[9], a3[3];
         if (P.hg != 0) vgetn<12>(hg, nh, nl, ho);
-        if (nh == 25) {
-            V ro[12], bb = V{};
-            vgetn<12>(hg + 12, nh, nl, ro);
+        if (nh == 37) {
+            V r[24], p[12], bb = V{};                   // relaxing forces, their work
+            vgetn<24>(hg + 12, nh, nl, r);
             for (int k = 0; k < 6; k++) for (int i = 0; i < 3; i++) bb += B[k][i] * B[k][i];
-            const bool rel = P.hg == 4;
-            const double k0 = rel ? HH_STAYS : 1.;
-            const V c = HH_CONTROL * Ghg * (8. * bb) * iV * dt * f, dc = rel ? sel(on, V{} + HH_DECAY, one) : one;
             for (int n = 0; n < 12; n++) {
-                const V dq = c * qd[n], rn = dc * ro[n] + (1. - k0) * HH_HALF * dq;
-                hn[n] = ho[n] + k0 * dq;
-                Q[n] = hn[n] + rn;
-                dEh += 0.5 * (ho[n] + ro[n] + Q[n]) * qd[n];
-                ro[n] = rn;
+                p[n] = qd[n] * dt;
+                hn[n] = ho[n];
             }
-            vputn<12>(hg + 12, nh, nl, ro);
+            dEh = hh_relax<V>(E1, HH_CONTROL * M.G * (8. * bb) * iV, Ghg / M.G, HH_NOISE * M.G * Vs, sel(on, V{} + HH_DECAY, one), P.hg == 4, p, hn, r, r + 12) / dt;
+            for (int n = 0; n < 12; n++) Q[n] = hn[n];
+            vputn<24>(hg + 12, nh, nl, r);
         } else if (P.hg == 6) {
-            V q[12], o[12];
+            V q[12], o[12], w[12];
+            vgetn<12>(hg + 12, nh, nl, w);
             for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) ax[3 * i + j] = sel(on, 0.125 * X[j][i], V{} + (i == j ? 1. : 0.));
             for (int j = 0; j < 3; j++) a3[j] = vsqrt(ax[j] * ax[j] + ax[3 + j] * ax[3 + j] + ax[6 + j] * ax[6 + j]);
             for (int j = 0; j < 3; j++) {
@@ -760,9 +757,11 @@ inline void hex_batch(const HexParams& P, const HexArrays& S, int e, int nl, dou
             hh_enhanced<V>(M.G, M.nu, Ghg / M.G, a3, Vs, q, o);
             for (int n = 0; n < 12; n++) {
                 hn[n] = ho[n] + o[n] / a3[n / 4];
+                hh_work<V>(ho[n], hn[n], a3[n / 4] * q[n], HH_NOISE * M.G * Vs, w[n]);
                 dEh += 0.5 * (ho[n] + hn[n]) * a3[n / 4] * q[n] / dt;
             }
             for (int i = 0; i < 3; i++) for (int k = 0; k < 4; k++) Q[4 * i + k] = ax[3 * i] * hn[k] + ax[3 * i + 1] * hn[4 + k] + ax[3 * i + 2] * hn[8 + k];
+            vputn<12>(hg + 12, nh, nl, w);
         } else if (P.hg <= 1) {
             const V cv = (P.h / 4.) * rho * (c3 * c3), ks = (P.hs / 4.) * M.wave * c3 * (P.hgpl == 1 ? Ghg / M.G : one) * dt * f;
             for (int n = 0; n < 12; n++) {

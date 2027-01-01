@@ -77,7 +77,7 @@ struct HexBlockBase {
     HexBlockBase(std::vector<torch::Tensor> elem, std::vector<double> p) : T(elem), P(make_hex_params(p)) {
         TORCH_CHECK((int)T.size() == NHEX_T, "fex_solid: expected ", NHEX_T, " Hex8R tensors");
         for (auto& t : T) TORCH_CHECK(t.is_contiguous(), "fex_solid: tensors must be contiguous");
-        TORCH_CHECK(T[0].numel() == 8 * P.ne && T[4].numel() == 6 * P.ne && T[7].numel() == (P.hg >= 4 ? (P.hg == 6 ? 13 : 25) : 12) * P.ne,
+        TORCH_CHECK(T[0].numel() == 8 * P.ne && T[4].numel() == 6 * P.ne && T[7].numel() == (P.hg >= 4 ? (P.hg == 6 ? 25 : 37) : 12) * P.ne,
                     "fex_solid: Hex8R element count");
         TORCH_CHECK(T[6].numel() == P.nsv * P.ne && T[19].numel() == 24 * P.ne && T[20].numel() == P.ne,
                     "fex_solid: Hex8R state variables");

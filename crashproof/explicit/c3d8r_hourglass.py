@@ -11,7 +11,7 @@ import torch
 
 from .plane_stress import JohnsonCookHardening
 
-__all__ = ['KINDS', 'trilinear', 'enhanced_stiffness', 'effective_modulus', 'flow_factor', 'hardening_factor']
+__all__ = ['KINDS', 'trilinear', 'enhanced_stiffness', 'effective_modulus', 'flow_factor', 'hardening_factor', 'positive_work']
 
 #: the values of ``hourglass`` that this module serves
 KINDS = ('abaqus', 'abaqus_stiffness', 'enhanced')
@@ -23,6 +23,8 @@ STAYS, DECAY = 0.1, math.exp(-1. / 1000.)
 FLOOR, STILL = 0.1, 1e-12
 #: the same for ``'enhanced'``, and the slope of a tabulated hardening over `E` from which on a point keeps its factor when it does not flow
 FLOOR_ENHANCED, KEEPS = 0.02, 0.0043
+#: round-off of the hourglass energy, over G V
+NOISE = 1e-12
 
 
 def trilinear(a, nu):
@@ -189,3 +191,35 @@ def hardening_factor(material, sv, m, x):
         f = torch.where((sv[:, 0] > 0.) & (r >= KEEPS), torch.ones_like(f), f)
     mb = 1. - f * (1. - r)
     return torch.where(mb < x, .5 * (x + mb), .1 * x + .9 * mb)
+
+
+def positive_work(Q0, Q1, p, W, floor):
+    r"""Hourglass forces whose work does not become negative
+
+    Parameters
+    ----------
+    Q0, Q1 : (ne, 3, 4) tensors
+        Forces at the start and, by the stiffness, at the end of the increment.
+    p : (ne, 3, 4) tensor
+        Increments of the conjugate hourglass displacements.
+    W : (ne, 3, 4) tensor
+        Work of each force up to the start of the increment.
+    floor : (ne,) tensor
+        Energy below which nothing is done (round-off), `10^{-12} G V`.
+
+    Returns
+    -------
+    Q, W : (ne, 3, 4) tensors
+        Forces and their work at the end of the increment.
+
+    Notes
+    -----
+    The stiffness falls when the element flows, so a force built up by the elastic element would give back more work than it took. Where `W + (Q_0 + Q_1) p/2 < 0`, the force
+    is set such that the work is zero, `Q = -Q_0 - 2 W/p`; if the displacement goes on, the force of the next increment has the other sign and resists.
+
+    Observed (Abaqus/Explicit 2021), for each of the twelve forces on its own.
+    """
+    W1 = W + .5 * (Q0 + Q1) * p
+    off = W1 < -floor[:, None, None]
+    Q = torch.where(off, -Q0 - 2. * W / torch.where(off, p, torch.ones_like(p)), Q1)
+    return Q, torch.where(off, torch.zeros_like(W1), W1)

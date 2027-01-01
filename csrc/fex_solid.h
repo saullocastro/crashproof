@@ -2279,7 +2279,7 @@ FEX_HD inline void hex_element(const HexParams& P, const HexArrays& S, int e, do
     if (P.hg != 3) {
         // shear modulus of the hourglass stiffness increment (Hex8R._hg_modulus; fex_hex_hg.h)
         double Ghg = M.G;
-        const int nh = P.hg >= 4 ? (P.hg == 6 ? 13 : 25) : 12;
+        const int nh = P.hg >= 4 ? (P.hg == 6 ? 25 : 37) : 12;
         double* hg = S.hgs + nh * e;
         if (P.hg >= 4) {
             double& x = hg[nh - 1];
@@ -2315,19 +2315,11 @@ FEX_HD inline void hex_element(const HexParams& P, const HexArrays& S, int e, do
             }
         double Qf[3][4];
         if (P.hg == 4 || P.hg == 5) {
-            double bb = 0., acc2 = 0.;
+            double bb = 0., p[12];
             for (int a = 0; a < 8; a++) for (int i = 0; i < 3; i++) bb += b1[a][i] * b1[a][i];
-            const double c = sb::HH_CONTROL * Ghg * bb / V1s * dt * actf, k0 = P.hg == 4 ? sb::HH_STAYS : 1., d = P.hg == 4 && act ? sb::HH_DECAY : 1.;
-            for (int i = 0; i < 3; i++)
-                for (int k = 0; k < 4; k++) {
-                    const int n = 4 * i + k;
-                    const double dq = c * qd[i][k], old = hg[n] + hg[12 + n];
-                    hg[n] = hg[n] + k0 * dq;
-                    hg[12 + n] = d * hg[12 + n] + (1. - k0) * sb::HH_HALF * dq;
-                    Qf[i][k] = hg[n] + hg[12 + n];
-                    acc2 += 0.5 * (old + Qf[i][k]) * qd[i][k];
-                }
-            dEh = dt * acc2;
+            for (int n = 0; n < 12; n++) p[n] = qd[n / 4][n % 4] * dt;
+            dEh = sb::hh_relax<double>(E1, sb::HH_CONTROL * M.G * bb / V1s, Ghg / M.G, sb::HH_NOISE * M.G * V1s, act ? sb::HH_DECAY : 1., P.hg == 4, p, hg, hg + 12, hg + 24);
+            for (int n = 0; n < 12; n++) Qf[n / 4][n % 4] = hg[n];
         } else if (P.hg == 6) {
             double g[9], a3[3], q[12], o[12], acc2 = 0.;
             for (int i = 0; i < 3; i++)
@@ -2350,6 +2342,7 @@ FEX_HD inline void hex_element(const HexParams& P, const HexArrays& S, int e, do
                     const int n = 4 * j + k;
                     const double old = hg[n];
                     hg[n] = old + o[n] / a3[j];
+                    sb::hh_work<double>(old, hg[n], a3[j] * q[n], sb::HH_NOISE * M.G * V1s, hg[12 + n]);
                     acc2 += 0.5 * (old + hg[n]) * a3[j] * q[n];
                 }
             for (int i = 0; i < 3; i++)
