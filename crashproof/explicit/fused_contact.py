@@ -361,7 +361,7 @@ class CompiledContact:
             b.copy_(cj)
             self._set_cand(p, a[1:] - a[:-1], b, a)
         self._gather_due = True
-        if self._LOOPS != 'near':
+        if self._LOOPS != 'near' or self.dev.type != 'cpu':
             self._gather_lists()
 
     #: the candidates are newer than the gather lists; made again after a restart
@@ -874,6 +874,7 @@ class CompiledContact:
             Time increment on the device, in the time unit of the model.
         """
         self._rebuild(solver, float(dt))
+        self._gather_lists()                # here, not at their first use: a recorded increment repeats only the operations of the kernels
 
     def post_dev(self, solver, dt):
         r"""Second part of :meth:`forces_dev`: deletion switches, compiled kernels, sums

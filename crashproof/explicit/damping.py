@@ -200,7 +200,8 @@ class _NodalControl:
             mass, Ir = mass.clone(), Ir.clone()
             for e in self._kinematic(s):
                 if isinstance(e, RBE2):
-                    mass[e.ind], Ir[e.ind] = e.M, e.I
+                    mass[e.ind].fill_(e.M)              # no copy from the host, which a CUDA graph refuses
+                    Ir[e.ind].fill_(e.I)
             self.rot = s.rot[i][:, None]
         self.m, self.I = mass[i][:, None], Ir[i][:, None]
 
