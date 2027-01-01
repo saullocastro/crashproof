@@ -181,6 +181,7 @@ struct Type25Kernels : fexc::T25Base {
     // before the sharing of the stiffnesses: the pairs that begin go to the history (t25_announce); near: only the pairs that can touch, `path` as in
     // increment
     void announce(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor mass, double dt, double alpha, double dtK, double path, bool near) {
+        check_last();
         for (int p = 0; p < npass; p++) TORCH_CHECK(S.p[p].cptr, "fex_contact: candidates of pass ", p, " not set");
         fexc::NodeArrays N = nodes(X0, u, v, mass, v, mass);
         if (near) {
