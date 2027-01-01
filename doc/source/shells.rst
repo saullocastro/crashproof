@@ -316,6 +316,8 @@ drill energy follows Abaqus within 1 % (before -22 to -1 %), the work of the wal
 circle with the shear of the centre in elements that are no parallelograms are left out (natural frequencies of single elements: below 1 % for usual shapes, 4 % for the worst). In a stretch with hardening the control of Abaqus is
 stiffer by about the ratio of the thickness of the start to the current one. Sections of plies keep the elastic stiffness when a ply fails.
 
+**Cost.** 10,000 elements, one thread: 0.65 in place of 0.48 us per element and increment elastic, 1.00 in place of 0.80 us with plastic flow.
+
 **Look at** ``block.ehg`` as with the other control; the elastic energy of the varying shear is part of it here, in Abaqus it is strain energy.
 
 
