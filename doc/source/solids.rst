@@ -310,8 +310,9 @@ in the crush the tube of bricks carries 21 % less force than there, and that of 
 0.986. It found one fault, repaired since: bodies that nearly touch at the start met in an increment that did not know the contact, and gained up to 1 % of energy.
 
 **Why it is off by default.** It is stable, but contact takes most of the gain. Once surfaces lie on each other the stiffness of the pairs, not that of the elements, sets the increment, and the tube of bricks saves only 10 % of its increments and no time.
-The plate takes 23 % fewer increments and 1.4 to 1.6 times as long: each increment costs more with the option.
-Use it where the solids set the increment and little is in contact, most of all with thin layers or a few small elements.
+The plate takes 23 % fewer increments and 1.8 times as long (22 s for 12 s on 8 threads), the impact 27 % fewer and 9 s for 8 s: each increment costs more with the option.
+Use it where the solids set the increment and little is in contact, most of all with thin layers or a few small elements, where it took 0.35 to 0.6 of the increments. In blocks without contact it saved 20 to 36 % of the
+time on one thread; on 8 threads the result lay between 7 % more and 25 % less (:ref:`performance-cpu-abaqus`).
 
 The option is refused with the nodal time step, with mass scaling to an increment, in batches and in decomposed runs. The device-time mode of CUDA is off with it. Its sums depend in the last digit on the number of
 threads, so two runs agree to the bit only with the same number.

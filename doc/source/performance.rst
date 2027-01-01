@@ -577,26 +577,26 @@ The two codes choose different increments, so the last column is what counts: th
       - Number of increments, crashproof / Abaqus
       - Same model time, crashproof / Abaqus single
     * - 46,656 C3D8R, elastic [#now]_
-      - 4.37 (4.25-4.43)
-      - 6.59 (6.53-6.7)
-      - 3.95 (3.89-6.68)*
-      - 0.90
+      - 2.14 (2.1-2.14)
+      - 3.23 (3.23-3.29)
+      - 2.52 (2.49-2.59)
+      - 1.18
       - 1.72
-      - 1.56
+      - 2.03
     * - 46,656 C3D8R, plastic [#now]_
-      - 5.65 (5.55-5.68)
-      - 7.81 (7.65-7.9)
-      - 5.49 (5.25-6.09)*
-      - 0.97
+      - 2.82 (2.8-2.84)
+      - 3.93 (3.85-4.01)
+      - 2.88 (2.78-3.32)*
+      - 1.02
       - 1.72
-      - 1.67
+      - 1.75
     * - 6,000 C3D10M, plastic [#now]_
-      - 2.15 (2.12-2.17)
-      - 2.99 (2.97-3.03)
-      - 2.58 (2.39-2.76)*
-      - 1.20
+      - 1.09 (1.09-1.11)
+      - 1.49 (1.48-1.52)
+      - 1.84 (1.83-1.98)
+      - 1.69
       - 1.15
-      - 1.38
+      - 1.93
     * - 10,000 S4R, 8 plies, Hashin damage
       - 1.28 (1.21-2.05)*
       - 1.95 (1.94-2.49)*
@@ -605,12 +605,12 @@ The two codes choose different increments, so the last column is what counts: th
       - 1.58
       - 2.32
     * - 48,000 C3D4, plastic [#now]_
-      - 3.7 (3.7-3.82)
-      - 4.57 (4.52-4.65)
-      - 2.68 (2.62-4.3)*
-      - 0.72
+      - 1.96 (1.96-1.96)
+      - 2.46 (2.41-2.51)
+      - 1.63 (1.6-1.84)*
+      - 0.83
       - 1.65
-      - 1.19
+      - 1.37
     * - 1,000 S4R, plastic
       - 0.199 (0.191-0.265)*
       - 0.213 (0.198-0.228)*
@@ -672,26 +672,26 @@ The two codes choose different increments, so the last column is what counts: th
       - Number of increments, crashproof / Abaqus
       - Same model time, crashproof / Abaqus single
     * - 46,656 C3D8R, elastic [#now]_
-      - 18.5 (18.5-18.6)
-      - 28.1 (27.8-28.3)
-      - 15.4 (14.8-15.4)
-      - 0.83
-      - 1.72
-      - 1.43
-    * - 46,656 C3D8R, plastic [#now]_
-      - 24.7 (24.6-24.8)
-      - 33.2 (32.7-33.4)
-      - 19.7 (18.9-19.8)
-      - 0.80
+      - 13.1 (13-13.2)
+      - 20.2 (20.2-20.5)
+      - 10.4 (10.1-10.5)
+      - 0.79
       - 1.72
       - 1.37
+    * - 46,656 C3D8R, plastic [#now]_
+      - 18.2 (18-19)
+      - 24.7 (24.5-24.9)
+      - 13.7 (13.4-15.9)*
+      - 0.75
+      - 1.72
+      - 1.29
     * - 6,000 C3D10M, plastic [#now]_
-      - 9.17 (9.17-9.21)
-      - 12.9 (12.8-13)
-      - 10.4 (10.3-10.6)
-      - 1.13
+      - 6.78 (6.49-7.06)
+      - 9.46 (9.12-9.79)
+      - 7.05 (6.98-7.35)
+      - 1.04
       - 1.15
-      - 1.31
+      - 1.20
     * - 10,000 S4R, 8 plies, Hashin damage
       - 8.06 (7.07-8.33)*
       - 12.9 (12.8-12.9)
@@ -700,12 +700,12 @@ The two codes choose different increments, so the last column is what counts: th
       - 1.58
       - 2.09
     * - 48,000 C3D4, plastic [#now]_
-      - 17.5 (17.4-17.6)
-      - 20.5 (20.3-20.5)
-      - 8.9 (8.65-8.91)
-      - 0.51
+      - 12.7 (12.5-15.1)*
+      - 15 (15-15.1)
+      - 6.39 (5.78-6.79)*
+      - 0.50
       - 1.65
-      - 0.84
+      - 0.83
     * - 1,000 S4R, plastic
       - 0.971 (0.967-0.98)
       - 0.938 (0.901-0.957)
@@ -756,11 +756,11 @@ The two codes choose different increments, so the last column is what counts: th
       - 1.14
       - 0.58
 
-.. [#now] The rows of the solids were measured again in January 2027, after all of them went into the vector loops and ``C3D10M`` got the closer bound of its step, three runs of each code in turn. Three other jobs kept the node at a load of 25 on
-   32 cores all the time, so every run on 8 threads had foreign work on its cores or their second threads and none is left out. All times are longer than in the other rows (Abaqus 1.2 to 1.9 times those measured before): compare within a row only.
+.. [#now] The rows of the solids were measured again in January 2027, after all of them went into the vector loops and ``C3D10M`` got the closer bound of its step: three runs of each code in turn at a load of 1 to 16 (median 3), 10 of 102 left out by the same
+   rule. Abaqus took 0.85 to 0.99 of its times in the earlier measurement, to which the other rows belong.
 
-**Where Abaqus is faster, and why.** For the same model time: for ``C3D8R`` (1.6 to 1.7 times the time of Abaqus in single precision on 8 threads, 1.4 on one), ``C3D10M`` (1.4, 1.3), ``C3D4`` on 8 threads (1.2; on one thread crashproof takes 0.84), the laminate, the small model and
-``S4R``, flowing ``S4R`` on one thread excepted, where both take the same time. An increment of ``C3D8R`` and ``C3D4`` itself is no longer slower than in Abaqus: what is left there is the number of increments. Number and time of the increments are measured; what Abaqus does inside is known
+**Where Abaqus is faster, and why.** For the same model time: for ``C3D8R`` (1.8 to 2.0 times the time of Abaqus in single precision on 8 threads, 1.3 to 1.4 on one), ``C3D10M`` (1.9, 1.2), ``C3D4`` on 8 threads (1.4; on one thread crashproof takes 0.83), the laminate, the small model and
+``S4R``, flowing ``S4R`` on one thread excepted, where both take the same time. On one thread an increment of ``C3D8R`` and ``C3D4`` takes less time than in Abaqus (0.5 to 0.8): what is left there is the number of increments. On 8 threads the scaling comes on top. Number and time of the increments are measured; what Abaqus does inside is known
 only from its documentation.
 
 - **Time step of solids and laminates: the larger cause for each of them.** crashproof makes 1.72 times as many increments for ``C3D8R``, 1.65 for ``C3D4``, 1.15 for ``C3D10M`` (2.15 with its old step) and 1.58 for the laminate. ``Hex8R`` takes the length of
@@ -768,10 +768,10 @@ only from its documentation.
   (:doc:`solids`), and the laminate the thickness-weighted `A_{11}` of its plies without their angles (:doc:`composites`). Closer bounds exist as an option, off by default (:ref:`closer-time-step`), see the table below. The rest is not in the single element, whose exact
   frequency the option takes for ``C3D8R`` and ``C3D4``; we suppose that it is the global estimate that the documentation of Abaqus describes.
 - **Precision.** The blocks of the crash solver exist in double precision only. On one thread single precision makes an increment of Abaqus 1.3 to 1.8 times faster for ``C3D8R``, ``C3D10M``, the laminate and elastic
-  shells, 1.2 times for ``C3D4`` and hardly for flowing shells. Against its double precision crashproof needs 0.3 to 0.97 of the time per increment on one thread and up to 1.14 on eight, in all cases but the small one. In the coupon solver single precision gains nothing on the CPU
+  shells, 1.2 times for ``C3D4`` and hardly for flowing shells. Against its double precision crashproof needs 0.3 to 0.97 of the time per increment on one thread and up to 1.23 on eight, in all cases but the small one. In the coupon solver single precision gains nothing on the CPU
   (``verif/crash/cpu_abaqus/precision.py``: ``fp64`` 21-24, ``fp32`` 30-33 ms), because its loops take one element at a time; it can pay only where it doubles the lanes of a vector.
-- **Threads.** From one to eight threads crashproof gains a factor of 4.8 to 6.8 in the shells and sheets with 10,000 elements or more, Abaqus 4.8 to 7.5, and more than crashproof in all of them but the tied sheets. On the loaded node the solids gained 3.3 to 4.0, those of Abaqus 4.2 to 4.7. This is why the ratios on eight threads are
-  the worse ones, most of all for the tetrahedra. Which part of the increment stays behind was not examined.
+- **Threads.** From one to eight threads crashproof gains a factor of 4.8 to 6.8 in the shells and sheets with 10,000 elements or more, Abaqus 4.8 to 7.5, and more than crashproof in all of them but the tied sheets. The solids gain 3.8 to 4.8, those of Abaqus 6.1 to 6.5. Which part stays behind was not examined. This is why the ratios on eight threads are
+  the worse ones, most of all for the tetrahedra.
 - **Geometry of S4R.** ``Shell4`` computes its geometry, hourglass control and forces one element at a time; only the plastic points go through a vector loop. An elastic increment of 40,000 elements on one thread spends 16.1 of its 18.8 ms in these loops, where Abaqus needs 14.2 ms for everything.
 - **Small models.** With 1,000 elements on 8 threads the loops over the elements take 0.15 of 0.31 ms, those over the nodes, on one thread below 4,096 nodes, 0.07 and the calls from Python 0.08; the last two alone are three quarters of the whole increment of Abaqus (0.20 ms).
 
@@ -803,27 +803,27 @@ The solids, measured with those of the tables above:
       - Assembled mesh (``set_global_step``)
     * - 46,656 C3D8R, elastic
       - 0.58 / -- / 0.89
-      - 1.56 / 1.43
+      - 2.03 / 1.37
       - --
-      - 1.55 / 0.98
+      - 2.17 / 0.94
     * - 46,656 C3D8R, plastic
       - 0.58 / -- / 0.89
-      - 1.67 / 1.37
+      - 1.75 / 1.29
       - --
-      - 1.20 / 0.95
+      - 1.32 / 0.88
     * - 6,000 C3D10M, plastic
       - 0.47 / 0.87 / 1.15
-      - 1.99 / 1.76
-      - 1.38 / 1.31
-      - 1.45 / 1.03
+      - 2.47 / 1.54
+      - 1.93 / 1.20
+      - 1.96 / 0.96
     * - 48,000 C3D4, plastic
       - 0.61 / -- / 1.00
-      - 1.19 / 0.84
+      - 1.37 / 0.83
       - --
-      - 0.81 / 0.54
+      - 1.23 / 0.53
 
-The closer bound pays for ``C3D10M`` and the laminate. The increment of the assembled mesh pays in these blocks without contact, less on 8 threads, where its estimates share the loaded cores. In crushes with contact it saves no time: with 8 threads
-a sliding impact took 14 to 15 s with it and 13 to 16 s without, a plate with erosion 27 to 34 s and 19 to 21 s (:ref:`global-time-step`).
+The closer bound pays for ``C3D10M`` and the laminate. The increment of the assembled mesh pays on one thread. On 8 threads each increment costs 1.1 to 1.6 times as much with it, which takes back the gain of the elastic bricks and of
+``C3D10M``. In crushes with contact it costs time: on 8 threads a sliding impact took 9 s with it and 8 s without, a plate with erosion 22 s and 12 s (:ref:`global-time-step`).
 
 Abaqus is not faster for fully integrated shells (``S4``), flat or tied, nor for sheets in contact.
 
