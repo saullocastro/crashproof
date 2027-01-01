@@ -8,6 +8,8 @@ take the section "Unreleased".
 
 ### Notes for users of earlier versions of `main`
 
+- **`OFFSET` of `*SHELL SECTION` in Abaqus decks is read** (-0.5 to 0.5, `SPOS`, `SNEG`; S4, S4R, S3R; homogeneous and `COMPOSITE`), with contact: `offset` of `Shell4`, `Shell4FI` and `Shell3`, `crashproof.explicit.offset_surface`.
+  It was an error. Ran with `strict=False` the nodes were taken as the mid-surface: **results of such runs change**; all other models keep every bit.
 - **Friction of the general contact of Abaqus decks follows Abaqus/Explicit 2021.** A pair sticks with its normal stiffness (it was twice as stiff), slips at the friction coefficient times the elastic normal force (the damping of the normal
   direction counted too), and its elastic slip is damped like the normal direction (it was not). **Results of all Abaqus decks with general contact and friction change**: a plate that lands obliquely gets 350 mm/s back sideways, in Abaqus 341,
   before 249. Contact pairs (`*CONTACT PAIR`), Radioss decks and models made by hand keep every bit. The CUDA kernels (`contact_cuda`, `edge_cuda`) have to be built anew.

@@ -122,6 +122,10 @@ class Shell4FI:
         ``'qbat'`` (default): the equations of the Notes. ``'s4'``: strains, axes and transverse shear of S4 of Abaqus/Explicit
         (:mod:`crashproof.explicit.s4_kinematics`), which the reader of Abaqus decks takes; ``inplane_shear``, ``rotation_correction``, ``shear_sampling``,
         ``gauss_axes`` and ``shear_field`` then have no meaning, and the drilling stiffness, if any, is ``drill_model='nodal'``.
+    offset : float
+        Distance from the mid-surface to the surface of the nodes along the normal, as a fraction of the thickness, -0.5 to 0.5: 0.5 for nodes
+        on the top face (``OFFSET`` of Abaqus). Default 0. See :func:`~crashproof.explicit.shell4.section_points` and
+        :func:`~crashproof.explicit.shell4.offset_gyration2`; contacts need :func:`~crashproof.explicit.offset_surface.set_offset_surface`.
 
     Attributes
     ----------
@@ -307,7 +311,7 @@ class Shell4FI:
     **Compiled version**: :class:`~crashproof.explicit.fused_shell.FusedShell4FI`, for elastic and J2 materials
     (:func:`~crashproof.explicit.fused_shell.fuse_model`).
 
-    Limits: no hourglass control is needed and none is applied; no offset; no ``Ismstr``
+    Limits: no hourglass control is needed and none is applied; no ``Ismstr``
     options; transverse shear elastic; the bending part of the OpenRadioss ``dn`` is not
     reproduced; for strongly warped elements (single element twisted to a corner deflection of
     the element size) the internal energy differs from OpenRadioss by 2 %, whose warped

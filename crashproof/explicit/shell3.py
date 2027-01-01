@@ -80,6 +80,10 @@ class Shell3:
     drilling : float
         Factor of the drill penalty of Abaqus/Explicit, 1 for its default stiffness. Default 0: no stiffness against a rotation of a
         node about the normal, as OpenRadioss. See Notes (drilling).
+    offset : float
+        Distance from the mid-surface to the surface of the nodes along the normal, as a fraction of the thickness, -0.5 to 0.5: 0.5 for nodes
+        on the top face (``OFFSET`` of Abaqus). Default 0. See :func:`~crashproof.explicit.shell4.section_points` and
+        :func:`~crashproof.explicit.shell4.offset_gyration2`; contacts need :func:`~crashproof.explicit.offset_surface.set_offset_surface`.
 
     Attributes
     ----------
@@ -237,7 +241,7 @@ class Shell3:
     Kirchhoff value on 4 x 4, 8 x 8 and 16 x 16 squares cut into triangles (4-node shell on
     8 x 8: 1.017; OpenRadioss gives the same as this block on the 4 x 4 plate), tip deflection
     of a cantilever strip 0.966 of beam theory on 5 x 1 squares (``tests/test_shell3.py``).
-    No offset; small-strain options of OpenRadioss
+    Small-strain options of OpenRadioss
     (``Ismstr = 1, 3, 11``) not reproduced; ``Ish3n = 30, 31`` not implemented.
 
     References

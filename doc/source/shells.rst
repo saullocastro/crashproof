@@ -276,6 +276,31 @@ The tube above with each square cut into two S3R, strain energy at 1.8 ms:
 Look at ``block.edrill`` (Abaqus: ``ALLAE``) before you trust the crush force of a coarse folding mesh.
 
 
+.. _shell-offset:
+
+Nodes that are not on the mid-surface
+-------------------------------------
+
+Meshes made from drawings often lie on the outer face of a sheet. With ``offset = o`` (:class:`~crashproof.explicit.shell4.Shell4`,
+:class:`~crashproof.explicit.shell4fi.Shell4FI`, :class:`~crashproof.explicit.shell3.Shell3`; ``OFFSET`` of ``*SHELL SECTION``) the nodes are `o h` above the mid-surface,
+from -0.5 to 0.5; 0.5 is the top face. The strains at a point are `\varepsilon + (\zeta - o) h\,\kappa`, those of the nodes' surface plus bending, so the elements
+only move their points (:func:`~crashproof.explicit.shell4.section_points`). The coupling follows from it. For an elastic sheet
+
+.. math::
+    \boldsymbol N = h \boldsymbol C (\boldsymbol\varepsilon - o h\,\boldsymbol\kappa), \qquad
+    \boldsymbol M = -o h\,\boldsymbol N + \tfrac{h^3}{12}\,\boldsymbol C\boldsymbol\kappa ,
+
+moments about the surface of the nodes, also in ``Mres``. Transverse shear, drill stiffness, hourglass control, bulk viscosity and the time step do not see the offset.
+
+**Masses.** The mass and its centre stay on the nodes, as in Abaqus. The rotary inertia grows much more than `m (o h)^2`: Abaqus scales it, and
+:func:`~crashproof.explicit.shell4.offset_gyration2` has the equation that was measured. For a side `L` and `h = 0.14 L` at the top face it is 7.9 times that of the same shell
+without an offset, for `h = 0.04 L` 90 times. This is no property of the sheet. Short bending waves and fast folds are
+too slow in both programs; where they matter, put the nodes on the mid-surface.
+
+**Contact.** :mod:`crashproof.explicit.offset_surface` shows the contacts the mid-surface: the nodes moved by a vector that turns with them, a mitre at corners. All contacts, torch and
+compiled, work on it unchanged, and their forces act on the nodes with the moment of the vector. Abaqus moves the surface too but gives no moment, which was seen
+with friction.
+
 .. _shell-bulk-viscosity:
 
 Linear bulk viscosity

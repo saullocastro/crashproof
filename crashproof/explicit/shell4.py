@@ -548,6 +548,10 @@ class Shell4:
         the increment (default) or the mean of its two ends, which is the work they do in the
         discrete energy balance; see Notes. The motion is the same. Read at :meth:`setup`, so it
         can also be set as an attribute of the blocks made by a reader.
+    offset : float
+        Distance from the mid-surface to the surface of the nodes along the normal, as a fraction of the thickness, -0.5 to 0.5: 0.5 for nodes
+        on the top face (``OFFSET`` of Abaqus). Default 0. See :func:`~crashproof.explicit.shell4.section_points` and
+        :func:`~crashproof.explicit.shell4.offset_gyration2`; contacts need :func:`~crashproof.explicit.offset_surface.set_offset_surface`.
 
     Attributes
     ----------
@@ -887,7 +891,7 @@ class Shell4:
     The identification on Abaqus single elements (above) does not distinguish the two settings:
     it used undeformed elements.
 
-    Limits: no offset, no membrane damping ``dm``, small
+    Limits: no membrane damping ``dm``, small
     strain options of OpenRadioss (``Ismstr = 1, 3``) not reproduced (``Ismstr = 4``).
 
     References
