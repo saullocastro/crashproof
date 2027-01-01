@@ -105,6 +105,8 @@ FOUND = [
     (dict(shell='shell4fi', solid='hex', smat='elastic', contact='edges', load='force', dt='element-bound', end=1.), 'dist2-compiled'),
     # the same without a partner: the edges share the capacity of the nodes among themselves
     (dict(contact='increment-apart'), 'restart-compiled'),
+    # round-off selects the segment of a node on a ridge, in the second design of the batch only: judged by the spread of the first one
+    (dict(solid='hex', smat='polynomial', contact='increment', end=1.), 'batch-torch'),
 ]
 
 
@@ -188,6 +190,47 @@ def _delete_every_third(s):
             b.off.copy_(torch.where(kill, torch.zeros_like(b.off), b.off))
         s.drop_dt(i, kill)
     return found
+
+
+def test_designs_of_a_batch_have_their_own_spread():
+    r"""The change of a design by round-off excuses a difference of this design only"""
+    def state(x):
+        return {'H': np.zeros((1, 2)), 'N': np.array([20., 1.]), 'E@': np.ones(8), 'n:u': np.array([1., x])}
+    wide, close = [(state(1.), state(1.01))], [(state(1.), state(1. + 1e-14))]
+    same, off = (state(1.), state(1.)), (state(1.), state(1.01))
+    assert ways.judge_designs([(same, close), (same, wide)])[0] == 'bit'
+    assert ways.judge_designs([(same, close), (off, wide)])[0] == 'chaos'
+    assert ways.judge_designs([(off, close), (same, wide)])[0] == 'DIFF'
+    assert ways.judge_designs([(off, close), (off, wide)])[0] == 'DIFF'
+
+
+def test_batch_with_a_node_on_a_ridge(monkeypatch):
+    r"""A node over the ridge between two segments is at the same distance from both, and round-off selects one. With ``istf=8`` the stiffness of the pair
+    differs by 13 %, because the highest frequency counts all nodes of the face. When equal distances have a rule, a design in a batch equals the design
+    alone to round-off: nothing else is behind the difference of 3e-2 that the row ``FOUND[-1]`` shows"""
+    from crashproof.explicit import contact
+    from crashproof.explicit.batch_models import BatchSolver
+    first, ties = contact._scatter_first_min, []
+
+    def rule(key, score, n, valid):
+        sel = first(key, score, n, valid)
+        best = torch.full((n,), float('inf'), dtype=score.dtype)
+        best[key[sel]] = score[sel]
+        near = valid & (score <= best[key] * (1. + 1e-11) + 1e-13)
+        ties.append(int((torch.bincount(key[near], minlength=n) > 1).sum()))
+        return first(key, torch.where(near, best[key], score), n, valid)
+    monkeypatch.setattr(contact, '_scatter_first_min', rule)
+    torch.set_default_dtype(torch.float64)
+    row = dict(matrix.BASE, solid='hex', smat='polynomial', contact='increment')
+    b = BatchSolver([ways.new(row, 'torch', scale=x) for x in (1., 1.1)], device_time=False)
+    s, v = CrashSolver(ways.new(row, 'torch', scale=1.1)), b.views[1]
+    while b.inc < 125:                                         # on the ridge from increment 121 on, the pair is under load
+        b.step()
+        s.step(b.dt_prev)
+    assert sum(ties) > 5                                       # the model still has such a node
+    for k in ('u', 'v', 'fint', 'fcont'):
+        x, y = getattr(s, k), getattr(v, k)
+        assert float((x - y).abs().max() / x.abs().max()) < 1e-9, k
 
 
 @pytest.mark.parametrize('dt', [None, 'nodal'])

@@ -172,7 +172,10 @@ def recorded(row):
 
 
 def batch(row, kind):
-    r"""The design in a batch with a second one, which has other velocities and another end time; and both alone"""
+    r"""The design in a batch with a second one, which has other velocities and another end time; and both alone
+
+    Returns a pair of states and the :class:`Spread` for each design. What round-off does to one design says nothing about the other: a node of the second
+    one can lie on the ridge between two segments, where round-off selects the segment, and none of the first."""
     dev = kind == 'device'
     other = dict(scale=1.1, end=0.8 * M.T if dev else M.T)
     b = BatchSolver([new(row, kind), new(row, kind, **other)], device=DEVICE, device_time=dev)
@@ -195,7 +198,7 @@ def batch(row, kind):
         else:
             for dt in dts[:v.inc]:
                 o.step(dt)
-        out.append((state(o), state(v)))
+        out.append(((state(o), state(v)), Spread(row, dts=None if dev else dts[:v.inc], **kw)))
     return out
 
 
@@ -230,24 +233,50 @@ def judge(pairs, spread=None):
     return r
 
 
-def disturbed(row, ref, size, seed):
-    r"""The reference with coordinates changed by ``size`` (relative)"""
-    H, m = [], M.build(row)
+def judge_designs(designs):
+    r"""Compare the designs of a batch (:func:`batch`), each with its own spread: the worst status, with the largest differences of all"""
+    rs = [judge([p], spread) for p, spread in designs]
+    r = max(rs, key=lambda q: ('bit', 'round', 'chaos', 'DIFF').index(q[0]))
+    top = {}
+    for q in rs:
+        for k, v in q[2].items():
+            top[k] = max(v, top.get(k, 0.))
+    return [r[0], '; '.join('design %d: %s %s' % (i, q[0], q[1]) for i, q in enumerate(rs)), dict(sorted(top.items(), key=lambda q: -q[1])[:4])]
+
+
+def disturbed(row, ref, size, seed, dts=None, **kw):
+    r"""The reference with coordinates changed by ``size`` (relative); ``dts``: with these increments; ``kw``: of another design"""
+    H, m = [], M.build(row, **kw)
     m.X0 = m.X0 * (1. + size * np.random.default_rng(seed).uniform(-1, 1, m.X0.shape))
-    return ref, state(go(attach(CrashSolver(m, device=DEVICE, device_time=False)), H), H)
+    return ref, alone(m, H, dts)
+
+
+def alone(m, H, dts=None):
+    r"""State of the model ``m`` in the default mode at the end, with its own increments or ``dts`` (then without the notes ``H``)"""
+    s = attach(CrashSolver(m, device=DEVICE, device_time=False))
+    if dts is None:
+        return state(go(s, H), H)
+    for dt in dts:
+        s.step(dt)
+    return state(s)
 
 
 class Spread:
     r"""Disturbed runs, one after the other and only when a difference asks for them (a switch that round-off decides may
-    need more than one)"""
+    need more than one); without ``ref`` also the reference, of the design ``kw`` with the increments ``dts``"""
 
-    def __init__(self, row, ref, first):
-        self.row, self.ref, self.runs = row, ref, [(ref, first)]
+    def __init__(self, row, ref=None, first=None, dts=None, **kw):
+        self.row, self.ref, self.kw = row, ref, dict(kw, dts=dts)
+        self.runs = [] if first is None else [(ref, first)]
 
     def __iter__(self):
+        if self.ref is None:
+            kw = dict(self.kw)
+            dts = kw.pop('dts')
+            self.ref = alone(M.build(self.row, **kw), [], dts)
         for i, (size, seed) in enumerate(((1e-14, 3), (1e-13, 3), (1e-13, 4), (1e-12, 5))):
             if i == len(self.runs):
-                self.runs.append(disturbed(self.row, self.ref, size, seed))
+                self.runs.append(disturbed(self.row, self.ref, size, seed, **self.kw))
             yield self.runs[i]
 
 
@@ -343,12 +372,13 @@ def group_one(row, ref, ways):
                 pairs = [(refs['compiled'], recorded(row) if w == 'recorded'
                           else state(go(attach(CrashSolver(new(row, 'compiled'), device=DEVICE, device_time=True)), H), H))]
             elif a == 'batch':
-                pairs = batch(row, kind)
+                designs = batch(row, kind)
+                pairs = [p for p, _ in designs]
             else:
                 x = restart(row, kind, min(int(refs['compiled']['N'][0]) // 2 + 3, int(refs['compiled']['N'][0]) - 1))
                 whole = lambda q: {k: v for k, v in q.items() if not k.startswith('o:')}    # outputs start again
                 pairs = [(whole(refs['torch' if kind == 'torch' else 'compiled']), whole(x))]
-            out[w] = judge(pairs, spread)
+            out[w] = judge_designs(designs) if a == 'batch' else judge(pairs, spread)
             forms(w, pairs)
         except Exception as e:  # noqa: BLE001
             out[w] = fails(e)
