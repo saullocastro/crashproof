@@ -874,6 +874,7 @@ class CompiledContact:
             Time increment on the device, in the time unit of the model.
         """
         self._rebuild(solver, float(dt))
+        self._gather_lists()                    # here, not in post_dev: a recorded increment repeats only the kernels of post_dev
 
     def post_dev(self, solver, dt):
         r"""Second part of :meth:`forces_dev`: deletion switches, compiled kernels, sums
