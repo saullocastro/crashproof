@@ -2403,6 +2403,32 @@ Increment from the assembled mesh (:ref:`global-time-step`; ``tests/test_global_
       - 1.5 of the first
       - 0.6
 
+Shells with their nodes off the mid-surface (:ref:`shell-offset`; ``tests/test_shell_offset.py``, ``verif/crash/shell_offset``), Abaqus/Explicit 2021 in double precision, the same decks:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 34 66
+
+    * - Case
+      - Largest difference from Abaqus
+    * - 240 single elements on given motions (S4R, S4, S3R; offsets 0, 0.25, 0.5, -0.5; elastic and plastic, with and without viscosity)
+      - with an offset without viscosity: nodal forces within 1.2e-3 (S4R, S4) and 2.5e-3 (S3R), moments 1.3e-3; with viscosity and plastic flow the forces differ by up to 2 %. Without an offset they
+        differ as much. Not in this: the moments of S3R in transverse shear, 17 % with and without an offset. The section forces and moments are about the surface of the nodes in both
+    * - rotary inertia of free elements, side 12.5
+      - below 2e-5 for `h \le L/4`; 10 % too small for `h = 0.48 L` at the offset 0.5, 18 % at 0.25; half of Abaqus or less for `h = L`. Increment and mass the same
+    * - distance of the nodes at the first contact, 16 pairs
+      - by geometry of the moved surfaces, 0.5 to 1.5 thicknesses, in Abaqus within 0.005 (one output interval)
+    * - strip 100 x 20 x 2 pulled at its top face, S4R
+      - force 0.4 % (peak), deflection of the middle 1.2 % and of the end 0.3 % (peak)
+    * - the same strip of plies 0, 45, 90, 0, elastic
+      - force 0.1 %, deflections 0.1 % (peak)
+    * - clamped plate 200 x 200 x 3, 40 m/s on its middle, S4, plastic
+      - deflection 0.1 % (peak), 1.9 % rms; without an offset 0.1 and 0.9 %
+    * - angle 50 x 50 x 2, meshed on its outer faces, crushed by 32 mm in 4 ms, S4R (the folds did not touch: no contact force in the run)
+      - force 0.7 % (peak), 0.4 % rms, absorbed energy 0.7 %; without an offset 0.5, 0.4 and 0.7 %
+    * - ring of 100 mm with its nodes on the outer face, 10 m/s on a rigid ground, S4R, contact
+      - displacement of the top 0.8 % (peak), mean rebound at 3 ms 3.2 %; without an offset 0.1 and 2.8 %
+
 Linear bulk viscosity of the shells (:ref:`shell-bulk-viscosity`; ``tests/test_shell_viscosity.py``, ``verif/crash/shell_viscosity``), Abaqus/Explicit 2021 in double precision:
 
 .. list-table::

@@ -605,7 +605,7 @@ Loads, mass scaling, state and output
       - ``offset`` of the shells, :func:`~crashproof.explicit.offset_surface.set_offset_surface`
       - yes (CUDA not run yet)
       - no (with contact)
-      - 240 single elements, a strip, a plate, a crushed angle, a landing ring; ``test_shell_offset``
+      - 240 single elements, two strips, a plate, a crushed angle, a landing ring; ``test_shell_offset``
     * - Linear bulk viscosity of beams and trusses, axial and bending
       - --
       - ``*BULK VISCOSITY``; on by default

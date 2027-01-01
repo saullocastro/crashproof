@@ -1,6 +1,6 @@
 r"""Structures of offset shells in Abaqus/Explicit and in crashproof, from the same decks
 
-``strip``: a strip pulled at its nodes on the top face bends; ``plate``: a clamped plate with an impulse on its middle, S4; ``angle``: an L section
+``strip``: a strip pulled at its nodes on the top face bends; ``plies``: the same of four elastic plies 0, 45, 90, 0; ``plate``: a clamped plate with an impulse on its middle, S4; ``angle``: an L section
 modelled at its outer faces, crushed along its axis with contact; ``ring``: a ring with its nodes on the outer face lands on a rigid ground.
 ``NAME0``: the same structure with its nodes on the mid-surface and no offset. Aluminium; mm, kg, s, mN.
 
@@ -15,7 +15,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, '..', '..', '..')]
-NAMES = [n + z for n in ('strip', 'plate', 'angle', 'ring') for z in ('', '0')]
+NAMES = [n + z for n in ('strip', 'plies', 'plate', 'angle', 'ring') for z in ('', '0')]
 MATERIAL = ['*MATERIAL, NAME=M', '*DENSITY', '2.7e-6', '*ELASTIC', '7e7, 0.3', '*PLASTIC', '2e5, 0.', '2.6e5, 0.05', '3e5, 0.2', '3.5e5, 1.']
 
 
@@ -29,7 +29,7 @@ def model(name):
     r"""nodes, elements, type, thickness, end time, sets, lines of the model data and of the step, output {label: (set, variable)}"""
     o = 0. if name.endswith('0') else 0.5
     k = name.rstrip('0')
-    if k == 'strip':
+    if k in ('strip', 'plies'):
         t = 2.
         X, C = grid(20, 4, lambda i, j: (5. * i, 5. * j, o * t))
         sets = dict(FIX=[n + 1 for n, x in enumerate(X) if x[0] == 0.], PULL=[n + 1 for n, x in enumerate(X) if x[0] == 100.], MID=[11 + 42])
@@ -60,7 +60,7 @@ def model(name):
     first = lambda n: n - nc if (n - 1) % (nc + 1) == nc else n
     C = [tuple(first(n) for n in c) for c in C]
     return X, [c[::-1] for c in C], 'S4R', t, o, 3e-3, dict(ALL=sorted({n for c in C for n in c}), TOP=[1 + nc // 2 + 2 * (nc + 1)]), \
-        ['*INITIAL CONDITIONS, TYPE=VELOCITY', 'ALL, 3, -10000.'], [], dict(top=('TOP', 'U3'), force=('REF', 'RF3'))
+        ['*INITIAL CONDITIONS, TYPE=VELOCITY', 'ALL, 3, -10000.'], [], dict(top=('TOP', 'U3'), mean=('ALL', 'U3'))
 
 
 def normal_out(name):
@@ -80,7 +80,11 @@ def deck(name):
         L += ['*NODE, NSET=REF', '9999, 0., 0., -5.', '*NODE'] + ['%d, %g, %g, 0.' % (9001 + i, x, y) for i, (x, y) in enumerate([(-80, -30), (80, -30), (80, 50), (-80, 50)])]
         L += ['*ELEMENT, TYPE=R3D4, ELSET=G', '9000, 9001, 9002, 9003, 9004', '*RIGID BODY, REF NODE=9999, ELSET=G', '*ELEMENT, TYPE=MASS, ELSET=W', '9100, 9999', '*MASS, ELSET=W', '1.',
               '*BOUNDARY', '9999, 1, 6']
-    L += ['*SHELL SECTION, ELSET=P, MATERIAL=M%s' % (', OFFSET=SPOS' if o else ''), '%g, 5' % t] + MATERIAL + data
+    L += ['*SHELL SECTION, ELSET=P, %sSECTION INTEGRATION=SIMPSON%s' % ('' if name.startswith('plies') else 'MATERIAL=M, ', ', OFFSET=SPOS' if o else ''), '%g, 5' % t] + MATERIAL + data
+    if name.startswith('plies'):
+        i = L.index('%g, 5' % t)
+        L[i - 1:i + 1] = ['*ORIENTATION, NAME=OR', '1., 0., 0., 0., 1., 0.', '3, 0.', L[i - 1] + ', COMPOSITE, ORIENTATION=OR'] + ['0.5, 3, L, %d' % a for a in (0, 45, 90, 0)]
+        L += ['*MATERIAL, NAME=L', '*DENSITY', '1.6e-6', '*ELASTIC, TYPE=LAMINA', '1.2e8, 9e6, 0.3, 5e6, 5e6, 3e6']
     L += ['*STEP, NLGEOM=YES', '*DYNAMIC, EXPLICIT', ', %g' % T] + step
     if name.startswith(('ring', 'angle')):
         L += ['*CONTACT', '*CONTACT INCLUSIONS, ALL EXTERIOR', '*CONTACT PROPERTY ASSIGNMENT', ', , FR']
@@ -106,10 +110,7 @@ def run(folder, name):
     while s.t < T * (1. - 1e-9):
         s.step()
         if s.t >= len(rows) * T / 200.:
-            q = [float(s.fcont[:, 2].sum() - s.fcont[nodes[k], 2].sum()) if name.startswith('ring') and v[1] == 'RF3' else
-                 float((s.rf if v[1][:2] == 'RF' else s.u)[nodes[k], int(v[1][-1]) - 1].sum() / (1 if v[1][:2] == 'RF' else len(nodes[k]))) for k, v in out.items()]
-            if name.startswith('ring'):
-                q[names.index('force')] = float(s.fcont[torch.as_tensor(m.node_groups['ALL']), 2].sum())
+            q = [float((s.rf if v[1][:2] == 'RF' else s.u)[nodes[k], int(v[1][-1]) - 1].sum() / (1 if v[1][:2] == 'RF' else len(nodes[k]))) for k, v in out.items()]
             rows.append([s.t] + q + [s.E['ALLKE'], s.E['ALLIE'] - sum(float(b.evd.sum()) for b in m.blocks if hasattr(b, 'evd'))])     # Abaqus: viscosity not in ALLIE
     with open(os.path.join(folder, name + '_own.json'), 'w') as f:
         json.dump(dict(names=names + ['ALLKE', 'ALLIE'], rows=rows, inc=s.inc, seconds=time.time() - t0), f)
@@ -121,10 +122,10 @@ def abaqus(folder, name):
     with open(os.path.join(folder, name + '.json')) as f:
         q = json.load(f)
     out, res = model(name)[9], {}
-    sets = dict(model(name)[6], REF=[9999])
+    sets = model(name)[6]
     for k, (s, v) in out.items():
         h = [np.array(q['Node PART-1-1.%d|%s' % (n, v)]) for n in sets[s]]
-        res[k] = (sum(x[:, 1] for x in h) if v[:2] == 'RF' else np.mean([x[:, 1] for x in h], 0)) * (-1. if name.startswith('ring') and v == 'RF3' else 1.)
+        res[k] = sum(x[:, 1] for x in h) if v[:2] == 'RF' else np.mean([x[:, 1] for x in h], 0)
     for e in ('ALLKE', 'ALLIE', 'ETOTAL'):
         res[e] = np.array(next(v for k, v in q.items() if k.endswith('|' + e)))[:, 1]
     return h[0][:, 0], res
