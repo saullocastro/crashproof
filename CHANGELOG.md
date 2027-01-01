@@ -32,7 +32,7 @@ take the section "Unreleased".
 - **Recorded increments are watched** (`cuda_graph=True`, `crashproof.explicit.step_guard`): a number that the host reads, or a tensor that is replaced outside the state of the graph, stops the run with its name and line in place of a CUDA error or a wrong result.
   `verif/crash/matrix/guard.py` looks for such faults in every feature on the CPU.
 - **Repaired for device time and CUDA graphs**: `RBE2` with the nodal time step and with kinetic relaxation (numbers read on the host), forces at the border points of the general contact, and general contact held back by a sensor (numbers of the host in a recorded
-  increment). Without graphs the results are the same to the bit. Not yet run on a GPU.
+  increment). Without graphs the results are the same to the bit.
 
 ### Notes for users of earlier versions of `main`
 
