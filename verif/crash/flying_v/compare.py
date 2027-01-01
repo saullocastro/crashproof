@@ -68,8 +68,9 @@ def main():
     print('%-22s' % '' + '        ours     Abaqus' * len(T))
     for k in ('ALLKE', 'ALLIE', 'ALLPD', 'ALLSE', 'ALLAE', 'ALLVD', 'ALLWK', 'ETOTAL'):
         row(k, T, at(A['energies'][k], T), at(B['energies'][k], T))
-    contact = lambda t: at(B['energies']['ALLFD'], t) - at(B['energies']['ALLPW'], t) - at(B['energies']['ALLCW'], t)
-    row('ALLCT: FD - PW - CW', T, at(A['energies']['ALLCT'], T), contact(T))
+    sums = lambda Q, t: at(Q['energies']['ALLFD'], t) - at(Q['energies']['ALLPW'], t) - at(Q['energies']['ALLCW'], t)
+    contact = lambda Q, t: at(Q['energies']['ALLCT'], t) if 'ALLCT' in Q['energies'] else sums(Q, t)
+    row('ALLCT: FD - PW - CW', T, contact(A, T), contact(B, T))
     for n in sorted(set(A['set_energies']) & set(B['set_energies'])):
         for k in ('ALLIE', 'ALLPD', 'ALLKE'):
             row('%s %s' % (n[:15], k), T, at(A['set_energies'][n][k], T), at(B['set_energies'][n][k], T))

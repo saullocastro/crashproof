@@ -28,8 +28,8 @@ keeps its tensor (:class:`_Bound`); the candidate and gather lists of a compiled
 rebuilt from the saved candidates (:meth:`CompiledContact.restored
 <crashproof.explicit.fused_contact.CompiledContact.restored>`). The kernel-side attributes
 :data:`KERNEL_KEEP` are not written. A file of a torch run can be continued with compiled blocks
-and contacts (to round-off); a file with compiled contacts or rigid bodies needs them compiled in
-the new model too.
+and contacts (to round-off); a file with compiled contacts, rigid bodies or ties needs them compiled in
+the new model too (not so the couplings of :data:`STATELESS`).
 
 **Several processes.** A process of a decomposed run
 (:class:`~crashproof.explicit.distributed.DistributedSolver`) writes and reads the state of its own
@@ -56,10 +56,14 @@ MODEL_KEEP = ('T', 'radioss')
 #: blocks and ties, CUDA graphs
 KERNEL_KEEP = frozenset(('_T', '_ftensors', '_kidx', '_bufs', '_gbufs', '_gather', '_alive_idx', '_graph',
                          'buf_gen', '_contact_mass_tied', 'solver_id', '_envelopes', '_lists', '_ck', 'compiled_step',
-                         '_u_ver', '_dt_of',                       # versions of tensors: keys of values kept for one increment
+                         'device_time', 'cuda_graph',              # the mode is that of the new solver
+                         '_acc_presc', '_u_ver', '_dt_of',                       # versions of tensors: keys of values kept for one increment
                          '_ect',                                   # energies of the contacts, read with the energies of the solver
                          'energy_start'))                          # of a contact: follows from the model
 
+
+#: compiled hooks of ``model.rigid`` whose results are computed again in every increment: their files continue in torch too
+STATELESS = ('FusedRBE2', 'FusedRBE3')
 
 #: attributes of a decomposed solver that follow from the model and its partition
 DIST_KEEP = ('global_model', 'gm', 'dec', 'loc', 'host')
@@ -248,7 +252,7 @@ def _check_types(saved, model):
     state is kept under other names)"""
     for kind in ('contacts', 'rigid'):
         for i, (a, b) in enumerate(zip(saved.get(kind, []), _types(model)[kind])):
-            if a.startswith('Fused') and not b.startswith('Fused'):
+            if a.startswith('Fused') and not b.startswith('Fused') and a not in STATELESS:
                 raise ValueError('restart: model.%s[%d] is compiled in the file (%s) and not in the model (%s): call '
                                  'fuse_model / fuse_contacts / fuse_rigid on the new model' % (kind, i, a, b))
 
@@ -358,6 +362,8 @@ def load_restart(solver, path, extra=None, strict=True):
         sh.restored(solver)
     # device-time mode: its work arrays and CUDA graphs are made again at the next increment
     solver.__dict__.pop('_graph', None)
+    if not solver.device_time and hasattr(solver, '_to_host_time'):
+        solver._to_host_time()
     if '_dev_ready' in solver.__dict__:
         solver._dev_ready = False
     solver._envelopes = d.get('envelopes') or []

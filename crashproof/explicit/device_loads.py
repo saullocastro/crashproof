@@ -457,6 +457,10 @@ class DeviceLoads:
                 ld.start_dev(s)
                 self.ops.append((ld, self._load_row(ld)))
                 continue
+            if hasattr(ld, 'weigh'):                           # compiled gravity
+                close()
+                self.ops.append((ld, self._load_row(ld)))
+                continue
             n = np.asarray(ld.nodes, np.int64).reshape(-1)
             if not len(n):
                 continue
@@ -541,7 +545,8 @@ class DeviceLoads:
         """
         for op in self.ops:
             if len(op) == 2:
-                op[0].add_fext_dev(s, self.table.A[op[1], self._col[self.END]])
+                f = op[0].weigh if hasattr(op[0], 'weigh') else op[0].add_fext_dev
+                f(s, self.table.A[op[1], self._col[self.END]])
                 continue
             f, n, v, i = op
             y = (s.fext if f == 0 else s.mext).view(-1)

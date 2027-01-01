@@ -218,7 +218,7 @@ def build(name, T=2e-4, product=False, **kw):
         m.dt_min_target = 1.3 * float(CrashSolver(structure(kind, T=T, **kw)[0]).dt)
     else:
         drive(m, tip, SIZE[kind], how, a, nd)
-    assert fuse_model(m) == 1
+    assert fuse_model(m) == 1 + (how == 'gravity')
     if m.rigid:
         fuse_rigid(m)
     return m

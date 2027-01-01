@@ -19,11 +19,18 @@
 //   rbe3_acceleration(group, node)   forces to the independent nodes, their accelerations, fit at the reference nodes
 //   rbe3_follow(group, node)         that fit alone, after a hook changed the accelerations
 //   rbe3_reactions(group, node)      reactions at prescribed independent nodes
+// Rigid elements RBE2 (fex_rbe2.h, tensor lists in fex_rbe2_bind.h), all elements of a group per call:
+//   rbe2_velocity(group, node, dt)             velocities of the dependent nodes
+//   rbe2_acceleration(group, node, dt, take)   force sums, accelerations, kinetic energy; take: the accelerations of the independent
+//                                              nodes are given, after a hook changed them
+//   rbe2_reactions(group, node)                reactions at the independent nodes
+// Weight of the nodes (fex_gravity.h): weigh(nodes, F, amp, fext, dof)
 // =======================================================================================
 #define FEX_TORCH_LIGHT
 #include "fex_rigid_bind.h"
 #include "fex_tied_bind.h"
 #include "fex_rbe3_bind.h"
+#include "fex_rbe2_bind.h"
 
 // rigid_velocity_body and rigid_velocity_node for all bodies.
 static void velocity(std::vector<torch::Tensor> body, std::vector<torch::Tensor> node, torch::Tensor dtv) {
@@ -230,8 +237,54 @@ static void rbe3_reactions(std::vector<torch::Tensor> group, std::vector<torch::
     for (int j = 0; j < R.nu; j++) fexk::react_node(R, N, j);
 }
 
+static void rbe2_velocity(std::vector<torch::Tensor> group, std::vector<torch::Tensor> node, torch::Tensor dtv) {
+    const fexk::Rbe3Nodes N = fexk::make_rbe3_nodes(node);
+    const fexk::Rbe2Arrays R = fexk::make_rbe2(group, node[11].numel());
+    const double dt = dtv.data_ptr<double>()[0];
+#pragma omp parallel for schedule(static) if (R.ne > RBE3_PAR)
+    for (int c = 0; c < R.nc; c++)
+        for (int e = R.ptr[c]; e < R.ptr[c + 1]; e++) fexk::rbe2_velocity_node(R, N, c, e, dt);
+}
+
+static void rbe2_acceleration(std::vector<torch::Tensor> group, std::vector<torch::Tensor> node, torch::Tensor dtv, bool take) {
+    const fexk::Rbe3Nodes N = fexk::make_rbe3_nodes(node);
+    const fexk::Rbe2Arrays R = fexk::make_rbe2(group, node[11].numel());
+    const double dt = dtv.data_ptr<double>()[0];
+#pragma omp parallel for schedule(static) if (R.ne > RBE3_PAR)
+    for (int c = 0; c < R.nc; c++) {
+        if (take) fexk::rbe2_take(R, N, c);
+        else {
+            double s[6] = {0., 0., 0., 0., 0., 0.};
+            for (int e = R.ptr[c]; e < R.ptr[c + 1]; e++) fexk::rbe2_force_terms(R, N, c, e, s);
+            fexk::rbe2_body(R, N, c, s);
+        }
+        double ke = 0.;
+        for (int e = R.ptr[c]; e < R.ptr[c + 1]; e++) ke += fexk::rbe2_accel_node(R, N, c, e, dt);
+        R.ke[c] = fexk::rbe2_master(R, N, c, dt) + ke;
+    }
+}
+
+static void rbe2_reactions(std::vector<torch::Tensor> group, std::vector<torch::Tensor> node) {
+    const fexk::Rbe3Nodes N = fexk::make_rbe3_nodes(node);
+    const fexk::Rbe2Arrays R = fexk::make_rbe2(group, node[11].numel());
+    for (int c = 0; c < R.nc; c++) fexk::rbe2_react(R, N, c);
+}
+
+// Nodes below which the loop over the weights runs on one thread.
+constexpr int WEIGHT_PAR = 20000;
+
+static void weigh(torch::Tensor nodes, torch::Tensor F, torch::Tensor amp, torch::Tensor fext, int64_t dof) {
+    const fexw::WeightArrays W = fexk::make_weight(nodes, F, amp, fext, dof);
+#pragma omp parallel for schedule(static) if (W.n > WEIGHT_PAR)
+    for (int k = 0; k < W.n; k++) fexw::weigh_node(W, k);
+}
+
 // Python module: the functions listed at the top of the file.
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
+    m.def("rbe2_velocity", &rbe2_velocity);
+    m.def("rbe2_acceleration", &rbe2_acceleration);
+    m.def("rbe2_reactions", &rbe2_reactions);
+    m.def("weigh", &weigh);
     m.def("rbe3_velocity", &rbe3_velocity);
     m.def("rbe3_acceleration", &rbe3_acceleration);
     m.def("rbe3_follow", &rbe3_follow);

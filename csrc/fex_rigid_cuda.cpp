@@ -9,6 +9,7 @@
 #include "fex_rigid_bind.h"
 #include "fex_tied_bind.h"
 #include "fex_rbe3_bind.h"
+#include "fex_rbe2_bind.h"
 #include "fex_rigid_launch.h"
 #include <c10/cuda/CUDAStream.h>
 #include <c10/cuda/CUDAException.h>
@@ -85,8 +86,37 @@ static void rbe3_reactions(Tensors group, Tensors node) {
     C10_CUDA_KERNEL_LAUNCH_CHECK();
 }
 
+// Launch the velocities of the dependent nodes of the RBE2.
+static void rbe2_velocity(Tensors group, Tensors node, torch::Tensor dtv) {
+    fexk::launch_rbe2_velocity(fexk::make_rbe2(group, node[11].numel()), fexk::make_rbe3_nodes(node), dtv.data_ptr<double>(), stream());
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+}
+
+// Launch the force sums (or, with take, read the accelerations of the independent nodes), accelerations and kinetic energies of the RBE2.
+static void rbe2_acceleration(Tensors group, Tensors node, torch::Tensor dtv, bool take) {
+    fexk::launch_rbe2_acceleration(fexk::make_rbe2(group, node[11].numel()), fexk::make_rbe3_nodes(node), dtv.data_ptr<double>(), take,
+                                   stream());
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+}
+
+// Launch the reactions at the independent nodes of the RBE2.
+static void rbe2_reactions(Tensors group, Tensors node) {
+    fexk::launch_rbe2_reactions(fexk::make_rbe2(group, node[11].numel()), fexk::make_rbe3_nodes(node), stream());
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+}
+
+// Launch the weight of the nodes.
+static void weigh(torch::Tensor nodes, torch::Tensor F, torch::Tensor amp, torch::Tensor fext, int64_t dof) {
+    fexw::launch_weigh(fexk::make_weight(nodes, F, amp, fext, dof), stream());
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+}
+
 // Python module: the functions of fex_rigid_cpu.cpp.
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
+    m.def("rbe2_velocity", &rbe2_velocity);
+    m.def("rbe2_acceleration", &rbe2_acceleration);
+    m.def("rbe2_reactions", &rbe2_reactions);
+    m.def("weigh", &weigh);
     m.def("rbe3_velocity", &rbe3_velocity);
     m.def("rbe3_acceleration", &rbe3_acceleration);
     m.def("rbe3_follow", &rbe3_follow);

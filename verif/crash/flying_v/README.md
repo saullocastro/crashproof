@@ -28,4 +28,6 @@ What differs in the books: Abaqus has the viscous part of the contact in `ALLVD`
 hourglass control. Abaqus does not count the mass that it adds at ties in `ALLKE`; crashproof does.
 
 Times, CPU with 8 threads on a shared node, first 150 increments of 1.27e-6 s: 267 ms per increment, of which couplings 190 (30 `RBE3` in Python), shells 41, contact 8, ties 3, time step 2, the rest 23.
+`--device-time` and `--graph` keep the increment on the device and refuse a deck with a part that needs the host: at present every deck with general contact, whose stiffness follows the increment.
+
 These times are from before the couplings were compiled (`fused_rbe3`). The whole step has 118 000 increments: about 9 hours at that speed. Set-up 2 to 4 minutes, most of it in the contact. Abaqus/Explicit takes 80 ms for increments of 1.40e-6 s with 8 threads. Not run on CUDA yet.

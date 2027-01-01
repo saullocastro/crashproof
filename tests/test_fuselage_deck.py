@@ -281,6 +281,10 @@ def test_run_drop_continues_with_its_own_laws(tmp_path):
         shutil.copytree(tmp_path / 'two', tmp_path / out)
     assert run('two', '2e-4') == 0 and run('same', '2e-4', '--jumps', 'shift', '--crossing', 'passage') == 0
     assert run('other', '2e-4', '--jumps', 'blend', '--crossing', 'normal') == 0
+    with pytest.raises(SystemExit, match='contact whose stiffness follows the increment'):
+        run('no', '2e-4', '--device-time')
+    with pytest.raises(SystemExit, match='--audit'):
+        run('no', '2e-4', '--device-time', '--audit')
     a = last('one')
     assert last('two') == last('same') and abs(last('two')['ALLPW']) < 0.5 * a['ALLKE']
     changed = {q: 'contact law changed' in (tmp_path / q / 'status.txt').read_text() for q in ('two', 'same', 'other')}

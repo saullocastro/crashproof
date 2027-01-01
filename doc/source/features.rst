@@ -349,9 +349,9 @@ Constraints, walls and contact
       - not mapped
       - ``*COUPLING`` + ``*KINEMATIC``, ``*MPC``
       - :class:`~crashproof.explicit.rbe.RBE2`
-      - no
-      - yes, repeated
-      - Constraints; ``test_rbe``
+      - yes
+      - yes, repeated; compiled version not run on CUDA
+      - Constraints; ``test_rbe``, ``test_fused_rbe2_gravity``
     * - Interpolation element (RBE3)
       - not mapped
       - ``*COUPLING`` + ``*DISTRIBUTING``

@@ -112,7 +112,9 @@ Compiled code
     crashproof.explicit.fused_rigid
     crashproof.explicit.fused_step
     crashproof.explicit.fused_tied
+    crashproof.explicit.fused_rbe2
     crashproof.explicit.fused_rbe3
+    crashproof.explicit.fused_gravity
     crashproof.explicit.step_graph
 
 Initial state, control and output

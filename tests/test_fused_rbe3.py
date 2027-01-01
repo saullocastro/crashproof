@@ -64,7 +64,7 @@ def run(case, fused, steps=60, **kw):
     fuse_model(m)
     if fused:
         k = fuse_rigid(m)
-        assert k == 2 + ('tie' in case) and sum(type(r) is FusedRBE3 for r in m.rigid) == 2
+        assert k == 2 + ('tie' in case) + (case == 'rbe2') and sum(type(r) is FusedRBE3 for r in m.rigid) == 2
     elif 'tie' in case:
         from crashproof.explicit.fused_tied import fuse_ties
         fuse_ties(m)
@@ -95,7 +95,7 @@ def test_compiled_equals_torch(case, device):
 
 
 @pytest.mark.parametrize('device', DEVICES)
-@pytest.mark.parametrize('case', [c for c in CASES if c != 'rbe2'])
+@pytest.mark.parametrize('case', CASES)
 def test_device_time(case, device):
     a, b = run(case, True, device=device, device_time=False), run(case, True, device=device, device_time=True)
     assert b.device_time

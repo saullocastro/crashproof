@@ -280,6 +280,10 @@ class RBE2(_NoAMS, _Ties):
     References
     ----------
     Altair Engineering (2026). Radioss Reference Guide, Starter input ``/RBE2``.
+
+    See Also
+    --------
+    crashproof.explicit.fused_rbe2.FusedRBE2 : compiled version, one call for all elements of a model.
     """
 
     def __init__(self, independent, dependents, trarot='111111', skew=None, iflag=0,

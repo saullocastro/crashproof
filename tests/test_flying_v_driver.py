@@ -75,3 +75,67 @@ def test_histories_and_restart(tmp_path):
         assert len(y['time']) == len(x['time']) and np.all(np.diff(y['time']) > 0)
         np.testing.assert_allclose(y['value'], x['value'], atol=0.02 * np.abs(x['value']).max())
     assert b['energies']['ETOTAL']['value'][-1] == pytest.approx(E[-1], rel=1e-3)
+
+
+def kinematic(**kw):
+    """The deck with a rigid coupling for the second seat and a largest increment; no contact, whose stiffness needs the increment on the host"""
+    d = deck(**kw)
+    i, j = d.index('*CONTACT\n'), d.index('*SURFACE, TYPE=ELEMENT, NAME=GROUND_BOTH')
+    d = d[:i] + d[j:]
+    d = d.replace('*CONTACT OUTPUT, SURFACE=GROUND_BOTH\nCFT\n', '')
+    i = d.rindex('*DISTRIBUTING')
+    d = d[:i] + '*KINEMATIC\n1, 6' + d[i + len('*DISTRIBUTING'):]
+    T = '%g' % kw.get('T', 6e-4)
+    assert '*DYNAMIC, EXPLICIT\n, %s\n' % T in d
+    return d.replace('*DYNAMIC, EXPLICIT\n, %s\n' % T, '*DYNAMIC, EXPLICIT\n, %s, , 4e-7\n' % T)
+
+
+@pytest.mark.filterwarnings('ignore')
+def test_device_time_has_the_curves_of_the_default_mode(tmp_path, capsys):
+    """Gravity, largest increment, distributing and rigid couplings: nothing stays in torch, and a run in device time in two parts has the samples of the default mode"""
+    import torch
+    run, p, out = load('run_drop').main, tmp_path / 'd.inp', {}
+    p.write_text(kinematic())
+    gpu = torch.cuda.is_available()
+    more = dict(default=[[]], device=[['--device-time', '--until', '3e-4'], ['--device-time']])
+    if gpu:
+        more['graph'] = [['--graph']]
+    for name, parts in more.items():
+        for q in parts:
+            assert run([str(p), str(tmp_path / name), '--threads', '1', '--status', '70', '--device', 'cuda' if gpu else 'cpu'] + q) == 0
+        out[name] = json.loads((tmp_path / name / 'curves.json').read_text())
+    assert 'stays in torch' not in capsys.readouterr().out
+    a = out.pop('default')
+    for b in out.values():
+        for n in a['nodes']:
+            x, y = a['nodes'][n]['U3'], b['nodes'][n]['U3']
+            np.testing.assert_allclose(y['time'], x['time'], rtol=0.02)
+            np.testing.assert_allclose(y['value'], x['value'], atol=0.02 * np.abs(x['value']).max())
+        assert b['energies']['ETOTAL']['value'][-1] == pytest.approx(a['energies']['ETOTAL']['value'][-1], rel=1e-3)
+
+
+@pytest.mark.filterwarnings('ignore')
+def test_device_time_is_strict(tmp_path):
+    """A part without a compiled version stops the run with its name; so do graphs on the CPU"""
+    drop, p = load('run_drop'), tmp_path / 'd.inp'
+    p.write_text(kinematic())
+    (tmp_path / 'g').mkdir()
+    with pytest.raises(SystemExit, match='cuda_graph needs'):
+        drop.main([str(p), str(tmp_path / 'g'), '--graph'])
+    (tmp_path / 'c.inp').write_text(deck())
+    with pytest.raises(SystemExit, match='contact whose stiffness follows the increment'):
+        drop.main([str(tmp_path / 'c.inp'), str(tmp_path / 'g'), '--device-time'])
+    a = drop.arguments([str(p), str(tmp_path / 'g'), '--device-time'])
+    from crashproof.explicit import from_abaqus
+    from crashproof.explicit.rbe import RBE2
+    read = from_abaqus.model_from_abaqus
+
+    def second(*q, **kw):                                       # another rigid element on the same independent node
+        m = read(*q, **kw)
+        r = next(r for r in m.rigid if isinstance(r, RBE2))
+        m.rigid.append(RBE2(r.ind, [3], name='LEG'))
+        return m
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(from_abaqus, 'model_from_abaqus', second)
+        with pytest.raises(SystemExit, match='LEG stays in torch .its independent node'):
+            drop._drop.build(a)

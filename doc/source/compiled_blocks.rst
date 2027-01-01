@@ -14,12 +14,12 @@ solver is created::
     report = []
     fuse_model(model, report=report)     # shells, solids, cohesive and line elements
     fuse_contacts(model, report=report)  # Type7, Type24, Type25
-    fuse_rigid(model, report=report)     # rigid bodies and TYPE2 ties
+    fuse_rigid(model, report=report)     # rigid bodies, RBE2, RBE3 and TYPE2 ties
     print('\n'.join(map(str, report)))   # what stays in torch, and why
     solver = CrashSolver(model, device='cuda')
 
 What is not covered stays in torch, and the two kinds work in one model. The
-following have no compiled version: quadratic beams, kinematic joints, RBE2, ``Type11`` contacts, rigid walls, pressure loads and selective mass scaling. The compiled code is always
+following have no compiled version: quadratic beams, kinematic joints, ``Type11`` contacts, rigid walls, pressure loads and selective mass scaling. The compiled code is always
 in double precision. :ref:`performance-compiled-inventory` has the same coverage as
 tables of blocks and materials, next to the timings.
 
@@ -730,6 +730,24 @@ force, displacement and stiffness of the last increment, so few tensors
 are rebound. The compiled tie
 (:class:`~crashproof.explicit.fused_tied.FusedTiedType2`) halves the time of
 the compiled model with torch ties and makes the device-time mode possible.
+
+.. _compiled-rbe2:
+
+**Rigid elements (RBE2).** :func:`~crashproof.explicit.fused_rigid.fuse_rigid` switches them to :class:`~crashproof.explicit.fused_rbe2.FusedRBE2`
+(``csrc/fex_rbe2.h``, in the rigid-body extension): force sums, accelerations and kinetic energy of all elements in one call. An element that shares its
+independent node with another one stays in torch, and the report says so. The default mode, the device-time mode and the CUDA graphs call the same kernels.
+30 elements of 200 nodes on a plate of 170 000 S4 shells (``verif/crash/connectors/seats/bench_rbe2.py``, CPU) take 1.4 ms per increment on one thread and
+0.6 ms on four, 34.1 ms in torch on either: the increment falls from 159 to 119 ms and from 70 to 35 ms.
+
+.. _compiled-gravity:
+
+**Gravity and largest increment of a deck.** :func:`~crashproof.explicit.fused_shell.fuse_model` switches the gravity of ``/GRAV`` and ``*DLOAD, GRAV`` to
+:class:`~crashproof.explicit.fused_gravity.FusedGravity` and :class:`~crashproof.explicit.fused_gravity.FusedElementGravity` (``csrc/fex_gravity.h``), one loop over the nodes with
+weight: 0.3 ms per increment for 170 000 nodes on one thread, 2.0 ms in torch, which makes its tensors anew. On four threads both take 0.6 to 0.7 ms. The largest increment
+of a deck (:class:`~crashproof.explicit.fused_gravity.FusedFixedStep`) has no loop; its switch only lets a model with it run in the device-time mode.
+
+Decks of Abaqus with general contact stay in the default mode all the same: the stiffness of their contact follows the increment (``istf=8``, :doc:`contact`), and their contact
+edge to edge searches on the host. The CUDA kernels of both parts have been compiled with clang, but not run.
 
 .. _compiled-couplings:
 

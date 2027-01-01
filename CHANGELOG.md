@@ -292,6 +292,8 @@ take the section "Unreleased".
 - **A run in the device-time mode whose time increment becomes zero or not a number** ends with an error. Before, it did not end.
 
 ### Fixed
+- **A restart file no longer changes the mode of the solver that reads it.** A file of a run in the device-time mode put a solver in the default mode into the device-time mode, and the other way round. Files of compiled
+  RBE2 and RBE3 can be continued in torch.
 - **`Tet4` and `Tet10M` on the CPU gave wrong forces, stresses or NaN when crashproof was built with g++ 9 to 11** and ran on a processor with AVX-512 (corotational stress update, nodal pressure and
   others; seen with 9.3, 10.2, 11.2 and 11.5, not with 12.4). The compiler made errors when it vectorized loops that are written with vectors already; this is now off for the solids, and g++ before version 10 compiles them with
   `-O2`. The speed does not change with g++ 10 and later. Other elements were not concerned. The modules are built again on first use; `tests/test_vector_loops.py` shows whether a compiler is right.
@@ -355,6 +357,9 @@ take the section "Unreleased".
 
 ### Added
 
+- **RBE2 (kinematic couplings) and the gravity of decks have compiled versions**, and the largest increment of a deck runs in the device-time mode (`fused_rbe2`, `fused_gravity`; `fuse_rigid` and
+  `fuse_model` switch them). 30 RBE2 of 200 nodes: 34.1 to 1.4 ms per increment on one thread. The module `rigid_cuda` has to be built anew; it has not run on a GPU.
+- `verif/crash/fuselage_drop/run_drop.py` and `flying_v/run_drop.py` take `--device-time` and `--graph`, which refuse a model with a part in torch by its name. Decks with general contact are still refused (`istf=8`).
 - **Drop test of a fuselage section with seats** (`verif/crash/flying_v`): driver with restart, histories with the names of the Abaqus deck, reader of the .odb and comparison. For its decks the reader takes `AXIAL` connectors with both nodes at
   one place, node names `INSTANCE.NUMBER` in `*ELEMENT` of the assembly, `TEMPERATURE` of `*SHELL SECTION` (ignored) and materials that no section uses.
 - **Connector sections with the same type, constants and axes are one block**: 30 seats cost 160 ms per increment less.

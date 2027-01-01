@@ -913,7 +913,8 @@ class FusedShell4FI(_FusedShellMixin, Shell4FI):
 def fuse_model(model, strict=False, solids=True, report=None, lines=True):
     r"""Switch the shell blocks of a model to their compiled versions, in place, and (with
     ``solids``) the solid blocks (:func:`crashproof.explicit.fused_solid.fuse_solids`) and (with
-    ``lines``) the trusses, beams and springs (:func:`crashproof.explicit.fused_line.fuse_lines`)
+    ``lines``) the trusses, beams and springs (:func:`crashproof.explicit.fused_line.fuse_lines`); the gravity and the fixed step
+    of a deck always (:func:`crashproof.explicit.fused_gravity.fuse_loads`)
 
     Parameters
     ----------
@@ -959,6 +960,10 @@ def fuse_model(model, strict=False, solids=True, report=None, lines=True):
         from .fused_line import _FUSED
         kept.update((i, (i, type(b).__name__, 'not compiled (lines=False)'))
                     for i, b in enumerate(model.blocks) if type(b) in _FUSED)
+    from .fused_gravity import fuse_loads
+    nl, kl = fuse_loads(model, strict=strict)
+    n += nl
+    kept.update((k[0], k) for k in kl)
     if solids:
         from .fused_solid import fuse_solids
         ns, ks = fuse_solids(model, strict=strict)
