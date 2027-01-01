@@ -1,17 +1,20 @@
 """C3D8R and C3D10M of Abaqus decks against single elements with prescribed motion in Abaqus/Explicit 2021 (double precision, ``verif/crash/solid_element``)."""
 import os
 import sys
+import types
 
 import numpy as np
 import pytest
 import torch
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'verif', 'crash', 'solid_element'))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'verif', 'crash', 'solid_element'))
 import paths  # noqa: E402
 from crashproof.explicit import c3d8r_hourglass as hg  # noqa: E402
 from crashproof.explicit.c3d10m import C3D10M, _tables, add_internal_nodes  # noqa: E402
 from crashproof.explicit.fused_shell import fuse_model  # noqa: E402
 from crashproof.explicit.hex8r import ElasticSolid, Hex8R  # noqa: E402
+from crashproof.explicit.tetpenta import Tet10M  # noqa: E402
 
 E, NU = 200., .3
 DEV = np.diag([.5, .5, -1.])
@@ -146,3 +149,51 @@ def test_time_step_of_c3d10m_is_stable(compiled):
     s = paths.solver(c[:1], fuse_model if compiled else None)
     b = next(b for b in s.model.blocks if isinstance(b, C3D10M))
     assert float(b.stable_dt()[0]) < 2. / np.sqrt(w2)
+
+
+@pytest.mark.parametrize('nu', (0., .3, .49))
+def test_steps_of_distorted_c3d10m(nu):
+    """Both steps against the critical step of 60 separate elements, flat and distorted ones, with the bulk viscosity and the internal node"""
+    from test_step_bound import RHO, cells, critical, good, matrices
+    from crashproof.explicit.fused_solid import fuse_solids
+    x = good(Tet10M, cells(Tet10M, 60, 1))
+    conn = np.arange(10 * len(x)).reshape(len(x), 10)
+    b = C3D10M(conn, ElasticSolid(70., nu, RHO))
+    X, _ = add_internal_nodes([b], x.reshape(-1, 3))
+
+    def make(c, bound):
+        q = C3D10M(c, ElasticSolid(70., nu, RHO))
+        q.dt_bound = bound
+        return q
+    for bound, low in (('standard', .4), ('element', .88)):
+        s, q, K, C = matrices(lambda c: make(c, bound), X, np.asarray(b.conn))
+        r = q.stable_dt() / critical(K, C)
+        assert low < float(r.min()) and float(r.max()) < 1.
+        f = make(np.asarray(b.conn), bound)
+        fuse_solids(types.SimpleNamespace(blocks=[f]), strict=True)
+        f.setup(s)
+        torch.testing.assert_close(f.stable_dt_current(s), q.stable_dt_current(s), rtol=1e-12, atol=0.)
+
+
+@BOTH
+@pytest.mark.parametrize('case,ref,tol', (('cant1_enhanced', .180075, 2e-3), ('cant1_stiffness', .848955, 1e-3), ('cant2_enhanced', .193755, 1e-3)))
+def test_cantilever_deck(tmp_path, case, ref, tol, compiled):
+    """Tip of an elastic cantilever, one or two elements through the depth, at 0.01 s. With one element and ENHANCED the limit on the work of the small forces of the
+    cross contraction stiffens the beam by 9 %, in Abaqus too; a floor of the limit at 1e-12 G V instead of round-off lost it"""
+    if not compiled and case != 'cant1_enhanced':
+        pytest.skip('the torch path is slow; one case is enough')
+    sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'verif', 'crash', 'hex8r'))
+    import abaqus_c3d8r
+    from crashproof.explicit.from_abaqus import model_from_abaqus
+    from crashproof.explicit.solver import CrashSolver
+    from crashproof.explicit.step_bound import set_step_bound
+    abaqus_c3d8r.write(str(tmp_path))
+    m = model_from_abaqus(str(tmp_path / case / (case + '.inp')))
+    set_step_bound(m, 'element')
+    if compiled:
+        fuse_model(m)
+    s, tip = CrashSolver(m), torch.as_tensor(np.nonzero(m.X0[:, 0] > 99.9)[0])
+    end = .01 if compiled else .0026
+    while s.t < end:
+        s.step()
+    assert float(s.u[tip, 2].mean()) == pytest.approx(ref if compiled else 0.004229, rel=tol if compiled else 1e-2)

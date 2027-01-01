@@ -45,7 +45,7 @@ NEW = ['shell3:t_fld/fused', 'shell3:t_b89_multi/fused', 'shell3:q_yld_duc/fused
 CASES = cd.CASES + cd.CASES2 + cd.CASES3 + cd.CASES_DEV + NEW
 RESTART = ['fixed/dev', 'sandwich/dev', 'dampscaled/dev', 'links/alldev', 'pretension/alldev', 'layers/alldev', 'hooks/fused', 'ties/all', 'contact7/fused', 'contact24/fused', 'contact25/all', 'layers/fused', 'links/fused', 'shells_s4/fused',
            'bars/fused', 'quads/fused', 'tiesdt/all', 'sensors/fused', 'rigidsensor/fused', 'damped/all', 'kerel/fused', 'pressure/fused', 'ams/all', 'amspart/fused',
-           'pretension/fused', 'tetnodal/fused', 'contact7/all', 'contact7/alldev', 'contact24/alldev', 'contact25/alldev', 'tied25/alldev', 'mixed/dev', 'press25/alldev', 'planes/alldev', 'hooks/alldev', 'damped25/alldev',
+           'pretension/fused', 'tetnodal/fused', 'absolids/fused', 'contact7/all', 'contact7/alldev', 'contact24/alldev', 'contact25/alldev', 'tied25/alldev', 'mixed/dev', 'press25/alldev', 'planes/alldev', 'hooks/alldev', 'damped25/alldev',
            'kerel25/alldev', 'bolted/alldev']
 
 

@@ -27,7 +27,7 @@ FLOOR, STILL = 0.1, 1e-12
 #: the same for ``'enhanced'``, and the slope of a tabulated hardening over `E` from which on a point keeps its factor when it does not flow
 FLOOR_ENHANCED, KEEPS = 0.02, 0.0043
 #: round-off of the hourglass energy, over G V
-NOISE = 1e-12
+NOISE = 1e-26
 
 
 def trilinear(a, nu):
@@ -208,7 +208,7 @@ def positive_work(Q0, Q1, p, W, floor):
     W : (ne, 3, 4) tensor
         Work of each force up to the start of the increment.
     floor : (ne,) tensor
-        Energy below which nothing is done (round-off), `10^{-12} G V`.
+        Energy below which nothing is done (round-off), `10^{-26} G V`.
 
     Returns
     -------

@@ -60,6 +60,7 @@ import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
+from crashproof.explicit.c3d10m import C3D10M, add_internal_nodes  # noqa: E402
 from crashproof.explicit.ams import AMS  # noqa: E402
 from crashproof.explicit.beam import Beam  # noqa: E402
 from crashproof.explicit.beam_sections import abaqus_section  # noqa: E402
@@ -273,6 +274,22 @@ def solids(kinds=('hex', 'penta6', 'tet4')):
     X = np.vstack(X)
     return CrashModel(X0=X, blocks=blocks, v0=np.vstack(v0), T=1e-3,
                       prescribed=[Prescribed(np.nonzero(X[:, 0] < 0.2)[0], (0, 1, 2))])
+
+
+def abaqus_solids():
+    r"""The solids of Abaqus decks: C3D10M with its internal nodes, and bricks with the three hourglass controls of C3D8R"""
+    J = J2JohnsonCookSolid(E, NU, RHO, JohnsonCookHardening(250., 400., 0.4))
+    x, c = box_mesh(6, 3, 2, (12., 6., 4.), 'tet10')
+    X, blocks, off = [x], [C3D10M(np.asarray(c), J)], len(x)
+    for q, h in enumerate(('abaqus', 'abaqus_stiffness', 'enhanced')):
+        x, c = _hexes(7, 3, 2, 2., np.array([0., 10. * (q + 1), 0.]))[:2]
+        X.append(x)
+        blocks.append(Hex8R(c + off, J, hourglass=h, stress_update='jaumann', bulk_viscosity=(.06, 1.2), bv_form='abaqus'))
+        off += len(x)
+    X, _ = add_internal_nodes(blocks, np.vstack(X))
+    v = np.zeros_like(X)
+    v[:, 2] = -3e4 * (X[:, 0] / 12.) ** 2
+    return CrashModel(X0=X, blocks=blocks, v0=v, T=1e-3, prescribed=[Prescribed(np.nonzero(X[:, 0] < 0.2)[0], (0, 1, 2))])
 
 
 def _plate(nx, ny, h, x0, angle=0., seed=1, noise=0.05):
@@ -687,9 +704,10 @@ MODELS = {'damped25': (damped25, 300), 'kerel25': (kerel25, 300), 'bolted': (bol
           'contact25': (contact25, 300), 'tied25': (tied25, 300), 'press25': (press25, 300), 'layers': (layers, 300), 'links': (links, 300),
           'hooks': (hooks, 400), 'planes': (planes, 300), 'mixed': (mixed, 400), 'fixed': (lambda: mixed(False), 400), 'scaled': (lambda: mixed(True, 1.2e-6), 200),
           'ply': (ply, 300), 'sandwich': (sandwich, 300), 'shells': (shells, 300), 'shells_s4': (shells_s4, 300), 'solids': (solids, 200),
-          'tet10': (lambda: solids(('tet10',)), 200)}
+          'tet10': (lambda: solids(('tet10',)), 200), 'absolids': (abaqus_solids, 200)}
 CASES = ['hooks/torch', 'hooks/fused', 'mixed/torch', 'mixed/fused', 'fixed/dev', 'scaled/fused', 'ply/torch', 'ply/fused', 'ply/dev',
-         'shells/torch', 'shells/fused', 'shells_s4/torch', 'shells_s4/fused', 'solids/torch', 'solids/fused', 'solids/dev', 'tet10/fused']
+         'shells/torch', 'shells/fused', 'shells_s4/torch', 'shells_s4/fused', 'solids/torch', 'solids/fused', 'solids/dev', 'tet10/fused',
+         'absolids/torch', 'absolids/fused', 'absolids/dev']
 #: ties, contacts and connectors
 CASES2 = ['ties/torch', 'ties/fused', 'ties/all', 'contact7/torch', 'contact7/fused', 'contact7/all', 'contact11/fused', 'contact24/torch',
           'contact24/fused', 'contact24/all', 'contact25/torch', 'contact25/fused', 'contact25/all', 'layers/torch', 'layers/fused',

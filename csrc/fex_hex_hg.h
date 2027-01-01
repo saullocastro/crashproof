@@ -7,7 +7,7 @@
 // =======================================================================================
 
 constexpr double HH_CONTROL = 1. / 120., HH_STAYS = 0.1, HH_DECAY = 0.99900049983337502, HH_HALF = 0.99950012497916929;   // e^(-1/1000), its square root
-constexpr double HH_FLOOR = 0.1, HH_STILL = 1e-12, HH_FLOOR_ENHANCED = 0.02, HH_KEEPS = 0.0043, HH_NOISE = 1e-12;
+constexpr double HH_FLOOR = 0.1, HH_STILL = 1e-12, HH_FLOOR_ENHANCED = 0.02, HH_KEEPS = 0.0043, HH_NOISE = 1e-26;
 
 // hh_enhanced: forces o on the patterns for the displacements q along the unit natural axes ('enhanced').
 // Parameters: f factor of the shear modulus; a (3,) lengths of the natural axes; V volume.

@@ -23,7 +23,7 @@ HEX = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1]
 SOLIDS = {'hex-viscous': (Hex8R, {}), 'hex-stiffness': (Hex8R, dict(hourglass='stiffness')), 'hex-physical': (Hex8R, dict(hourglass='physical')),
           'hex-stiff20': (Hex8R, dict(hourglass='stiffness', hs=1.)), 'hex-none': (Hex8R, dict(hourglass='none')),
           'tet4': (Tet4, {}), 'tet4-nodal': (Tet4, dict(pressure='nodal')), 'tet10': (Tet10M, {}), 'tet10-mean': (Tet10M, dict(volumetric='mean')),
-          'penta6': (Penta6, {})}
+          'penta6': (Penta6, {}), **{'hex-' + k: (Hex8R, dict(hourglass=k, stress_update='jaumann')) for k in ('abaqus', 'abaqus_stiffness', 'enhanced')}}
 
 
 def cells(cls, n, seed=0, size=5., flat=1.):
@@ -170,7 +170,7 @@ def test_eigenvalue_bounds():
 
 STATE = {'hex-viscous': (Hex8R, {}), 'hex-stiffness': (Hex8R, dict(hourglass='stiffness', stress_update='jaumann', hg_plastic='elastic')),
          'hex-physical': (Hex8R, dict(hourglass='physical')), 'tet4': (Tet4, {}), 'tet4-nodal': (Tet4, dict(pressure='nodal')), 'tet10': (Tet10M, {}),
-         'penta6': (Penta6, {})}
+         'penta6': (Penta6, {}), **{k: SOLIDS[k] for k in ('hex-abaqus', 'hex-abaqus_stiffness', 'hex-enhanced')}}
 
 
 @pytest.mark.parametrize('law', ('radioss', 'hypo', 'elastic'))

@@ -215,6 +215,8 @@ class Hex8R:
         ``Isolid = 1``; ``'stiffness'`` the stiffness form plus the viscous form;
         ``'physical'`` the physical stabilisation of OpenRadioss ``Isolid = 24`` (HEPH). The last three are the controls of C3D8R of Abaqus/Explicit (``RELAX STIFFNESS``,
         ``STIFFNESS``, ``ENHANCED``), see :mod:`crashproof.explicit.c3d8r_hourglass`; Abaqus decks use them.
+        With ``'stiffness'`` and ``'physical'`` the stiffness falls in plastic flow while the stored force stays, so a folding element can give back more energy than it took
+        (34 J in one brick of a crushed tube with 23000 J); the last three cannot.
     h : float
         Viscous hourglass coefficient (``/PROP/SOLID`` ``h``, default 0.1). Used by
         ``'viscous'`` and ``'stiffness'``.
