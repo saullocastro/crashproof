@@ -74,9 +74,11 @@ def test_decks_are_those_of_abaqus(tools, tmp_path, case, twin):
     assert r.radioss.unsupported == ['/INIVEL/NODE: keyword not supported']
     V, watch = rad.velocities(case)
     X = np.asarray(r.X0)
-    np.testing.assert_allclose(X, np.asarray(a.X0), atol=1e-9)
-    np.testing.assert_allclose(V, np.asarray(a.v0), atol=1e-7)
+    own = np.asarray(a.X0)[len(X):]                     # C3D10M has an internal node in every element, after the nodes of the deck
+    assert len(own) == (sum(len(b.conn) for b in a.blocks) if case == 'tet10_pl' else 0)
+    np.testing.assert_allclose(X, np.asarray(a.X0)[:len(X)], atol=1e-9)
+    np.testing.assert_allclose(V, np.asarray(a.v0)[:len(X)], atol=1e-7)
     assert 0 <= watch < len(X)
-    conn = lambda m: np.vstack([np.asarray(b.conn) for b in m.blocks])
+    conn = lambda m: np.vstack([np.asarray(b.conn)[:, :10] for b in m.blocks])
     np.testing.assert_array_equal(conn(r), conn(a))
     assert r.T == pytest.approx(.01) and r.dt_factor == .9

@@ -48,3 +48,14 @@ def test_second_gpu_equals_the_first(case):
         set_deterministic(False)
     n, bad, rel = cd.compare(a, b)
     assert n > 20 and bad == 0, rel
+
+
+def test_many_ties_stay_in_the_default_mode():
+    r"""The device-time mode is taken without being asked for a model without contacts, or with fewer than ``MANY_TIES`` ties"""
+    from types import SimpleNamespace
+    from crashproof.explicit.tied import TiedType2
+    tie = TiedType2.__new__(TiedType2)
+    pays = lambda contacts, ties: CrashSolver.device_time_pays(SimpleNamespace(
+        MANY_TIES=CrashSolver.MANY_TIES, model=SimpleNamespace(contacts=contacts, rigid=[tie] * ties + [object()])))
+    assert pays([], 9) and pays([object()], 0) and pays([object()], CrashSolver.MANY_TIES - 1)
+    assert not pays([object()], CrashSolver.MANY_TIES)

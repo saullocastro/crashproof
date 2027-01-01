@@ -188,7 +188,8 @@ class CrashSolver:
     device_time : bool or None
         Device-time mode: the time, the increment and the energies stay on the device and the
         increment runs without host synchronisation (see Notes). Default ``None``: on for CUDA
-        when the model supports it (:meth:`device_time_support`), off on the CPU. ``True``
+        when the model supports it (:meth:`device_time_support`) and gains by it
+        (:meth:`device_time_pays`), off on the CPU. ``True``
         forces it (raises if not supported; on the CPU for tests), ``False`` turns it off.
     cuda_graph : bool or None
         Replay the device-time increment from CUDA graphs
@@ -469,7 +470,7 @@ class CrashSolver:
             self.E['ALLIE'] = float(sum(b.eint.sum() for b in model.blocks)) if model.blocks else 0.
         ok, why = self.device_time_support()
         if device_time is None:
-            device_time = ok and self.dev.type == 'cuda'
+            device_time = ok and self.dev.type == 'cuda' and self.device_time_pays()
         elif device_time and not ok:
             raise ValueError('device-time mode not supported: %s' % why)
         self.device_time = bool(device_time)
@@ -518,6 +519,19 @@ class CrashSolver:
             if not isinstance(r, (FusedRigidBody, FusedRBE2, FusedRBE3)):
                 return False, 'rigid body %s is not compiled' % type(r).__name__
         return True, ''
+
+    #: ties from which the default mode is taken for a model with contacts (:meth:`device_time_pays`)
+    MANY_TIES = 3
+
+    def device_time_pays(self):
+        r"""Whether the device-time mode is taken without being asked, if it is supported: not with contacts and ``MANY_TIES`` or more tied interfaces
+
+        The masses of the tied nodes (:func:`~crashproof.explicit.rigid.contact_masses`) are combined tie by tie at each use in the device-time mode, and kept
+        in the other one. On an A100 a deck with nine ties took 22.9 ms per increment against 10.6 ms.
+        """
+        from crashproof.explicit.tied import TiedType2
+        m = self.model
+        return not m.contacts or sum(isinstance(r, TiedType2) for r in m.rigid) < self.MANY_TIES
 
     # ---------------------------------------------------------------------------------------
     # hooks of the domain decomposition (crashproof.explicit.distributed); one process: no effect

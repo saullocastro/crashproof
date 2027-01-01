@@ -46,7 +46,8 @@ In the usual mode the host reads the time increment back from the GPU at every
 step and waits for it. In the device-time mode of
 :class:`~crashproof.explicit.solver.CrashSolver` (``device_time``) the time, the
 increment and the energies stay on the GPU, and the host only queues work. It is
-on by default on CUDA when the model supports it, and off on the CPU;
+on by default on CUDA when the model supports it, and off on the CPU and for a
+model with contacts and three or more ties, which is slower in it so far;
 :meth:`~crashproof.explicit.solver.CrashSolver.device_time_support` returns
 whether it does, and why not. The model must have all its blocks, contacts, rigid
 bodies and ties compiled. Loads, prescribed motions, pressure loads, gravity,

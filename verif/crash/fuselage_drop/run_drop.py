@@ -45,6 +45,7 @@ def arguments(argv=None):
     p.add_argument('--device', default='cpu')
     p.add_argument('--device-time', action='store_true', help='the time increment stays on the device; an error if a part of the model has no compiled version')
     p.add_argument('--graph', action='store_true', help='--device-time with CUDA graphs')
+    p.add_argument('--host-time', action='store_true', help='the time increment on the host; without this and --device-time the solver chooses')
     p.add_argument('--torch', action='store_true', help='no compiled kernels')
     p.add_argument('--fresh', action='store_true', help='do not continue from restart files')
     p.add_argument('--restart-every', type=float, default=1800., help='seconds of clock time between two restart files')
@@ -201,6 +202,8 @@ def build(a):
         for q in kept:
             print('stays in torch:', *q[1:])
     device_time = a.device_time or a.graph
+    if device_time and getattr(a, 'host_time', False):
+        raise SystemExit('--host-time: not with --device-time or --graph')
     if device_time:
         if a.torch or getattr(a, 'audit', False):
             raise SystemExit('--device-time and --graph: not with %s' % ('--torch' if a.torch else '--audit, which reads the contact after every increment'))
@@ -213,7 +216,7 @@ def build(a):
     if a.until:
         m.T = a.until
     try:
-        return CrashSolver(m, device=a.device, device_time=True if device_time else None, cuda_graph=a.graph)
+        return CrashSolver(m, device=a.device, device_time=True if device_time else False if getattr(a, 'host_time', False) else None, cuda_graph=a.graph)
     except ValueError as e:
         if device_time and ('device-time' in str(e)):
             raise SystemExit('--device-time and --graph: %s' % e)
