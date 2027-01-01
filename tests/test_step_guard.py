@@ -214,3 +214,28 @@ def test_lists_of_the_graph_are_no_state():
     s._graph.loose = {'b': [('x', s, 'u', s.u)]}
     found = step_guard.tensors(s)
     assert any(q[1] is s and q[2] == 'u' for q in found.values()) and not any('StepGraph' in q[0] or '_CpuGraph' in q[0] for q in found.values())
+
+
+def test_checked_increment_after_the_probe():
+    r"""The increment that is run to see what the phases replace, followed by one of another length that is not recorded (the last of a run, or one that is
+    given): the length of the increment before keeps its value"""
+    def go(graph):
+        s = CrashSolver(ways.new(SMALL, 'compiled'), device_time=True)
+        s._to_device_time()
+        if graph:
+            s._graph = tdl._CpuGraph(s)
+        with mock.patch.object(torch.cuda, 'synchronize'), mock.patch.object(torch.cuda, 'graph_pool_handle'):
+            n = 0
+            while n < 2 or graph and not s._graph.ready():
+                s.step()
+                n += 1
+            assert n == 2
+            s.step(0.3 * s.dt)
+            dtp = float(s._dtp)
+            s.step(0.5 * s.dt)
+            for _ in range(5):
+                s.step()
+        return s, dtp
+    (a, da), (b, db) = go(False), go(True)
+    assert b._graph.captures == 1 and da == db
+    assert all(torch.equal(getattr(a, k), getattr(b, k)) for k in ('u', 'v', 'w', 'a'))
