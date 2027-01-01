@@ -1,11 +1,14 @@
 r"""Time of the parts of an increment of crashproof on 1 to 8 threads, and of Abaqus/Explicit on the same models
 
-    python bench.py prepare FOLDER [CASE ...]                               decks and restart files at START of the end time (8 threads)
+    python bench.py prepare FOLDER --cases CASE ...                         decks and restart files at START of the end time
+    python bench.py abaqus FOLDER --cases CASE ... [--threads 8 1]          the same for Abaqus: a job that ends at START, one for each number of domains
     python bench.py run FOLDER OUT.jsonl [--cases ...] [--threads 1 2 4 8] [--repeat 3] [--tag before] [--codes crashproof abaqus]
     python bench.py table OUT.jsonl                                         smallest of the repeats
 
 All runs of a case start from the same restart file and time the same increments. One run at a time; each thread is pinned to its own core of
 one socket, the quietest ones just before the run, its memory bound to that socket (``--spread``: where the system puts it), and the work of others on these cores is recorded (``others``; on the second hardware thread, too).
+Abaqus restarts from its own job at START as well and runs LENGTH further, double precision, one domain per processor; the clock covers the
+last three quarters. ``--domains 8`` with one thread restarts the job with eight domains on one processor (the long job need not run on one).
 ``passive`` runs let the threads sleep at a barrier: their processor time is then their work, and its largest over its mean the imbalance.
 The parts are timed around the calls of the solver from Python; ``rest`` is what remains of the increment.
 """
@@ -173,6 +176,29 @@ def node(c):
     return next(q[4:] for q in os.listdir('/sys/devices/system/cpu/cpu%d' % c) if re.fullmatch(r'node\d+', q))
 
 
+LENGTH = dict(crush30=.06, crush150=.06, parts30=.06, sheet30=.09, sheet150=.09)
+MARK = '*OUTPUT, HISTORY'
+
+
+def prepare_abaqus(folder, case, domains):
+    r"""Run Abaqus to START with a restart file at its end, and write the deck that goes on from there"""
+    import models
+    name, T = '%s_abq%d' % (case, domains), START * models.END[case]
+    text = models.CASES[case](T)
+    if os.path.exists(os.path.join(folder, name + '.abq')):
+        return
+    with open(os.path.join(folder, name + '.inp'), 'w') as f:
+        f.write(text.replace(MARK, '*RESTART, WRITE, NUMBER INTERVAL=1\n' + MARK))
+    with open(os.path.join(folder, case + '_go_on.inp'), 'w') as f:
+        f.write('\n'.join(['*HEADING', 'goes on', '*RESTART, READ, STEP=1', '*STEP, NAME=STEP2, NLGEOM=YES', '*DYNAMIC, EXPLICIT', ', %g' % LENGTH[case],
+                           '*BULK VISCOSITY', '0.06, 1.2', '*END STEP']) + '\n')
+    env = {k: v for k, v in os.environ.items() if not k.startswith(('LD_LIB', 'KMP', 'OMP', 'PYTHON'))}
+    r = subprocess.run(['bash', '-c', other('bench').MODULES + 'exec abaqus job=%s cpus=%d domains=%d parallel=domain double=both interactive' % (name, domains, domains)],
+                       cwd=folder, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+    if 'COMPLETED' not in r.stdout:
+        raise RuntimeError(r.stdout[-2000:])
+
+
 def run(a):
     import models
     B = other('bench')
@@ -185,7 +211,8 @@ def run(a):
                     socket = [] if a.spread else ['numactl', '--membind=' + node(cores[0])]
                     watch = B.Others(cores)
                     if code == 'abaqus':
-                        q = B.abaqus(os.path.join(a.folder, case + '.inp'), k, ','.join(map(str, cores)), True, models.END[case], start=START, prefix=' '.join(socket))
+                        q = B.abaqus(os.path.join(a.folder, case + '_go_on.inp'), k, ','.join(map(str, cores)), True, LENGTH[case], start=.25, prefix=' '.join(socket),
+                                     old=os.path.abspath(os.path.join(a.folder, '%s_abq%d' % (case, a.domains or k))))
                     else:
                         env = dict(os.environ, PYTHONPATH=ROOT, OMP_NUM_THREADS=str(k), KMP_AFFINITY='none', OMP_WAIT_POLICY='passive' if a.passive else 'active')
                         if a.passive:
@@ -197,7 +224,7 @@ def run(a):
                         if r.returncode:
                             raise RuntimeError(r.stderr[-3000:])
                         q = json.loads(r.stdout.split('RESULT ')[1])
-                    q = dict(case=case, code=code, threads=k, rep=rep, tag=a.tag, passive=a.passive, spread=a.spread, others=watch.end(), load=B.load(), **q)
+                    q = dict(case=case, code=code + ('/%d domains' % a.domains if a.domains else ''), threads=k, rep=rep, tag=a.tag, passive=a.passive, spread=a.spread, others=watch.end(), load=B.load(), **q)
                     with open(a.out, 'a') as f:
                         f.write(json.dumps(q) + '\n')
                     print('%-9s %-10s %d %8.3f ms, others %s, load %.1f %s' % (case, code, k, q['ms'], q['others'], q['load'], q.get('bits', '')), flush=True)
@@ -227,7 +254,7 @@ if __name__ == '__main__':
         print('RESULT ' + json.dumps(one(sys.argv[2], sys.argv[3], [int(c) for c in sys.argv[4].split(',')], sys.argv[5] == '1')))
         sys.exit()
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('what', choices=['prepare', 'run', 'table'])
+    p.add_argument('what', choices=['prepare', 'abaqus', 'run', 'table'])
     p.add_argument('folder', help='folder of decks and restart files; table: the file of the results')
     p.add_argument('out', nargs='?')
     p.add_argument('--cases', nargs='+', default=list(COUNT))
@@ -235,11 +262,16 @@ if __name__ == '__main__':
     p.add_argument('--repeat', type=int, default=3)
     p.add_argument('--tag', default='')
     p.add_argument('--codes', nargs='+', default=['crashproof'])
+    p.add_argument('--domains', type=int, help='domains of the job from which Abaqus restarts; default: the number of threads')
     p.add_argument('--passive', action='store_true', help='threads that sleep at a barrier, and their processor time')
     p.add_argument('--spread', action='store_true', help='do not bind the memory to the socket')
     a = p.parse_args()
     if a.what == 'prepare':
         prepare(a.folder, a.cases)
+    elif a.what == 'abaqus':
+        for case in a.cases:
+            for k in a.threads:
+                prepare_abaqus(a.folder, case, k)
     elif a.what == 'run':
         run(a)
     else:

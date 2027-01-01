@@ -14,6 +14,7 @@ moment at which a line of increments appears in its status file (written at once
 One line of JSON per measurement: case, code, threads, ms per increment, increments, mean increment, load of the node before and after, ``others``.
 """
 import argparse
+import glob
 import json
 import os
 import re
@@ -89,12 +90,15 @@ class Others:
         return [round(max(0., q) / wall / len(self.c), 3) for q in (same, second)]
 
 
-def abaqus(deck, threads, cores, double, T, start=.66, prefix=''):
-    r"""One run; the clock covers the increments from ``start`` times ``T`` on; ``prefix``: command in front, as ``numactl``"""
+def abaqus(deck, threads, cores, double, T, start=.66, prefix='', old=None):
+    r"""One run; the clock covers the increments from ``start`` times ``T`` on; ``prefix``: command in front, as ``numactl``;
+    ``old``: path of a finished job, without ending, from which the deck restarts"""
     work = tempfile.mkdtemp(prefix='abq_')
     shutil.copy(deck, os.path.join(work, 'job.inp'))
+    for q in glob.glob(old + '.*') if old else ():
+        os.symlink(q, os.path.join(work, 'old' + os.path.splitext(q)[1]))
     env = {k: v for k, v in os.environ.items() if not k.startswith(('LD_LIB', 'KMP', 'OMP', 'PYTHON'))}
-    cmd = MODULES + 'exec %s taskset -c %s abaqus job=job cpus=%d %s interactive' % (prefix, cores, threads, 'double=both' if double else '')
+    cmd = MODULES + 'exec %s taskset -c %s abaqus job=job %s cpus=%d %s interactive' % (prefix, cores, 'oldjob=old' if old else '', threads, 'double=both' if double else '')
     p = subprocess.Popen(['bash', '-c', cmd], cwd=work, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     seen, text = [], ''
     while p.poll() is None:
