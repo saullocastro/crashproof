@@ -13,7 +13,7 @@ import numpy as np
 import torch
 
 from .contact import _TINY, _Interface, _Pass, edge_candidates, segment_normal, segmented_sum
-from .increment_penalty import IncrementPenalty
+from .increment_penalty import IncrementPenalty, stick_slip
 from .rigid import contact_masses
 
 __all__ = ['EdgeContact']
@@ -110,7 +110,7 @@ class EdgeContact(_Interface):
     the numbers of edges at both nodes. Two borders have `\mu` = 0.3, close to what Abaqus/Explicit shows in the same models; a softer pair makes
     the impact of two borders longer, and thin parts rebound faster. Folds, edges of solids and lines keep 0.1: the nodes of the surface contact
     press on the same places, and with 0.3 both together created energy in models where all elements are at the limit of the time step. The damping force is `-c v_n`, `c = \zeta\sqrt{2 k m_h}`, and friction is
-    incremental with the tangential stiffness `2 k`.
+    incremental with the tangential stiffness `2 k`; with :attr:`increment_penalty` it is :func:`~crashproof.explicit.increment_penalty.stick_slip`.
 
     **From one edge to the next.** Both partners change when a contact point slides along a border: the pair ends where the point leaves
     the end of an edge, and the next edge of the border forms another pair. The ended pair gives its energy and its friction force to the
@@ -541,24 +541,28 @@ class EdgeContact(_Interface):
         fn = k * e - c * vn
         FT = torch.zeros_like(n)
         diss = torch.zeros_like(e)
-        if self.fric > 0:
+        elastic, cvv = FT, c * vn * vn
+        if self.fric > 0 and inc:
+            FT, elastic, diss, cvt = stick_slip(F0, dl, n, k, c, self.fric * k * e, dt)
+            cvv = cvv + cvt
+        elif self.fric > 0:
             K = 2. * k
             ft = F0 - K[:, None] * dl
             ft = ft - _dot(ft, n)[:, None] * n
             a, lim = _dot(ft, ft).sqrt(), self.fric * fn.abs()
             FT = ft * torch.where(a > lim, lim / a.clamp_min(_TINY), torch.ones_like(a))[:, None]
-            diss = _dot(ft - FT, FT) / K.clamp_min(_TINY)
+            elastic, diss = FT, _dot(ft - FT, FT) / K.clamp_min(_TINY)
         o = torch.zeros(len(i), NRES, dtype=n.dtype, device=n.device)
         FN = fn[:, None] * n
         o[:, R_F:R_F + 3], o[:, R_FN:R_FN + 3], o[:, R_FT:R_FT + 3] = FN + FT, FN, FT
         o[:, R_KN], o[:, R_K] = k + c / dt, k
-        o[:, R_EEL], o[:, R_CVV] = 0.5 * k * e * e, c * vn * vn
+        o[:, R_EEL], o[:, R_CVV] = 0.5 * k * e * e, cvv
         o[:, R_DISS], o[:, R_FTV] = diss, _dot(FT, dl) / dt
         o[:, R_SEL] = 1.
         o[~f] = 0.
         o[:, R_LOST], o[:, R_PASS] = lost, (track & ~on & g['passed']).to(o.dtype)
         new = torch.cat([torch.ones_like(e)[:, None], e[:, None], torch.where(f, k, 0. * k)[:, None],
-                         torch.where(f, pen - e, pen)[:, None], n, s[:, None], t[:, None], torch.where(f[:, None], FT, 0. * FT)], 1)
+                         torch.where(f, pen - e, pen)[:, None], n, s[:, None], t[:, None], torch.where(f[:, None], elastic, 0. * FT)], 1)
         new[~track] = 0.
         return new, o
 

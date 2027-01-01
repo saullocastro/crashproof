@@ -216,8 +216,11 @@ FEX_HD inline void e_force(const Arrays& A, int k, double dt) {
     w[1] = e; w[2] = kk;
     const double ms = (1. - s) * A.mass[ea[0]] + s * A.mass[ea[1]], mm = (1. - t) * A.mass[eb[0]] + t * A.mass[eb[1]];
     const double c = A.vis * sqrt(2. * kk * (inc ? dmin(ms, mm) : ms * mm / dmax(ms + mm, TINY))), vn = dot3(dl, n) / dt, fn = kk * e - c * vn;
-    double FT[3] = {0., 0., 0.};
-    if (A.fric > 0) {
+    double FT[3] = {0., 0., 0.}, cvt = 0.;
+    if (A.fric > 0 && inc) {
+        o[6] = fexc::stick_slip(F0, dl, n, kk, c, A.fric * kk * e, dt, FT, cvt);
+        o[7] = dot3(FT, dl) / dt;
+    } else if (A.fric > 0) {
         const double K = 2. * kk;
         double ft[3], dif[3];
         for (int q = 0; q < 3; q++) ft[q] = F0[q] - K * dl[q];
@@ -229,10 +232,10 @@ FEX_HD inline void e_force(const Arrays& A, int k, double dt) {
         o[7] = dot3(FT, dl) / dt;
     }
     for (int q = 0; q < 3; q++) {
-        w[9 + q] = FT[q];
+        w[9 + q] = inc && A.fric > 0 ? F0[q] : FT[q];
         o[q] = fn * n[q] + FT[q]; o[8 + q] = fn * n[q]; o[11 + q] = FT[q];
     }
-    o[3] = kk + c / dt; o[4] = 0.5 * kk * e * e; o[5] = c * vn * vn; o[14] = kk; o[15] = 1.;
+    o[3] = kk + c / dt; o[4] = 0.5 * kk * e * e; o[5] = c * vn * vn + cvt; o[14] = kk; o[15] = 1.;
 }
 
 FEX_HD inline double weight(const Arrays& A, int k, int q) {

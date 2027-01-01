@@ -283,7 +283,9 @@ Supported keywords
         approximated); ``*FRICTION`` on a contact pair with the incremental
         (stick/slip) friction ``iform=2``, as Abaqus' elastic-slip penalty
         friction: the default viscous form cannot hold a tangential load at
-        rest and halved the slip load of the bolted joint
+        rest and halved the slip load of the bolted joint; ``*FRICTION`` of the
+        general contact sticks with the normal stiffness of the pair and damps
+        the elastic slip (:mod:`~crashproof.explicit.increment_penalty`, "Friction")
     * - ``*OUTPUT`` with ``*NODE OUTPUT``, ``*ENERGY OUTPUT``, ``*ELEMENT
         OUTPUT`` (fields)
       - :func:`~crashproof.explicit.from_abaqus.agent_output_from_abaqus`:
@@ -329,7 +331,7 @@ triangles of a ten-node face has `K S^2/(V/8)`, the volume of its
 sub-tetrahedron (:func:`~crashproof.explicit.tetpenta.face_stiffness`).
 
 General contact uses :class:`~crashproof.explicit.contact.Type25` with ``penetration_jump='shift'`` and
-``crossing='passage'``, which keep the energy when shells fold (:doc:`contact`), with the stiffness and the damping of Abaqus/Explicit 2021 (``istf=8``, measured in small runs), and an :class:`~crashproof.explicit.edge_contact.EdgeContact` for the edges.
+``crossing='passage'``, which keep the energy when shells fold (:doc:`contact`), with the stiffness, the damping and the friction of Abaqus/Explicit 2021 (``istf=8``, measured in small runs), and an :class:`~crashproof.explicit.edge_contact.EdgeContact` for the edges.
 Without further options the free borders of the shells take part, not the folds. This is what Abaqus/Explicit 2021 does: 16 pairs of folded and flat
 plates that can touch only with their edges move exactly as with ``PERIMETER EDGES`` (``verif/crash/edge_contact``). The documentation of release 2025
 gives another default, folds from 40 degrees and secondary edges from 30 degrees, followed during the run; for a deck of such a release write the option

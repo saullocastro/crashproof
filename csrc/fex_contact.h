@@ -688,6 +688,39 @@ FEX_HD inline double fric_mu(const T25Params& P, double fn, double vt, double ar
     return mu;
 }
 
+// stick_slip: friction force of a pair of the general contact of Abaqus decks (increment_penalty.py).
+// Parameters:
+//   old     elastic friction force of the pair, 3 entries, replaced by the new one [force]
+//   dl, n   relative displacement of the increment [length] and normal
+//   k, c    normal stiffness [force/length] and damping coefficient [force time/length] of the pair
+//   lim     friction coefficient times the elastic normal force k p [force]
+//   dt      increment [time]
+//   Ft      friction force with its damping (out) [force]
+//   cvv     power of this damping (out) [power]
+// Returns: dissipation of the slip [energy]
+// Notes: old, in the tangent plane, minus k dl, returned to lim; on top, without limit, the damping c times the rate of the elastic slip, which counts
+//   from old returned to lim.
+// References: increment_penalty.py, stick_slip (torch reference; what is documented and what is observed).
+FEX_HD inline double stick_slip(double* old, const double* dl, const double* n, double k, double c, double lim, double dt, double* Ft, double& cvv) {
+    double a[3], tr[3];
+    const double on = dot3(old, n), dn = dot3(dl, n);
+    for (int q = 0; q < 3; q++) a[q] = old[q] - on * n[q];
+    const double la = norm3(a), sa = la > lim ? lim / dmax(la, TINY) : 1.;
+    for (int q = 0; q < 3; q++) tr[q] = a[q] - k * (dl[q] - dn * n[q]);
+    const double lt = norm3(tr), st = lt > lim ? lim / dmax(lt, TINY) : 1.;
+    const double kk = dmax(k, TINY);
+    double work = 0., p = 0.;
+    for (int q = 0; q < 3; q++) {
+        const double e = tr[q] * st, d = c * (e - a[q] * sa) / (kk * dt);
+        work += (tr[q] - e) * e;
+        p -= d * (dl[q] - dn * n[q]);
+        old[q] = e;
+        Ft[q] = e + d;
+    }
+    cvv = p / dt;
+    return work / kk;
+}
+
 // Geometry and penetration of one candidate pair (the selected one is recomputed by the
 // caller from the stored values).
 struct PairGeo {
@@ -1005,7 +1038,8 @@ FEX_HD inline void ee_pair(const T25Params& P, const PassArrays& A, const NodeAr
 //   e = c1 / 2 + sqrt(c1^2 / 4 + e_old (e_old + c0)), with the closing displacements c0 along the
 //   previous pair and c1 along this one. Without e > 0 the pair has no force.
 //   Friction: ft = ft_old - alpha K vrel dt, projected on the tangent plane and reduced to
-//   mu |Fn| when larger; the dissipation is (ft - Ft) . Ft / K.
+//   mu |Fn| when larger; the dissipation is (ft - Ft) . Ft / K. istf 8: stick_slip, and ft is
+//   the elastic part of the friction force.
 //   Contact time step 2 sqrt(mh / k); stiffness sent to the nodes k + c / dt.
 // References:
 //   contact.py, Type25._pass_forces, Type25._jump_shift and _Interface._friction_incremental
@@ -1112,8 +1146,13 @@ FEX_HD inline void pair_forces(const T25Params& P, const PassArrays& A, const No
     double c = P.vis_s * sqrt(2. * k * (P.istf == 8 ? dmin(ms, mm) : mh));
     double Fn = k * pen - c * vn;
     double Ft[3] = {0., 0., 0.};
-    double diss = 0., ftv = 0.;
-    if (P.has_fric) {
+    double diss = 0., ftv = 0., cvt = 0.;
+    if (P.has_fric && P.istf == 8) {
+        double area = A.area ? A.area[i] : 0., dl[3], vt[3], fe = k * pen;
+        for (int q = 0; q < 3; q++) { dl[q] = vrel[q] * dt; vt[q] = vrel[q] - vn * n[q]; }
+        diss = stick_slip(A.ft + 3 * i, dl, n, k, c, fric_mu(P, fe, norm3(vt), area) * fe, dt, Ft, cvt);
+        ftv = dot3(Ft, vrel);
+    } else if (P.has_fric) {
         double vt[3] = {vrel[0] - vn * n[0], vrel[1] - vn * n[1], vrel[2] - vn * n[2]};
         double area = A.area ? A.area[i] : 0.;
         double mu = fric_mu(P, fabs(Fn), norm3(vt), area);
@@ -1134,7 +1173,7 @@ FEX_HD inline void pair_forces(const T25Params& P, const PassArrays& A, const No
         ftv = dot3(Ft, vrel);
     }
     for (int q = 0; q < 3; q++) {
-        A.ft[3 * i + q] = Ft[q];
+        if (P.istf != 8 || !P.has_fric) A.ft[3 * i + q] = Ft[q];
         o[O_FN + q] = Fn * n[q];
         o[O_FT + q] = Ft[q];
         o[O_F + q] = Fn * n[q] + Ft[q];
@@ -1142,7 +1181,7 @@ FEX_HD inline void pair_forces(const T25Params& P, const PassArrays& A, const No
     for (int q = 0; q < 6; q++) o[O_W + q] = g.w[q];
     o[O_KN] = k + c / dt;
     o[O_EEL] = 0.5 * k * (pen * pen);
-    o[O_CVV] = c * vn * vn;
+    o[O_CVV] = c * vn * vn + cvt;
     o[O_DISS] = diss;
     o[O_FTV] = ftv;
     o[O_DTC] = 2. * sqrt(mh / dmax(k, TINY));
