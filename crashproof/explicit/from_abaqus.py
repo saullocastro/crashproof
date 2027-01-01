@@ -598,7 +598,7 @@ class _Materials:
             if controls.has('MAX DEGRADATION'):
                 dmax = float(controls.p('MAX DEGRADATION'))
             delete = (controls.pname('ELEMENT DELETION') or 'YES') != 'NO'
-        dam = dc.DuctileDamage(mech, dmax=dmax, combination=comb, delete=delete)
+        dam = dc.DuctileDamage(mech, dmax=dmax, combination=comb, delete=delete, one_left=True)
         out = dc.ductile_material(m, dam, charlen='area' if plane else 'volume')
         out._abaqus_ductile = True
         return out
@@ -3679,7 +3679,7 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
         if surfs is None:
             continue
         # the laws that keep the energy in folding shells (contact.rst), not those of a Radioss deck
-        ct = Type25(surfs[0], surfs[1], fric=fric, penetration_jump='shift', crossing='passage', idel=1, node_erosion=node_erosion, istf=8, vis_s=vis_s, border='inside', node_thickness='min')
+        ct = Type25(surfs[0], surfs[1], fric=fric, penetration_jump='shift', crossing='passage', idel=1, node_erosion=node_erosion, istf=8, vis_s=vis_s, border='inside', node_thickness='min', first_touch='shared', viscous_penalty=True)
         ct.name = 'general contact %s/%s' % (s1, s2 or s1)
         contacts.append(ct)
         made.append(ct)
@@ -3694,7 +3694,7 @@ def _general_contact(inp, kw, rep, contacts, blocks, elem_seg_k, elem_block, use
         opt = dict(dict(angle=None, borders=True), **criteria)
         if ln is None and opt['angle'] is None and not (opt['borders'] and _has_border(surfs[0])):
             continue
-        ce = EdgeContact(surfs[0], ln, fric=fric, name='edges of ' + ct.name, new_borders=False, increment_penalty=True, vis_s=vis_s, partner=ct.name, border='inside', **opt)
+        ce = EdgeContact(surfs[0], ln, fric=fric, name='edges of ' + ct.name, new_borders=False, increment_penalty=True, vis_s=vis_s, partner=ct.name, border='inside', first_touch='shared', viscous_penalty=True, **opt)
         contacts.append(ce)
         rep.approx(kw, 'edges of the general contact -> EdgeContact: %s%s' % (
             'free borders of shells' if opt['borders'] else 'no borders', '' if opt['angle'] is None else ', folds from %g degrees' % opt['angle']))

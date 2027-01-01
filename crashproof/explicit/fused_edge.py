@@ -162,15 +162,7 @@ class FusedEdgeContact(EdgeContact):
         """
         if cpu_loops(self, solver) != 'near' or not self.tstart <= solver.t + dt <= self.tstop:
             return super()._forces(solver, dt)
-        self.inc += 1
-        if self.inc == 1:                                   # also a contact added to a run that continues
-            self.u_prev = solver.u - solver.v * dt
-        if 'stifn' not in self.__dict__:
-            self.stifn = torch.zeros(self.nn, dtype=self.dtype)
-        if self.idel:
-            self._update_deleted(solver)
-        if self._need_rebuild(solver):
-            self._rebuild(solver, dt)
+        self._begin(solver, dt)
         if self.increment_penalty:
             self._follow_increment(solver, dt)
         q, p = self._motion, self.passes[0]
@@ -195,8 +187,48 @@ class FusedEdgeContact(EdgeContact):
         if self.audit is not None:
             self.audit.update(self, solver, dt)
 
-    def _step_near(self, solver, dt):
-        r"""Forces, state, nodal sums and assembly of the pairs that can touch; the work and the sums of ``run_edges_near``"""
+    def _announce(self, solver, dt):
+        p = self.passes[0]
+        if not len(p.cand[0]) or not self.tstart <= solver.t + dt <= self.tstop:
+            return
+        view = self._at_points(solver)
+        if cpu_loops(self, view) == 'near':
+            self._near_ready()
+            self._near.x.announce(*self._near_arrays(view, p.old), float(dt), self._motion.step)
+            return
+        if '_lists' not in self.__dict__:
+            self._make_lists()
+        ints, geo, sk, ext = self._lists
+        m, f64 = len(p.cand[0]), dict(dtype=torch.float64, device=self.dev)
+        p.state = p.state.contiguous()
+        ext.announce(self._all_arrays(view, torch.empty(m, NSTATE, **f64), torch.empty(m, NRES, **f64), torch.empty(self.nn, 3, **f64)), ints, self._factors(), float(dt))
+
+    def _announce_dev(self, solver, dt):
+        r"""As :meth:`_announce` for the device-time mode on CUDA, without a synchronisation"""
+        view, q, p = self._at_points(solver), self._device(solver), self.passes[0]
+        q.ext.announce_dev(self._dev_arrays(view, torch.empty(self.nn, 3, dtype=self.dtype, device=self.dev)), q.ints, self._factors(), dt.reshape(1).to(torch.float64), q.count)
+
+    def _factors(self):
+        r"""Friction, damping and factors of the stiffness for the kernels; 0, 0: the stiffness follows the increment"""
+        return [self.fric, self.vis_s, self.stfac, *((0., 0.) if self.increment_penalty else self.stfac_mdt)]
+
+    def _all_arrays(self, solver, new, o, F):
+        r"""Arrays of the kernels for all pairs"""
+        p, (_, geo, sk, _) = self.passes[0], self._lists
+        return [t.contiguous() for t in (solver.X0, solver.u, solver.v, contact_masses(solver), p.gs, p.ks, p.length, p.state)] + [new, o, geo, F, self.stifn, sk]
+
+    def _dev_arrays(self, view, F):
+        r"""Arrays of the kernels of the device-time mode"""
+        p, q = self.passes[0], self._dev
+        return [t.contiguous() for t in (view.X0, view.u, view.v, contact_masses(view), p.gs, p.ks, p.length)] + [q.state, q.new, q.out, q.geo, F, self.stifn, q.sk]
+
+    def _near_arrays(self, solver, new):
+        r"""Arrays and lists of the loops for the pairs that can touch"""
+        p, (ints, geo, sk, _) = self.passes[0], self._lists
+        return [t.contiguous() for t in (solver.X0, solver.u, solver.v, kept_masses(solver), p.gs, p.ks, p.length)] + [p.state, new, p.out, geo, self.f_prev, self.stifn, sk], ints, self._factors()
+
+    def _near_ready(self):
+        r"""Lists, and the arrays that the loops for the pairs that can touch keep"""
         p = self.passes[0]
         if '_lists' not in self.__dict__:
             self._make_lists()
@@ -207,11 +239,13 @@ class FusedEdgeContact(EdgeContact):
             self._near = _Near(ext.Near())
             self.f_prev, self.stifn = (t.contiguous().clone() for t in (self.f_prev, self.stifn))
             p.state, p.old, p.out = p.state.contiguous().clone(), torch.zeros(m, NSTATE, **f64), torch.zeros(m, NRES, **f64)
-        c = lambda t: t.contiguous()
+
+    def _step_near(self, solver, dt):
+        r"""Forces, state, nodal sums and assembly of the pairs that can touch; the work and the sums of ``run_edges_near``"""
+        self._near_ready()
+        p = self.passes[0]
         new = p.old
-        r = self._near.x.step([c(solver.X0), c(solver.u), c(solver.v), kept_masses(solver), c(p.gs), c(p.ks), c(p.length), p.state,
-                               new, p.out, geo, self.f_prev, self.stifn, sk], ints, [self.fric, self.vis_s, self.stfac, *((0., 0.) if self.increment_penalty else self.stfac_mdt)],
-                              float(dt), self._motion.step, self.u_prev, solver.fcont)
+        r = self._near.x.step(*self._near_arrays(solver, new), float(dt), self._motion.step, self.u_prev, solver.fcont)
         if self._near.x.looked:                             # else both states are empty
             p.old, p.state = p.state, new
         return r
@@ -331,9 +365,7 @@ class FusedEdgeContact(EdgeContact):
             self._penalty.follow_dev(solver, [], dt, own, own=p)
         q.state.mul_(q.there)                               # the pairs of deleted edges have given their load, as in the default mode, where the search drops them
         F = torch.empty(self.nn, 3, dtype=self.dtype, device=self.dev)
-        c = lambda t: t.contiguous()
-        q.ext.step_dev([c(view.X0), c(view.u), c(view.v), c(contact_masses(solver)), c(p.gs), c(p.ks), c(p.length), q.state, q.new, q.out, q.geo, F, self.stifn, q.sk],
-                       q.ints, [self.fric, self.vis_s, self.stfac, *((0., 0.) if self.increment_penalty else self.stfac_mdt)], dt.reshape(1).to(torch.float64), q.count)
+        q.ext.step_dev(self._dev_arrays(view, F), q.ints, self._factors(), dt.reshape(1).to(torch.float64), q.count)
         q.state.copy_(q.new)
         S, w2 = q.out.sum(0), q.out[:, R_W2].max()
         value = lambda name: torch.as_tensor(D[name], dtype=self.dtype, device=self.dev)
@@ -393,9 +425,7 @@ class FusedEdgeContact(EdgeContact):
         m, f64 = len(p.cand[0]), dict(dtype=torch.float64, device=self.dev)
         new, o = torch.empty(m, NSTATE, **f64), torch.empty(m, NRES, **f64)
         self._F = torch.empty(self.nn, 3, **f64)
-        c = lambda t: t.contiguous()
-        ext.step([c(t) for t in (solver.X0, solver.u, solver.v, contact_masses(solver), p.gs, p.ks, p.length, p.state)] +
-                 [new, o, geo, self._F, self.stifn, sk], ints, [self.fric, self.vis_s, self.stfac, *((0., 0.) if self.increment_penalty else self.stfac_mdt)], float(dt))
+        ext.step(self._all_arrays(solver, new, o, self._F), ints, self._factors(), float(dt))
         return new, o
 
     def _sums(self, solver, new, o):

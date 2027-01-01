@@ -37,7 +37,15 @@ The nodal forces keep the bilinear weights. The loads follow every increment, do
 **Change of a stiffness.** A pair that goes from `k` to `k'` gets the penetration `e'` with `k' e'(e' + c_0) = k\,e\,(e + c_0)`, `c_0` the closing displacement of this increment: the energy that is stored and the
 work that the old force does in this increment stay, so the balance of the pair is exact (:class:`~crashproof.explicit.contact.Type25`, ``penetration_jump='shift'``).
 
-**First increment of a pair.** A new pair starts with `k_0`; its load counts from the next increment on. A node that comes into the gap in the middle of an increment has a penetration `e` below its closing displacement
+**Bulk viscosity** (``viscous``). `\omega_{max}^2` of a shell counts with its linear bulk viscosity `b_1`, divided by `(\sqrt{1 + b_1^2} - b_1)^2`. This is the factor by which the damping shortens the stable increment in the
+Abaqus 2021 Analysis Guide, "Explicit dynamic analysis"; that the contact follows it is observed: with `b_1` = 0, 0.06 and 0.12 the stiffness of pairs agrees within 2e-5 in the 21 of 33 runs with 11 sizes of plates in which the plate sets the increment, and in overlapping plates with nodes and
+borders. The numbers above hold for the default 0.06; without the factor pairs are 12.7 % too stiff at `b_1` = 0.
+
+**First increment of a pair, shared** (``at_touch``, ``first_touch='shared'`` of the contacts, set by the reader of Abaqus decks). Abaqus has the shared stiffness in the first increment already: two plates that fall flat on each other show the
+same force over penetration in all increments of the contact. Here a pass before the sharing evaluates the pairs without a force and writes those that begin to the history, with `k_0`; the sharing counts them, and the forces take them as new pairs
+with the shared `k`. The energy lost where a pair begins in the middle of an increment and that gained where it ends are then equal on average.
+
+**First increment of a pair, alone** (default of models made by hand). A new pair starts with `k_0`; its load counts from the next increment on. A node that comes into the gap in the middle of an increment has a penetration `e` below its closing displacement
 `c`, stores `\tfrac12 k e^2` and takes `\tfrac12 k e c`. The difference is lost, on average as much as a pair gives out too much when it opens in the middle of an increment. With `k_0` in place of the shared `k` more is lost
 (8 % of the energy of two plates that fall flat on each other); the share of the difference, `\tfrac12 (k_0 - k)\,e\,(c - e)`, comes back with the change of the stiffness.
 
@@ -85,6 +93,8 @@ are added there as integers of `2^{-48}` (:func:`add_loads`), whose sum does not
 
 With a fixed increment of the user Abaqus has other numbers (0.55 in place of 0.38); they are not used.
 """
+import math
+
 import torch
 
 from .determinism import index_add
@@ -153,13 +163,27 @@ def _membrane(b, X):
     return (4. if c.shape[1] == 4 else 3. * TRIANGLE) / rho * torch.linalg.eigvalsh(L.T @ G @ L)[:, -1]
 
 
-def node_frequency(solver):
+def viscous_factor(b):
+    r"""Square of the frequency of a shell with the linear bulk viscosity ``b`` over that with 0.06, the value of the calibration: `(\sqrt{1 + 0.06^2} - 0.06)^2 / (\sqrt{1 + b^2} - b)^2`
+
+    Examples
+    --------
+    >>> [round(viscous_factor(b), 5) for b in (0., 0.06, 0.12)]
+    [0.88698, 1.0, 1.12693]
+    """
+    g = lambda q: (math.sqrt(1. + q * q) - q) ** 2
+    return g(0.06) / g(b)
+
+
+def node_frequency(solver, viscous=False):
     r"""Square of the highest frequency of the elements at each node
 
     Parameters
     ----------
     solver : CrashSolver
         After its setup; the undeformed geometry counts.
+    viscous : bool
+        Isotropic shells: times :func:`viscous_factor` of their ``b_lin``. Default False.
 
     Returns
     -------
@@ -179,6 +203,8 @@ def node_frequency(solver):
             q = torch.nan_to_num(4. / torch.as_tensor(b.stable_dt(), device=solver.dev, dtype=solver.dtype) ** 2, nan=0., posinf=0.).reshape(-1)
             if len(q) != len(c):
                 q = q.max().expand(len(c))
+        elif viscous and getattr(b, 'b_lin', 0.06) != 0.06:
+            q = q * viscous_factor(b.b_lin)
         c, q = c.reshape(-1), q.repeat_interleave(c.shape[1])
         w2.scatter_reduce_(0, c[c >= 0], q[c >= 0], 'amax')                  # -1: no node
     return w2
@@ -257,6 +283,10 @@ class IncrementPenalty:
     ----------
     factor : float
         2 for a contact whose pairs take half of the combined stiffness.
+    viscous : bool
+        The frequencies of shells follow their linear bulk viscosity (:func:`viscous_factor`). Default False.
+    at_touch : bool
+        New pairs are announced before :meth:`share` and begin with their shared stiffness (module Notes, "First increment of a pair"). Default False.
 
     Attributes
     ----------
@@ -264,8 +294,9 @@ class IncrementPenalty:
         :meth:`share` in compiled loops, on the CPU only. The compiled contacts set it. Default False: torch.
     """
 
-    def __init__(self, factor=1.):
+    def __init__(self, factor=1., viscous=False, at_touch=False):
         self.factor, self.dt = factor, 0.
+        self.viscous, self.at_touch = bool(viscous), bool(at_touch)
         self.w2 = self.cap = self.mass = torch.zeros(0, dtype=torch.float64)          # tensors from the beginning: a restart fills them
         self.seen, self.slip = torch.zeros(0, dtype=torch.float64), torch.zeros(0, 3, dtype=torch.float64)       # pairs in contact at the last sharing, displacement of the increment before
         self.compiled, self._loops, self._source = False, None, None
@@ -276,7 +307,7 @@ class IncrementPenalty:
         m = kept_masses(solver)
         self.dt = float(self.dt)                                # a tensor after increments of :meth:`follow_dev`
         if not len(self.w2):
-            self.w2 = node_frequency(solver)
+            self.w2 = node_frequency(solver, self.viscous)
         if self.dt and abs(dt - self.dt) <= TOL * self.dt and (self._source is not None and self._source.holds(m) or torch.equal(m, self.mass)):
             self._source = _Source(m)
             return False
@@ -340,7 +371,7 @@ class IncrementPenalty:
         k = torch.minimum(1. / _larger_side(a * load.clamp_min(1.)[nodes]), k1)
         c0 = (G * solver.v[places]).sum((1, 2)) * dt
         back = 0.
-        if nf and len(slip) == solver.nn:
+        if nf and len(slip) == solver.nn and not self.at_touch:
             back = torch.where(new, (k0 - k) * e * ((G * slip[places]).sum((1, 2)) - e), torch.zeros_like(k)).clamp_min(0.)
         k, e = _restiffen(k0, e, k, c0, back)
         at = 0
@@ -358,7 +389,7 @@ class IncrementPenalty:
         if not isinstance(self.dt, torch.Tensor):
             self.dt = torch.tensor(float(self.dt), **f64)
         if not len(self.w2):
-            self.w2 = node_frequency(solver)
+            self.w2 = node_frequency(solver, self.viscous)
         if len(self.mass) != solver.nn:
             self.mass, self.cap = torch.zeros(solver.nn, **f64), torch.zeros(solver.nn, **f64)
         n = sum(len(p.sec) for p in passes)
@@ -416,7 +447,7 @@ class IncrementPenalty:
             k = torch.minimum(1. / _larger_side(a * load.clamp_min(1.)[nodes]), k1)
             c0 = (G * solver.v[places]).sum((1, 2)) * dt
             back = 0.
-            if nf:
+            if nf and not self.at_touch:
                 back = torch.where(fresh, (k0 - k) * e * ((G * self.slip[places]).sum((1, 2)) - e), torch.zeros_like(k)).clamp_min(0.)
             k, e = _restiffen(k0, e, k, c0, back)
             at = 0
@@ -454,7 +485,7 @@ class IncrementPenalty:
         none = self.seen[:0]
         P = [[p.sec, p.main, p.hseg, none if p.host is None else p.host, none if p.host is None else p.hw, p.pold, p.kold, p.last] for p in passes]
         E = [[p.sec, p.main, *p.cand, p.count, p.state] for p in (c.passes[0] for c in edges) if len(p.cand[0])]
-        N = [solver.v.contiguous(), self.mass, self.w2, self.slip if passes else solver.v.contiguous()]
+        N = [solver.v.contiguous(), self.mass, self.w2, none if self.at_touch else self.slip if passes else solver.v.contiguous()]
         q.x.start(P, E, N, self.seen, fresh, self.dt, q.load)
         load = q.load if total is None else total(q.load)
         q.x.finish(P, E, N, float(dt), load)

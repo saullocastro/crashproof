@@ -159,7 +159,7 @@ struct Type25Kernels : fexc::T25Base {
     fexc::NearState Z;                           // sleeping pairs (fex_contact_near.h)
     // all pairs awake: after a search, or when somebody has changed the history or the displacements
     void near_reset() {
-        for (auto& p : Z.p) p.all = true;
+        for (auto& p : Z.p) { p.all = true; p.listed = false; }
         Z.mark.clear();
         Z.path = 0.;
     }
@@ -173,10 +173,29 @@ struct Type25Kernels : fexc::T25Base {
         for (auto* t : {&u, &v, &u_prev, &f_prev, &fcont})
             TORCH_CHECK(t->is_contiguous() && t->numel() == 3 * (int64_t)nn, "fex_contact: node arrays");
         fexc::AssemblyArrays B{u_prev.data_ptr<double>(), f_prev.data_ptr<double>(), fcont.data_ptr<double>()};
-        Z.path += path;
+        if (!Z.p[0].listed) Z.path += path;      // else announce() has done it
         std::vector<double> S(1 + npass * (fexc::NOUT + 1), 0.);
         S[0] = fexc::loop_near(P, S_passes(), npass, nn, N, B, Z, dt, alpha, dtK, keep, S.data() + 1);
         return S;
+    }
+    // before the sharing of the stiffnesses: the pairs that begin go to the history (t25_announce); near: only the pairs that can touch, `path` as in
+    // increment
+    void announce(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor mass, double dt, double alpha, double dtK, double path, bool near) {
+        for (int p = 0; p < npass; p++) TORCH_CHECK(S.p[p].cptr, "fex_contact: candidates of pass ", p, " not set");
+        fexc::NodeArrays N = nodes(X0, u, v, mass, v, mass);
+        if (near) {
+            Z.path += path;
+            fexc::loop_announce(P, S_passes(), npass, N, Z, dt, alpha, dtK, keep);
+        } else
+            for (int p = 0; p < npass; p++) fexc::loop_announce(P, S.p[p], N, dt, alpha, dtK, keep);
+    }
+    // the same for all pairs with dtv = [dt, alpha, dtK] in a tensor, as fex_contact_cuda
+    void announce_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor mass, torch::Tensor dtv) {
+        check_table(dtv);
+        const double* q = dtv.data_ptr<double>();
+        for (int p = 0; p < npass; p++) S.p[p].dtv = S.p[p].des ? q : nullptr;
+        announce(X0, u, v, mass, q[0], q[1], q[2], 0., false);
+        for (int p = 0; p < npass; p++) S.p[p].dtv = nullptr;
     }
     // the sums of `increment` after the work, for the rows that forces or forces_dev have written
     std::vector<double> sums() const {
@@ -251,7 +270,7 @@ struct Type7Kernels : fexc::T7Base {
 };
 
 // Sharing: fexs::Sharing with tensors. Passes: sec, main, hseg, host (int64), hw, pold, kold, last (host, hw empty: contact at the nodes); edge
-// contacts: sec, main, i, j, count (int64), state; nodes: v, mass, w2, slip
+// contacts: sec, main, i, j, count (int64), state; nodes: v, mass, w2, slip (empty: new pairs begin with their shared stiffness)
 struct SharingKernels {
     fexs::Law L;
     fexs::Sharing X;
@@ -292,7 +311,7 @@ struct SharingKernels {
     static fexs::Nodes nodes(const std::vector<torch::Tensor>& t) {
         TORCH_CHECK(t.size() == 4, "fex_contact: nodal arrays of the sharing");
         const int64_t n = t[1].numel();
-        return {n, f64(t[0], 3 * n), f64(t[1], n), f64(t[2], n), f64(t[3], 3 * n)};
+        return {n, f64(t[0], 3 * n), f64(t[1], n), f64(t[2], n), t[3].numel() ? f64(t[3], 3 * n) : nullptr};
     }
     void start(const Lists& P, const Lists& E, const std::vector<torch::Tensor>& N, torch::Tensor seen, bool fresh, double dtk, torch::Tensor load) {
         int64_t n = 0;
@@ -334,6 +353,8 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("near_reset", &Type25Kernels::near_reset)
         .def("near_counts", &Type25Kernels::near_counts)
         .def("increment", &Type25Kernels::increment)
+        .def("announce", &Type25Kernels::announce)
+        .def("announce_dev", &Type25Kernels::announce_dev)
         .def("forces_dev", &Type25Kernels::forces_dev)
         .def_readwrite("keep", &Type25Kernels::keep);
     pybind11::class_<SharingKernels>(m, "Sharing", pybind11::module_local())

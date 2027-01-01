@@ -12,6 +12,8 @@
 //   3 e_force     energy of the donors, elastic penetration, forces, new state
 //   4 e_gather    forces and stiffnesses of a node from the sorted list of its (pair, slot) entries
 //   5 e_step      bound of omega^2 of a pair
+// Before the sharing of the stiffnesses (increment_penalty.py) the stages 1 to 3 and
+//   6 e_announce  a pair that gets a force and had none goes to the state with the stiffness of a pair alone; its first column is 2, or 3 if it was tracked
 //
 // Arrays (row-major): X0, u, v, f (nn, 3), mass, stifn, sk (nn,)
 //   edge (ne, 2) nodes, h, ke, len (ne,), round, level (ne,), seg (ne, 4) segment of the shell normal
@@ -91,7 +93,7 @@ FEX_HD inline void e_geometry(const Arrays& A, int k, double dt) {
     for (int q = 0; q < 3; q++) r[q] = (a[q] + s * d1[q]) - (c[q] + t * d2[q]);
     const double d = sqrt(dot3(r, r));
     // common normal and side
-    const bool on = S[0] > 0;
+    const bool on = S[0] == 1. || S[0] == 3.;
     double nx[3], dl[3];
     slip(A, ea, eb, s, t, dt, dl);
     if (par) {
@@ -123,7 +125,7 @@ FEX_HD inline void e_geometry(const Arrays& A, int k, double dt) {
     const bool geo = there && (ball || (lat <= near && (on || !par)));
     g[G_SIG] = sig; g[G_D] = d; g[G_S] = s; g[G_T] = t;
     g[G_GEO] = geo; g[G_BALL] = ball; g[G_PASS] = passed ? -tie : 0.;      // G_PASS: the penetration from which it counts, below zero
-    g[G_END] = (on && S[1] > 0 && !geo) ? (there ? 1. : 2.) : 0.;      // 2: an edge has gone
+    g[G_END] = (on && S[0] < 2. && S[1] > 0 && !geo) ? (there ? 1. : 2.) : 0.;      // 2: an edge has gone
 }
 
 FEX_HD inline void e_receiver(const Arrays& A, int k) {
@@ -150,7 +152,7 @@ FEX_HD inline void e_force(const Arrays& A, int k, double dt) {
     double *w = A.Snew + NS * k, *o = A.o + NO * k;
     for (int q = 0; q < NS; q++) w[q] = 0.;
     for (int q = 0; q < NO; q++) o[q] = 0.;
-    const bool on = S[0] > 0, geo = g[G_GEO] > 0;
+    const bool on = S[0] == 1. || S[0] == 3., begins = S[0] >= 2., geo = g[G_GEO] > 0;      // begins: announced, a new pair with the stiffness S[2]
     if (g[G_END] == 2.) o[16] = 0.5 * S[2] * S[1] * S[1];
     else if (g[G_END] == 1. && A.recv[k] < 0) o[16] = dmax(own_energy(A, k, dt), 0.);
     if (!geo) return;
@@ -182,7 +184,7 @@ FEX_HD inline void e_force(const Arrays& A, int k, double dt) {
         sig = -sig;
     }
     const double pen = extent(A, i, n) + extent(A, j, n) - sig;
-    const bool old = on && S[1] > 0;
+    const bool old = on && S[1] > 0 && !begins;
     if (!(on || take || pen > -g[G_PASS])) return;
     const bool inc = A.mdt[0] <= 0.;          // ke follows the increment (increment_penalty.py): the smaller one
     double kk = A.stfac * (inc ? dmin(A.ke[i], A.ke[j]) : A.ke[i] * A.ke[j] / dmax(A.ke[i] + A.ke[j], TINY));
@@ -192,7 +194,7 @@ FEX_HD inline void e_force(const Arrays& A, int k, double dt) {
     // at a node all its edges touch, and the stiffnesses of their pairs add up
     const int32_t *oi = A.count + 2 * i, *oj = A.count + 2 * j;
     const int ni = s <= LATERAL ? oi[0] : s >= 1. - LATERAL ? oi[1] : 1, nj = t <= LATERAL ? oj[0] : t >= 1. - LATERAL ? oj[1] : 1;
-    kk = old ? S[2] : inc ? kk / (ni * nj) : dmin(kk, A.mdt[A.round[i] || A.round[j]] / (w2 * dt * dt * ni * nj));
+    kk = old || begins ? S[2] : inc ? kk / (ni * nj) : dmin(kk, A.mdt[A.round[i] || A.round[j]] / (w2 * dt * dt * ni * nj));
     double dl[3];
     slip(A, ea, eb, s, t, dt, dl);
     const double c1 = -dot3(dl, n);
@@ -236,6 +238,16 @@ FEX_HD inline void e_force(const Arrays& A, int k, double dt) {
         o[q] = fn * n[q] + FT[q]; o[8 + q] = fn * n[q]; o[11 + q] = FT[q];
     }
     o[3] = kk + c / dt; o[4] = 0.5 * kk * e * e; o[5] = c * vn * vn + cvt; o[14] = kk; o[15] = 1.;
+}
+
+// S: the state A.S, to be written (EdgeContact._announce)
+FEX_HD inline void e_announce(const Arrays& A, double* S, int k) {
+    const double* w = A.Snew + NS * k;
+    double* s = S + NS * k;
+    if (!(w[1] > 0) || s[1] > 0) return;
+    s[0] = 2. + s[0];
+    s[1] = w[1]; s[2] = w[2];
+    for (int q = 4; q < 9; q++) s[q] = w[q];
 }
 
 FEX_HD inline double weight(const Arrays& A, int k, int q) {

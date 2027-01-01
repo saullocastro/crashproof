@@ -13,6 +13,8 @@ void launch_broad(const PassArrays& A, const NodeArrays& N, const Grid& g, int m
                   const int32_t* cptr, int32_t* cj, bool keep, int bs, cudaStream_t st);
 void launch_secondary(const T25Params& P, const PassArrays& A, const NodeArrays& N, double dt, double alpha,
                       double dtK, const double* dtv, bool keep, int bs, cudaStream_t st);
+void launch_announce(const T25Params& P, const PassArrays& A, const NodeArrays& N, double dt, double alpha,
+                     double dtK, const double* dtv, bool keep, int bs, cudaStream_t st);
 void launch_gather(const GatherArrays& G, const PassSet& S, const NodeArrays& N, int bn, cudaStream_t st);
 void launch7_secondary(const T7Params& P, const PassArrays& A, const Pass7& E, const NodeArrays& N, double dt, double alpha,
                        const double* dtv, int bs, cudaStream_t st);

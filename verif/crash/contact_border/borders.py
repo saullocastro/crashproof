@@ -8,6 +8,7 @@ Four decks:
   of another one by the given hundredths of a millimetre; ``L``: two flat plates overlap by these hundredths at a corner, sides parallel; ``X``: two flat strips cross.
 - ``faces``: ``LAND`` a sheet falls with its whole border on a plate, ``DIAMOND`` a square with one corner, ``LEAN`` a sheet that leans by 45 degrees; ``SLIDE`` and ``SLIDE45`` slide
   along the plate over several elements with friction; ``CUT`` is ``LAND`` with a lower row that is deleted before, ``CUTLEAN`` the same leaning.
+  The speeds of these two are mostly the impulse of the row that tears, see ``phase.py``.
 - ``fine``: ``FINE`` and ``FINEST`` are ``LAND`` with elements as
   large as the thickness and half as large, ``TRIA`` with triangles, ``FINETRIA`` with triangles as large as the thickness.
 - ``off``: sheets that slide off the border of a plate with friction: ``FLAT`` with parallel borders, ``SKEW`` turned by 30 degrees, ``UP`` on its own border, leaning by 30 degrees.
@@ -53,6 +54,10 @@ OBSERVED = dict(
     L90=(-3381, 1.002, [-0.45, -0.5]),
     L120=(-3352, 1.002, [-0.6, -0.65]),
     X=(-135, 1.002, [2.0, 0.79]))
+
+
+#: increment of this run [s]: the stiffness of the pairs follows it, and that of crashproof is 4 % shorter, which changes the speeds by up to 79 mm/s
+INCREMENT = 7.037e-7
 
 
 class Scenes:
@@ -202,8 +207,8 @@ def histories(path, s):
     return out
 
 
-def crash(text, s, every=None, law=None, compiled=True):
-    r"""The same from crashproof, with the solver"""
+def crash(text, s, every=None, law=None, compiled=True, dt=None):
+    r"""The same from crashproof, with the solver; ``dt``: increment of Abaqus in place of that of the solver"""
     import tempfile
     import warnings
 
@@ -229,7 +234,10 @@ def crash(text, s, every=None, law=None, compiled=True):
     rows, tn = [], 0.
     while c.t < m.T * (1. - 1e-12):
         v0 = c.v[ids].clone()
-        c.step()
+        if dt:
+            c.next_dt()
+            c.dt = dt
+        c.step(dt)
         if every is None or c.t >= tn:
             tn += every or 0.
             rows.append((c.t, c.u[ids].numpy().copy(), c.v[ids].numpy().copy(), ((c.v[ids] - v0) / c.dt).numpy()))

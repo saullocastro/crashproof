@@ -25,6 +25,7 @@ point materials of :mod:`.plane_stress` (shells), :mod:`.solid_materials` and :m
 All state is held in flat per-point arrays (four variables per mechanism and two for the
 combined damage), so that the update can be fused into the compiled element kernels later.
 """
+import copy
 import math
 
 import numpy as np
@@ -438,6 +439,9 @@ class DuctileDamage(object):
         Delete the element when the damage reaches `D_{max}` (``ELEMENT DELETION=YES``,
         default). With False the damage stays at `D_{max}` and the point keeps the residual
         stress `(1 - D_{max})\bar{\boldsymbol\sigma}`.
+    one_left : bool, optional
+        Shells: ``True`` deletes the element when at one place in its plane at most one point through the thickness is left, as it carries no bending moment; the Abaqus
+        reader sets it. Default ``False``: when all of them have failed.
 
     Attributes
     ----------
@@ -462,8 +466,10 @@ class DuctileDamage(object):
     the stress, `\boldsymbol\sigma = (1 - D)\bar{\boldsymbol\sigma}`, while the material keeps
     integrating `\bar{\boldsymbol\sigma}` (:class:`~crashproof.explicit.failure.FailureMaterial`
     stores it). At `D \ge D_{max}` (within `10^{-9}`) the point fails and its element is
-    deleted (solids: at the point; shells: when all the points through the thickness have
-    failed, the Abaqus rule).
+    deleted (solids: at the point; shells: when all the points through the thickness at one
+    place in the plane have failed, or all but one with ``one_left``, the rule of Abaqus/Explicit:
+    Abaqus 2021, Materials Guide, "Element deletion driven by material failure in Abaqus/Explicit").
+    The point on the mid-surface of a bent shell strains least and would hold the element much longer.
 
     Energy (:meth:`energy_split`): with `Y = \tfrac12\bar{\boldsymbol\sigma}:\boldsymbol
     C^{-1}:\bar{\boldsymbol\sigma}` the elastic energy density of the effective stress, the
@@ -473,7 +479,7 @@ class DuctileDamage(object):
     """
     softening = True
 
-    def __init__(self, mechanisms, dmax=1., combination='maximum', viscosity=0., delete=True):
+    def __init__(self, mechanisms, dmax=1., combination='maximum', viscosity=0., delete=True, one_left=False):
         self.mech = [(i, e) for i, e in mechanisms]
         if not self.mech:
             raise ValueError('no damage mechanism')
@@ -489,6 +495,33 @@ class DuctileDamage(object):
         # element deletion: solids at a point; shells when all the points of the thickness fail
         self.ifail_so = 1
         self.pthk = 1. - 1e-6
+        self.one_left = bool(one_left)
+
+    def through(self, npts):
+        r"""The criterion for shells with ``npts`` points through the thickness
+
+        Parameters
+        ----------
+        npts : int
+            Number of points.
+
+        Returns
+        -------
+        DuctileDamage
+            Itself, or with ``one_left`` and more than one point a copy whose ``pthk`` is the ratio of points (negative, as in
+            :class:`~crashproof.explicit.failure.FailureMaterial`) that `npts` - 1 failed points reach.
+
+        Examples
+        --------
+        >>> d = DuctileDamage([(DuctileInitiation([[0.1, 0.]]), None)], one_left=True)
+        >>> [round(d.through(n).pthk, 3) for n in (1, 2, 5)]
+        [1.0, -0.25, -0.7]
+        """
+        if not self.one_left or npts < 2:
+            return self
+        out = copy.copy(self)
+        out.pthk = -(npts - 1.5) / npts
+        return out
 
     def sv0(self):
         r"""Initial state variables: zero
@@ -657,12 +690,19 @@ def ductile_material(material, damage, npts=1, weights=None, charlen=None, erosi
     """
     crit = list(damage) if isinstance(damage, (list, tuple)) else [damage]
     fm = FailureMaterial(material, crit, npts=npts, weights=weights)
+    _through(fm)
     if charlen is None:
         charlen = 'area' if fm.plane else 'volume'
     fm.charlen_source = charlen
     fm.charlen_current = True
     fm.erosion = erosion
     return fm
+
+
+def _through(fm):
+    r"""Give the criteria of a shell material the rule of its number of points (:meth:`DuctileDamage.through`)"""
+    if fm.plane:
+        fm.criteria = [c.through(fm.npts) if hasattr(c, 'through') else c for c in fm.criteria]
 
 
 def with_points(fm, npts, weights=None):
@@ -685,6 +725,7 @@ def with_points(fm, npts, weights=None):
     """
     out = FailureMaterial(fm.material, fm.criteria, npts=npts, weights=weights,
                           p_thick_fail=fm.p_thick_fail)
+    _through(out)
     for k in ('charlen_source', 'charlen_current', 'erosion', '_abaqus_ductile', 'abaqus_name'):
         if k in fm.__dict__:
             setattr(out, k, fm.__dict__[k])

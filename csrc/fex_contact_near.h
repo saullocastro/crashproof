@@ -31,12 +31,13 @@ constexpr int NODES_PAR = 4096;     // fewer nodes: one thread, a parallel regio
 
 // State of the sleeping pairs of a pass; `all` until the first increment after a search
 struct NearPass {
-    bool all = true;
+    bool all = true, listed = false;    // listed: `awake` is that of this increment already (loop_announce)
     std::vector<int32_t> rows;      // secondary entities with candidates, increasing
     std::vector<double> rwake;      // path at which a row wakes
     std::vector<double> rext;       // gap extension of pen_jump 2 with which the pairs of a row went to sleep
     std::vector<double> wake;       // path at which a candidate wakes; negative: within reach, looks left before the next test
     std::vector<int32_t> awake;     // rows of the increment
+    std::vector<uint8_t> done;      // per row of `awake`, if listed: without a valid pair, which loop_announce has found and reset
     std::vector<int32_t> active;    // secondary entities with a force
 };
 
@@ -70,6 +71,8 @@ void loop_copy(const double* a, double* b, int64_t n);
 // work of the contact forces, sum 1/2 (f_prev + f) . (u - u_prev)
 double loop_near(const T25Params& P, const PassArrays* ps, int npass, int nn, const NodeArrays& N, const AssemblyArrays& B,
                  NearState& Z, double dt, double alpha, double dtK, bool keep, double* S);
+// t25_announce for the entities that are awake, before loop_near of the same increment
+void loop_announce(const T25Params& P, const PassArrays* ps, int npass, const NodeArrays& N, NearState& Z, double dt, double alpha, double dtK, bool keep);
 // the sums S of loop_near for rows `out` that the loops over all pairs have written, or that other processes have sent
 void loop_sums(const PassArrays* ps, int npass, double* S);
 // the assembly alone, for forces f of all nodes: fcont += f, f_prev = f, u_prev = u; returns the work

@@ -106,7 +106,7 @@ def test_partner_needs_the_law_of_the_increment():
 def test_border_against_border_against_abaqus():
     r"""Leaning borders, corners over a border and corners over corners: the touch, its place and the speed after it are those of Abaqus/Explicit 2021"""
     text, s = borders.edges()
-    h, c = borders.crash(text, s)
+    h, c = borders.crash(text, s, dt=borders.INCREMENT)
     for n, (speed, height, place) in borders.OBSERVED.items():
         q = borders.touch(h, s, n)
         v = float(h[n + '_B']['V3'][:, -1].mean())

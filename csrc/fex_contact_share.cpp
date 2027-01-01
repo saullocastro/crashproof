@@ -155,7 +155,7 @@ void Sharing::finish(const std::vector<Pass>& P, const std::vector<Edges>& E, co
         const Pass& A = P[q.p];
         double &k0 = A.kold[q.i], &e = A.pold[q.i], back = 0.;
         const double k = 1. / larger(q.a, 1, 5, load, q.n);
-        if (q.fresh) back = std::max((k0 - k) * e * (closing(A, q.i, N.slip, 1.) - e), 0.);
+        if (q.fresh && N.slip) back = std::max((k0 - k) * e * (closing(A, q.i, N.slip, 1.) - e), 0.);
         restiffen(k0, e, k, closing(A, q.i, N.v, dt), back);
     }
     for (const Pair& q : edges) {
@@ -172,7 +172,7 @@ void Sharing::finish(const std::vector<Pass>& P, const std::vector<Edges>& E, co
         for (int c = 0; c < 5; c++) load[q.n[c]] = 0.;
     for (const Pair& q : edges)
         for (int c = 0; c < 4; c++) load[q.n[c]] = 0.;
-    if (!P.empty())
+    if (!P.empty() && N.slip)
 #pragma omp parallel for schedule(static) if (N.nn > NODES_PAR)
         for (int64_t n = 0; n < 3 * N.nn; n++) N.slip[n] = dt * N.v[n];
 }

@@ -46,8 +46,9 @@ struct Filter {
 };
 
 // Entity of the row r: its pairs change their waking path with the gap extension, then the pairs that are awake are evaluated.
-template <bool KEEP>
-void row(const T25Params& P, const PassArrays& A, const NodeArrays& N, NearPass& Z, int r, double path, double dt, double alpha,
+// ANNOUNCE: t25_announce; true if the entity is done for this increment because no pair of it is valid.
+template <bool KEEP, bool ANNOUNCE = false>
+bool row(const T25Params& P, const PassArrays& A, const NodeArrays& N, NearPass& Z, int r, double path, double dt, double alpha,
          double dtK) {
     const int i = Z.rows[r];
     const double ext = P.pen_jump == 2 ? shift_ext(A, i) : 0., more = ext - Z.rext[r];
@@ -57,13 +58,18 @@ void row(const T25Params& P, const PassArrays& A, const NodeArrays& N, NearPass&
         Z.rext[r] = ext;
     }
     Filter<KEEP> f{P, A, N, Z.wake.data(), i, path, ext};
-    t25_secondary<KEEP>(P, A, N, i, dt, alpha, dtK, f);
+    if (ANNOUNCE) {
+        if (!t25_announce<KEEP>(P, A, N, i, dt, alpha, dtK, f)) return false;
+        no_contact(A, i);
+    } else {
+        t25_secondary<KEEP>(P, A, N, i, dt, alpha, dtK, f);
+    }
     Z.rwake[r] = f.near ? 0. : f.first;
+    return true;
 }
 
-// All rows of a pass that are awake; the list of the entities with a force
-template <bool KEEP>
-void secondary(const T25Params& P, const PassArrays& A, const NodeArrays& N, NearPass& Z, double path, double dt, double alpha, double dtK) {
+// The rows of a pass that are awake
+void list_awake(const PassArrays& A, NearPass& Z, double path) {
     if (Z.all) {
         // first increment after a search: every entity, also those without candidates, whose history is reset once
         Z.rows.clear();
@@ -102,9 +108,18 @@ void secondary(const T25Params& P, const PassArrays& A, const NodeArrays& N, Nea
             if (!(Z.rwake[r] > path)) Z.awake[c++] = r;
     }
     Z.awake.resize(at.back());
+}
+
+// The rows that are awake; the list of the entities with a force
+template <bool KEEP>
+void secondary(const T25Params& P, const PassArrays& A, const NodeArrays& N, NearPass& Z, double path, double dt, double alpha, double dtK) {
+    const bool listed = Z.listed;
+    if (!listed) list_awake(A, Z, path);
+    Z.listed = false;
     const int m = (int)Z.awake.size();
 #pragma omp parallel for schedule(dynamic, 16) if (m > 64)
-    for (int q = 0; q < m; q++) row<KEEP>(P, A, N, Z, Z.awake[q], path, dt, alpha, dtK);
+    for (int q = 0; q < m; q++)
+        if (!(listed && Z.done[q])) row<KEEP>(P, A, N, Z, Z.awake[q], path, dt, alpha, dtK);
     Z.active.clear();
     for (int q = 0; q < m; q++) {
         const int i = Z.rows[Z.awake[q]];
@@ -166,6 +181,22 @@ double loop_far(const double* u, const double* w, const int32_t* list, int64_t n
 void loop_copy(const double* a, double* b, int64_t n) {
 #pragma omp parallel for schedule(static) if (n > 3 * NODES_PAR)
     for (int64_t i = 0; i < n; i++) b[i] = a[i];
+}
+
+void loop_announce(const T25Params& P, const PassArrays* ps, int npass, const NodeArrays& N, NearState& Z, double dt, double alpha, double dtK, bool keep) {
+    for (int p = 0; p < npass; p++) {
+        const PassArrays& A = ps[p];
+        NearPass& z = Z.p[p];
+        list_awake(A, z, Z.path);
+        z.listed = true;
+        const int m = (int)z.awake.size();
+        z.done.assign(m, 0);
+#pragma omp parallel for schedule(dynamic, 16) if (m > 64)
+        for (int q = 0; q < m; q++) {
+            if (A.pold[z.rows[z.awake[q]]] > 0.) continue;
+            z.done[q] = keep ? row<true, true>(P, A, N, z, z.awake[q], Z.path, dt, alpha, dtK) : row<false, true>(P, A, N, z, z.awake[q], Z.path, dt, alpha, dtK);
+        }
+    }
 }
 
 // Entities, sums over the rows, nodes: see fex_contact_near.h

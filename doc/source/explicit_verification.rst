@@ -372,6 +372,9 @@ Shell elements
     * - contact points of border nodes inside the shell (``border='inside'``), torch and compiled
       - about 40 borders against Abaqus/Explicit 2021 (``verif/crash/contact_border/probe.py``), seven pairs of overlapping plates (``overlap.py``; ``tests/test_border_points.py``)
       - weights within 1e-3 (1e-2 at a slit of 350 degrees) where one node touches; compiled = torch < 1e-13; restart equal in every bit
+    * - stiffness of a pair in its first increment, and with the bulk viscosity (``first_touch='shared'``, ``viscous_penalty``); torch, compiled, device time on the CPU
+      - Abaqus/Explicit 2021: 32 pairs of overlapping plates whose gaps differ by parts of the way of one increment, plates of 11 sizes with bulk viscosity 0, 0.06 and 0.12, 21 cases in which the plate sets the increment (:ref:`numbers <phase-abaqus>`; ``tests/test_first_increment.py``)
+      - stiffness within 2e-5; mean speeds within 10 of 5000 mm/s, before 78; compiled = torch < 1e-12, device time = default mode. CUDA has not run
     * - free borders as bars inside the shell (``EdgeContact(border='inside')``), a node beside a facet, contact thickness of facets and nodes; torch and compiled
       - 18 pairs of plates that meet with their borders and ten sheets on a plate, four with small elements, in Abaqus/Explicit 2021 (``verif/crash/contact_border/borders.py``, :ref:`numbers <borders-abaqus>`; ``tests/test_border_points.py``)
       - first force within 0.01 mm in height and 0.03 mm in place; speeds within 75 mm/s of 5000 (one scene 141); the same pairs pass; momentum 1e-11, no contact gives out more than 4e-4 of the energy; sheets that slide off a border: energy balance 1e-4; compiled = torch < 1e-13. CUDA has not run
@@ -2102,6 +2105,46 @@ drill penalty (:ref:`numbers <shell4fi-drill>`). With elements of 6 and 10 mm no
 A border that slides over a border at 45 degrees (``slide45``, scene S) ends at -0.50 / -0.70 mm and -863 / -153 mm/s, in Abaqus at -0.50 / -0.70 mm and -862 / -153 mm/s. With the contact points at the border nodes
 (``border='node'`` in both contacts) it is -0.89 / -0.31 mm: the nodes touch while the borders are still half a thickness apart. The same on a fold (scene F): -0.55 / -0.11 mm in both programs, -0.40 / -0.39 mm with ``'node'``.
 
+.. _phase-abaqus:
+
+The place of the touch within the increment
+-------------------------------------------
+
+``verif/crash/contact_border/phase.py``: speed of the falling part after the contact, mm/s, mean and standard deviation over starts that differ by parts of the way of one increment, Abaqus/Explicit 2021. "Former" began every pair with the
+stiffness of a pair alone, and had one stiffness for all bulk viscosities.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 40 20 20 20
+
+    * - Scene
+      - Abaqus
+      - crashproof
+      - former
+    * - equal plates, one on the other, 16 starts
+      - -25, 64
+      - -21, 50
+      - -76, 99
+    * - plates that overlap by half, 16 starts
+      - -715, 25
+      - -713, 32
+      - -793, 58
+    * - upright sheet, border made by a deletion, 4 heights
+      - 1819, 53
+      - 1876, 12
+      -
+    * - the same, leaning by 45 degrees
+      - -1352, 51
+      - -1359, 48
+      -
+
+The mean is the measure: one single start says little. Pairs of single borders (deck ``edges`` of ``borders.py``) agree within 4 mm/s of 5000, or 26 where two strips cross, if both programs take the same increment. The increment of crashproof is
+4 % shorter than that of Abaqus in this deck, its pairs are stiffer for it, and the speeds are up to 79 mm/s too high; the former, too high stiffness had covered a part of this. Borders that lie exactly over each other and are parallel have up to
+1.5 times the stiffness of Abaqus (80 mm/s in ``L90``). This is open.
+
+In the last two the deleted row is soft. With the stiff one of ``borders.py`` (``CUT``, ``CUTLEAN``) the sheet gets an impulse while the row tears, in three to ten increments and before any contact, and turns. That impulse depends on the increment, in
+Abaqus too: with a fifth of the increment the speeds of ``CUT`` and ``CUTLEAN`` go from -835 to -277 and from 3119 to 4375 mm/s there, in crashproof to -1261 and 2753: the two programs do not agree on it. These two scenes say nothing about the border.
+
 .. _borders-abaqus:
 
 Borders of shells against Abaqus
@@ -2166,31 +2209,31 @@ Borders on a plate of 5 mm elements (damping 0.03, friction 0.2): mean displacem
       - crashproof
     * - lands with its whole border
       - 0.456, lowest 0.487
-      - 0.462, lowest 0.487
+      - 0.460, lowest 0.487
     * - lands with one corner
       - 0.879, lowest 0.262
       - 0.866, lowest 0.262
     * - lands leaning by 45 degrees
       - -0.830, lowest 0.639
-      - -0.797, lowest 0.638
+      - -0.826, lowest 0.638
     * - slides upright, 20 m/s along the plate
       - 0.354, lowest 0.494
-      - 0.304, lowest 0.494
+      - 0.300, lowest 0.494
     * - slides leaning by 45 degrees
       - -0.452, lowest 0.643
-      - -0.452, lowest 0.643
+      - -0.448, lowest 0.643
     * - lands with a border made by a deletion
       - -2.700, lowest 0.985
-      - -2.541, lowest 0.988
+      - -2.541, lowest 0.989
     * - the same, leaning by 45 degrees
       - -1.982, lowest 0.766
-      - -2.307, lowest 0.785
+      - -1.255, lowest 0.723
     * - slides off the border of the plate: flat, with parallel borders
       - 0.671
-      - 0.660
+      - 0.678
     * - flat, turned by 30 degrees
       - 0.648
-      - 0.649
+      - 0.656
     * - on its own border, leaning
       - -0.218
       - -0.214
@@ -2201,7 +2244,8 @@ Borders on a plate of 5 mm elements (damping 0.03, friction 0.2): mean displacem
       - 0.662, lowest 0.498
       - 0.634, lowest 0.498
 
-A border made by a deletion touches at a height of 1 mm, an old one at 0.5 mm: Abaqus does not move the points of its nodes, and neither does crashproof. The speed after this contact differs more (leaning: 2324 against 3169 mm/s in Abaqus, upright -547 against -795); the cause was not looked for.
+A border made by a deletion touches at a height of 1 mm, an old one at 0.5 mm: Abaqus does not move the points of its nodes, and neither does crashproof. The speed at the end differs more (leaning: 5592 against 3169 mm/s in Abaqus, upright -548 against -795). It is mostly the impulse that the sheet gets while its row tears, before it touches, and that depends on the increment; with a soft row
+the speeds after the contact agree (:ref:`numbers <phase-abaqus>`). The sheet that slides upright leaves slower than in Abaqus from eight starts as well (588 against 730 mm/s, 20 m/s along the plate); the cause is not known.
 
 Rebound from an intact plate against Abaqus
 -------------------------------------------
@@ -2221,35 +2265,36 @@ the usual values of both (0.03 and 0.06). "Former" is the formula that was fitte
       - crashproof, damped
     * - all nodes held
       - 4950
-      - 4996
+      - 4976
       - 4954
       - 4477
       - 4480
     * - 2 x 2 elements
       - 3461
-      - 3708
+      - 3699
       - 4132
       - 3024
-      - 3223
+      - 3234
     * - 2 x 2 elements, stretched by 1 %
       - 3481
-      - 3717
+      - 3715
       - 4141
       - 3044
-      - 3245
+      - 3247
     * - 4 x 4 elements
       - 1422
-      - 1578
+      - 1615
       - 2935
       - 1861
-      - 1965
+      - 2049
 
 The free vibrations of target and plate agree within 0.1 %. The stiffness of the pairs does too: at equal penetrations in the scene with 2 x 2 elements the sum of the forces differs from Abaqus by 0.1 % and that of a single node by 2.5 % at most
-(``verif/crash/contact_force/pairs.py`` has the general case). It explains most of the former difference but not all: the targets of 2 x 2 elements still give the plate 7 % more speed than in Abaqus, over eight moments of the first touch as well (3727 against
+(``verif/crash/contact_force/pairs.py`` has the general case). It explains most of the former difference but not all: the targets of 2 x 2 elements still give the plate 7 % more speed than in Abaqus, over eight moments of the first touch as well (3708 against
 3456). An increment 10 or 20 % longer in the law changes nothing there, nor does another rule for the energy of a pair whose stiffness changes. The cause is not known. On the fine target the moment of the touch matters more than the
-difference: over eight moments Abaqus gives 1359 to 1779 mm/s, crashproof 1434 to 1795, the means are 1556 and 1580.
+difference: over eight moments Abaqus gives 1359 to 1779 mm/s, crashproof 1409 to 1787, the means are 1556 and 1577.
 
-When many nodes touch at once their stiffness is shared one increment late. The pairs get most of that energy back: seven pairs of overlapping plates (``overlap.py``) keep 96 % of the energy of the fall, 90 % before; Abaqus loses nothing there.
+When many nodes touch at once, models made by hand share their stiffness one increment late. Abaqus decks share it from the first touch (:ref:`numbers <phase-abaqus>`): seven pairs of overlapping plates (``overlap.py``) keep 98.6 % of the energy of the
+fall, 97.1 % before; Abaqus loses nothing there.
 
 Stacked plates against Abaqus
 -----------------------------
@@ -2269,32 +2314,34 @@ friction, 0.3 ms. Abaqus/Explicit 2021 in double precision beside the reader of 
       - crashproof
     * - 2, in line
       - 0.673
-      - 0.671
+      - 0.755
       - 0
-      - -0.076
+      - -0.079
     * - 3, in line
       - 0.955
-      - 0.766
+      - 0.749
       - -0.256
-      - -0.027
+      - -0.020
     * - 4, in line
       - 0.958
-      - 0.794
+      - 0.769
       - -0.169
-      - -0.067
+      - -0.074
     * - 3, each moved by 1.3 and 0.7 mm
       - 0.867
-      - 0.752
+      - 0.763
       - 0.000
-      - -0.022
+      - -0.006
     * - 4, each moved by 1.3 and 0.7 mm
       - 0.844
       - 0.740
       - -0.012
-      - -0.054
+      - -0.044
 
 The total energy at the end is within 1.5 % of the start in all ten runs, and no stack gains kinetic energy in crashproof; in Abaqus three plates in line do, 8 %. In both programs the penalty forces give out some energy in
-contacts of so few increments, in crashproof less than the damping of the contact takes, so that ``ALLCT`` never falls below zero. Two plates agree within 0.3 %. With contact on both sides more energy stays in motion in Abaqus; for the plates in line
+contacts of so few increments, in crashproof less than the damping of the contact takes, so that ``ALLCT`` never falls below zero. One run of a stack says little: with the gap changed by parts of the way of one increment (8 starts)
+two plates keep 0.66 to 0.91 of the kinetic energy in Abaqus and 0.52 to 0.83 in crashproof, mean 0.755 and 0.658; three plates in line 0.869 and 0.764 (0.618 and 0.733 before pairs began with their shared stiffness). The remaining tenth is
+not explained. With contact on both sides more energy stays in motion in Abaqus; for the plates in line
 the energy that its contact gives out covers the difference, for the moved ones the reason is not known.
 
 Contact of deleted elements against Abaqus

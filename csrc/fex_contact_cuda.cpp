@@ -40,6 +40,21 @@ struct Type25Kernels : fexc::T25Base {
         check_ready();
         launch(nodes(X0, u, v, mass, f, stifn), dt, alpha, dtK, nullptr);
     }
+    // before the sharing of the stiffnesses: the pairs that begin go to the history (t25_announce)
+    void announce(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor mass, double dt, double alpha, double dtK) {
+        begin(nodes(X0, u, v, mass, v, mass), dt, alpha, dtK, nullptr);
+    }
+    void announce_dev(torch::Tensor X0, torch::Tensor u, torch::Tensor v, torch::Tensor mass, torch::Tensor dtv) {
+        TORCH_CHECK(dtv.is_cuda(), "fex_contact: dtv");
+        check_table(dtv);
+        begin(nodes(X0, u, v, mass, v, mass), 0., 0., 0., dtv.data_ptr<double>());
+    }
+    void begin(const fexc::NodeArrays& N, double dt, double alpha, double dtK, const double* dtv) {
+        check_ready();
+        cudaStream_t st = c10::cuda::getCurrentCUDAStream().stream();
+        for (int p = 0; p < npass; p++) fexc::launch_announce(P, S.p[p], N, dt, alpha, dtK, dtv, keep, block_s, st);
+        C10_CUDA_KERNEL_LAUNCH_CHECK();
+    }
     // only the sum over the gather lists, of rows `out` that the caller has filled (decomposed runs)
     void gather(torch::Tensor f, torch::Tensor stifn) {
         TORCH_CHECK(G.nptr, "fex_contact: gather lists not set");
@@ -109,6 +124,8 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def("broad", &Type25Kernels::broad)
         .def("forces", &Type25Kernels::forces)
         .def("forces_dev", &Type25Kernels::forces_dev)
+        .def("announce", &Type25Kernels::announce)
+        .def("announce_dev", &Type25Kernels::announce_dev)
         .def_readwrite("block_s", &Type25Kernels::block_s)
         .def_readwrite("block_n", &Type25Kernels::block_n)
         .def_readwrite("keep", &Type25Kernels::keep);

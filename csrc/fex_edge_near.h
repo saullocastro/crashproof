@@ -16,6 +16,7 @@
 namespace fexe {
 struct EdgeNear {
     bool all = true;                // every pair awake: first increment after a search
+    bool listed = false;            // `awake` and the geometry are those of this increment already (announce_edges_near)
     double path = 0.;
     std::vector<double> wake;       // path at which a pair wakes
     std::vector<int32_t> awake, nodes, before;      // pairs of the increment; nodes with a force now and in the last one
@@ -24,4 +25,6 @@ struct EdgeNear {
 // A.S: state, A.Snew: new state (rows of sleeping pairs are zero in both), A.f: forces of the contact, in place; step: growth of the
 // path in this increment. res: work of the forces, largest omega^2 bound, then the 18 sums of the results. Returns the pairs looked at.
 int run_edges_near(const Arrays& A, double dt, double step, EdgeNear& Z, const double* u_prev, double* fcont, double* res);
+// before the sharing of the stiffnesses, for the same increment: e_announce for the pairs that can touch. Returns the pairs looked at.
+int announce_edges_near(const Arrays& A, double* S, double dt, double step, EdgeNear& Z);
 }  // namespace fexe

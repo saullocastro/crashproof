@@ -21,11 +21,9 @@ double wakes(const Arrays& A, int k, double path) {
     const double s = (A.g[NG * k + G_D] - r) * (1. - 1e-6) - 1e-9 * (r + path);
     return s > 0. ? path + s : 0.;
 }
-}  // namespace
 
-// The stages of fex_edge.h for the pairs that are awake, see fex_edge_near.h
-int run_edges_near(const Arrays& A, double dt, double step, EdgeNear& Z, const double* u_prev, double* fcont, double* res) {
-    for (int c = 0; c < 2 + NSUM; c++) res[c] = 0.;
+// The pairs that can touch, their geometry, and the receivers of the pairs that ended
+void geometry(const Arrays& A, double dt, double step, EdgeNear& Z) {
     if (Z.all) {
         Z.wake.assign(A.m, 0.);
         Z.mark.assign(A.nn, 0);
@@ -55,6 +53,21 @@ int run_edges_near(const Arrays& A, double dt, double step, EdgeNear& Z, const d
         for (int k = 0; k < A.m; k++) Z.awake[k] = k;
     }
     if (ended) loop(Z.awake, [&](int k) { e_receiver(A, k); });
+}
+}  // namespace
+
+int announce_edges_near(const Arrays& A, double* S, double dt, double step, EdgeNear& Z) {
+    geometry(A, dt, step, Z);
+    Z.listed = true;
+    loop(Z.awake, [&](int k) { e_force(A, k, dt); });
+    loop(Z.awake, [&](int k) { e_announce(A, S, k); });
+    return (int)Z.awake.size();
+}
+
+int run_edges_near(const Arrays& A, double dt, double step, EdgeNear& Z, const double* u_prev, double* fcont, double* res) {
+    for (int c = 0; c < 2 + NSUM; c++) res[c] = 0.;
+    if (!Z.listed) geometry(A, dt, step, Z);
+    Z.listed = false;
     loop(Z.awake, [&](int k) { e_force(A, k, dt); });
     // nodes of the pairs with a force, and the pairs that go to sleep
     Z.nodes.clear();

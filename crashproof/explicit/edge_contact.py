@@ -68,6 +68,8 @@ class EdgeContact(_Interface):
     border : str
         ``'node'`` (default): a free border lies at its nodes, and its thickness acts along the normal of the shell only. ``'inside'``: it is a round bar half a thickness inside the
         shell, as in the general contact of Abaqus/Explicit (:mod:`~crashproof.explicit.border_points`); for use with ``Type25(border='inside')``.
+    first_touch, viscous_penalty
+        As :class:`~crashproof.explicit.contact.Type25`, with ``increment_penalty``; with a ``partner`` its ``first_touch`` counts.
     idel : int
         1 (default): edges of deleted elements leave the contact. 0: no.
     new_borders : bool
@@ -148,11 +150,15 @@ class EdgeContact(_Interface):
     all_pairs = True
     #: free borders at the nodes, or as bars inside the shell
     border = 'node'
+    #: stiffness with which a pair begins (increment_penalty)
+    first_touch = 'alone'
+    #: whether the increment has begun before :meth:`forces`, for the contact ``partner``
+    _begun = False
     #: every pair of edges has its own history (ContactAudit)
     pair_memory = True
 
     def __init__(self, surface=None, lines=None, angle=None, angle2=None, borders=True, evolving=False, fric=0., vis_s=None, stfac=1., stfac_mdt=(0.3, 0.1),
-                 idel=1, new_borders=True, tstart=0., tstop=0., rebuild_every=20, margin=None, name='edges', increment_penalty=False, partner=None, border='node'):
+                 idel=1, new_borders=True, tstart=0., tstop=0., rebuild_every=20, margin=None, name='edges', increment_penalty=False, partner=None, border='node', first_touch='alone', viscous_penalty=False):
         self._common(fric, 0, (), 0, 0., 0.05 if vis_s is None else vis_s, stfac, 4, 0., 0., rebuild_every, margin, tstart, tstop, name, idel)
         if surface is None and lines is None:
             raise ValueError('%s: a surface or lines expected' % name)
@@ -167,12 +173,16 @@ class EdgeContact(_Interface):
             raise ValueError('%s: stfac_mdt %s, positive numbers expected' % (name, self.stfac_mdt))
         self.angle, self.angle2, self.borders, self.evolving = angle, angle2, bool(borders), bool(evolving)
         self.new_borders = bool(new_borders)
-        self.increment_penalty, self._penalty, self._shared = bool(increment_penalty), IncrementPenalty(), False
+        self.increment_penalty, self._penalty, self._shared = bool(increment_penalty), IncrementPenalty(1., viscous_penalty, first_touch == 'shared'), False
         if partner and not increment_penalty:
             raise ValueError('partner needs increment_penalty=True')
         if border not in ('node', 'inside'):
             raise ValueError("border = %r ('node' or 'inside')" % (border,))
-        self.partner, self.border = partner, border
+        if first_touch not in ('alone', 'shared'):
+            raise ValueError("first_touch = %r ('alone' or 'shared')" % (first_touch,))
+        if (first_touch == 'shared' or viscous_penalty) and not increment_penalty:
+            raise ValueError("first_touch = 'shared' and viscous_penalty need increment_penalty=True")
+        self.partner, self.border, self.first_touch, self.viscous_penalty = partner, border, first_touch, bool(viscous_penalty)
         self.lost, self.npassed = 0., 0
 
     @property
@@ -466,12 +476,13 @@ class EdgeContact(_Interface):
         r"""Geometry of all candidate pairs: normal, penetration and whether they count, with the side of the tracked ones"""
         i, j = p.cand
         S = p.state
+        old_on = S[:, S_ON]
         g = self._closest(x[p.sec[i]], x[p.main[j]])
         r, par, s, t = g['r'], g['par'], g['s'], g['t']
         d = _dot(r, r).sqrt()
         rd = r / d.clamp_min(_TINY)[:, None]
         dl = self._slip(v, p.sec[i], p.main[j], s, t, dt)
-        on = S[:, S_ON] > 0
+        on = (old_on == 1) | (old_on == 3)
         n0 = S[:, S_N:S_N + 3]
         nx = torch.linalg.cross(g['d1'], g['d2'])
         nx = nx / _dot(nx, nx).sqrt().clamp_min(_TINY)[:, None]
@@ -535,7 +546,8 @@ class EdgeContact(_Interface):
         S = p.state
         g = self._pairs(p, x, v, dt)
         n, on, geo, dl = g['n'], g['on'], g['geo'], g['dl']
-        e0, k0 = S[:, S_E], S[:, S_K]
+        begins = S[:, S_ON] > 1.5                     # announced: new, with a given stiffness
+        e0, k0 = torch.where(begins, 0. * S[:, S_E], S[:, S_E]), S[:, S_K]
         c0 = -_dot(S[:, S_N:S_N + 3], self._slip(v, p.sec[i], p.main[j], S[:, S_S], S[:, S_T], dt))
         own = 0.5 * k0 * e0 * (e0 + c0)             # stored energy with the work that the old force still does
         D, lost, F0 = torch.zeros_like(e0), torch.zeros_like(e0), S[:, S_FT:S_FT + 3]
@@ -563,7 +575,7 @@ class EdgeContact(_Interface):
         mu = k.new_tensor(self.stfac_mdt)[((p.round[i] != SEGMENT) | (p.round[j] != SEGMENT)).long()]
         share = self.pairs_at(p, i, j, s, t)
         k = k / share if inc else torch.minimum(k, mu / (w2 * dt * dt * share))
-        k = torch.where(old, k0, k)
+        k = torch.where(old | begins, k0, k)
         c1 = -_dot(dl, n)
         rad = 0.25 * c1 * c1 + 2. * (torch.where(old, own, 0. * own) + D) / k.clamp_min(_TINY)
         sh = torch.where(on, S[:, S_SH], 0. * pen)
@@ -613,8 +625,48 @@ class EdgeContact(_Interface):
         solver = solver.real if isinstance(solver, AtPoints) else solver
         self._penalty.update(solver, self.passes)
         if not self._shared:
+            if self.first_touch == 'shared':
+                self._announce(solver, dt)
             self._penalty.share([], solver, dt, None, [self])
         self._shared = False
+
+    def _begin_early(self, solver, dt):
+        r"""Deletions and search of this increment before :meth:`forces`, for the contact ``partner`` that shares the stiffnesses first"""
+        if not self.tstart <= solver.t + dt <= self.tstop:
+            return
+        view = self._at_points(solver)
+        if view is not solver:
+            view.follow(self.nodes)
+        self._begin(view, dt)
+        self._begun = True
+
+    def _begin(self, solver, dt):
+        r"""Count the increment, take the deletions and search the pairs where that is due; once per increment"""
+        if self._begun:
+            self._begun = False
+            return
+        self.inc += 1
+        if 'stifn' not in self.__dict__:
+            self.stifn = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
+        if self.inc == 1:                                   # also a contact added to a run that continues
+            self.u_prev = solver.u - solver.v * dt
+        if self.tstart <= solver.t + dt <= self.tstop:
+            if self.idel:
+                self._update_deleted(solver)
+            if self._need_rebuild(solver):
+                self._rebuild(solver, dt)
+
+    def _announce(self, solver, dt):
+        r"""Write the pairs that begin in this increment to the state, with the stiffness of a pair alone, so that the sharing counts them. Their first column is 2, or 3 for a pair that was
+        tracked without a force; :meth:`_pair_forces` takes their stiffness and evaluates them as new ones (``first_touch='shared'``)"""
+        p = self.passes[0]
+        if not len(p.cand[0]) or not self.tstart <= solver.t + dt <= self.tstop:
+            return
+        new, _ = self._pair_forces(self._at_points(solver), dt)
+        i = torch.nonzero((new[:, S_E] > 0) & ~(p.state[:, S_E] > 0)).reshape(-1)
+        p.state[i, S_ON] = 2. + p.state[i, S_ON]
+        for c in (slice(S_E, S_K + 1), slice(S_N, S_T + 1)):
+            p.state[i, c] = new[i, c]
 
     @staticmethod
     def pairs_at(p, i, j, s, t):
@@ -680,18 +732,12 @@ class EdgeContact(_Interface):
     def _forces(self, solver, dt):
         r""":meth:`forces` for a solver whose nodes are the contact points"""
         p = self.passes[0]
-        self.inc += 1
+        self._begin(solver, dt)
         self.stifn = torch.zeros(self.nn, dtype=self.dtype, device=self.dev)
         self.fn_sum, self.ft_sum = (torch.zeros(3, dtype=self.dtype, device=self.dev) for _ in range(2))
         self.npairs, self.eelastic, self.eelastic_ee, self.dt_contact = 0, 0., 0., math.inf
         F = torch.zeros(self.nn, 3, dtype=self.dtype, device=self.dev)
-        if self.inc == 1:                                   # also a contact added to a run that continues
-            self.u_prev = solver.u - solver.v * dt
         if self.tstart <= solver.t + dt <= self.tstop:
-            if self.idel:
-                self._update_deleted(solver)
-            if self._need_rebuild(solver):
-                self._rebuild(solver, dt)
             if self.increment_penalty:
                 self._follow_increment(solver, dt)
             if len(p.cand[0]):

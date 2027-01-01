@@ -1081,8 +1081,9 @@ FEX_HD inline void ee_pair(const T25Params& P, const PassArrays& A, const NodeAr
 //   D. J. Benson, J. O. Hallquist, A single surface contact algorithm for the post-buckling
 //   analysis of shell structures, Comput. Methods Appl. Mech. Eng. 78 (1990) 141-163,
 //   doi:10.1016/0045-7825(90)90098-7 (penalty contact).
+//   begin    stiffness of an announced pair (t25_announce), negative: none
 FEX_HD inline void pair_forces(const T25Params& P, const PassArrays& A, const NodeArrays& N, int i, int j,
-                               const PairGeo& g, double dt, double alpha, double dtK) {
+                               const PairGeo& g, double dt, double alpha, double dtK, double begin = -1.) {
     const int32_t* sn = A.sec + A.nss * i;
     const int32_t* mn = A.main + A.nms * j;
     double* o = A.out + (int64_t)NOUT * i;
@@ -1103,7 +1104,7 @@ FEX_HD inline void pair_forces(const T25Params& P, const PassArrays& A, const No
     const double* n = g.n;
     double pen = g.pen;
     double K = pair_K(P, A.km[j], A.ks[i], ms, mm, dtK);
-    double k = 0.5 * K;
+    double k = begin >= 0. ? begin : 0.5 * K;
     double vn = dot3(vrel, n);
     if (P.pen_jump == 2) {
         // Type25._jump_shift: the elastic penetration e = q - s changes by the work of the force
@@ -1265,7 +1266,13 @@ template <bool KEEP = false, class Near = AllPairs>
 FEX_HD inline void t25_secondary(const T25Params& P, const PassArrays& A, const NodeArrays& N, int i, double dt,
                                  double alpha, double dtK, Near&& near = Near()) {
     int k0 = A.cptr[i], k1 = A.cptr[i + 1];
-    double p0 = A.p0[i];
+    double p0 = A.p0[i], begin = -1.;
+    if (A.kimp[i] < 0.) {                   // announced: a new pair with the stiffness kold
+        begin = A.kold[i];
+        A.pold[i] = A.kold[i] = 0.;
+        A.hseg[i] = -1;
+        A.kimp[i] = INFINITY;
+    }
     PairGeo best, g;
     int kbest = -1;
     best.d = INFINITY;
@@ -1307,7 +1314,36 @@ FEX_HD inline void t25_secondary(const T25Params& P, const PassArrays& A, const 
     }
     A.sel[i] = kbest;
     A.p0[i] = best.p0n;
-    pair_forces(P, A, N, i, A.cj[kbest], best, dt, alpha, dtK);
+    pair_forces(P, A, N, i, A.cj[kbest], best, dt, alpha, dtK, begin);
+}
+
+// t25_announce: if secondary entity i gets a force in this increment and had none, its pair with the stiffness of a pair alone goes to the
+//   history (pold, kold, hseg, last), and kimp = -1 marks it: the sharing of the stiffnesses counts it, and t25_secondary takes the
+//   shared one for a new pair. Nothing else is written. Parameters as t25_secondary; pen_jump 2 only. Returns true if the entity has no
+//   valid pair: t25_secondary would only reset it (no_contact).
+// References:
+//   contact.py, _Interface._announce (torch reference).
+template <bool KEEP = false, class Near = AllPairs>
+FEX_HD inline bool t25_announce(const T25Params& P, const PassArrays& A, const NodeArrays& N, int i, double dt, double alpha, double dtK,
+                                Near&& near = Near()) {
+    if (A.pold[i] > 0.) return false;
+    double p0 = A.p0[i], pold = A.pold[i], kold = A.kold[i], side = A.side[i], pshift = A.pshift[i], kimp = A.kimp[i], ft[3], last[9], out[NOUT];
+    int64_t hseg = A.hseg[i];
+    decltype(+A.sel[0]) sel = -1;
+    for (int q = 0; q < 3; q++) ft[q] = A.ft[3 * i + q];
+    for (int q = 0; q < 9; q++) last[q] = A.last[9 * i + q];
+    PassArrays B = A;                       // the row i of the history is this copy
+    const int64_t r = i;
+    B.p0 = &p0 - r; B.pold = &pold - r; B.kold = &kold - r; B.side = &side - r; B.pshift = &pshift - r; B.kimp = &kimp - r;
+    B.hseg = &hseg - r; B.sel = &sel - r; B.ft = ft - 3 * r; B.last = last - 9 * r; B.out = out - NOUT * r;
+    t25_secondary<KEEP>(P, B, N, i, dt, alpha, dtK, near);
+    if (!(pold > 0.)) return sel < 0;
+    A.pold[i] = pold;
+    A.kold[i] = kold;
+    A.hseg[i] = hseg;
+    A.kimp[i] = -1.;
+    for (int q = 0; q < 9; q++) A.last[9 * i + q] = last[q];
+    return false;
 }
 
 // ------------------------------------------------------------------------------------------
