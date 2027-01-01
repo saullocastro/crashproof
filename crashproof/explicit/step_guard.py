@@ -147,6 +147,22 @@ class HostReads:
         self.found, self.taken, self.off = [], {}, False
 
     def note(self, what, x, cpu=True):
+        r"""Raise for a read, or append it to :attr:`found`
+
+        Parameters
+        ----------
+        what : str
+            What is read.
+        x : tensor
+            The tensor; one of the host is left out, unless ``everywhere``.
+        cpu : bool, optional
+            ``False``: the call does nothing for a tensor of the CPU, so leave it out always. Default ``True``.
+
+        Raises
+        ------
+        RuntimeError
+            With ``strict``.
+        """
         if self.off or not (self.everywhere and cpu or isinstance(x, torch.Tensor) and x.device.type != 'cpu'):
             return
         at = where()
