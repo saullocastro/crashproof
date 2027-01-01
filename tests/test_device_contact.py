@@ -82,6 +82,25 @@ def test_increment_can_be_replayed(case):
     assert _differ(_state(a), _state(s), 1e-10) == {}
 
 
+def test_contact_phase_recorded_again_keeps_the_arms_of_the_ties():
+    r"""Larger lists of a contact make the graph of the contact forces and accelerations new, and that one alone. The arms of a tie with a face distance then stopped to turn: 3e-4 of the
+    accelerations in the same increment"""
+    with mock.patch.object(increment_penalty.IncrementPenalty, 'compiled', property(lambda s: False, lambda s, v: None), create=True), \
+            mock.patch.object(torch.cuda, 'synchronize'), mock.patch.object(torch.cuda, 'graph_pool_handle'):
+        a, s = CrashSolver(_new(), device_time=False), CrashSolver(_new(), device_time=True)
+        s._to_device_time()
+        s._graph = _CpuGraph(s)
+        for i in range(40):
+            if i in (16, 25):
+                s._graph.gen = ('another',)
+            a.step()
+            s.step()
+    assert s._graph.captures == 3 and a.model.rigid[0].face == 0.5
+    for k in ('u', 'a', 'wdot'):
+        x, y = getattr(a, k), getattr(s, k)
+        assert float((x - y).abs().max()) < 1e-10 * float(x.abs().max()), k
+
+
 @pytest.mark.parametrize('first', [False, True])
 @pytest.mark.parametrize('case', ['increment', 'eroded'])
 def test_restart_between_the_modes(case, first, tmp_path):

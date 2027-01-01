@@ -181,7 +181,8 @@ class _CpuGraph(StepGraph):
             b._blk = _Native(x, rec)
         contacts = [c.__dict__.get('x', c) for c in self.s.model.contacts]
         contacts = [c.contact if isinstance(c, GatedContact) else c for c in contacts]
-        contacts = [(c, '_kz') if hasattr(c, '_kz') else (c._dev, 'ext') for c in contacts]     # an edge contact has its kernels in the lists on the device
+        # an edge contact has its kernels in the lists on the device, made when it first acts
+        contacts = [(c, '_kz') if hasattr(c, '_kz') else (c._dev, 'ext') for c in contacts if hasattr(c, '_kz') or '_dev' in vars(c)]
         contacts = [(c, name, getattr(c, name)) for c, name in contacts]
         for c, name, x in contacts:
             setattr(c, name, _Native(x, rec))

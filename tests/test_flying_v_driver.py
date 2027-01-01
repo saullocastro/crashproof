@@ -100,6 +100,8 @@ def test_device_time_has_the_curves_of_the_default_mode(make, tmp_path, capsys):
     p.write_text(kinematic() if make == 'kinematic' else deck())
     gpu = torch.cuda.is_available()
     more = dict(default=[[]], device=[['--device-time', '--until', '3e-4'], ['--device-time']])
+    if make == 'general-contact':                               # the contact makes the curves depend on where the run is cut: the same parts
+        more['default'] = [['--until', '3e-4'], []]
     if gpu:
         more['graph'] = [['--graph']]
     for name, parts in more.items():

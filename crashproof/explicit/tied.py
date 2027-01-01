@@ -754,7 +754,8 @@ class TiedType2:
         r"""The arms at the end of the increment, before the forces of the new state are moved"""
         if self._arm is not None and self.__dict__.get('_arm_next') is not None:
             self._arm.copy_(self._arm_next)
-            self._arm_next = None
+            if not torch.is_tensor(self.__dict__.get('_dt')):   # in device time it is new in every increment, and a graph of this phase alone must find it again
+                self._arm_next = None
 
     def _bend(self, solver, wd):
         r"""Moments of the arms on the secondary nodes"""
