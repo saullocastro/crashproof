@@ -884,11 +884,16 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.edge_contact.html">crashproof.explicit.edge_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_edge.html">crashproof.explicit.fused_edge</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.near_contact.html">crashproof.explicit.near_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.deletion.html">crashproof.explicit.deletion</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe2.html">crashproof.explicit.fused_rbe2</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe3.html">crashproof.explicit.fused_rbe3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_gravity.html">crashproof.explicit.fused_gravity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tie_penalty.html">crashproof.explicit.fused_tie_penalty</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_guard.html">crashproof.explicit.step_guard</a></li>
 </ul>
 <ul class="current nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.initial_state.html">crashproof.explicit.initial_state</a></li>
@@ -903,6 +908,10 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.s4_kinematics.html">crashproof.explicit.s4_kinematics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.offset_surface.html">crashproof.explicit.offset_surface</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.s4r_hourglass.html">crashproof.explicit.s4r_hourglass</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.c3d8r_hourglass.html">crashproof.explicit.c3d8r_hourglass</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.c3d10m.html">crashproof.explicit.c3d10m</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
@@ -1037,8 +1046,8 @@ built. A restored value of such a tensor is therefore copied into that memory an
 keeps its tensor (<code class="xref py py-class docutils literal notranslate"><span class="pre">_Bound</span></code>); the candidate and gather lists of a compiled contact are
 rebuilt from the saved candidates (<a class="reference internal" href="crashproof.explicit.fused_contact.html#crashproof.explicit.fused_contact.CompiledContact.restored" title="crashproof.explicit.fused_contact.CompiledContact.restored"><code class="xref py py-meth docutils literal notranslate"><span class="pre">CompiledContact.restored</span></code></a>). The kernel-side attributes
 <a class="reference internal" href="#crashproof.explicit.restart.KERNEL_KEEP" title="crashproof.explicit.restart.KERNEL_KEEP"><code class="xref py py-data docutils literal notranslate"><span class="pre">KERNEL_KEEP</span></code></a> are not written. A file of a torch run can be continued with compiled blocks
-and contacts (to round-off); a file with compiled contacts or rigid bodies needs them compiled in
-the new model too.</p>
+and contacts (to round-off); a file with compiled contacts, rigid bodies or ties needs them compiled in
+the new model too (not so the couplings of <a class="reference internal" href="#crashproof.explicit.restart.STATELESS" title="crashproof.explicit.restart.STATELESS"><code class="xref py py-data docutils literal notranslate"><span class="pre">STATELESS</span></code></a>).</p>
 <p><strong>Several processes.</strong> A process of a decomposed run
 (<a class="reference internal" href="crashproof.explicit.distributed.html#crashproof.explicit.distributed.DistributedSolver" title="crashproof.explicit.distributed.DistributedSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">DistributedSolver</span></code></a>) writes and reads the state of its own
 partition and of its copy of the shared nodes, hooks and contacts, so every process needs its own file
@@ -1054,7 +1063,7 @@ and all load, before the next one.</p>
 
 <dl class="py data">
 <dt class="sig sig-object py" id="crashproof.explicit.restart.KERNEL_KEEP">
-<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.restart.</span></span><span class="sig-name descname"><span class="pre">KERNEL_KEEP</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">frozenset({'_T',</span> <span class="pre">'_alive_idx',</span> <span class="pre">'_bufs',</span> <span class="pre">'_ck',</span> <span class="pre">'_contact_mass_tied',</span> <span class="pre">'_dt_of',</span> <span class="pre">'_ect',</span> <span class="pre">'_envelopes',</span> <span class="pre">'_ftensors',</span> <span class="pre">'_gather',</span> <span class="pre">'_gbufs',</span> <span class="pre">'_graph',</span> <span class="pre">'_kidx',</span> <span class="pre">'_lists',</span> <span class="pre">'_u_ver',</span> <span class="pre">'buf_gen',</span> <span class="pre">'compiled_step',</span> <span class="pre">'energy_start',</span> <span class="pre">'solver_id'})</span></span><a class="headerlink" href="#crashproof.explicit.restart.KERNEL_KEEP" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.restart.</span></span><span class="sig-name descname"><span class="pre">KERNEL_KEEP</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">frozenset({'_T',</span> <span class="pre">'_acc_presc',</span> <span class="pre">'_alive_idx',</span> <span class="pre">'_bufs',</span> <span class="pre">'_ck',</span> <span class="pre">'_contact_mass_tied',</span> <span class="pre">'_dt_of',</span> <span class="pre">'_ect',</span> <span class="pre">'_envelopes',</span> <span class="pre">'_ftensors',</span> <span class="pre">'_gather',</span> <span class="pre">'_gbufs',</span> <span class="pre">'_graph',</span> <span class="pre">'_kidx',</span> <span class="pre">'_lists',</span> <span class="pre">'_u_ver',</span> <span class="pre">'buf_gen',</span> <span class="pre">'compiled_step',</span> <span class="pre">'cuda_graph',</span> <span class="pre">'device_time',</span> <span class="pre">'energy_start',</span> <span class="pre">'solver_id'})</span></span><a class="headerlink" href="#crashproof.explicit.restart.KERNEL_KEEP" title="Link to this definition">#</a></dt>
 <dd><p>attributes tied to the kernels or graphs of one solver, neither written nor read: lists of the
 bound tensors, candidate and gather buffers (rebuilt) and their counter, cached references to
 blocks and ties, CUDA graphs</p>
@@ -1127,6 +1136,12 @@ blocks and ties, CUDA graphs</p>
 </dl>
 </dd></dl>
 
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="crashproof.explicit.restart.STATELESS">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.restart.</span></span><span class="sig-name descname"><span class="pre">STATELESS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">('FusedRBE2',</span> <span class="pre">'FusedRBE3')</span></span><a class="headerlink" href="#crashproof.explicit.restart.STATELESS" title="Link to this definition">#</a></dt>
+<dd><p>compiled hooks of <code class="docutils literal notranslate"><span class="pre">model.rigid</span></code> whose results are computed again in every increment: their files continue in torch too</p>
 </dd></dl>
 
 <dl class="py function">
@@ -1290,6 +1305,7 @@ index, <code class="docutils literal notranslate"><span class="pre">'k'</span></
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.restart.RestartWriter.write"><code class="docutils literal notranslate"><span class="pre">RestartWriter.write()</span></code></a></li>
 </ul>
 </li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.restart.STATELESS"><code class="docutils literal notranslate"><span class="pre">STATELESS</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.restart.load_restart"><code class="docutils literal notranslate"><span class="pre">load_restart()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.restart.rank_path"><code class="docutils literal notranslate"><span class="pre">rank_path()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.restart.save_restart"><code class="docutils literal notranslate"><span class="pre">save_restart()</span></code></a></li>

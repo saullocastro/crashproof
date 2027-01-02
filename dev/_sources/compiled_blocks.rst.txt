@@ -14,12 +14,12 @@ solver is created::
     report = []
     fuse_model(model, report=report)     # shells, solids, cohesive and line elements
     fuse_contacts(model, report=report)  # Type7, Type24, Type25
-    fuse_rigid(model, report=report)     # rigid bodies and TYPE2 ties
+    fuse_rigid(model, report=report)     # rigid bodies, RBE2, RBE3 and TYPE2 ties
     print('\n'.join(map(str, report)))   # what stays in torch, and why
     solver = CrashSolver(model, device='cuda')
 
 What is not covered stays in torch, and the two kinds work in one model. The
-following have no compiled version: quadratic beams, kinematic joints, RBE2, ``Type11`` contacts, rigid walls, pressure loads and selective mass scaling. The compiled code is always
+following have no compiled version: quadratic beams, kinematic joints, ``Type11`` contacts, rigid walls, pressure loads and selective mass scaling. The compiled code is always
 in double precision. :ref:`performance-compiled-inventory` has the same coverage as
 tables of blocks and materials, next to the timings.
 
@@ -218,6 +218,16 @@ so its switch needs nothing from the host. Contacts and the end of the run are s
 With CUDA graphs, a switched contact changes the operations of the increment. The next increment then runs without graphs, and
 the one after it captures them again.
 
+**What a recorded increment must not do.** A graph repeats kernels on fixed addresses; Python does not run again. A number that the host reads
+in a recorded phase would stay that of the recording, and a tensor of the state that is replaced by another one would go on with its old values.
+So the increments that are recorded are watched (:mod:`crashproof.explicit.step_guard`). A read by the host stops the run with the name of the
+operation and its line, and so does a tensor that a phase reads and replaces without being in the state of the graph. A tensor that the
+host replaces between two increments makes the graphs again. The watch costs a walk through the state at each recording, and a comparison of
+references per increment. It does not see tensors that only a compiled kernel takes. ``verif/crash/matrix/guard.py`` looks for these too, on the CPU and for every feature
+of :doc:`what_runs`: it records the phases again during the run and compares the operations, their numbers, their tensors and the results
+with the recording. It does not see what only the CUDA version of a kernel does. It found reads of an RBE2 in the nodal time step and in kinetic relaxation, and numbers of the host in the
+forces at border points and in a contact that a sensor holds back; all of them are repaired, but the repairs have not run on a GPU.
+
 **Selective mass scaling** stays in the default mode. Its accelerations come from conjugate-gradient iterations, whose number follows from the
 residual: 4 to 11 per increment in the test model of 443 nodes, and up to 6 more or fewer from one increment to the next. The host reads the
 residual in every iteration. A fixed number of iterations would need no read, but an increment that has not converged would be
@@ -399,14 +409,19 @@ largest of them plus the largest reach, and each node looks at 27 cells and at a
 solid faces deep. The F-28 section has 2,320 large faces of 152,161 and a deepest solid face of 25 mm, for a margin of 4 mm: 2,500 comparisons per node. The test of a pair and
 the order of the list are the same, so the candidates are too. The search of the edges stays in torch.
 
+Pairs whose node and face are both held by the same tie are left out inside this search, before the list is built (``set_tied``). On a GPU they are removed from the list afterwards.
+The lists are the same.
+
 **Sums.** Forces and stiffnesses are added at the nodes of the pairs that act, in the order of the torch sum, and the energies over these pairs and nodes in fixed blocks. So
 nothing depends on the number of threads, and the energies differ from the torch sums by round-off.
+Each thread adds for its own range of nodes, straight from the pairs that act. The lists that say which pairs belong to a node are therefore built only when a path that looks at all pairs
+needs them, not after every search. :ref:`performance-threads` has the times.
 
 Whoever changes the history of a contact, its gaps or the displacements between two increments (a hand-over, a restart, a script) wakes all pairs: every operation of torch gives
 a tensor a new version, which the contact compares. A program that writes to this memory past torch has to call ``contact._kz.near_reset()``. Nodes within the depth of a solid face do
 not sleep, so this contact gains less. With a stiffness that follows the increment (:mod:`~crashproof.explicit.increment_penalty`) the contact itself lowers the
 stiffnesses of overloaded nodes between two evaluations. It writes only to nodes in contact, whose pairs are awake, so the others go on sleeping. The same holds for the pairs of edges that share the
-capacity of their nodes with it (``EdgeContact(partner=)``): only those with a force are written. CUDA, the device-time mode, batches, decomposed runs, TYPE7 and ``solver.compiled_step = False`` look at all pairs.
+capacity of their nodes with it (``EdgeContact(partner=)``): only those with a force are written. CUDA, the device-time mode (but not its pairs of edges), batches, decomposed runs, TYPE7 and ``solver.compiled_step = False`` look at all pairs.
 ``tests/test_contact_near.py`` compares both ways bit for bit on sheets, solids and chains of edges that fly through each other,
 also with this stiffness, a changing increment and a restart.
 
@@ -602,7 +617,7 @@ pressure), :class:`~crashproof.explicit.tetpenta.Tet10M`,
 :class:`~crashproof.explicit.cohesive.Cohesive8`, as
 :mod:`~crashproof.explicit.fused_shell` does for the shells. The compiled
 blocks (``FusedHex8R``, ``FusedHex8RAxes``, ``FusedTShell8``, ``FusedTet4``, ``FusedTet10M``,
-``FusedPenta6``, ``FusedCohesive8``)
+``FusedC3D10M``, ``FusedPenta6``, ``FusedCohesive8``)
 are subclasses of the torch blocks with the same parameters and state
 attributes; only ``forces`` (and the time step on the current geometry) run in
 the extension, so the solver, the output and the restart files see the same
@@ -725,6 +740,48 @@ force, displacement and stiffness of the last increment, so few tensors
 are rebound. The compiled tie
 (:class:`~crashproof.explicit.fused_tied.FusedTiedType2`) halves the time of
 the compiled model with torch ties and makes the device-time mode possible.
+
+.. _compiled-rbe2:
+
+**Rigid elements (RBE2).** :func:`~crashproof.explicit.fused_rigid.fuse_rigid` switches them to :class:`~crashproof.explicit.fused_rbe2.FusedRBE2`
+(``csrc/fex_rbe2.h``, in the rigid-body extension): force sums, accelerations and kinetic energy of all elements in one call. An element that shares its
+independent node with another one stays in torch, and the report says so. The default mode, the device-time mode and the CUDA graphs call the same kernels.
+30 elements of 200 nodes on a plate of 170 000 S4 shells (``verif/crash/connectors/seats/bench_rbe2.py``, CPU) take 1.4 ms per increment on one thread and
+0.6 ms on four, 34.1 ms in torch on either: the increment falls from 159 to 119 ms and from 70 to 35 ms.
+
+.. _compiled-gravity:
+
+**Gravity and largest increment of a deck.** :func:`~crashproof.explicit.fused_shell.fuse_model` switches the gravity of ``/GRAV`` and ``*DLOAD, GRAV`` to
+:class:`~crashproof.explicit.fused_gravity.FusedGravity` and :class:`~crashproof.explicit.fused_gravity.FusedElementGravity` (``csrc/fex_gravity.h``), one loop over the nodes with
+weight: 0.3 ms per increment for 170 000 nodes on one thread, 2.0 ms in torch, which makes its tensors anew. On four threads both take 0.6 to 0.7 ms. The largest increment
+of a deck (:class:`~crashproof.explicit.fused_gravity.FusedFixedStep`) has no loop; its switch only lets a model with it run in the device-time mode.
+
+The tests of both parts also pass on a GPU. Two runs of one model there differ in the last bits, with and without recorded increments (``cuda_graph``), because the GPU adds the masses at the nodes in no fixed
+order; with :func:`~crashproof.explicit.determinism.set_deterministic` they have the same bits.
+
+.. _compiled-tie-penalty:
+
+**Nodes tied twice.** The springs that hold the second and further ties of a node, and the nodes that close a chain of ties (:class:`~crashproof.explicit.tie_groups.TiePenalty`,
+:doc:`constraints`), run as :class:`~crashproof.explicit.fused_tie_penalty.FusedTiePenalty` (``csrc/fex_tie_penalty.h``, in the rigid-body extension);
+:func:`~crashproof.explicit.fused_shell.fuse_model` switches them. A loop over the springs turns the offsets and finds the forces, a loop over the nodes adds them in a fixed order without atomic operations. Forces and time steps
+equal those of torch to 1e-13, and the forces bit for bit on the CPU as long as nothing rotates. So decks of built-up structures run in the device-time mode: ``verif/crash/fuselage_drop/small_drop.py`` writes one with nine ties, nodes tied twice, a closed
+chain, general contact with friction and edges, weight and point masses. There the device-time mode has the bits of the default mode on the CPU, and a recorded increment agrees with it to 1e-10. The tests of the CUDA kernels pass.
+
+.. _compiled-general-contact:
+
+**General contact of Abaqus decks in the device-time mode.** The stiffness of its pairs follows the increment (``istf=8``, :doc:`contact`), and it has pairs of edges. On the CPU both parts read the increment
+from its device scalar and run the loops of the default mode: the same bits, also with deleted elements and after a restart in the other mode. A GPU does not know at the start of a graph how many pairs touch.
+There the stiffness is shared by operations over all nodes of the contact, in which a pair without contact has the weight zero (:meth:`~crashproof.explicit.increment_penalty.IncrementPenalty.follow_dev`), and the lists of the
+pairs of edges lie in tensors with room to spare, with their number on the device; so the CUDA graphs outlive a search. An increment that is recorded and repeated on the CPU with these operations agrees with the
+default mode to 1e-10 or better where the motion itself does not enlarge round-off.
+
+What stays on the host is the search, as for the other contacts, and what follows a deletion: the nodes of a deleted facet go back from its border points, the edges are classified anew, and the pairs are searched
+in the same increment. An increment without a search has two synchronisations: the flags of the searches, read while the elements work, and after the elements one flag for the deletions of all contacts. The second
+one exists only if the blocks behind a contact have a deletion flag. ``verif/crash/fused/count_sync.py`` counts them by phase. Batches of designs and decomposed runs refuse both parts in the device-time mode by name.
+These CUDA paths have been compiled with clang, but not run on a GPU.
+
+**Deletions.** A contact takes the nodes, edges and faces of deleted elements out, and looked for them in every increment. It now compares the deletion flags of the blocks first
+(:class:`~crashproof.explicit.deletion.DeletionWatch`) and looks only after a change, in the default mode and in the device-time mode of one process; batches and decomposed runs in device time still look in every increment.
 
 .. _compiled-couplings:
 

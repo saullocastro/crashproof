@@ -1,0 +1,6 @@
+﻿crashproof.explicit.fused\_gravity
+==================================
+
+.. automodule:: crashproof.explicit.fused_gravity
+    :members:
+    :show-inheritance:

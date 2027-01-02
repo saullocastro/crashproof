@@ -1,0 +1,6 @@
+﻿crashproof.explicit.s4r\_hourglass
+==================================
+
+.. automodule:: crashproof.explicit.s4r_hourglass
+    :members:
+    :show-inheritance:

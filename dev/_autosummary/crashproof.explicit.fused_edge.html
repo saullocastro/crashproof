@@ -884,11 +884,16 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.edge_contact.html">crashproof.explicit.edge_contact</a></li>
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">crashproof.explicit.fused_edge</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.near_contact.html">crashproof.explicit.near_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.deletion.html">crashproof.explicit.deletion</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe2.html">crashproof.explicit.fused_rbe2</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe3.html">crashproof.explicit.fused_rbe3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_gravity.html">crashproof.explicit.fused_gravity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tie_penalty.html">crashproof.explicit.fused_tie_penalty</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_guard.html">crashproof.explicit.step_guard</a></li>
 </ul>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.initial_state.html">crashproof.explicit.initial_state</a></li>
@@ -903,6 +908,10 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.s4_kinematics.html">crashproof.explicit.s4_kinematics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.offset_surface.html">crashproof.explicit.offset_surface</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.s4r_hourglass.html">crashproof.explicit.s4r_hourglass</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.c3d8r_hourglass.html">crashproof.explicit.c3d8r_hourglass</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.c3d10m.html">crashproof.explicit.c3d10m</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
@@ -1021,25 +1030,183 @@ switches the contacts of a model.</p>
 </section>
 <dl class="py class">
 <dt class="sig sig-object py" id="crashproof.explicit.fused_edge.FusedEdgeContact">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.fused_edge.</span></span><span class="sig-name descname"><span class="pre">FusedEdgeContact</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">surface</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lines</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">angle</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">angle2</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">borders</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">evolving</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fric</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vis_s</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stfac</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stfac_mdt</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(0.3,</span> <span class="pre">0.1)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">idel</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">new_borders</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tstart</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tstop</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rebuild_every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">20</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">margin</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'edges'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">increment_penalty</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">partner</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_edge.FusedEdgeContact" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.fused_edge.</span></span><span class="sig-name descname"><span class="pre">FusedEdgeContact</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">surface</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lines</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">angle</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">angle2</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">borders</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">evolving</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fric</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vis_s</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stfac</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stfac_mdt</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">(0.3,</span> <span class="pre">0.1)</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">idel</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">new_borders</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tstart</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tstop</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rebuild_every</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">20</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">margin</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'edges'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">increment_penalty</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">partner</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">border</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'node'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">first_touch</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'alone'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">viscous_penalty</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_edge.FusedEdgeContact" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <a class="reference internal" href="crashproof.explicit.edge_contact.html#crashproof.explicit.edge_contact.EdgeContact" title="crashproof.explicit.edge_contact.EdgeContact"><code class="xref py py-class docutils literal notranslate"><span class="pre">EdgeContact</span></code></a></p>
 <p>Compiled <a class="reference internal" href="crashproof.explicit.edge_contact.html#crashproof.explicit.edge_contact.EdgeContact" title="crashproof.explicit.edge_contact.EdgeContact"><code class="xref py py-class docutils literal notranslate"><span class="pre">EdgeContact</span></code></a>, same parameters and attributes</p>
 <p class="rubric">Notes</p>
 <p>Five loops without atomic operations: geometry of the pairs, the receiver of every ended pair, forces, the sum of every node over the
 sorted list of its pairs, the time step. The number of threads does not change the result. On the CPU only the pairs that can touch are
-looked at (<code class="docutils literal notranslate"><span class="pre">csrc/fex_edge_near.h</span></code>), with the same forces and states. The device-time mode of the solver is not
-supported: the deletions and the search of this contact need numbers on the host.</p>
+looked at (<code class="docutils literal notranslate"><span class="pre">csrc/fex_edge_near.h</span></code>), with the same forces and states.</p>
+<p><strong>Device time.</strong> On the CPU an increment is that of the default mode. On CUDA the host does the search and the classification of the edges after a deletion, as for the
+surface contact: it reads one flag per increment while the element forces run (has a node moved more than half of the margin), and after them one more if elements
+can be deleted, for all contacts together. Everything else stays on the device: the lists of the last search lie in tensors with room to spare (<code class="xref py py-class docutils literal notranslate"><span class="pre">_Device</span></code>), whose addresses
+stay until they are too small, and the number of pairs is a number on the device. So a CUDA graph outlives the searches. The energies are sums over all nodes, not over those
+of the pairs alone: round-off.</p>
 <dl class="py method">
-<dt class="sig sig-object py" id="crashproof.explicit.fused_edge.FusedEdgeContact.forces">
-<span class="sig-name descname"><span class="pre">forces</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_edge.FusedEdgeContact.forces" title="Link to this definition">#</a></dt>
-<dd><p>As <a class="reference internal" href="crashproof.explicit.edge_contact.html#crashproof.explicit.edge_contact.EdgeContact.forces" title="crashproof.explicit.edge_contact.EdgeContact.forces"><code class="xref py py-meth docutils literal notranslate"><span class="pre">EdgeContact.forces</span></code></a>; on the CPU in one call for the pairs
-that can touch</p>
+<dt class="sig sig-object py" id="crashproof.explicit.fused_edge.FusedEdgeContact.deleted_dev">
+<span class="sig-name descname"><span class="pre">deleted_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_edge.FusedEdgeContact.deleted_dev" title="Link to this definition">#</a></dt>
+<dd><p>Take the edges again after a deletion, before the search (host)</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>Reads <code class="docutils literal notranslate"><span class="pre">u</span></code>, <code class="docutils literal notranslate"><span class="pre">v</span></code> (half step), <code class="docutils literal notranslate"><span class="pre">X0</span></code> and the masses; adds to <code class="docutils literal notranslate"><span class="pre">fcont</span></code>.</p>
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
 </dd>
-<dt><strong>dt</strong><span class="classifier">float</span></dt><dd><p>Time increment, in the time unit of the model.</p>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_edge.FusedEdgeContact.deletions_t">
+<span class="sig-name descname"><span class="pre">deletions_t</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_edge.FusedEdgeContact.deletions_t" title="Link to this definition">#</a></dt>
+<dd><p>Whether an element behind the edges was deleted (0-d bool tensor); <code class="docutils literal notranslate"><span class="pre">None</span></code>: <a class="reference internal" href="#crashproof.explicit.fused_edge.FusedEdgeContact.post_dev" title="crashproof.explicit.fused_edge.FusedEdgeContact.post_dev"><code class="xref py py-meth docutils literal notranslate"><span class="pre">post_dev()</span></code></a> looks itself, or there is nothing to delete</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_edge.FusedEdgeContact.dt_contact">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">dt_contact</span></span><a class="headerlink" href="#crashproof.explicit.fused_edge.FusedEdgeContact.dt_contact" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_edge.FusedEdgeContact.edamp">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">edamp</span></span><a class="headerlink" href="#crashproof.explicit.fused_edge.FusedEdgeContact.edamp" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_edge.FusedEdgeContact.eelastic">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">eelastic</span></span><a class="headerlink" href="#crashproof.explicit.fused_edge.FusedEdgeContact.eelastic" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_edge.FusedEdgeContact.eelastic_ee">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">eelastic_ee</span></span><a class="headerlink" href="#crashproof.explicit.fused_edge.FusedEdgeContact.eelastic_ee" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_edge.FusedEdgeContact.efric">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">efric</span></span><a class="headerlink" href="#crashproof.explicit.fused_edge.FusedEdgeContact.efric" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_edge.FusedEdgeContact.energy">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">energy</span></span><a class="headerlink" href="#crashproof.explicit.fused_edge.FusedEdgeContact.energy" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_edge.FusedEdgeContact.energy_t">
+<span class="sig-name descname"><span class="pre">energy_t</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_edge.FusedEdgeContact.energy_t" title="Link to this definition">#</a></dt>
+<dd><p>Contact energy (device scalar)</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_edge.FusedEdgeContact.forces_dev">
+<span class="sig-name descname"><span class="pre">forces_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_edge.FusedEdgeContact.forces_dev" title="Link to this definition">#</a></dt>
+<dd><p>An increment of the device-time mode outside the phases of the solver: <a class="reference internal" href="#crashproof.explicit.fused_edge.FusedEdgeContact.pre_dev" title="crashproof.explicit.fused_edge.FusedEdgeContact.pre_dev"><code class="xref py py-meth docutils literal notranslate"><span class="pre">pre_dev()</span></code></a>, the deletions, the search and <a class="reference internal" href="#crashproof.explicit.fused_edge.FusedEdgeContact.post_dev" title="crashproof.explicit.fused_edge.FusedEdgeContact.post_dev"><code class="xref py py-meth docutils literal notranslate"><span class="pre">post_dev()</span></code></a></p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+<dt><strong>dt</strong><span class="classifier">0-d tensor</span></dt><dd><p>Time increment on the device, in the time unit of the model.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_edge.FusedEdgeContact.graph_hidden">
+<span class="sig-name descname"><span class="pre">graph_hidden</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">('nodes',</span> <span class="pre">'reads',</span> <span class="pre">'_pn',</span> <span class="pre">'u_build')</span></span><a class="headerlink" href="#crashproof.explicit.fused_edge.FusedEdgeContact.graph_hidden" title="Link to this definition">#</a></dt>
+<dd><p>tensors that a search replaces; the device has its own copies (<code class="xref py py-class docutils literal notranslate"><span class="pre">_Device</span></code>)</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_edge.FusedEdgeContact.graph_objects">
+<span class="sig-name descname"><span class="pre">graph_objects</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_edge.FusedEdgeContact.graph_objects" title="Link to this definition">#</a></dt>
+<dd><p>Further objects whose tensors belong to the state of the increment (<a class="reference internal" href="crashproof.explicit.step_graph.html#module-crashproof.explicit.step_graph" title="crashproof.explicit.step_graph"><code class="xref py py-mod docutils literal notranslate"><span class="pre">step_graph</span></code></a>)</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_edge.FusedEdgeContact.lost">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">lost</span></span><a class="headerlink" href="#crashproof.explicit.fused_edge.FusedEdgeContact.lost" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_edge.FusedEdgeContact.need_rebuild_dev">
+<span class="sig-name descname"><span class="pre">need_rebuild_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">flag</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_edge.FusedEdgeContact.need_rebuild_dev" title="Link to this definition">#</a></dt>
+<dd><p>Whether a search is due (<a class="reference internal" href="crashproof.explicit.fused_contact.html#crashproof.explicit.fused_contact.CompiledContact.need_rebuild_dev" title="crashproof.explicit.fused_contact.CompiledContact.need_rebuild_dev"><code class="xref py py-meth docutils literal notranslate"><span class="pre">CompiledContact.need_rebuild_dev</span></code></a>)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>flag</strong><span class="classifier">bool, optional</span></dt><dd><p>The answer of <a class="reference internal" href="#crashproof.explicit.fused_edge.FusedEdgeContact.pre_dev" title="crashproof.explicit.fused_edge.FusedEdgeContact.pre_dev"><code class="xref py py-meth docutils literal notranslate"><span class="pre">pre_dev()</span></code></a> on the host. Default <code class="docutils literal notranslate"><span class="pre">None</span></code>: read from the device.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt>bool</dt><dd><p><code class="docutils literal notranslate"><span class="pre">False</span></code> on the CPU, where <a class="reference internal" href="#crashproof.explicit.fused_edge.FusedEdgeContact.post_dev" title="crashproof.explicit.fused_edge.FusedEdgeContact.post_dev"><code class="xref py py-meth docutils literal notranslate"><span class="pre">post_dev()</span></code></a> searches, and without an edge.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_edge.FusedEdgeContact.npairs">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">npairs</span></span><a class="headerlink" href="#crashproof.explicit.fused_edge.FusedEdgeContact.npairs" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_edge.FusedEdgeContact.npassed">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">npassed</span></span><a class="headerlink" href="#crashproof.explicit.fused_edge.FusedEdgeContact.npassed" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_edge.FusedEdgeContact.pairs_dev">
+<span class="sig-name descname"><span class="pre">pairs_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_edge.FusedEdgeContact.pairs_dev" title="Link to this definition">#</a></dt>
+<dd><p>The pairs as <a class="reference internal" href="crashproof.explicit.increment_penalty.html#crashproof.explicit.increment_penalty.IncrementPenalty.follow_dev" title="crashproof.explicit.increment_penalty.IncrementPenalty.follow_dev"><code class="xref py py-meth docutils literal notranslate"><span class="pre">IncrementPenalty.follow_dev</span></code></a> takes them, with rows to spare whose state is zero</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_edge.FusedEdgeContact.post_dev">
+<span class="sig-name descname"><span class="pre">post_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_edge.FusedEdgeContact.post_dev" title="Link to this definition">#</a></dt>
+<dd><p>Forces, state and energies of an increment of the device-time mode: on the CPU <code class="xref py py-meth docutils literal notranslate"><span class="pre">forces()</span></code>, on CUDA without a synchronisation</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+<dt><strong>dt</strong><span class="classifier">0-d tensor</span></dt><dd><p>Time increment on the device, in the time unit of the model.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_edge.FusedEdgeContact.pre_dev">
+<span class="sig-name descname"><span class="pre">pre_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_edge.FusedEdgeContact.pre_dev" title="Link to this definition">#</a></dt>
+<dd><p>Count the increment and test on the device whether a search is due; on the CPU <a class="reference internal" href="#crashproof.explicit.fused_edge.FusedEdgeContact.post_dev" title="crashproof.explicit.fused_edge.FusedEdgeContact.post_dev"><code class="xref py py-meth docutils literal notranslate"><span class="pre">post_dev()</span></code></a> does both</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_edge.FusedEdgeContact.rebuild_dev">
+<span class="sig-name descname"><span class="pre">rebuild_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dt</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_edge.FusedEdgeContact.rebuild_dev" title="Link to this definition">#</a></dt>
+<dd><p>Search the pairs (host)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>solver</strong><span class="classifier">CrashSolver</span></dt><dd><p>The solver.</p>
+</dd>
+<dt><strong>dt</strong><span class="classifier">0-d tensor</span></dt><dd><p>Time increment on the device, in the time unit of the model.</p>
 </dd>
 </dl>
 </dd>
@@ -1073,6 +1240,17 @@ that can touch</p>
 </dd>
 </dl>
 </dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_edge.FusedEdgeContact.stable_dt_t">
+<span class="sig-name descname"><span class="pre">stable_dt_t</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.fused_edge.FusedEdgeContact.stable_dt_t" title="Link to this definition">#</a></dt>
+<dd><p>Contact time-step estimate of the last increment (device scalar)</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="crashproof.explicit.fused_edge.FusedEdgeContact.wfric">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">wfric</span></span><a class="headerlink" href="#crashproof.explicit.fused_edge.FusedEdgeContact.wfric" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
 
 </dd></dl>
 
@@ -1127,9 +1305,30 @@ that can touch</p>
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#compiled-edge-contact-crashproof-explicit-fused-edge">Compiled edge contact (<code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.fused_edge</span></code>)</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_edge.FusedEdgeContact"><code class="docutils literal notranslate"><span class="pre">FusedEdgeContact</span></code></a><ul class="nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_edge.FusedEdgeContact.forces"><code class="docutils literal notranslate"><span class="pre">FusedEdgeContact.forces()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_edge.FusedEdgeContact.deleted_dev"><code class="docutils literal notranslate"><span class="pre">FusedEdgeContact.deleted_dev()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_edge.FusedEdgeContact.deletions_t"><code class="docutils literal notranslate"><span class="pre">FusedEdgeContact.deletions_t()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_edge.FusedEdgeContact.dt_contact"><code class="docutils literal notranslate"><span class="pre">FusedEdgeContact.dt_contact</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_edge.FusedEdgeContact.edamp"><code class="docutils literal notranslate"><span class="pre">FusedEdgeContact.edamp</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_edge.FusedEdgeContact.eelastic"><code class="docutils literal notranslate"><span class="pre">FusedEdgeContact.eelastic</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_edge.FusedEdgeContact.eelastic_ee"><code class="docutils literal notranslate"><span class="pre">FusedEdgeContact.eelastic_ee</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_edge.FusedEdgeContact.efric"><code class="docutils literal notranslate"><span class="pre">FusedEdgeContact.efric</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_edge.FusedEdgeContact.energy"><code class="docutils literal notranslate"><span class="pre">FusedEdgeContact.energy</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_edge.FusedEdgeContact.energy_t"><code class="docutils literal notranslate"><span class="pre">FusedEdgeContact.energy_t()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_edge.FusedEdgeContact.forces_dev"><code class="docutils literal notranslate"><span class="pre">FusedEdgeContact.forces_dev()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_edge.FusedEdgeContact.graph_hidden"><code class="docutils literal notranslate"><span class="pre">FusedEdgeContact.graph_hidden</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_edge.FusedEdgeContact.graph_objects"><code class="docutils literal notranslate"><span class="pre">FusedEdgeContact.graph_objects()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_edge.FusedEdgeContact.lost"><code class="docutils literal notranslate"><span class="pre">FusedEdgeContact.lost</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_edge.FusedEdgeContact.need_rebuild_dev"><code class="docutils literal notranslate"><span class="pre">FusedEdgeContact.need_rebuild_dev()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_edge.FusedEdgeContact.npairs"><code class="docutils literal notranslate"><span class="pre">FusedEdgeContact.npairs</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_edge.FusedEdgeContact.npassed"><code class="docutils literal notranslate"><span class="pre">FusedEdgeContact.npassed</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_edge.FusedEdgeContact.pairs_dev"><code class="docutils literal notranslate"><span class="pre">FusedEdgeContact.pairs_dev()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_edge.FusedEdgeContact.post_dev"><code class="docutils literal notranslate"><span class="pre">FusedEdgeContact.post_dev()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_edge.FusedEdgeContact.pre_dev"><code class="docutils literal notranslate"><span class="pre">FusedEdgeContact.pre_dev()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_edge.FusedEdgeContact.rebuild_dev"><code class="docutils literal notranslate"><span class="pre">FusedEdgeContact.rebuild_dev()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_edge.FusedEdgeContact.restored"><code class="docutils literal notranslate"><span class="pre">FusedEdgeContact.restored()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_edge.FusedEdgeContact.setup"><code class="docutils literal notranslate"><span class="pre">FusedEdgeContact.setup()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_edge.FusedEdgeContact.stable_dt_t"><code class="docutils literal notranslate"><span class="pre">FusedEdgeContact.stable_dt_t()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.fused_edge.FusedEdgeContact.wfric"><code class="docutils literal notranslate"><span class="pre">FusedEdgeContact.wfric</span></code></a></li>
 </ul>
 </li>
 </ul>

@@ -1,0 +1,6 @@
+﻿crashproof.explicit.offset\_surface
+===================================
+
+.. automodule:: crashproof.explicit.offset_surface
+    :members:
+    :show-inheritance:

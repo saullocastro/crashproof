@@ -886,11 +886,16 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.edge_contact.html">crashproof.explicit.edge_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_edge.html">crashproof.explicit.fused_edge</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.near_contact.html">crashproof.explicit.near_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.deletion.html">crashproof.explicit.deletion</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe2.html">crashproof.explicit.fused_rbe2</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe3.html">crashproof.explicit.fused_rbe3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_gravity.html">crashproof.explicit.fused_gravity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tie_penalty.html">crashproof.explicit.fused_tie_penalty</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_guard.html">crashproof.explicit.step_guard</a></li>
 </ul>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.initial_state.html">crashproof.explicit.initial_state</a></li>
@@ -905,6 +910,10 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.s4_kinematics.html">crashproof.explicit.s4_kinematics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.offset_surface.html">crashproof.explicit.offset_surface</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.s4r_hourglass.html">crashproof.explicit.s4r_hourglass</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.c3d8r_hourglass.html">crashproof.explicit.c3d8r_hourglass</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.c3d10m.html">crashproof.explicit.c3d10m</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
@@ -1051,6 +1060,13 @@ and further ties of a node, and <a class="reference internal" href="#crashproof.
 </dl>
 </dd>
 </dl>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<dl class="simple">
+<dt><a class="reference internal" href="crashproof.explicit.fused_tie_penalty.html#crashproof.explicit.fused_tie_penalty.FusedTiePenalty" title="crashproof.explicit.fused_tie_penalty.FusedTiePenalty"><code class="xref py py-obj docutils literal notranslate"><span class="pre">crashproof.explicit.fused_tie_penalty.FusedTiePenalty</span></code></a></dt><dd><p>compiled version, for all modes of the solver.</p>
+</dd>
+</dl>
+</div>
 <p class="rubric">Notes</p>
 <p>The target offset <span class="math notranslate nohighlight">\(r\)</span>, at first the offset <span class="math notranslate nohighlight">\(d = x_s - \sum_j H_j x_j\)</span> of time 0, turns with the mean angular velocity
 <span class="math notranslate nohighlight">\(\bar\omega = \sum_j H_j \omega_j\)</span>, <span class="math notranslate nohighlight">\(r \leftarrow \exp(\Delta t\,\hat{\bar\omega})\, r\)</span>. The force on the node is <span class="math notranslate nohighlight">\(f = -k (d - r)\)</span>, the
@@ -1154,6 +1170,22 @@ candidates are searched, so it costs nothing between two searches.</p>
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
 <dt><strong>sec, main</strong><span class="classifier">(n, k) long tensors</span></dt><dd><p>Nodes of the two partners of each pair.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.tie_groups.TiedPairs.table">
+<span class="sig-name descname"><span class="pre">table</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tie_groups.TiedPairs.table" title="Link to this definition">#</a></dt>
+<dd><p>The same pairs of nodes as rows, for the compiled search (<code class="docutils literal notranslate"><span class="pre">csrc/fex_contact_search.h</span></code>)</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>ptr</strong><span class="classifier">(nn + 1,) int32 tensor</span></dt><dd><p>Row of each node.</p>
+</dd>
+<dt><strong>col</strong><span class="classifier">(n,) int32 tensor</span></dt><dd><p>Partners of the node <code class="docutils literal notranslate"><span class="pre">a</span></code>: <code class="docutils literal notranslate"><span class="pre">col[ptr[a]:ptr[a</span> <span class="pre">+</span> <span class="pre">1]]</span></code>, increasing.</p>
 </dd>
 </dl>
 </dd>
@@ -1342,6 +1374,7 @@ nine ties, 56,455 nodes: it gives seven of the lists exactly, and misses 25 node
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tie_groups.TiedPairs"><code class="docutils literal notranslate"><span class="pre">TiedPairs</span></code></a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tie_groups.TiedPairs.exclude"><code class="docutils literal notranslate"><span class="pre">TiedPairs.exclude()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tie_groups.TiedPairs.table"><code class="docutils literal notranslate"><span class="pre">TiedPairs.table()</span></code></a></li>
 </ul>
 </li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tie_groups.group_ties"><code class="docutils literal notranslate"><span class="pre">group_ties()</span></code></a></li>

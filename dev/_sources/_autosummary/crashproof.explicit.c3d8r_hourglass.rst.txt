@@ -1,0 +1,6 @@
+﻿crashproof.explicit.c3d8r\_hourglass
+====================================
+
+.. automodule:: crashproof.explicit.c3d8r_hourglass
+    :members:
+    :show-inheritance:

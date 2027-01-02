@@ -979,7 +979,7 @@ tests in <code class="docutils literal notranslate"><span class="pre">tests/</sp
 </tr>
 <tr class="row-odd"><td><p>10-node composite tetrahedron</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">/TETRA10</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">C3D10M</span></code> (approximated)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">C3D10</span></code> (approximated, on request)</p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.tetpenta.html#crashproof.explicit.tetpenta.Tet10M" title="crashproof.explicit.tetpenta.Tet10M"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet10M</span></code></a></p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
@@ -1292,9 +1292,9 @@ beam, tabulated hardening.</p>
 <td><p>not mapped</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">*COUPLING</span></code> + <code class="docutils literal notranslate"><span class="pre">*KINEMATIC</span></code>, <code class="docutils literal notranslate"><span class="pre">*MPC</span></code></p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.rbe.html#crashproof.explicit.rbe.RBE2" title="crashproof.explicit.rbe.RBE2"><code class="xref py py-class docutils literal notranslate"><span class="pre">RBE2</span></code></a></p></td>
-<td><p>no</p></td>
-<td><p>yes, repeated</p></td>
-<td><p>Constraints; <code class="docutils literal notranslate"><span class="pre">test_rbe</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>yes, repeated; compiled version not run on CUDA</p></td>
+<td><p>Constraints; <code class="docutils literal notranslate"><span class="pre">test_rbe</span></code>, <code class="docutils literal notranslate"><span class="pre">test_fused_rbe2_gravity</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p>Interpolation element (RBE3)</p></td>
 <td><p>not mapped</p></td>
@@ -1579,13 +1579,45 @@ beam, tabulated hardening.</p>
 <td><p>yes</p></td>
 <td><p>64 given motions, a folded column; <code class="docutils literal notranslate"><span class="pre">test_s4_kinematics</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>Linear bulk viscosity of shells, membrane and bending</p></td>
+<tr class="row-even"><td><p>Hourglass control, transverse shear and rotary inertia of S4R</p></td>
+<td><p>–</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">S4R</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Shell4(...,</span> <span class="pre">hourglass='abaqus',</span> <span class="pre">rotary='scaled',</span> <span class="pre">ishell=4)</span></code>; <a class="reference internal" href="_autosummary/crashproof.explicit.s4r_hourglass.html#module-crashproof.explicit.s4r_hourglass" title="crashproof.explicit.s4r_hourglass"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.s4r_hourglass</span></code></a></p></td>
+<td><p>yes (CUDA not run yet)</p></td>
+<td><p>yes</p></td>
+<td><p>single elements, a plate, a tube; <code class="docutils literal notranslate"><span class="pre">test_s4r_hourglass</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Hourglass control of C3D8R</p></td>
+<td><p>–</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">C3D8R</span></code>, <code class="docutils literal notranslate"><span class="pre">HOURGLASS=RELAX</span> <span class="pre">STIFFNESS</span></code>, <code class="docutils literal notranslate"><span class="pre">STIFFNESS</span></code>, <code class="docutils literal notranslate"><span class="pre">ENHANCED</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Hex8R(...,</span> <span class="pre">hourglass='abaqus'</span> <span class="pre">|</span> <span class="pre">'abaqus_stiffness'</span> <span class="pre">|</span> <span class="pre">'enhanced')</span></code>; <a class="reference internal" href="_autosummary/crashproof.explicit.c3d8r_hourglass.html#module-crashproof.explicit.c3d8r_hourglass" title="crashproof.explicit.c3d8r_hourglass"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.c3d8r_hourglass</span></code></a></p></td>
+<td><p>yes (CUDA not run yet)</p></td>
+<td><p>yes</p></td>
+<td><p>single elements, folding strips, a crushed tube; <code class="docutils literal notranslate"><span class="pre">test_abaqus_solid_elements</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Ten-node tetrahedron C3D10M</p></td>
+<td><p>–</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">C3D10M</span></code></p></td>
+<td><p><a class="reference internal" href="_autosummary/crashproof.explicit.c3d10m.html#crashproof.explicit.c3d10m.C3D10M" title="crashproof.explicit.c3d10m.C3D10M"><code class="xref py py-class docutils literal notranslate"><span class="pre">C3D10M</span></code></a></p></td>
+<td><p>yes (CUDA not run yet)</p></td>
+<td><p>yes</p></td>
+<td><p>single elements, folding strips, a crushed tube; <code class="docutils literal notranslate"><span class="pre">test_abaqus_solid_elements</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Linear bulk viscosity of shells, membrane and bending</p></td>
 <td><p>–</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">*BULK</span> <span class="pre">VISCOSITY</span></code>, <code class="docutils literal notranslate"><span class="pre">*SECTION</span> <span class="pre">CONTROLS</span></code>; on by default</p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.shell_viscosity.html#crashproof.explicit.shell_viscosity.set_shell_viscosity" title="crashproof.explicit.shell_viscosity.set_shell_viscosity"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_shell_viscosity()</span></code></a></p></td>
 <td><p>yes (CUDA not run yet)</p></td>
 <td><p>yes</p></td>
 <td><p>412 single elements, a folded column; <code class="docutils literal notranslate"><span class="pre">test_shell_viscosity</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Shells with their nodes off the mid-surface, with contact</p></td>
+<td><p>–</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">OFFSET</span></code> of <code class="docutils literal notranslate"><span class="pre">*SHELL</span> <span class="pre">SECTION</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">offset</span></code> of the shells, <a class="reference internal" href="_autosummary/crashproof.explicit.offset_surface.html#crashproof.explicit.offset_surface.set_offset_surface" title="crashproof.explicit.offset_surface.set_offset_surface"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_offset_surface()</span></code></a></p></td>
+<td><p>yes (CUDA not run yet)</p></td>
+<td><p>no (with contact)</p></td>
+<td><p>240 single elements, two strips, a plate, a crushed angle, a landing ring; <code class="docutils literal notranslate"><span class="pre">test_shell_offset</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>Linear bulk viscosity of beams and trusses, axial and bending</p></td>
 <td><p>–</p></td>
@@ -1600,7 +1632,7 @@ beam, tabulated hardening.</p>
 <td><p>–</p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.step_bound.html#crashproof.explicit.step_bound.set_step_bound" title="crashproof.explicit.step_bound.set_step_bound"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_step_bound()</span></code></a></p></td>
 <td><p>yes (CUDA not run yet)</p></td>
-<td><p>yes, with contacts refused</p></td>
+<td><p>yes</p></td>
 <td><p>eigenvalues of single elements and small meshes; <code class="docutils literal notranslate"><span class="pre">test_step_bound</span></code></p></td>
 </tr>
 <tr class="row-odd"><td><p>Increment from the assembled mesh of the solids (<a class="reference internal" href="solids.html#global-time-step"><span class="std std-ref">Increment from the assembled mesh</span></a>)</p></td>

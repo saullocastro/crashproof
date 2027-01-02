@@ -1184,18 +1184,23 @@ pair in torch, compiled and from torch to compiled, and in two processes (<code 
 solid and shell (<code class="docutils literal notranslate"><span class="pre">tests/test_contact_near.py</span></code>)</p></td>
 <td><p>the lists of the grid search of the GPU, pair for pair</p></td>
 </tr>
-<tr class="row-even"><td><p>vector loops of <code class="docutils literal notranslate"><span class="pre">Hex8R</span></code> and of the points of <code class="docutils literal notranslate"><span class="pre">Shell4</span></code>, <code class="docutils literal notranslate"><span class="pre">ShellQEPH</span></code>, <code class="docutils literal notranslate"><span class="pre">Shell3</span></code>; damaged plies</p></td>
+<tr class="row-even"><td><p>gain with threads (<a class="reference internal" href="performance.html#performance-threads"><span class="std std-ref">Gain with the number of threads</span></a>): sums of the contact without lists, tied pairs left out in the search, prescribed dofs and small ties on several threads</p></td>
+<td><p>four tubes with sections, ties and contact, 7,360 shells, 150 increments on 1 and 3 threads; the search with and without the ties; 15,000 prescribed dofs against a loop over them
+(<code class="docutils literal notranslate"><span class="pre">tests/test_thread_scaling.py</span></code>); the models of the benchmark before and after, on 1 to 8 threads (<code class="docutils literal notranslate"><span class="pre">verif/crash/cpu_threads/bench.py</span></code>)</p></td>
+<td><p>the same bits</p></td>
+</tr>
+<tr class="row-odd"><td><p>vector loops of <code class="docutils literal notranslate"><span class="pre">Hex8R</span></code> and of the points of <code class="docutils literal notranslate"><span class="pre">Shell4</span></code>, <code class="docutils literal notranslate"><span class="pre">ShellQEPH</span></code>, <code class="docutils literal notranslate"><span class="pre">Shell3</span></code>; damaged plies</p></td>
 <td><p>distorted blocks that flow, 60 increments, five settings of <code class="docutils literal notranslate"><span class="pre">Hex8R</span></code>, three hardening laws with 3 and 9 points, 13 plies with Hashin and Puck damage through all modes; each instruction set and the
 loop for one element, and 25 <code class="docutils literal notranslate"><span class="pre">Shell4</span></code> in three orders, some of them deleted (<code class="docutils literal notranslate"><span class="pre">tests/test_vector_loops.py</span></code>); against torch <code class="docutils literal notranslate"><span class="pre">test_fused_solid.py</span></code>, <code class="docutils literal notranslate"><span class="pre">test_fused_shell.py</span></code>, <code class="docutils literal notranslate"><span class="pre">test_fused_shell3.py</span></code></p></td>
 <td><p>the same bits for SSE2, AVX2 and AVX-512, and for a <code class="docutils literal notranslate"><span class="pre">Shell4</span></code> whatever elements are beside it; plies: also those of the scalar loop; else 1e-10 or less from the loop for one element after 60 increments; 1e-12 or less from torch in the cases
 of one element</p></td>
 </tr>
-<tr class="row-odd"><td><p>elements without extent, and indices of large blocks</p></td>
+<tr class="row-even"><td><p>elements without extent, and indices of large blocks</p></td>
 <td><p>deleted solids pressed to a plane, a line or a point, and a run in which a layer erodes and is pressed flat (<code class="docutils literal notranslate"><span class="pre">tests/test_flat_deleted_elements.py</span></code>); removed trusses, beams and springs whose
 nodes meet (<code class="docutils literal notranslate"><span class="pre">tests/test_removed_line_elements.py</span></code>); points of layered shells with element numbers up to 2e7 (<code class="docutils literal notranslate"><span class="pre">tests/test_large_shell_blocks.py</span></code>)</p></td>
 <td><p>no force from the deleted element, all states finite, the neighbours as without it; the same bits as for element 0</p></td>
 </tr>
-<tr class="row-even"><td><p>compiled foams and honeycombs on <code class="docutils literal notranslate"><span class="pre">Hex8R</span></code>, <code class="docutils literal notranslate"><span class="pre">Hex8RAxes</span></code> and <code class="docutils literal notranslate"><span class="pre">Tet4</span></code>
+<tr class="row-odd"><td><p>compiled foams and honeycombs on <code class="docutils literal notranslate"><span class="pre">Hex8R</span></code>, <code class="docutils literal notranslate"><span class="pre">Hex8RAxes</span></code> and <code class="docutils literal notranslate"><span class="pre">Tet4</span></code>
 (<a class="reference internal" href="_autosummary/crashproof.explicit.fused_solid.html#module-crashproof.explicit.fused_solid" title="crashproof.explicit.fused_solid"><code class="xref py py-mod docutils literal notranslate"><span class="pre">fused_solid</span></code></a>)</p></td>
 <td><p>38 cases (<code class="docutils literal notranslate"><span class="pre">verif/crash/fused/check_foam.py</span></code>): a distorted element and
 blocks of 36 bricks or 216 tetrahedra pressed, sheared and released;
@@ -1208,7 +1213,7 @@ strains, small strain and the axes of every kind</p></td>
 CUDA (A100 slice, <code class="docutils literal notranslate"><span class="pre">fused/foam_cuda_2219370.txt</span></code>) 7.1e-14 or less
 in 150 increments</p></td>
 </tr>
-<tr class="row-odd"><td><p>time-step deletion of the four-node shells
+<tr class="row-even"><td><p>time-step deletion of the four-node shells
 (<a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.set_dt_delete" title="crashproof.explicit.shell4.set_dt_delete"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_dt_delete()</span></code></a>), torch and
 compiled</p></td>
 <td><p>aluminium plate impulse, QEPH and Belytschko-Tsay, 150 increments,
@@ -1217,7 +1222,7 @@ threshold between the initial and the smallest element time step
 the threshold, histories</p></td>
 <td><p>same deleted elements; u, dt, states &lt; 1e-12 CPU</p></td>
 </tr>
-<tr class="row-even"><td><p>per-element time-step deletion (<code class="docutils literal notranslate"><span class="pre">set_dt_delete(per_element=True)</span></code>),
+<tr class="row-odd"><td><p>per-element time-step deletion (<code class="docutils literal notranslate"><span class="pre">set_dt_delete(per_element=True)</span></code>),
 torch and compiled; <code class="docutils literal notranslate"><span class="pre">Shell3</span></code> and <code class="docutils literal notranslate"><span class="pre">Shell4FI</span></code> deletion</p></td>
 <td><p>plate impulse QEPH and Belytschko-Tsay, ratio between the smallest
 and the initial element time step; a crushed element whose width
@@ -1225,7 +1230,7 @@ closes (<code class="docutils literal notranslate"><span class="pre">tests/test_
 <td><p>threshold <span class="math notranslate nohighlight">\(r\Delta t^0_e\)</span> to 1e-15; same deleted elements, u, dt
 &lt; 1e-12 CPU; the closing elements are deleted</p></td>
 </tr>
-<tr class="row-odd"><td><p>time step on the damaged moduli
+<tr class="row-even"><td><p>time step on the damaged moduli
 (<a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.set_dt_damaged" title="crashproof.explicit.shell4.set_dt_damaged"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_dt_damaged()</span></code></a>), torch and
 compiled</p></td>
 <td><p>ratio against a NumPy evaluation; single crushed elements (Shell4,
@@ -1239,7 +1244,7 @@ elements), laminate u 1.5e-9, energies 8e-8, damage 2.4e-7
 flips an increment apart), same deleted elements; option / exact limit at
 most 1.00 Shell4, 0.88 ShellQEPH, 0.87 Shell4FI</p></td>
 </tr>
-<tr class="row-even"><td><p>TYPE25 <code class="docutils literal notranslate"><span class="pre">penetration_jump='shift'</span></code> (energy-conserving jumps), torch
+<tr class="row-odd"><td><p>TYPE25 <code class="docutils literal notranslate"><span class="pre">penetration_jump='shift'</span></code> (energy-conserving jumps), torch
 and compiled</p></td>
 <td><p>square shell bouncing on a plate while it slides across a thickness
 step (jump and drop, <code class="docutils literal notranslate"><span class="pre">tests/test_contact_jump_shift.py</span></code>); compiled
@@ -1248,6 +1253,10 @@ step (jump and drop, <code class="docutils literal notranslate"><span class="pre
 <td><p>ALLCT = stored energy to 5e-3 of the peak at every increment, initial
 kinetic energy given back (the default law: error &gt; 0.1 of the peak);
 compiled = torch &lt; 1e-12 CPU, 2.7e-12 CUDA</p></td>
+</tr>
+<tr class="row-even"><td><p>TYPE25 with <code class="docutils literal notranslate"><span class="pre">istf=8</span></code> and the jump law of TYPE25 (<code class="docutils literal notranslate"><span class="pre">jump_shift</span> <span class="pre">=</span> <span class="pre">False</span></code> on the contact of a deck), torch and compiled</p></td>
+<td><p>plate that falls on a ground, from the start and continued from a restart file of the law <code class="docutils literal notranslate"><span class="pre">'shift'</span></code> while in contact (<code class="docutils literal notranslate"><span class="pre">tests/test_contact_first_touch.py</span></code>)</p></td>
+<td><p>normal and weights kept for the sharing of the stiffness are those of the increment, compiled = torch &lt; 1e-12</p></td>
 </tr>
 <tr class="row-odd"><td><p>TYPE25 with shells that start inside each other’s thickness, both laws for jumps, torch and compiled</p></td>
 <td><p>web in the thickness of a plate, moving together, without and with a small random motion
@@ -1290,6 +1299,14 @@ and moved; node behind its last mesh (<code class="docutils literal notranslate"
 <td><p>about 40 borders against Abaqus/Explicit 2021 (<code class="docutils literal notranslate"><span class="pre">verif/crash/contact_border/probe.py</span></code>), seven pairs of overlapping plates (<code class="docutils literal notranslate"><span class="pre">overlap.py</span></code>; <code class="docutils literal notranslate"><span class="pre">tests/test_border_points.py</span></code>)</p></td>
 <td><p>weights within 1e-3 (1e-2 at a slit of 350 degrees) where one node touches; compiled = torch &lt; 1e-13; restart equal in every bit</p></td>
 </tr>
+<tr class="row-odd"><td><p>stiffness of a pair in its first increment, and with the bulk viscosity (<code class="docutils literal notranslate"><span class="pre">first_touch='shared'</span></code>, <code class="docutils literal notranslate"><span class="pre">viscous_penalty</span></code>); torch, compiled, device time on the CPU</p></td>
+<td><p>Abaqus/Explicit 2021: 32 pairs of overlapping plates whose gaps differ by parts of the way of one increment, plates of 11 sizes with bulk viscosity 0, 0.06 and 0.12, 21 cases in which the plate sets the increment (<a class="reference internal" href="#phase-abaqus"><span class="std std-ref">numbers</span></a>; <code class="docutils literal notranslate"><span class="pre">tests/test_first_increment.py</span></code>)</p></td>
+<td><p>stiffness within 2e-5; mean speeds within 10 of 5000 mm/s, before 78; compiled = torch &lt; 1e-12, device time = default mode. CUDA has not run</p></td>
+</tr>
+<tr class="row-even"><td><p>free borders as bars inside the shell (<code class="docutils literal notranslate"><span class="pre">EdgeContact(border='inside')</span></code>), a node beside a facet, contact thickness of facets and nodes; torch and compiled</p></td>
+<td><p>18 pairs of plates that meet with their borders and ten sheets on a plate, four with small elements, in Abaqus/Explicit 2021 (<code class="docutils literal notranslate"><span class="pre">verif/crash/contact_border/borders.py</span></code>, <a class="reference internal" href="#borders-abaqus"><span class="std std-ref">numbers</span></a>; <code class="docutils literal notranslate"><span class="pre">tests/test_border_points.py</span></code>)</p></td>
+<td><p>first force within 0.01 mm in height and 0.03 mm in place; speeds within 75 mm/s of 5000 (one scene 141); the same pairs pass; momentum 1e-11, no contact gives out more than 4e-4 of the energy; sheets that slide off a border: energy balance 1e-4; compiled = torch &lt; 1e-13. CUDA has not run</p></td>
+</tr>
 <tr class="row-odd"><td><p>transverse shear and rotary inertia of S4 (<code class="docutils literal notranslate"><span class="pre">shear_field='centre'</span></code>, <code class="docutils literal notranslate"><span class="pre">rotary='scaled'</span></code>), torch and compiled</p></td>
 <td><p>nine deformations and 13 shapes of one element, an elastic and a plastic column (<code class="docutils literal notranslate"><span class="pre">tests/test_shell4fi_abaqus.py</span></code>, <code class="docutils literal notranslate"><span class="pre">verif/crash/shell_s4</span></code>)</p></td>
 <td><p>energy within 0.4 %, inertia 2e-5, half periods 0.1 %; plastic work of the column 1.1 % too high (0.3 % before): the strains, next row</p></td>
@@ -1299,36 +1316,52 @@ and moved; node behind its last mesh (<code class="docutils literal notranslate"
 against Abaqus/Explicit 2021 (<code class="docutils literal notranslate"><span class="pre">tests/test_s4_kinematics.py</span></code>, <code class="docutils literal notranslate"><span class="pre">tests/test_shell4fi_abaqus.py</span></code>, <code class="docutils literal notranslate"><span class="pre">verif/crash/shell_s4</span></code>)</p></td>
 <td><p>in-plane operator 3e-6; patches: forces 1.7 %, stresses 1.5 % in twist, below 0.5 % else (20 and 33 % before); plastic strain of the ten elements below 0.1 % (0.4 to 2.9 % before); plastic work of the column -0.02 %, of its variants 0.0 to -0.2 % (+0.9 to +4.2 % before); thirds 1e-5; compiled = torch &lt; 1e-10. CUDA has not run</p></td>
 </tr>
-<tr class="row-odd"><td><p>contact stiffness from the increment (<code class="docutils literal notranslate"><span class="pre">istf=8</span></code>, <code class="docutils literal notranslate"><span class="pre">increment_penalty</span></code>), torch and compiled</p></td>
+<tr class="row-odd"><td><p>bending waves and increment of sheets of S3R (<code class="docutils literal notranslate"><span class="pre">Shell3</span></code> of the Abaqus reader)</p></td>
+<td><p>15 free strips of triangles, <span class="math notranslate nohighlight">\(L/t\)</span> from 1 to 33, short waves, against Abaqus/Explicit 2021 with the same increments (<code class="docutils literal notranslate"><span class="pre">verif/crash/shell3/waves.py</span></code>)</p></td>
+<td><p>displacements within 0.1 to 1.2 % of the peak, 1.8 to 3.0 % for waves along the short side of cells of 1:3. With the rotary inertia of Abaqus 0.1 to 1.7 %, but worse in thick regular sheets, and the same increment: not adopted. Element increment 4 to 26 % above that of Abaqus before the factor 0.9</p></td>
+</tr>
+<tr class="row-even"><td><p>contact stiffness from the increment (<code class="docutils literal notranslate"><span class="pre">istf=8</span></code>, <code class="docutils literal notranslate"><span class="pre">increment_penalty</span></code>), torch and compiled</p></td>
 <td><p>falling plates with twelve moduli against Abaqus/Explicit 2021 (<code class="docutils literal notranslate"><span class="pre">tests/test_increment_penalty.py</span></code>, <code class="docutils literal notranslate"><span class="pre">verif/crash/contact_force</span></code>); light plate on a stiff ground
 with the increment of the solver (<code class="docutils literal notranslate"><span class="pre">tests/test_contact_first_touch.py</span></code>)</p></td>
 <td><p>stiffness within 1e-5; no energy created (with <span class="math notranslate nohighlight">\(E t\)</span>: 66 times the energy of the impact)</p></td>
 </tr>
-<tr class="row-even"><td><p>the same stiffness of single pairs: Poisson ratio, shape, place on the face, several nodes at a face, nodes on faces both ways, borders; torch and compiled</p></td>
+<tr class="row-odd"><td><p>the same stiffness of single pairs: Poisson ratio, shape, place on the face, several nodes at a face, nodes on faces both ways, borders; torch and compiled</p></td>
 <td><p>nodal contact forces of 86 scenes in Abaqus/Explicit 2021, stored in <code class="docutils literal notranslate"><span class="pre">pairs.json</span></code> (<code class="docutils literal notranslate"><span class="pre">tests/test_increment_penalty.py</span></code>, <code class="docutils literal notranslate"><span class="pre">verif/crash/contact_force/pairs.py</span></code>)</p></td>
 <td><p>sum of the forces within 3e-3 (borders 2 %); single nodes that fall within 5 %, those of the target 5 %, because the force is spread over the face in another way</p></td>
 </tr>
-<tr class="row-odd"><td><p>the same stiffness with <code class="docutils literal notranslate"><span class="pre">SCALE</span> <span class="pre">FACTOR</span></code></p></td>
+<tr class="row-even"><td><p>the same stiffness with <code class="docutils literal notranslate"><span class="pre">SCALE</span> <span class="pre">FACTOR</span></code></p></td>
 <td><p>60 of these scenes in Abaqus/Explicit 2021 with 1 and 0.3; a plate that a pressure holds on another one (<code class="docutils literal notranslate"><span class="pre">tests/test_increment_penalty.py</span></code>)</p></td>
 <td><p>Abaqus: the same force over penetration; crashproof: the same stiffness, and the increment stays (before the repair below 1 % of the first one)</p></td>
 </tr>
-<tr class="row-even"><td><p>rebound of a plate from an elastic, a held and a fine target with this stiffness</p></td>
+<tr class="row-odd"><td><p>friction of the same contact (stiffness, limit, damping, loss of contact), nodes on faces and borders, torch and compiled</p></td>
+<td><p>shear forces of prescribed motions in Abaqus/Explicit 2021, stored in <code class="docutils literal notranslate"><span class="pre">observed.json</span></code>; eight plates that land at 3 m/s with 0.37 m/s sideways (<code class="docutils literal notranslate"><span class="pre">tests/test_friction_general_contact.py</span></code>, <code class="docutils literal notranslate"><span class="pre">verif/crash/friction</span></code>)</p></td>
+<td><p>forces within 3e-7 (slip that turns, with damping: 1 %); sideways velocity after the impact -350 mm/s, Abaqus -341 (-249 before). A plate of S4R with a mass on a coupling slid 1.08 to 1.15 mm in 22 ms, Abaqus 0.95 to 1.00 (1.11 to
+1.17 before), the same plate of S4 0.92 to 0.95, Abaqus 0.93; the rest came from the hourglass control of S4R (next row). CUDA has not run</p></td>
+</tr>
+<tr class="row-even"><td><p>hourglass control, transverse shear and rotary inertia of S4R (<a class="reference internal" href="shells.html#s4r-hourglass"><span class="std std-ref">Hourglass control of S4R</span></a>)</p></td>
+<td><p>Abaqus/Explicit 2021: single elements in every hourglass pattern (6 shapes, 3 thicknesses, 4 materials), during plastic flow (40 cases), spinning with and without warpage; free vibration of elements, a strip and a plate after a hit; the plate
+with a mass on a coupling; a crushed square tube (<code class="docutils literal notranslate"><span class="pre">verif/crash/shell_s4r</span></code>, <code class="docutils literal notranslate"><span class="pre">verif/crash/connectors/two_node/plate_deck.py</span></code>, <code class="docutils literal notranslate"><span class="pre">verif/crash/shell4/drill_fold.py</span></code>, <code class="docutils literal notranslate"><span class="pre">tests/test_s4r_hourglass.py</span></code>)</p></td>
+<td><p>forces of the patterns within 1e-3 (crop circle of a trapezium 2.5 %), factor in flow within 3e-3 in shear and in bending with hardening, 0.034 in a stretch with hardening, 0.025 in bending without; energy left after the hit, as a share, Abaqus / before / now: in-plane
+pattern 0.0003 / 0.162 / 0.0005, rotations 0.0002 / 0.984 / 0.0004, strip 0.732 / 0.738 / 0.730, plate 0.357 / 0.375 / 0.348; slide of the plate 0.96 to 1.00 / 1.12 to 1.14 / 0.95 to 0.96 mm; tube, six times up to
+18 mm: internal energy -0.8 to +0.6 % before, +0.2 to +0.5 % now, artificial energy -22 to -1.4 % before, -1.0 to +0.3 % now, work -1.2 to +0.5 % before, 0.0 to +0.1 % now. CUDA has not run</p></td>
+</tr>
+<tr class="row-odd"><td><p>rebound of a plate from an elastic, a held and a fine target with this stiffness</p></td>
 <td><p>speed after the contact against Abaqus/Explicit 2021 (<code class="docutils literal notranslate"><span class="pre">verif/crash/contact_border/rebound.py</span></code>, scenes S, H, R, M)</p></td>
 <td><p>without damping and bulk viscosity +6.8, +7.1, +0.9 and +11 % (with the former formula +19, +19, +0.1 and +106 %); with 3 % damping +6.6, +6.6, +0.1 and +5.6 % (+11, +11, -0.5 and +4.8 %). The rest is not explained</p></td>
 </tr>
-<tr class="row-odd"><td><p>the same stiffness, and <code class="docutils literal notranslate"><span class="pre">istf=7</span></code>, of a design in a batch</p></td>
+<tr class="row-even"><td><p>the same stiffness, and <code class="docutils literal notranslate"><span class="pre">istf=7</span></code>, of a design in a batch</p></td>
 <td><p>two designs with nodal time steps that differ and change, one case with damping, against runs of their own with the increments of the batch (<code class="docutils literal notranslate"><span class="pre">tests/test_increment_penalty.py</span></code>)</p></td>
 <td><p>displacements within 1e-8 (4e-4 to 2e-2 before the repair)</p></td>
 </tr>
-<tr class="row-even"><td><p>the same stiffness in a decomposed run</p></td>
+<tr class="row-odd"><td><p>the same stiffness in a decomposed run</p></td>
 <td><p>rows of <code class="docutils literal notranslate"><span class="pre">verif/crash/matrix</span></code> in two and three processes against one process</p></td>
 <td><p>below 1e-8 (contact up to three times too stiff before the repair)</p></td>
 </tr>
-<tr class="row-odd"><td><p>pin of ties without rotations at the face of the main shell (<code class="docutils literal notranslate"><span class="pre">face</span></code>), torch and compiled</p></td>
+<tr class="row-even"><td><p>pin of ties without rotations at the face of the main shell (<code class="docutils literal notranslate"><span class="pre">face</span></code>), torch and compiled</p></td>
 <td><p>four clips that fold beside their tie against Abaqus/Explicit 2021 (<code class="docutils literal notranslate"><span class="pre">tests/test_increment_penalty.py</span></code>, <code class="docutils literal notranslate"><span class="pre">verif/crash/contact_force</span></code>)</p></td>
 <td><p>plastic work within 3 % (pin at the secondary node: 35 % too low, or 34 % too high with little offset); energy balance 5e-4; compiled = torch &lt; 1e-9</p></td>
 </tr>
-<tr class="row-even"><td><p>contact masses of massless tied secondary nodes
+<tr class="row-odd"><td><p>contact masses of massless tied secondary nodes
 (<a class="reference internal" href="_autosummary/crashproof.explicit.rigid.html#crashproof.explicit.rigid.contact_masses" title="crashproof.explicit.rigid.contact_masses"><code class="xref py py-func docutils literal notranslate"><span class="pre">contact_masses()</span></code></a>)</p></td>
 <td><p>Shell4 skin tied (TiedType2) to a Hex8R block with massless skin
 nodes, hit by a Hex8R impactor (TYPE25 and TYPE7 torch, TYPE25
@@ -1338,13 +1371,13 @@ block (<code class="docutils literal notranslate"><span class="pre">tests/test_c
 ALLHG 1e-9; without the rule the contact time step drops below
 1e-3 of the initial one</p></td>
 </tr>
-<tr class="row-odd"><td></td>
+<tr class="row-even"><td></td>
 <td><p>the same impact with TYPE24; massless tied nodes between the main nodes, one of them
 released (<code class="docutils literal notranslate"><span class="pre">test_contact_mass_of_nodes_between_the_main_nodes</span></code>)</p></td>
 <td><p>TYPE24: tolerances of the row above; contact mass x acceleration of the node under a
 unit force = 1 to 1e-12; released node: its own mass</p></td>
 </tr>
-<tr class="row-even"><td><p>energy balance of the hard TYPE25 impact of the same model (merged skin)</p></td>
+<tr class="row-odd"><td><p>energy balance of the hard TYPE25 impact of the same model (merged skin)</p></td>
 <td><p>trapezoidal work of the contact forces and of the impactor’s nodal forces
 against <code class="docutils literal notranslate"><span class="pre">ALLCT</span></code> and its internal energy
 (<code class="docutils literal notranslate"><span class="pre">test_bulk_viscosity_energy_trapezoid</span></code>)</p></td>
@@ -1355,12 +1388,12 @@ ALLIE + ALLKE + ALLCT exceeds the initial kinetic energy by 3.4 %; with
 the time step (until 2026-12 +27 % and 0.7 %: TYPE25 also pushed skin nodes
 beside the solid face of the impactor)</p></td>
 </tr>
-<tr class="row-odd"><td><p>thirteen models of the CPU comparison against OpenRadioss (<a class="reference internal" href="performance_openradioss.html"><span class="doc">CPU against OpenRadioss</span></a>)</p></td>
+<tr class="row-even"><td><p>thirteen models of the CPU comparison against OpenRadioss (<a class="reference internal" href="performance_openradioss.html"><span class="doc">CPU against OpenRadioss</span></a>)</p></td>
 <td><p>6,000 to 48,000 elements: shells, hexahedra, tetrahedra, laminate, <code class="docutils literal notranslate"><span class="pre">TYPE7</span></code>, <code class="docutils literal notranslate"><span class="pre">TYPE25</span></code>, <code class="docutils literal notranslate"><span class="pre">TYPE2</span></code>; same deck
 (<code class="docutils literal notranslate"><span class="pre">verif/crash/cpu_openradioss/bench.py</span></code>)</p></td>
 <td><p>energies and the displacement of one node: table of that page</p></td>
 </tr>
-<tr class="row-even"><td><p>contact masses of rigid and tied nodes on CUDA, CUDA graphs</p></td>
+<tr class="row-odd"><td><p>contact masses of rigid and tied nodes on CUDA, CUDA graphs</p></td>
 <td><p>masses on CUDA against CPU; rigid-impactor and tied impacts on CUDA
 (torch TYPE25 and TYPE7, compiled TYPE25); rigid impact in device
 time with CUDA graphs and reproducible sums
@@ -1371,7 +1404,17 @@ over its first 70 increments: it then loses its lateral symmetry,
 a 1e-15 perturbation on the CPU grows by 2.6 per increment); device
 time on CPU = host time to 1e-12</p></td>
 </tr>
-<tr class="row-odd"><td><p>CUDA graphs with in-place device-time state
+<tr class="row-even"><td><p>general contact of Abaqus decks in device time (<code class="docutils literal notranslate"><span class="pre">istf=8</span></code>, <code class="docutils literal notranslate"><span class="pre">EdgeContact</span></code>)</p></td>
+<td><p>shells that fall on each other, with and without deletions, default mode against device time; the operations of CUDA recorded and repeated on
+the CPU; restart between the modes (<code class="docutils literal notranslate"><span class="pre">tests/test_device_contact.py</span></code>); the rows of the matrix of features with these contacts that run in device time (<code class="docutils literal notranslate"><span class="pre">verif/crash/matrix</span></code>)</p></td>
+<td><p>bitwise equal on the CPU, the recorded increment within 1e-10; of 60 rows 19 bitwise, 40 to round-off of other parts, one unstable (it enlarges any disturbance); not run on a GPU</p></td>
+</tr>
+<tr class="row-odd"><td><p>recorded increment of all features (<a class="reference internal" href="_autosummary/crashproof.explicit.step_guard.html#module-crashproof.explicit.step_guard" title="crashproof.explicit.step_guard"><code class="xref py py-mod docutils literal notranslate"><span class="pre">step_guard</span></code></a>)</p></td>
+<td><p>each phase recorded again during the run and compared with the recording: reads of the host, operations, numbers, tensors, results; faults that are put in
+(<code class="docutils literal notranslate"><span class="pre">verif/crash/matrix/guard.py</span></code>, <code class="docutils literal notranslate"><span class="pre">tests/test_step_guard.py</span></code>)</p></td>
+<td><p>486 of 695 rows run in device time, the others are refused; no fault left. Found before: reads of <code class="docutils literal notranslate"><span class="pre">RBE2</span></code>, numbers of the host at border points and in a contact held back by a sensor; not run on a GPU</p></td>
+</tr>
+<tr class="row-even"><td><p>CUDA graphs with in-place device-time state
 (<a class="reference internal" href="_autosummary/crashproof.explicit.step_graph.html#module-crashproof.explicit.step_graph" title="crashproof.explicit.step_graph"><code class="xref py py-mod docutils literal notranslate"><span class="pre">step_graph</span></code></a>)</p></td>
 <td><p>mixed model (<code class="docutils literal notranslate"><span class="pre">time_mixed.py</span></code>) on the CPU: positions, velocities,
 rotations, accelerations and energies of 120 increments, host and
@@ -1380,7 +1423,7 @@ device time, before and after the in-place update
 <td><p>bitwise equal on the CPU; graphs = device time in ALLIE to all 13
 printed digits (14,700 and 84,400 elements)</p></td>
 </tr>
-<tr class="row-even"><td><p>TYPE25 nodal arrays (<code class="docutils literal notranslate"><span class="pre">stifn</span></code>, <code class="docutils literal notranslate"><span class="pre">f_prev</span></code>, <code class="docutils literal notranslate"><span class="pre">u_prev</span></code>) updated in place
+<tr class="row-odd"><td><p>TYPE25 nodal arrays (<code class="docutils literal notranslate"><span class="pre">stifn</span></code>, <code class="docutils literal notranslate"><span class="pre">f_prev</span></code>, <code class="docutils literal notranslate"><span class="pre">u_prev</span></code>) updated in place
 (<a class="reference internal" href="_autosummary/crashproof.explicit.fused_contact.html#crashproof.explicit.fused_contact.FusedType25" title="crashproof.explicit.fused_contact.FusedType25"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedType25</span></code></a>)</p></td>
 <td><p>all TYPE25 cases of <code class="docutils literal notranslate"><span class="pre">tests/test_fused_contact.py</span></code>, crash tube, tied
 joints and impact, mixed model; states every 20 increments, before
@@ -1389,7 +1432,7 @@ and after the change, and without and with CUDA graphs
 <td><p>bitwise equal: 7,648 arrays on the CPU, 9,094 on CUDA; graphs = device
 time in all 1,508 arrays; one capture per run</p></td>
 </tr>
-<tr class="row-odd"><td><p>compiled TYPE7 and TYPE24 (<a class="reference internal" href="_autosummary/crashproof.explicit.fused_contact.html#crashproof.explicit.fused_contact.FusedType7" title="crashproof.explicit.fused_contact.FusedType7"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedType7</span></code></a>,
+<tr class="row-even"><td><p>compiled TYPE7 and TYPE24 (<a class="reference internal" href="_autosummary/crashproof.explicit.fused_contact.html#crashproof.explicit.fused_contact.FusedType7" title="crashproof.explicit.fused_contact.FusedType7"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedType7</span></code></a>,
 <a class="reference internal" href="_autosummary/crashproof.explicit.fused_contact.html#crashproof.explicit.fused_contact.FusedType24" title="crashproof.explicit.fused_contact.FusedType24"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedType24</span></code></a>)</p></td>
 <td><p>26 cases of TYPE7 and 12 of TYPE24 against torch over whole runs: all stiffness and gap options, both projections,
 friction with its filters, initial penetrations, damping, deletion, start and stop time, nodal and contact time step
@@ -1400,20 +1443,20 @@ designs of a batch against their own runs: bit for bit (CPU). The same tests on 
 graphs, pass; there two processes give the state of one, and TYPE25, ties and rigid bodies that of the version before,
 bit for bit (<code class="docutils literal notranslate"><span class="pre">fused/contact7_gpu_2385109.txt</span></code>)</p></td>
 </tr>
-<tr class="row-even"><td><p>the same on verification decks (<code class="docutils literal notranslate"><span class="pre">verif/crash/fused/check_contact_decks.py</span></code>)</p></td>
+<tr class="row-odd"><td><p>the same on verification decks (<code class="docutils literal notranslate"><span class="pre">verif/crash/fused/check_contact_decks.py</span></code>)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">INT_7/friction</span></code> (two variants), <code class="docutils literal notranslate"><span class="pre">int24_block</span></code>, and the crash box <code class="docutils literal notranslate"><span class="pre">boxbeam</span></code> with two TYPE7</p></td>
 <td><p>the differences from OpenRadioss are those of the torch contacts to all digits printed; compiled against torch at most
 1e-13 on the <code class="docutils literal notranslate"><span class="pre">INT_7</span></code> decks, bit for bit on <code class="docutils literal notranslate"><span class="pre">int24_block</span></code>, and 1.2e-11 on the first 0.3 ms of the crash box
 (contact energy; the internal and kinetic energy 1.4e-13). Over its 8 ms both take 34,665 increments, with an internal energy
 within 5.8e-3 and an external work within 5.0e-3 of OpenRadioss</p></td>
 </tr>
-<tr class="row-odd"><td><p>the same on the QA deck <code class="docutils literal notranslate"><span class="pre">CRA2AV4</span></code> (768 shells, TYPE7, 22,695 increments)</p></td>
+<tr class="row-even"><td><p>the same on the QA deck <code class="docutils literal notranslate"><span class="pre">CRA2AV4</span></code> (768 shells, TYPE7, 22,695 increments)</p></td>
 <td><p>the forces of both contacts at the states of the torch run in every increment; whole runs of both; as a measure of the
 sensitivity, two more torch runs whose initial coordinates differ in the last bit</p></td>
 <td><p>forces at equal states: at most 1.8e-14 (relative), with the same pairs. Whole runs: the displacements differ by 3.8e-5 at the
 end. The torch runs with the last bit changed differ by 4e-2 and 6e-2, so this model enlarges round-off strongly</p></td>
 </tr>
-<tr class="row-even"><td><p>reproducible scatter sums on CUDA
+<tr class="row-odd"><td><p>reproducible scatter sums on CUDA
 (<a class="reference internal" href="_autosummary/crashproof.explicit.determinism.html#crashproof.explicit.determinism.set_deterministic" title="crashproof.explicit.determinism.set_deterministic"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_deterministic()</span></code></a>)</p></td>
 <td><p>two identical runs of the plate impulse (torch shells) and of the
 composite tube (compiled, 86,000 increments) on an A100 MIG
@@ -1421,7 +1464,7 @@ composite tube (compiled, 86,000 increments) on an A100 MIG
 <td><p>bitwise equal histories (without the option the nodal masses differ
 at set-up); CPU unchanged; no cost per increment on the tube</p></td>
 </tr>
-<tr class="row-odd"><td><p>compiled tied interface
+<tr class="row-even"><td><p>compiled tied interface
 (<a class="reference internal" href="_autosummary/crashproof.explicit.fused_tied.html#crashproof.explicit.fused_tied.FusedTiedType2" title="crashproof.explicit.fused_tied.FusedTiedType2"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedTiedType2</span></code></a>)</p></td>
 <td><p>compiled and torch tie in lockstep: free shell lap joint
 (<code class="docutils literal notranslate"><span class="pre">Spotflag</span></code> 0 with rotational coupling, 4), main nodes in
@@ -1436,25 +1479,25 @@ reactions 0 (bitwise) to 4.1e-13 CPU, 2e-14 to 7.5e-14 CUDA (lap
 joints); interface force and impulses 3e-14; logs
 <code class="docutils literal notranslate"><span class="pre">tied_cpu_1074955.txt</span></code>, <code class="docutils literal notranslate"><span class="pre">gpu_more2_2204326.txt</span></code></p></td>
 </tr>
-<tr class="row-even"><td><p>time per increment of a mixed model</p></td>
+<tr class="row-odd"><td><p>time per increment of a mixed model</p></td>
 <td><p>Hex8R base block (J2), Shell4 tube tied to it, shell cap tied to the
 tube with rotational coupling, elastic Hex8R impactor with TYPE25
 (<code class="docutils literal notranslate"><span class="pre">time_mixed.py</span></code>)</p></td>
 <td><p>see <a class="reference internal" href="compiled_blocks.html"><span class="doc">What runs compiled</span></a> (compiled solids) and the report table</p></td>
 </tr>
-<tr class="row-odd"><td><p>reproducible sums in the cohesive contact (<code class="docutils literal notranslate"><span class="pre">'filtered'</span></code>, <code class="docutils literal notranslate"><span class="pre">'normals'</span></code>)</p></td>
+<tr class="row-even"><td><p>reproducible sums in the cohesive contact (<code class="docutils literal notranslate"><span class="pre">'filtered'</span></code>, <code class="docutils literal notranslate"><span class="pre">'normals'</span></code>)</p></td>
 <td><p>two bonded plates pulled apart to release; cost per increment with
 torch blocks (<code class="docutils literal notranslate"><span class="pre">det_cost.py</span></code>, A100 MIG)</p></td>
 <td><p>CPU on = off bitwise, two CUDA runs bitwise equal, CUDA = CPU to 1e-9;
 +12 %/+5 % (Type7 plates 3,200/9,800 shells), +28 %/+36 % (cohesive
 plates), +1.4 % torch tube, 0 % compiled tube: option stays off</p></td>
 </tr>
-<tr class="row-even"><td><p>PlyDamage <code class="docutils literal notranslate"><span class="pre">failure</span> <span class="pre">=</span> <span class="pre">'fibre+matrix'</span></code>, compiled</p></td>
+<tr class="row-odd"><td><p>PlyDamage <code class="docutils literal notranslate"><span class="pre">failure</span> <span class="pre">=</span> <span class="pre">'fibre+matrix'</span></code>, compiled</p></td>
 <td><p>single elements mt (Hashin), mc (Puck mode C), notched laminate
 (<code class="docutils literal notranslate"><span class="pre">check_plydamage.py</span></code> <code class="docutils literal notranslate"><span class="pre">*_fm</span></code>): deleted at full matrix damage</p></td>
 <td><p>3.5e-14, 1.6e-14, 7e-12 CUDA (deleted 1/1, 1/1, 8/8)</p></td>
 </tr>
-<tr class="row-odd"><td><p>composite crash tube with PlyDamage plies (deck strengths, Hashin),
+<tr class="row-even"><td><p>composite crash tube with PlyDamage plies (deck strengths, Hashin),
 time-step collapse (<code class="docutils literal notranslate"><span class="pre">verif/crash/plydt</span></code>)</p></td>
 <td><p>default: a row of shells with 6 of 8 plies failed in fibre
 compression and the 90 plies at <span class="math notranslate nohighlight">\(d_{mc} = 1\)</span> is flattened (L_c 1 %);
@@ -1501,7 +1544,46 @@ hexahedra)</p></td>
 </tr>
 <tr class="row-odd"><td></td>
 <td><p>cantilever</p></td>
-<td><p>1e-3 (Abaqus C3D8R, enhanced hourglass control)</p></td>
+<td><p>1e-3 (Abaqus C3D8R, <code class="docutils literal notranslate"><span class="pre">'physical'</span></code> against enhanced hourglass control, two
+elements through the depth)</p></td>
+</tr>
+<tr class="row-even"><td></td>
+<td><p>hourglass controls of Abaqus decks (<a class="reference internal" href="solids.html#c3d8r-hourglass"><span class="std std-ref">Hourglass control of C3D8R</span></a>): the elastic
+cantilever with one and two elements through the depth, tip over the whole
+history (<code class="docutils literal notranslate"><span class="pre">verif/crash/hex8r</span></code>)</p></td>
+<td><p>Abaqus C3D8R: <code class="docutils literal notranslate"><span class="pre">ENHANCED</span></code> 2e-4 and 2e-5 (<code class="docutils literal notranslate"><span class="pre">'physical'</span></code> 9e-2 with one
+element), <code class="docutils literal notranslate"><span class="pre">STIFFNESS</span></code> 2e-5, <code class="docutils literal notranslate"><span class="pre">RELAX</span> <span class="pre">STIFFNESS</span></code> 2e-3 with two elements
+(with one the end to 2e-3 and the way to it to 9e-2: the relaxation goes
+with the number of increments)</p></td>
+</tr>
+<tr class="row-odd"><td></td>
+<td><p>single elements with prescribed motion, elastic and in flow, and folding
+strips (<code class="docutils literal notranslate"><span class="pre">verif/crash/solid_element</span></code>)</p></td>
+<td><p>forces after large plastic strain 3e-4 to 1.4e-3 (Abaqus C3D8R); internal energy
+of folding strips, Johnson-Cook: four elements over the thickness 3e-3, two
+-2 to +1 %, one -12 to +3 % (<code class="docutils literal notranslate"><span class="pre">RELAX</span> <span class="pre">STIFFNESS</span></code> with the increments of
+Abaqus; with its own, longer ones +11 and +30 %). Two runs of Abaqus with
+nodes moved by 0.01 mm differ by up to 0.4, 5 and 8 %</p></td>
+</tr>
+<tr class="row-even"><td></td>
+<td><p>crushed thick-walled tube of bricks, 60 %, self-contact
+(<code class="docutils literal notranslate"><span class="pre">verif/crash/global_step/crush.py</span></code>)</p></td>
+<td><p>internal energy +0.35 % (Abaqus C3D8R; before the controls of Abaqus -9.2 %);
+half scale +2.1 % (-22 %); two runs of Abaqus with nodes moved
+by 0.01 mm differ by 0.4 %</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.c3d10m.html#crashproof.explicit.c3d10m.C3D10M" title="crashproof.explicit.c3d10m.C3D10M"><code class="xref py py-class docutils literal notranslate"><span class="pre">C3D10M</span></code></a></p></td>
+<td><p>single elements with prescribed motion, straight and curved, elastic and in flow</p></td>
+<td><p>stiffness 1e-3; forces in large plastic strain 1e-2 (Abaqus C3D10M)</p></td>
+</tr>
+<tr class="row-even"><td></td>
+<td><p>folding strips, one and two elements over the thickness, Johnson-Cook</p></td>
+<td><p>internal energy 1e-3 (Abaqus C3D10M; Tet10M +47 and +27 %); elastic, equal to 1e-3 up
+to half of the way, -22 % at the end</p></td>
+</tr>
+<tr class="row-odd"><td></td>
+<td><p>crushed thick-walled tube, self-contact (<code class="docutils literal notranslate"><span class="pre">verif/crash/global_step/crush.py</span></code>)</p></td>
+<td><p>internal energy 1.5e-3, half scale 2e-3 (Tet10M +11 and +27 %)</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="_autosummary/crashproof.explicit.tshell.html#crashproof.explicit.tshell.TShell8" title="crashproof.explicit.tshell.TShell8"><code class="xref py py-class docutils literal notranslate"><span class="pre">TShell8</span></code></a></p></td>
 <td><p>thin limit (<span class="math notranslate nohighlight">\(L/t\)</span> 10 to 1000), thick limit</p></td>
@@ -2273,11 +2355,22 @@ Guide, <code class="docutils literal notranslate"><span class="pre">/PART</span>
 (<code class="docutils literal notranslate"><span class="pre">tests/test_abaqus_mass_increment.py</span></code>)</p></td>
 <td><p>5000 increments of 3e-7 s in both programs; with the factor 0.5 the bound is not scaled (Abaqus takes 2.969e-7 s, half its stable increment)</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">*NONSTRUCTURAL</span> <span class="pre">MASS</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">DENSITY</span></code> of <code class="docutils literal notranslate"><span class="pre">*SHELL</span> <span class="pre">SECTION</span></code></p></td>
+<td><p>single elements (S4R, S4, S3R; three shapes), a falling element, three strips that vibrate (S4, S4R, S4R with two plies), elements with
+<code class="docutils literal notranslate"><span class="pre">*NONSTRUCTURAL</span> <span class="pre">MASS</span></code> on top and in rigid bodies; Abaqus/Explicit 2021 (<code class="docutils literal notranslate"><span class="pre">verif/crash/section_mass</span></code>, <code class="docutils literal notranslate"><span class="pre">tests/test_abaqus_section_mass.py</span></code>)</p></td>
+<td><p>Abaqus gives the element with <code class="docutils literal notranslate"><span class="pre">DENSITY</span></code> and the one with the density <span class="math notranslate nohighlight">\(\rho + q/t\)</span> equal node masses, rotary inertias, increments and contact histories, to all digits written;
+masses of the models equal to six digits; tip deflection within 1.4e-3 (S4), 7.1e-3 (S4R) and 4.8e-3 (plies) of its largest value</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">*NONSTRUCTURAL</span> <span class="pre">MASS</span></code></p></td>
 <td><p>six cantilevers (S4, S4R, S3R, C3D8R) with the three units, both distributions and two definitions on one set, from an initial velocity;
 Abaqus/Explicit 2021 (<code class="docutils literal notranslate"><span class="pre">tests/test_abaqus_mass_increment.py</span></code> checks the masses)</p></td>
 <td><p>total mass 1.97176e-5 t in both; tip deflection of the S4 within 1e-4 of its largest value, S3R 0.6 %, S4R 1.5 to 3.9 %, where the same
 strips without the mass differ by 3.2 to 4.2 %. The single layer of C3D8R in bending differs by as much with as without it, so it checks the mass only</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">DENSITY</span></code>, plies and <code class="docutils literal notranslate"><span class="pre">*NONSTRUCTURAL</span> <span class="pre">MASS</span></code> together</p></td>
+<td><p>40 single shells (S4R, S4, S3R; homogeneous, two metals, plies of a lamina), every form of the mass and two definitions on one set;
+Abaqus/Explicit 2021 (<code class="docutils literal notranslate"><span class="pre">verif/crash/section_mass/both.py</span></code>, <code class="docutils literal notranslate"><span class="pre">tests/test_abaqus_section_mass.py</span></code>)</p></td>
+<td><p>mass of each element within 4e-7, the digits written</p></td>
 </tr>
 <tr class="row-even"><td><p>chained ties</p></td>
 <td><p>secondary node tied to a segment whose nodes are tied themselves, both orders of the ties,
@@ -2396,6 +2489,18 @@ with 20 welds in three-point bending, against Abaqus/Explicit <code class="docut
 energy to failure 0.0 %; mesh A vs B within 1.3 % as in Abaqus. Hat: first failure at
 the same displacement, last +0.8 %, peak reaction +4.7 %, energy −3.1 % (Shell4 vs S4R
 in the plastic hat walls)</p></td>
+</tr>
+<tr class="row-even"><td><p>compiled rigid elements, gravity and largest increment (<a class="reference internal" href="_autosummary/crashproof.explicit.fused_rbe2.html#crashproof.explicit.fused_rbe2.FusedRBE2" title="crashproof.explicit.fused_rbe2.FusedRBE2"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedRBE2</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.fused_gravity.html#module-crashproof.explicit.fused_gravity" title="crashproof.explicit.fused_gravity"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.fused_gravity</span></code></a>)</p></td>
+<td><p>two RBE2 with a mass on each, under three gravities, one of a part of the elements: all and some components, a skew, held and driven independent
+nodes, damping, a tie, an RBE3 between them, start velocities with a largest increment that acts, against the torch classes (<code class="docutils literal notranslate"><span class="pre">tests/test_fused_rbe2_gravity.py</span></code>)</p></td>
+<td><p>60 increments: motion, reactions and energies within 1e-10 of the largest value; default and device-time mode and an increment recorded and
+repeated bit for bit on the CPU (with damping 1e-10 between the first two), 1 and 3 threads too; restart files between torch, compiled and both modes. Not run on CUDA</p></td>
+</tr>
+<tr class="row-odd"><td><p>compiled springs of nodes tied twice (<a class="reference internal" href="_autosummary/crashproof.explicit.fused_tie_penalty.html#crashproof.explicit.fused_tie_penalty.FusedTiePenalty" title="crashproof.explicit.fused_tie_penalty.FusedTiePenalty"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedTiePenalty</span></code></a>)</p></td>
+<td><p>300 random springs to segments and to surface averages with rows of different length, against the torch block; a small drop test with nine ties, a closed chain,
+general contact with friction and edges, weight and point masses (<code class="docutils literal notranslate"><span class="pre">verif/crash/fuselage_drop/small_drop.py</span></code>, <code class="docutils literal notranslate"><span class="pre">tests/test_fused_tie_penalty.py</span></code>)</p></td>
+<td><p>forces, moments, energies and time steps within 1e-13 of the largest value, 1 and 4 threads bit for bit; the drop test with springs in torch, recorded and
+repeated, and continued from a restart file of the other kind within 1e-10, default and device-time mode bit for bit on the CPU. Not run on CUDA</p></td>
 </tr>
 <tr class="row-even"><td><p>compiled couplings (<a class="reference internal" href="_autosummary/crashproof.explicit.fused_rbe3.html#crashproof.explicit.fused_rbe3.FusedRBE3" title="crashproof.explicit.fused_rbe3.FusedRBE3"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedRBE3</span></code></a>)</p></td>
 <td><p>two couplings that share nodes, with skewed weights, reference nodes with and without mass and rotary inertia, free rotations, prescribed
@@ -2883,7 +2988,8 @@ all on its reference node, general contact
 (<code class="docutils literal notranslate"><span class="pre">verif/crash/abaqus_followup</span></code>)</p></td>
 <td><p>plate displacement and velocity, top-centre displacement of each
 column; ALLIE, ALLKE; ALLPD (end 13185 and 13350 mJ)</p></td>
-<td><p>C3D4 / Tet4 2.3e-2, 2.6e-2, 3.7e-2; C3D10M / Tet10M 2.5e-2,
+<td><p>C3D4 / Tet4 2.3e-2, 2.6e-2, 3.7e-2; C3D10M / Tet10M (now
+<a class="reference internal" href="_autosummary/crashproof.explicit.c3d10m.html#crashproof.explicit.c3d10m.C3D10M" title="crashproof.explicit.c3d10m.C3D10M"><code class="xref py py-class docutils literal notranslate"><span class="pre">C3D10M</span></code></a>, 3.0e-2) 2.5e-2,
 1.5e-2, 1.9e-2; C3D6 / Penta6 2.5e-2, 2.4e-2, 4.2e-2 (peak plate
 displacement 1.8, 1.1, 2.1 %; rebound velocity +4.0, -4.7, +5.3 %);
 1.6e-2, 1.1e-2; 1.4e-2</p></td>
@@ -3294,10 +3400,191 @@ edges hardly matter there. With the default no pair of edges meets and the run e
 strain energy at the end changes by +0.03 % (Abaqus +0.1 %) and the energy balance stays within 3e-5 of the strain energy in all three runs. The
 strain energy itself is 2.6 % above that of Abaqus at the end. It was 12 % below, and 20 % below before any contact, as long as the S4 shells of the reader had no
 drill penalty (<a class="reference internal" href="shells.html#shell4fi-drill"><span class="std std-ref">numbers</span></a>). With elements of 6 and 10 mm no edges meet at all.</p>
-<p>A border that slides over a border at 45 degrees (<code class="docutils literal notranslate"><span class="pre">slide45</span></code>, scene S) ends at -0.89 / -0.31 mm, in Abaqus at -0.50 / -0.70. The nodes carry it, not
-the edges: ours touch while the borders are still 0.5 mm apart, half the thickness of the upper plate, those of Abaqus when the borders meet. Abaqus 2021
-moves the spheres of border nodes inwards (Interactions Guide, thickness reductions of the general contact). With the thickness of
-the border nodes set to zero our run ends at -0.52 / -0.68. This is a difference of the two contact laws and is not changed; zero thickness would be wrong for a plate that lies on another one.</p>
+<p>A border that slides over a border at 45 degrees (<code class="docutils literal notranslate"><span class="pre">slide45</span></code>, scene S) ends at -0.50 / -0.70 mm and -863 / -153 mm/s, in Abaqus at -0.50 / -0.70 mm and -862 / -153 mm/s. With the contact points at the border nodes
+(<code class="docutils literal notranslate"><span class="pre">border='node'</span></code> in both contacts) it is -0.89 / -0.31 mm: the nodes touch while the borders are still half a thickness apart. The same on a fold (scene F): -0.55 / -0.11 mm in both programs, -0.40 / -0.39 mm with <code class="docutils literal notranslate"><span class="pre">'node'</span></code>.</p>
+</section>
+<section id="the-place-of-the-touch-within-the-increment">
+<span id="phase-abaqus"></span><h2>The place of the touch within the increment<a class="headerlink" href="#the-place-of-the-touch-within-the-increment" title="Link to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">verif/crash/contact_border/phase.py</span></code>: speed of the falling part after the contact, mm/s, mean and standard deviation over starts that differ by parts of the way of one increment, Abaqus/Explicit 2021. “Former” began every pair with the
+stiffness of a pair alone, and had one stiffness for all bulk viscosities.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 20.0%" />
+<col style="width: 20.0%" />
+<col style="width: 20.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Scene</p></th>
+<th class="head"><p>Abaqus</p></th>
+<th class="head"><p>crashproof</p></th>
+<th class="head"><p>former</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>equal plates, one on the other, 16 starts</p></td>
+<td><p>-25, 64</p></td>
+<td><p>-21, 50</p></td>
+<td><p>-76, 99</p></td>
+</tr>
+<tr class="row-odd"><td><p>plates that overlap by half, 16 starts</p></td>
+<td><p>-715, 25</p></td>
+<td><p>-713, 32</p></td>
+<td><p>-793, 58</p></td>
+</tr>
+<tr class="row-even"><td><p>upright sheet, border made by a deletion, 4 heights</p></td>
+<td><p>1819, 53</p></td>
+<td><p>1876, 12</p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p>the same, leaning by 45 degrees</p></td>
+<td><p>-1352, 51</p></td>
+<td><p>-1359, 48</p></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The mean is the measure: one single start says little. Pairs of single borders (deck <code class="docutils literal notranslate"><span class="pre">edges</span></code> of <code class="docutils literal notranslate"><span class="pre">borders.py</span></code>) agree within 4 mm/s of 5000, or 26 where two strips cross, if both programs take the same increment. The increment of crashproof is
+4 % shorter than that of Abaqus in this deck, its pairs are stiffer for it, and the speeds are up to 79 mm/s too high; the former, too high stiffness had covered a part of this. Borders that lie exactly over each other and are parallel have up to
+1.5 times the stiffness of Abaqus (80 mm/s in <code class="docutils literal notranslate"><span class="pre">L90</span></code>). This is open.</p>
+<p>In the last two the deleted row is soft. With the stiff one of <code class="docutils literal notranslate"><span class="pre">borders.py</span></code> (<code class="docutils literal notranslate"><span class="pre">CUT</span></code>, <code class="docutils literal notranslate"><span class="pre">CUTLEAN</span></code>) the sheet gets an impulse while the row tears, in three to ten increments and before any contact, and turns. That impulse depends on the increment, in
+Abaqus too: with a fifth of the increment the speeds of <code class="docutils literal notranslate"><span class="pre">CUT</span></code> and <code class="docutils literal notranslate"><span class="pre">CUTLEAN</span></code> go from -835 to -277 and from 3119 to 4375 mm/s there, in crashproof to -1261 and 2753: the two programs do not agree on it. These two scenes say nothing about the border.</p>
+</section>
+<section id="borders-of-shells-against-abaqus">
+<span id="borders-abaqus"></span><h2>Borders of shells against Abaqus<a class="headerlink" href="#borders-of-shells-against-abaqus" title="Link to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">verif/crash/contact_border/borders.py</span></code>, sheets of 1 mm, 5 m/s, Abaqus/Explicit 2021. Two plates that meet with their borders alone, without damping: height at the first force (of the mid-surfaces, mm), and speed of the falling plate
+after the contact (mm/s); “former” has the points of the nodes inside the shell and the borders at the nodes.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 20.0%" />
+<col style="width: 20.0%" />
+<col style="width: 20.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Scene</p></th>
+<th class="head"><p>Abaqus</p></th>
+<th class="head"><p>crashproof</p></th>
+<th class="head"><p>former</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>both upright, crosswise</p></td>
+<td><p>0.002 / -93</p></td>
+<td><p>0.000 / -74</p></td>
+<td><p>0.000 / -95</p></td>
+</tr>
+<tr class="row-odd"><td><p>one leans by 45 degrees</p></td>
+<td><p>0.149 / -559</p></td>
+<td><p>0.143 / -544</p></td>
+<td><p>0.353 / -667</p></td>
+</tr>
+<tr class="row-even"><td><p>both lean by 45 degrees</p></td>
+<td><p>no contact</p></td>
+<td><p>no contact</p></td>
+<td><p>0.707 / -1156</p></td>
+</tr>
+<tr class="row-odd"><td><p>both lean by 80 degrees</p></td>
+<td><p>0.830 / -1609</p></td>
+<td><p>0.825 / -1616</p></td>
+<td><p>0.984 / -1882</p></td>
+</tr>
+<tr class="row-even"><td><p>corner 0.4 mm over a border</p></td>
+<td><p>no contact</p></td>
+<td><p>no contact</p></td>
+<td><p>1.000 / -3077</p></td>
+</tr>
+<tr class="row-odd"><td><p>corner 0.6 mm over a border</p></td>
+<td><p>0.795 / -3481</p></td>
+<td><p>0.793 / -3490</p></td>
+<td><p>1.000 / -3020</p></td>
+</tr>
+<tr class="row-even"><td><p>corner 1.3 mm over a border</p></td>
+<td><p>1.002 / -2875</p></td>
+<td><p>1.000 / -2875</p></td>
+<td><p>1.000 / -2845</p></td>
+</tr>
+<tr class="row-odd"><td><p>corner 0.3 mm over a corner</p></td>
+<td><p>no contact</p></td>
+<td><p>no contact</p></td>
+<td><p>1.000 / -3577</p></td>
+</tr>
+<tr class="row-even"><td><p>flat strips, crosswise</p></td>
+<td><p>1.002 / -135</p></td>
+<td><p>1.000 / 6</p></td>
+<td><p>1.000 / 10</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Borders on a plate of 5 mm elements (damping 0.03, friction 0.2): mean displacement of the sheet after 0.6 ms, mm (sliding off: 1.2 ms, no damping, friction 0.1; small elements: 0.3 ms), and lowest height of its border over the mid-surface of the plate:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 40.0%" />
+<col style="width: 30.0%" />
+<col style="width: 30.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Scene</p></th>
+<th class="head"><p>Abaqus</p></th>
+<th class="head"><p>crashproof</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>lands with its whole border</p></td>
+<td><p>0.456, lowest 0.487</p></td>
+<td><p>0.460, lowest 0.487</p></td>
+</tr>
+<tr class="row-odd"><td><p>lands with one corner</p></td>
+<td><p>0.879, lowest 0.262</p></td>
+<td><p>0.866, lowest 0.262</p></td>
+</tr>
+<tr class="row-even"><td><p>lands leaning by 45 degrees</p></td>
+<td><p>-0.830, lowest 0.639</p></td>
+<td><p>-0.826, lowest 0.638</p></td>
+</tr>
+<tr class="row-odd"><td><p>slides upright, 20 m/s along the plate</p></td>
+<td><p>0.354, lowest 0.494</p></td>
+<td><p>0.300, lowest 0.494</p></td>
+</tr>
+<tr class="row-even"><td><p>slides leaning by 45 degrees</p></td>
+<td><p>-0.452, lowest 0.643</p></td>
+<td><p>-0.448, lowest 0.643</p></td>
+</tr>
+<tr class="row-odd"><td><p>lands with a border made by a deletion</p></td>
+<td><p>-2.700, lowest 0.985</p></td>
+<td><p>-2.541, lowest 0.989</p></td>
+</tr>
+<tr class="row-even"><td><p>the same, leaning by 45 degrees</p></td>
+<td><p>-1.982, lowest 0.766</p></td>
+<td><p>-1.255, lowest 0.723</p></td>
+</tr>
+<tr class="row-odd"><td><p>slides off the border of the plate: flat, with parallel borders</p></td>
+<td><p>0.671</p></td>
+<td><p>0.678</p></td>
+</tr>
+<tr class="row-even"><td><p>flat, turned by 30 degrees</p></td>
+<td><p>0.648</p></td>
+<td><p>0.656</p></td>
+</tr>
+<tr class="row-odd"><td><p>on its own border, leaning</p></td>
+<td><p>-0.218</p></td>
+<td><p>-0.214</p></td>
+</tr>
+<tr class="row-even"><td><p>elements as large as the thickness</p></td>
+<td><p>0.692, lowest 0.497</p></td>
+<td><p>0.691, lowest 0.497</p></td>
+</tr>
+<tr class="row-odd"><td><p>triangles as large as the thickness</p></td>
+<td><p>0.662, lowest 0.498</p></td>
+<td><p>0.634, lowest 0.498</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>A border made by a deletion touches at a height of 1 mm, an old one at 0.5 mm: Abaqus does not move the points of its nodes, and neither does crashproof. The speed at the end differs more (leaning: 5592 against 3169 mm/s in Abaqus, upright -548 against -795). It is mostly the impulse that the sheet gets while its row tears, before it touches, and that depends on the increment; with a soft row
+the speeds after the contact agree (<a class="reference internal" href="#phase-abaqus"><span class="std std-ref">numbers</span></a>). The sheet that slides upright leaves slower than in Abaqus from eight starts as well (588 against 730 mm/s, 20 m/s along the plate); the cause is not known.</p>
 </section>
 <section id="rebound-from-an-intact-plate-against-abaqus">
 <h2>Rebound from an intact plate against Abaqus<a class="headerlink" href="#rebound-from-an-intact-plate-against-abaqus" title="Link to this heading">#</a></h2>
@@ -3324,40 +3611,41 @@ the usual values of both (0.03 and 0.06). “Former” is the formula that was f
 <tbody>
 <tr class="row-even"><td><p>all nodes held</p></td>
 <td><p>4950</p></td>
-<td><p>4996</p></td>
+<td><p>4976</p></td>
 <td><p>4954</p></td>
 <td><p>4477</p></td>
 <td><p>4480</p></td>
 </tr>
 <tr class="row-odd"><td><p>2 x 2 elements</p></td>
 <td><p>3461</p></td>
-<td><p>3708</p></td>
+<td><p>3699</p></td>
 <td><p>4132</p></td>
 <td><p>3024</p></td>
-<td><p>3223</p></td>
+<td><p>3234</p></td>
 </tr>
 <tr class="row-even"><td><p>2 x 2 elements, stretched by 1 %</p></td>
 <td><p>3481</p></td>
-<td><p>3717</p></td>
+<td><p>3715</p></td>
 <td><p>4141</p></td>
 <td><p>3044</p></td>
-<td><p>3245</p></td>
+<td><p>3247</p></td>
 </tr>
 <tr class="row-odd"><td><p>4 x 4 elements</p></td>
 <td><p>1422</p></td>
-<td><p>1578</p></td>
+<td><p>1615</p></td>
 <td><p>2935</p></td>
 <td><p>1861</p></td>
-<td><p>1965</p></td>
+<td><p>2049</p></td>
 </tr>
 </tbody>
 </table>
 </div>
 <p>The free vibrations of target and plate agree within 0.1 %. The stiffness of the pairs does too: at equal penetrations in the scene with 2 x 2 elements the sum of the forces differs from Abaqus by 0.1 % and that of a single node by 2.5 % at most
-(<code class="docutils literal notranslate"><span class="pre">verif/crash/contact_force/pairs.py</span></code> has the general case). It explains most of the former difference but not all: the targets of 2 x 2 elements still give the plate 7 % more speed than in Abaqus, over eight moments of the first touch as well (3727 against
+(<code class="docutils literal notranslate"><span class="pre">verif/crash/contact_force/pairs.py</span></code> has the general case). It explains most of the former difference but not all: the targets of 2 x 2 elements still give the plate 7 % more speed than in Abaqus, over eight moments of the first touch as well (3708 against
 3456). An increment 10 or 20 % longer in the law changes nothing there, nor does another rule for the energy of a pair whose stiffness changes. The cause is not known. On the fine target the moment of the touch matters more than the
-difference: over eight moments Abaqus gives 1359 to 1779 mm/s, crashproof 1434 to 1795, the means are 1556 and 1580.</p>
-<p>When many nodes touch at once their stiffness is shared one increment late. The pairs get most of that energy back: seven pairs of overlapping plates (<code class="docutils literal notranslate"><span class="pre">overlap.py</span></code>) keep 96 % of the energy of the fall, 90 % before; Abaqus loses nothing there.</p>
+difference: over eight moments Abaqus gives 1359 to 1779 mm/s, crashproof 1409 to 1787, the means are 1556 and 1577.</p>
+<p>When many nodes touch at once, models made by hand share their stiffness one increment late. Abaqus decks share it from the first touch (<a class="reference internal" href="#phase-abaqus"><span class="std std-ref">numbers</span></a>): seven pairs of overlapping plates (<code class="docutils literal notranslate"><span class="pre">overlap.py</span></code>) keep 98.6 % of the energy of the
+fall, 97.1 % before; Abaqus loses nothing there.</p>
 </section>
 <section id="stacked-plates-against-abaqus">
 <h2>Stacked plates against Abaqus<a class="headerlink" href="#stacked-plates-against-abaqus" title="Link to this heading">#</a></h2>
@@ -3383,39 +3671,41 @@ friction, 0.3 ms. Abaqus/Explicit 2021 in double precision beside the reader of 
 <tbody>
 <tr class="row-even"><td><p>2, in line</p></td>
 <td><p>0.673</p></td>
-<td><p>0.671</p></td>
+<td><p>0.755</p></td>
 <td><p>0</p></td>
-<td><p>-0.076</p></td>
+<td><p>-0.079</p></td>
 </tr>
 <tr class="row-odd"><td><p>3, in line</p></td>
 <td><p>0.955</p></td>
-<td><p>0.766</p></td>
+<td><p>0.749</p></td>
 <td><p>-0.256</p></td>
-<td><p>-0.027</p></td>
+<td><p>-0.020</p></td>
 </tr>
 <tr class="row-even"><td><p>4, in line</p></td>
 <td><p>0.958</p></td>
-<td><p>0.794</p></td>
+<td><p>0.769</p></td>
 <td><p>-0.169</p></td>
-<td><p>-0.067</p></td>
+<td><p>-0.074</p></td>
 </tr>
 <tr class="row-odd"><td><p>3, each moved by 1.3 and 0.7 mm</p></td>
 <td><p>0.867</p></td>
-<td><p>0.752</p></td>
+<td><p>0.763</p></td>
 <td><p>0.000</p></td>
-<td><p>-0.022</p></td>
+<td><p>-0.006</p></td>
 </tr>
 <tr class="row-even"><td><p>4, each moved by 1.3 and 0.7 mm</p></td>
 <td><p>0.844</p></td>
 <td><p>0.740</p></td>
 <td><p>-0.012</p></td>
-<td><p>-0.054</p></td>
+<td><p>-0.044</p></td>
 </tr>
 </tbody>
 </table>
 </div>
 <p>The total energy at the end is within 1.5 % of the start in all ten runs, and no stack gains kinetic energy in crashproof; in Abaqus three plates in line do, 8 %. In both programs the penalty forces give out some energy in
-contacts of so few increments, in crashproof less than the damping of the contact takes, so that <code class="docutils literal notranslate"><span class="pre">ALLCT</span></code> never falls below zero. Two plates agree within 0.3 %. With contact on both sides more energy stays in motion in Abaqus; for the plates in line
+contacts of so few increments, in crashproof less than the damping of the contact takes, so that <code class="docutils literal notranslate"><span class="pre">ALLCT</span></code> never falls below zero. One run of a stack says little: with the gap changed by parts of the way of one increment (8 starts)
+two plates keep 0.66 to 0.91 of the kinetic energy in Abaqus and 0.52 to 0.83 in crashproof, mean 0.755 and 0.658; three plates in line 0.869 and 0.764 (0.618 and 0.733 before pairs began with their shared stiffness). The remaining tenth is
+not explained. With contact on both sides more energy stays in motion in Abaqus; for the plates in line
 the energy that its contact gives out covers the difference, for the moved ones the reason is not known.</p>
 </section>
 <section id="contact-of-deleted-elements-against-abaqus">
@@ -3583,11 +3873,51 @@ viscosity and hourglass control, <span class="math notranslate nohighlight">\(\n
 </tr>
 <tr class="row-even"><td><p>Cube on a block, contact: largest error of the energy, element steps and assembled mesh</p></td>
 <td><p>twice that of element steps</p></td>
-<td><p>2.9e-2 and 3.1e-2, with 29 % fewer increments</p></td>
+<td><p>2.9e-2 and 3.4e-2, with 28 % fewer increments</p></td>
 </tr>
 <tr class="row-odd"><td><p>Two blocks joined by a stiff layer without mass, kinetic energy after 800 increments at 0.99 of the step</p></td>
 <td><p>1.5 of the first</p></td>
 <td><p>0.6</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Shells with their nodes off the mid-surface (<a class="reference internal" href="shells.html#shell-offset"><span class="std std-ref">Nodes that are not on the mid-surface</span></a>; <code class="docutils literal notranslate"><span class="pre">tests/test_shell_offset.py</span></code>, <code class="docutils literal notranslate"><span class="pre">verif/crash/shell_offset</span></code>), Abaqus/Explicit 2021 in double precision, the same decks:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 34.0%" />
+<col style="width: 66.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Case</p></th>
+<th class="head"><p>Largest difference from Abaqus</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>240 single elements on given motions (S4R, S4, S3R; offsets 0, 0.25, 0.5, -0.5; elastic and plastic, with and without viscosity)</p></td>
+<td><p>with an offset without viscosity: nodal forces within 1.2e-3 (S4R, S4) and 2.5e-3 (S3R), moments 1.3e-3; with viscosity and plastic flow the forces differ by up to 2 %. Without an offset they
+differ as much. Not in this: the moments of S3R in transverse shear, 17 % with and without an offset. The section forces and moments are about the surface of the nodes in both</p></td>
+</tr>
+<tr class="row-odd"><td><p>rotary inertia of free elements, side 12.5</p></td>
+<td><p>below 2e-5 for <span class="math notranslate nohighlight">\(h \le L/4\)</span>; 10 % too small for <span class="math notranslate nohighlight">\(h = 0.48 L\)</span> at the offset 0.5, 18 % at 0.25; half of Abaqus or less for <span class="math notranslate nohighlight">\(h = L\)</span>. Increment and mass the same</p></td>
+</tr>
+<tr class="row-even"><td><p>distance of the nodes at the first contact, 16 pairs</p></td>
+<td><p>by geometry of the moved surfaces, 0.5 to 1.5 thicknesses, in Abaqus within 0.005 (one output interval)</p></td>
+</tr>
+<tr class="row-odd"><td><p>strip 100 x 20 x 2 pulled at its top face, S4R</p></td>
+<td><p>force 0.4 % (peak), deflection of the middle 1.2 % and of the end 0.3 % (peak)</p></td>
+</tr>
+<tr class="row-even"><td><p>the same strip of plies 0, 45, 90, 0, elastic</p></td>
+<td><p>force 0.1 %, deflections 0.1 % (peak)</p></td>
+</tr>
+<tr class="row-odd"><td><p>clamped plate 200 x 200 x 3, 40 m/s on its middle, S4, plastic</p></td>
+<td><p>deflection 0.1 % (peak), 1.9 % rms; without an offset 0.1 and 0.9 %</p></td>
+</tr>
+<tr class="row-even"><td><p>angle 50 x 50 x 2, meshed on its outer faces, crushed by 32 mm in 4 ms, S4R (the folds did not touch: no contact force in the run)</p></td>
+<td><p>force 0.7 % (peak), 0.4 % rms, absorbed energy 0.7 %; without an offset 0.5, 0.4 and 0.7 %</p></td>
+</tr>
+<tr class="row-odd"><td><p>ring of 100 mm with its nodes on the outer face, 10 m/s on a rigid ground, S4R, contact</p></td>
+<td><p>displacement of the top 0.8 % (peak), mean rebound at 3 ms 3.2 %; without an offset 0.1 and 2.8 %</p></td>
 </tr>
 </tbody>
 </table>
@@ -3818,6 +4148,8 @@ the crash study, with the current code, is the next step.</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#design-checks">Design checks</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#domain-decomposition">Domain decomposition</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#contact-edge-to-edge-against-abaqus">Contact edge to edge against Abaqus</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#the-place-of-the-touch-within-the-increment">The place of the touch within the increment</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#borders-of-shells-against-abaqus">Borders of shells against Abaqus</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#rebound-from-an-intact-plate-against-abaqus">Rebound from an intact plate against Abaqus</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#stacked-plates-against-abaqus">Stacked plates against Abaqus</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#contact-of-deleted-elements-against-abaqus">Contact of deleted elements against Abaqus</a></li>

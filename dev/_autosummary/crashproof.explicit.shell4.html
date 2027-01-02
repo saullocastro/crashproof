@@ -886,11 +886,16 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.edge_contact.html">crashproof.explicit.edge_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_edge.html">crashproof.explicit.fused_edge</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.near_contact.html">crashproof.explicit.near_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.deletion.html">crashproof.explicit.deletion</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe2.html">crashproof.explicit.fused_rbe2</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe3.html">crashproof.explicit.fused_rbe3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_gravity.html">crashproof.explicit.fused_gravity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tie_penalty.html">crashproof.explicit.fused_tie_penalty</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_guard.html">crashproof.explicit.step_guard</a></li>
 </ul>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.initial_state.html">crashproof.explicit.initial_state</a></li>
@@ -905,6 +910,10 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.s4_kinematics.html">crashproof.explicit.s4_kinematics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.offset_surface.html">crashproof.explicit.offset_surface</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.s4r_hourglass.html">crashproof.explicit.s4r_hourglass</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.c3d8r_hourglass.html">crashproof.explicit.c3d8r_hourglass</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.c3d10m.html">crashproof.explicit.c3d10m</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
@@ -1158,7 +1167,7 @@ of Simpson integration of a homogeneous shell section)</p>
 
 <dl class="py class">
 <dt class="sig sig-object py" id="crashproof.explicit.shell4.Shell4">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.shell4.</span></span><span class="sig-name descname"><span class="pre">Shell4</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">conn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">material</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">N</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">5</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ishell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hm</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.01</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hf</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.01</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hr</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.01</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shear_factor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.8333333333333334</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ithick</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">frame</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'bisector'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rotation_correction</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'full'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hg_energy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'trapezoid'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wave_speed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">drilling</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">drill_geometry</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">thickness_rule</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'trapezoid'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hg_visc_energy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'end'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.shell4.Shell4" title="Link to this definition">#</a></dt>
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.shell4.</span></span><span class="sig-name descname"><span class="pre">Shell4</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">conn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">t</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">material</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">N</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">5</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ishell</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">1</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hm</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.01</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hf</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.01</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hr</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.01</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">shear_factor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.8333333333333334</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ithick</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">frame</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'bisector'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rotation_correction</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'full'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hg_energy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'trapezoid'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wave_speed</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">drilling</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">drill_geometry</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">thickness_rule</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'trapezoid'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hg_visc_energy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'end'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hourglass</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'radioss'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rotary</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'area'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">offset</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.shell4.Shell4" title="Link to this definition">#</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
 <p>Block of four-node shells with one-point in-plane integration</p>
 <dl class="field-list simple">
@@ -1229,6 +1238,16 @@ the increment (default) or the mean of its two ends, which is the work they do i
 discrete energy balance; see Notes. The motion is the same. Read at <a class="reference internal" href="#crashproof.explicit.shell4.Shell4.setup" title="crashproof.explicit.shell4.Shell4.setup"><code class="xref py py-meth docutils literal notranslate"><span class="pre">setup()</span></code></a>, so it
 can also be set as an attribute of the blocks made by a reader.</p>
 </dd>
+<dt><strong>hourglass</strong><span class="classifier">{‘radioss’, ‘abaqus’}</span></dt><dd><p>Hourglass control: that of <code class="docutils literal notranslate"><span class="pre">hm</span></code>, <code class="docutils literal notranslate"><span class="pre">hf</span></code> and <code class="docutils literal notranslate"><span class="pre">hr</span></code> (default), or the one of S4R in Abaqus/Explicit with its transverse shear
+(<a class="reference internal" href="crashproof.explicit.s4r_hourglass.html#module-crashproof.explicit.s4r_hourglass" title="crashproof.explicit.s4r_hourglass"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.s4r_hourglass</span></code></a>), which does not use these coefficients. The reader of Abaqus decks sets <code class="docutils literal notranslate"><span class="pre">'abaqus'</span></code> for S4R, with
+<code class="docutils literal notranslate"><span class="pre">ishell=4</span></code>, without which a warped element that rotates gathers hourglass energy; see Notes.</p>
+</dd>
+<dt><strong>rotary</strong><span class="classifier">{‘area’, ‘scaled’}</span></dt><dd><p>Rotary inertia of the nodes: that of OpenRadioss (default) or of S4R in Abaqus/Explicit; see Notes (masses).</p>
+</dd>
+<dt><strong>offset</strong><span class="classifier">float</span></dt><dd><p>Distance from the mid-surface to the surface of the nodes along the normal, as a fraction of the thickness, -0.5 to 0.5: 0.5 for nodes
+on the top face (<code class="docutils literal notranslate"><span class="pre">OFFSET</span></code> of Abaqus). Default 0. See <a class="reference internal" href="#crashproof.explicit.shell4.section_points" title="crashproof.explicit.shell4.section_points"><code class="xref py py-func docutils literal notranslate"><span class="pre">section_points()</span></code></a> and
+<code class="xref py py-func docutils literal notranslate"><span class="pre">offset_gyration2()</span></code>; contacts need <a class="reference internal" href="crashproof.explicit.offset_surface.html#crashproof.explicit.offset_surface.set_offset_surface" title="crashproof.explicit.offset_surface.set_offset_surface"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_offset_surface()</span></code></a>.</p>
+</dd>
 </dl>
 </dd>
 <dt class="field-even">Attributes<span class="colon">:</span></dt>
@@ -1247,6 +1266,8 @@ hourglass energy of each element.</p>
 <dt><strong>thk</strong><span class="classifier">(ne,) tensor</span></dt><dd><p>Current thickness.</p>
 </dd>
 <dt><strong>hgf</strong><span class="classifier">(ne, 3) tensor</span></dt><dd><p>Elastic part of the hourglass forces of the modes <code class="docutils literal notranslate"><span class="pre">x</span></code>, <code class="docutils literal notranslate"><span class="pre">y</span></code>, <code class="docutils literal notranslate"><span class="pre">z</span></code>.</p>
+</dd>
+<dt><strong>hga</strong><span class="classifier">(ne, 12) tensor or None</span></dt><dd><p>State of the control of S4R (<code class="docutils literal notranslate"><span class="pre">hourglass='abaqus'</span></code>), see <a class="reference internal" href="crashproof.explicit.s4r_hourglass.html#crashproof.explicit.s4r_hourglass.setup" title="crashproof.explicit.s4r_hourglass.setup"><code class="xref py py-func docutils literal notranslate"><span class="pre">crashproof.explicit.s4r_hourglass.setup()</span></code></a>.</p>
 </dd>
 <dt><strong>active</strong><span class="classifier">(ne,) bool tensor</span></dt><dd><p>Elements not eroded.</p>
 </dd>
@@ -1399,10 +1420,16 @@ of the two 1-point outer plies was 68 % of it, and 2 or 3 points per ply brought
 3 to 4 % of ALLIE. Use at least two points per layer for shells that bend
 (<code class="docutils literal notranslate"><span class="pre">Ply(...,</span> <span class="pre">npt=2)</span></code> with <code class="docutils literal notranslate"><span class="pre">rule='gauss'</span></code> gives the exact elastic bending stiffness of
 the ply).</p>
+<p><em>Control of S4R</em> (<code class="docutils literal notranslate"><span class="pre">hourglass='abaqus'</span></code>). Stiffnesses against the hourglass patterns in the plane and of the rotations, of which 90 % relax within some
+hundred increments and which fall to a tenth while the material flows, and an elastic transverse shear that varies over the element. Laws, and what
+of them is documented and what observed: <a class="reference internal" href="crashproof.explicit.s4r_hourglass.html#crashproof.explicit.s4r_hourglass.hourglass" title="crashproof.explicit.s4r_hourglass.hourglass"><code class="xref py py-func docutils literal notranslate"><span class="pre">hourglass()</span></code></a>, <a class="reference internal" href="crashproof.explicit.s4r_hourglass.html#crashproof.explicit.s4r_hourglass.flow_factor" title="crashproof.explicit.s4r_hourglass.flow_factor"><code class="xref py py-func docutils literal notranslate"><span class="pre">flow_factor()</span></code></a>.
+With <code class="docutils literal notranslate"><span class="pre">ishell=1</span></code> the hourglass rate of a warped element in rigid rotation is not zero (<span class="math notranslate nohighlight">\(\gamma \cdot z \ne 0\)</span>), with either control; the
+warping correction of <code class="docutils literal notranslate"><span class="pre">ishell=4</span></code> takes it out. In Abaqus such an element spins freely.</p>
 <p><strong>Masses</strong> (<a class="reference internal" href="#crashproof.explicit.shell4.Shell4.masses" title="crashproof.explicit.shell4.Shell4.masses"><code class="xref py py-meth docutils literal notranslate"><span class="pre">masses()</span></code></a>): lumped, <span class="math notranslate nohighlight">\(m_I = \rho t A_0 / 4\)</span> and the isotropic rotary
 inertia <span class="math notranslate nohighlight">\(I_I = m_I (A_0/9 + t^2/12)\)</span>, the “inertia stability” choice of the Radioss Theory
 Manual (Mechanical Properties: <span class="math notranslate nohighlight">\(f = 9\)</span> for the four-node shells other than QBAT), equal for
-the three axes.</p>
+the three axes. <code class="docutils literal notranslate"><span class="pre">rotary='scaled'</span></code> (S4R of Abaqus/Explicit): <span class="math notranslate nohighlight">\(I_I = m_I (A_0/12 + R\,t^2/12)\)</span>, <span class="math notranslate nohighlight">\(R = [16 + (\tfrac34 L^2/t^2)^4]^{1/4}\)</span>, <span class="math notranslate nohighlight">\(L\)</span> the area over the longer line between
+the middles of opposite sides (<code class="xref py py-func docutils literal notranslate"><span class="pre">scaled_gyration2()</span></code>; <span class="math notranslate nohighlight">\(R\)</span> is documented, <span class="math notranslate nohighlight">\(A_0/12\)</span> observed).</p>
 <p><strong>Time step</strong> (<a class="reference internal" href="#crashproof.explicit.shell4.Shell4.stable_dt" title="crashproof.explicit.shell4.Shell4.stable_dt"><code class="xref py py-meth docutils literal notranslate"><span class="pre">stable_dt()</span></code></a>): <span class="math notranslate nohighlight">\(\Delta t_e = L_c / c\)</span> with
 <span class="math notranslate nohighlight">\(L_c = \max(A / \max(d_{13}, d_{24}), \min(l_{12}, l_{23}, l_{34}, l_{41}, d_{13}, d_{24}))\)</span>
 (Radioss Theory Manual, Stability Time Step) and the wave speed <span class="math notranslate nohighlight">\(c\)</span> of the material
@@ -1536,7 +1563,7 @@ demonstrator with layer contact; <span class="math notranslate nohighlight">\(A\
 the element went from -0.5 to -60 mJ in 5 µs, and the run blew up (<code class="docutils literal notranslate"><span class="pre">verif/crash/ply_blowup</span></code>).
 The identification on Abaqus single elements (above) does not distinguish the two settings:
 it used undeformed elements.</p>
-<p>Limits: no offset, no membrane damping <code class="docutils literal notranslate"><span class="pre">dm</span></code>, small
+<p>Limits: no membrane damping <code class="docutils literal notranslate"><span class="pre">dm</span></code>, small
 strain options of OpenRadioss (<code class="docutils literal notranslate"><span class="pre">Ismstr</span> <span class="pre">=</span> <span class="pre">1,</span> <span class="pre">3</span></code>) not reproduced (<code class="docutils literal notranslate"><span class="pre">Ismstr</span> <span class="pre">=</span> <span class="pre">4</span></code>).</p>
 <p class="rubric">References</p>
 <ul class="simple">
@@ -1705,6 +1732,18 @@ energies of the block; see the Notes of <a class="reference internal" href="#cra
 </dd></dl>
 
 <dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.shell4.Shell4.gyration2">
+<span class="sig-name descname"><span class="pre">gyration2</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.shell4.Shell4.gyration2" title="Link to this definition">#</a></dt>
+<dd><p>Rotary inertia of a node over its mass, (ne,) tensor, length^2 (<code class="docutils literal notranslate"><span class="pre">rotary</span></code>; see the Notes, Masses)</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="crashproof.explicit.shell4.Shell4.hourglass">
+<span class="sig-name descname"><span class="pre">hourglass</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'radioss'</span></span><a class="headerlink" href="#crashproof.explicit.shell4.Shell4.hourglass" title="Link to this definition">#</a></dt>
+<dd><p>hourglass control and rotary inertia, see the parameters (class attributes for blocks without them: ShellQEPH)</p>
+</dd></dl>
+
+<dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.shell4.Shell4.local_frame">
 <span class="sig-name descname"><span class="pre">local_frame</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">xe</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.shell4.Shell4.local_frame" title="Link to this definition">#</a></dt>
 <dd><p>Element axes from the nodal positions</p>
@@ -1759,6 +1798,12 @@ Notes of <a class="reference internal" href="#crashproof.explicit.shell4.Shell4"
 </dl>
 </dd>
 </dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="crashproof.explicit.shell4.Shell4.offset">
+<span class="sig-name descname"><span class="pre">offset</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0.0</span></span><a class="headerlink" href="#crashproof.explicit.shell4.Shell4.offset" title="Link to this definition">#</a></dt>
+<dd><p>surface of the nodes above the mid-surface, fraction of the thickness (<a class="reference internal" href="#crashproof.explicit.shell4.section_points" title="crashproof.explicit.shell4.section_points"><code class="xref py py-func docutils literal notranslate"><span class="pre">section_points()</span></code></a>, <code class="xref py py-func docutils literal notranslate"><span class="pre">offset_gyration2()</span></code>)</p>
 </dd></dl>
 
 <dl class="py method">
@@ -2205,7 +2250,7 @@ default); see the Notes</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="crashproof.explicit.shell4.section_points">
-<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.shell4.</span></span><span class="sig-name descname"><span class="pre">section_points</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">material</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">N</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rule</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'trapezoid'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.shell4.section_points" title="Link to this definition">#</a></dt>
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.shell4.</span></span><span class="sig-name descname"><span class="pre">section_points</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">material</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">N</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rule</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'trapezoid'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">offset</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.shell4.section_points" title="Link to this definition">#</a></dt>
 <dd><p>Points through the thickness of a shell with <code class="docutils literal notranslate"><span class="pre">material</span></code></p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -2217,15 +2262,20 @@ has <code class="docutils literal notranslate"><span class="pre">zeta</span></co
 </dd>
 <dt><strong>rule</strong><span class="classifier">{‘trapezoid’, ‘simpson’}</span></dt><dd><p>Rule of <a class="reference internal" href="#crashproof.explicit.shell4.thickness_rule" title="crashproof.explicit.shell4.thickness_rule"><code class="xref py py-func docutils literal notranslate"><span class="pre">thickness_rule()</span></code></a> (not used for a layered section).</p>
 </dd>
+<dt><strong>offset</strong><span class="classifier">float</span></dt><dd><p>Distance from the mid-surface to the surface of the nodes along the normal, as a fraction of the thickness. Default 0.</p>
+</dd>
 </dl>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><dl class="simple">
-<dt><strong>zeta, wN, wM</strong><span class="classifier">(N,) ndarrays</span></dt><dd><p>Positions and weights, the meaning of <a class="reference internal" href="#crashproof.explicit.shell4.thickness_rule" title="crashproof.explicit.shell4.thickness_rule"><code class="xref py py-func docutils literal notranslate"><span class="pre">thickness_rule()</span></code></a>.</p>
+<dt><strong>zeta, wN, wM</strong><span class="classifier">(N,) ndarrays</span></dt><dd><p>Positions and weights, the meaning of <a class="reference internal" href="#crashproof.explicit.shell4.thickness_rule" title="crashproof.explicit.shell4.thickness_rule"><code class="xref py py-func docutils literal notranslate"><span class="pre">thickness_rule()</span></code></a>; with an offset measured from the surface of the nodes.</p>
 </dd>
 </dl>
 </dd>
 </dl>
+<p class="rubric">Notes</p>
+<p>With the offset <span class="math notranslate nohighlight">\(o\)</span> the point at <span class="math notranslate nohighlight">\(\zeta\)</span> from the mid-surface is at <span class="math notranslate nohighlight">\(\zeta - o\)</span> from the nodes: <span class="math notranslate nohighlight">\(w^N\)</span> stays, and the moment about the
+surface of the nodes <span class="math notranslate nohighlight">\(\int \sigma (\zeta - o)\, d\zeta\)</span> gives <span class="math notranslate nohighlight">\(w^M - o\,w^N\)</span>, for every rule.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -2429,8 +2479,11 @@ inner points more (<code class="docutils literal notranslate"><span class="pre">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4.Shell4.dt_delete_threshold"><code class="docutils literal notranslate"><span class="pre">Shell4.dt_delete_threshold()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4.Shell4.forces"><code class="docutils literal notranslate"><span class="pre">Shell4.forces()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4.Shell4.geometry"><code class="docutils literal notranslate"><span class="pre">Shell4.geometry()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4.Shell4.gyration2"><code class="docutils literal notranslate"><span class="pre">Shell4.gyration2()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4.Shell4.hourglass"><code class="docutils literal notranslate"><span class="pre">Shell4.hourglass</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4.Shell4.local_frame"><code class="docutils literal notranslate"><span class="pre">Shell4.local_frame()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4.Shell4.masses"><code class="docutils literal notranslate"><span class="pre">Shell4.masses()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4.Shell4.offset"><code class="docutils literal notranslate"><span class="pre">Shell4.offset</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4.Shell4.setup"><code class="docutils literal notranslate"><span class="pre">Shell4.setup()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4.Shell4.stable_dt"><code class="docutils literal notranslate"><span class="pre">Shell4.stable_dt()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.shell4.Shell4.stable_dt_current"><code class="docutils literal notranslate"><span class="pre">Shell4.stable_dt_current()</span></code></a></li>

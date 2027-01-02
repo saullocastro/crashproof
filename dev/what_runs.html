@@ -881,7 +881,9 @@ disagree, or when a new class has no model.</p>
 <li><p><em>Compiled</em>: the part has a compiled version (<a class="reference internal" href="compiled_blocks.html"><span class="doc">What runs compiled</span></a>). “torch”
 means that it runs in torch, also beside compiled parts;</p></li>
 <li><p><em>Device time</em>: one process with <code class="docutils literal notranslate"><span class="pre">device_time=True</span></code>. CUDA graphs
-(<code class="docutils literal notranslate"><span class="pre">cuda_graph=True</span></code>) need the same;</p></li>
+(<code class="docutils literal notranslate"><span class="pre">cuda_graph=True</span></code>) need the same; an increment recorded once and repeated
+was looked at for stale values in every pair of features that runs here
+(<code class="docutils literal notranslate"><span class="pre">verif/crash/matrix/guard.py</span></code>, on the CPU);</p></li>
 <li><p><em>Batch, common increment</em> and <em>Batch, device time</em>: several designs in one
 <a class="reference internal" href="_autosummary/crashproof.explicit.batch_models.html#crashproof.explicit.batch_models.BatchSolver" title="crashproof.explicit.batch_models.BatchSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">BatchSolver</span></code></a> (<a class="reference internal" href="batching.html"><span class="doc">Batching</span></a>);</p></li>
 <li><p><em>Several processes</em>: <a class="reference internal" href="_autosummary/crashproof.explicit.distributed.html#crashproof.explicit.distributed.DistributedSolver" title="crashproof.explicit.distributed.DistributedSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">DistributedSolver</span></code></a>
@@ -1171,7 +1173,7 @@ design in which every pair of features occurs together
 <td><p>yes</p></td>
 <td><p>yes</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">hex-axes</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">hex-abaqus</span></code></p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
@@ -1179,7 +1181,7 @@ design in which every pair of features occurs together
 <td><p>yes</p></td>
 <td><p>yes</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tshell</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">hex-enhanced</span></code></p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
@@ -1187,7 +1189,7 @@ design in which every pair of features occurs together
 <td><p>yes</p></td>
 <td><p>yes</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tet4</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">c3d10m</span></code></p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
@@ -1195,7 +1197,7 @@ design in which every pair of features occurs together
 <td><p>yes</p></td>
 <td><p>yes</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tet4-nodal</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">hex-axes</span></code></p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
@@ -1203,7 +1205,7 @@ design in which every pair of features occurs together
 <td><p>yes</p></td>
 <td><p>yes</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tet10</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tshell</span></code></p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
@@ -1211,7 +1213,7 @@ design in which every pair of features occurs together
 <td><p>yes</p></td>
 <td><p>yes</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">penta6</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tet4</span></code></p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
@@ -1219,7 +1221,31 @@ design in which every pair of features occurs together
 <td><p>yes</p></td>
 <td><p>yes</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">cohesive8</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tet4-nodal</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tet10</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">penta6</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">cohesive8</span></code></p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
@@ -1517,12 +1543,12 @@ design in which every pair of features occurs together
 <td><p>yes</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tie-penalty</span></code></p></td>
-<td><p>torch (5)</p></td>
-<td><p>no (6)</p></td>
 <td><p>yes</p></td>
-<td><p>no (6)</p></td>
-<td><p>no (7)</p></td>
-<td><p>no (7)</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>no (5)</p></td>
+<td><p>no (5)</p></td>
 </tr>
 </tbody>
 </table>
@@ -1560,12 +1586,12 @@ design in which every pair of features occurs together
 <td><p>yes</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tied-rupture</span></code></p></td>
-<td><p>torch (8)</p></td>
-<td><p>no (9)</p></td>
+<td><p>torch (6)</p></td>
+<td><p>no (7)</p></td>
 <td><p>yes</p></td>
-<td><p>no (9)</p></td>
+<td><p>no (7)</p></td>
 <td><p>yes</p></td>
-<td><p>no (9)</p></td>
+<td><p>no (7)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rigid</span></code></p></td>
 <td><p>yes</p></td>
@@ -1584,12 +1610,12 @@ design in which every pair of features occurs together
 <td><p>yes</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rbe2</span></code></p></td>
-<td><p>torch (10)</p></td>
-<td><p>no (11)</p></td>
 <td><p>yes</p></td>
-<td><p>no (11)</p></td>
 <td><p>yes</p></td>
-<td><p>no (11)</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rbe3</span></code></p></td>
 <td><p>yes</p></td>
@@ -1608,12 +1634,12 @@ design in which every pair of features occurs together
 <td><p>yes</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tie-twice</span></code></p></td>
-<td><p>torch (5)</p></td>
-<td><p>no (6)</p></td>
 <td><p>yes</p></td>
-<td><p>no (6)</p></td>
-<td><p>no (12)</p></td>
-<td><p>no (12)</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>no (8)</p></td>
+<td><p>no (8)</p></td>
 </tr>
 </tbody>
 </table>
@@ -1651,12 +1677,12 @@ design in which every pair of features occurs together
 <td><p>yes</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">type11</span></code></p></td>
-<td><p>torch (13)</p></td>
-<td><p>no (14)</p></td>
+<td><p>torch (9)</p></td>
+<td><p>no (10)</p></td>
 <td><p>yes</p></td>
-<td><p>no (14)</p></td>
+<td><p>no (10)</p></td>
 <td><p>yes</p></td>
-<td><p>no (14)</p></td>
+<td><p>no (10)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">type24</span></code></p></td>
 <td><p>yes</p></td>
@@ -1684,27 +1710,27 @@ design in which every pair of features occurs together
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">edges</span></code></p></td>
 <td><p>yes</p></td>
-<td><p>no (15)</p></td>
 <td><p>yes</p></td>
-<td><p>no (15)</p></td>
 <td><p>yes</p></td>
-<td><p>no (15)</p></td>
+<td><p>no (11)</p></td>
+<td><p>yes</p></td>
+<td><p>no (12)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">increment</span></code></p></td>
 <td><p>yes</p></td>
-<td><p>no (16)</p></td>
 <td><p>yes</p></td>
-<td><p>no (16)</p></td>
 <td><p>yes</p></td>
-<td><p>no (16)</p></td>
+<td><p>no (13)</p></td>
+<td><p>yes</p></td>
+<td><p>no (14)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">increment-apart</span></code></p></td>
 <td><p>yes</p></td>
-<td><p>no (16)</p></td>
 <td><p>yes</p></td>
-<td><p>no (16)</p></td>
 <td><p>yes</p></td>
-<td><p>no (16)</p></td>
+<td><p>no (13)</p></td>
+<td><p>yes</p></td>
+<td><p>no (14)</p></td>
 </tr>
 </tbody>
 </table>
@@ -1774,12 +1800,12 @@ design in which every pair of features occurs together
 <td><p>yes</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gravity</span></code></p></td>
-<td><p>torch (17)</p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
-<td><p>no (18)</p></td>
-<td><p>no (18)</p></td>
+<td><p>yes</p></td>
+<td><p>no (15)</p></td>
+<td><p>no (15)</p></td>
 </tr>
 </tbody>
 </table>
@@ -1850,11 +1876,11 @@ design in which every pair of features occurs together
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mass-scaling-contact</span></code></p></td>
 <td><p>yes</p></td>
-<td><p>no (19)</p></td>
+<td><p>no (16)</p></td>
 <td><p>yes</p></td>
-<td><p>no (19)</p></td>
-<td><p>no (20)</p></td>
-<td><p>no (20)</p></td>
+<td><p>no (16)</p></td>
+<td><p>no (17)</p></td>
+<td><p>no (17)</p></td>
 </tr>
 </tbody>
 </table>
@@ -1910,16 +1936,16 @@ design in which every pair of features occurs together
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">pretension-solid</span></code></p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
-<td><p>no (21)</p></td>
-<td><p>no (21)</p></td>
+<td><p>no (18)</p></td>
+<td><p>no (18)</p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">pretension-line</span></code></p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
-<td><p>no (21)</p></td>
-<td><p>no (21)</p></td>
+<td><p>no (18)</p></td>
+<td><p>no (18)</p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
 </tr>
@@ -1987,8 +2013,8 @@ design in which every pair of features occurs together
 <td><p>yes</p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
-<td><p>no (22)</p></td>
-<td><p>no (22)</p></td>
+<td><p>no (19)</p></td>
+<td><p>no (19)</p></td>
 </tr>
 </tbody>
 </table>
@@ -2023,7 +2049,7 @@ design in which every pair of features occurs together
 <td><p>yes</p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
-<td><p>no (23)</p></td>
+<td><p>no (20)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">gate-load</span></code></p></td>
 <td><p>yes</p></td>
@@ -2031,7 +2057,7 @@ design in which every pair of features occurs together
 <td><p>yes</p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
-<td><p>no (24)</p></td>
+<td><p>no (21)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">stop</span></code></p></td>
 <td><p>yes</p></td>
@@ -2086,11 +2112,11 @@ design in which every pair of features occurs together
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ams</span></code></p></td>
 <td><p>yes</p></td>
-<td><p>no (25)</p></td>
-<td><p>no (26)</p></td>
-<td><p>no (26)</p></td>
+<td><p>no (22)</p></td>
+<td><p>no (23)</p></td>
+<td><p>no (23)</p></td>
 <td><p>yes</p></td>
-<td><p>no (25)</p></td>
+<td><p>no (22)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">element-bound</span></code></p></td>
 <td><p>yes</p></td>
@@ -2130,18 +2156,18 @@ design in which every pair of features occurs together
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">section</span></code></p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
-<td><p>no (27)</p></td>
-<td><p>no (27)</p></td>
-<td><p>no (28)</p></td>
-<td><p>no (28)</p></td>
+<td><p>no (24)</p></td>
+<td><p>no (24)</p></td>
+<td><p>no (25)</p></td>
+<td><p>no (25)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">strength</span></code></p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
-<td><p>no (29)</p></td>
-<td><p>no (29)</p></td>
+<td><p>no (26)</p></td>
+<td><p>no (26)</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">agent</span></code></p></td>
 <td><p>yes</p></td>
@@ -2170,19 +2196,16 @@ design in which every pair of features occurs together
 <li><p>block QuadraticBeam is not compiled: no compiled version of QuadraticBeam</p></li>
 <li><p>KJoint2: no compiled version of KJoint2</p></li>
 <li><p>block KJoint2 is not compiled: no compiled version of KJoint2</p></li>
-<li><p>TiePenalty: no compiled version of TiePenalty</p></li>
-<li><p>block TiePenalty is not compiled: no compiled version of TiePenalty</p></li>
 <li><p>block 3: TiePenalty, whose springs join nodes of several partitions and are not evaluated in every process</p></li>
 <li><p>TYPE2: tied interface TYPE2 with rupture (TieRupture) has no compiled version</p></li>
 <li><p>tied interface TYPE2 is not compiled: tied interface TYPE2 with rupture (TieRupture) has no compiled version</p></li>
-<li><p>RBE2: no compiled version</p></li>
-<li><p>rigid body RBE2 is not compiled</p></li>
 <li><p>block 4: TiePenalty, whose springs join nodes of several partitions and are not evaluated in every process</p></li>
 <li><p>contact TYPE11: Type11 has no compiled version</p></li>
 <li><p>contact Type11 is not compiled</p></li>
-<li><p>contact edge to edge (EdgeContact): its deletions and its search need numbers on the host</p></li>
-<li><p>contact whose stiffness follows the increment (istf = 8): it needs the increment on the host</p></li>
-<li><p>ElementGravity: no compiled version of ElementGravity</p></li>
+<li><p>contact edges (edge to edge) in a batch of designs</p></li>
+<li><p>contact edges (edge to edge) in a decomposed run</p></li>
+<li><p>contact TYPE25 (its stiffness follows the increment, istf = 8) in a batch of designs</p></li>
+<li><p>contact TYPE25 (its stiffness follows the increment, istf = 8) in a decomposed run</p></li>
 <li><p>block 2: ElementGravity, which weighs the elements of the whole model, but the masses of a process are those of its partition</p></li>
 <li><p>hook NodalContactMassScaling in model.walls has no evaluation on the device</p></li>
 <li><p>hooks in model.walls (NodalContactMassScaling): they may read or change nodes of other partitions</p></li>

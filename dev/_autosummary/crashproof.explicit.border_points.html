@@ -886,11 +886,16 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.edge_contact.html">crashproof.explicit.edge_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_edge.html">crashproof.explicit.fused_edge</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.near_contact.html">crashproof.explicit.near_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.deletion.html">crashproof.explicit.deletion</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe2.html">crashproof.explicit.fused_rbe2</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe3.html">crashproof.explicit.fused_rbe3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_gravity.html">crashproof.explicit.fused_gravity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tie_penalty.html">crashproof.explicit.fused_tie_penalty</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_guard.html">crashproof.explicit.step_guard</a></li>
 </ul>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.initial_state.html">crashproof.explicit.initial_state</a></li>
@@ -905,6 +910,10 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.s4_kinematics.html">crashproof.explicit.s4_kinematics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.offset_surface.html">crashproof.explicit.offset_surface</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.s4r_hourglass.html">crashproof.explicit.s4r_hourglass</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.c3d8r_hourglass.html">crashproof.explicit.c3d8r_hourglass</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.c3d10m.html">crashproof.explicit.c3d10m</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
@@ -1031,14 +1040,106 @@ facets, normal to their border edges and towards the inside. The ball moves by</
 <span class="math notranslate nohighlight">\(\sum_a N_a \boldsymbol x_a\)</span>, its velocity <span class="math notranslate nohighlight">\(\sum_a N_a \boldsymbol v_a\)</span> and the forces <span class="math notranslate nohighlight">\(N_a \boldsymbol F\)</span> at the nodes. The weights are those of the undeformed
 shell and stay constant. Then the power of the force at the centre is the power of the nodal forces, exactly, and
 force and moment are in balance. The mass and the stiffness of the pair are those of the node itself.</p>
-<p><strong>Nodes that stay.</strong> A node with more than two border edges (two parts of a sheet that meet in a point, the end of a line on which three
-shells meet) keeps its ball at the node. The shares of the far nodes are at most <a class="reference internal" href="#crashproof.explicit.border_points.CAP" title="crashproof.explicit.border_points.CAP"><code class="xref py py-data docutils literal notranslate"><span class="pre">CAP</span></code></a>.</p>
+<p><strong>Three borders at a node</strong> (the end of a line on which three shells meet): the ball moves by <span class="math notranslate nohighlight">\(h\)</span> along the mean of the three inward normals. Abaqus moves it in the same way but
+leaves the whole force at the node; here it has the weights of the point, so that power and moment stay exact. A node with four border edges or more (two parts of a sheet that meet in a
+point) keeps its ball at the node. The shares of the far nodes are at most <a class="reference internal" href="#crashproof.explicit.border_points.CAP" title="crashproof.explicit.border_points.CAP"><code class="xref py py-data docutils literal notranslate"><span class="pre">CAP</span></code></a>.</p>
+<p><strong>Facets and borders.</strong> A free border is a round bar of radius <span class="math notranslate nohighlight">\(h\)</span> that joins the contact points of its two nodes (<a class="reference internal" href="crashproof.explicit.edge_contact.html#crashproof.explicit.edge_contact.EdgeContact" title="crashproof.explicit.edge_contact.EdgeContact"><code class="xref py py-class docutils literal notranslate"><span class="pre">EdgeContact</span></code></a> with <code class="docutils literal notranslate"><span class="pre">border='inside'</span></code>, <a class="reference internal" href="#crashproof.explicit.border_points.BorderPoints" title="crashproof.explicit.border_points.BorderPoints"><code class="xref py py-class docutils literal notranslate"><span class="pre">BorderPoints</span></code></a>,
+<a class="reference internal" href="#crashproof.explicit.border_points.AtPoints" title="crashproof.explicit.border_points.AtPoints"><code class="xref py py-class docutils literal notranslate"><span class="pre">AtPoints</span></code></a>). A facet still takes nodes up to its true border. A node beyond the border touches the bar, not the border (<a class="reference internal" href="#crashproof.explicit.border_points.pull_back" title="crashproof.explicit.border_points.pull_back"><code class="xref py py-func docutils literal notranslate"><span class="pre">pull_back()</span></code></a>).</p>
 <p><strong>Deleted elements.</strong> The weights stay as they are, as new borders do not appear in this contact (<code class="docutils literal notranslate"><span class="pre">new_borders=False</span></code> of
 <a class="reference internal" href="crashproof.explicit.edge_contact.html#crashproof.explicit.edge_contact.EdgeContact" title="crashproof.explicit.edge_contact.EdgeContact"><code class="xref py py-class docutils literal notranslate"><span class="pre">EdgeContact</span></code></a>); a border node whose own facet is deleted goes back to its node.</p>
 <p>Documented (Abaqus 2021, Interactions Guide, “Contact controls for general contact in Abaqus/Explicit”): perimeter nodes are moved in the plane of the facet, by at most half of the
-size of the facet. Observed (<code class="docutils literal notranslate"><span class="pre">verif/crash/contact_border</span></code>): the distance, both formulas, the weights, the stiffness, and the nodes that stay.</p>
+size of the facet; edges, nodes and facets do not extend past the border; no new borders after a deletion; a node takes the smallest thickness of its elements. Observed (<code class="docutils literal notranslate"><span class="pre">verif/crash/contact_border</span></code>): the distance, both formulas, the weights, the
+stiffness, the bar of a border and its place, the node beside a facet, the nodes with three and four borders, and that the nodes of a border made by a deletion do not move.</p>
 </section>
 </section>
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.border_points.AtPoints">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.border_points.</span></span><span class="sig-name descname"><span class="pre">AtPoints</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">solver</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">points</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.border_points.AtPoints" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>A solver whose nodes stand at the contact points: <code class="docutils literal notranslate"><span class="pre">X0</span></code>, <code class="docutils literal notranslate"><span class="pre">u</span></code>, <code class="docutils literal notranslate"><span class="pre">v</span></code> of the nodes in use and an <code class="docutils literal notranslate"><span class="pre">fcont</span></code> of its own; all else is that of the solver</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.border_points.AtPoints.follow">
+<span class="sig-name descname"><span class="pre">follow</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">nodes</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.border_points.AtPoints.follow" title="Link to this definition">#</a></dt>
+<dd><p>Take the motion of the solver at the points of <code class="docutils literal notranslate"><span class="pre">nodes</span></code> (int64), and of those of earlier calls</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.border_points.AtPoints.follow_dev">
+<span class="sig-name descname"><span class="pre">follow_dev</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.border_points.AtPoints.follow_dev" title="Link to this definition">#</a></dt>
+<dd><p>As <a class="reference internal" href="#crashproof.explicit.border_points.AtPoints.follow" title="crashproof.explicit.border_points.AtPoints.follow"><code class="xref py py-meth docutils literal notranslate"><span class="pre">follow()</span></code></a>, for all nodes</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.border_points.AtPoints.give">
+<span class="sig-name descname"><span class="pre">give</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">nodes</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.border_points.AtPoints.give" title="Link to this definition">#</a></dt>
+<dd><p>Add the forces collected at the points of <code class="docutils literal notranslate"><span class="pre">nodes</span></code> to the contact forces of the solver</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.border_points.AtPoints.give_dev">
+<span class="sig-name descname"><span class="pre">give_dev</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">f</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.border_points.AtPoints.give_dev" title="Link to this definition">#</a></dt>
+<dd><p>Add the forces <code class="docutils literal notranslate"><span class="pre">f</span></code> (nn, 3) at the points to the contact forces of the solver, as <a class="reference internal" href="#crashproof.explicit.border_points.AtPoints.give" title="crashproof.explicit.border_points.AtPoints.give"><code class="xref py py-meth docutils literal notranslate"><span class="pre">give()</span></code></a>, in the same order at every node on all devices</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="crashproof.explicit.border_points.BEYOND">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.border_points.</span></span><span class="sig-name descname"><span class="pre">BEYOND</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1e-12</span></span><a class="headerlink" href="#crashproof.explicit.border_points.BEYOND" title="Link to this definition">#</a></dt>
+<dd><p>(distance beyond the border / half thickness)^2 above which a point has left the facet, as in csrc/fex_contact.h</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="crashproof.explicit.border_points.BorderPoints">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">crashproof.explicit.border_points.</span></span><span class="sig-name descname"><span class="pre">BorderPoints</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">X</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">segs</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">h</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nodes</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.border_points.BorderPoints" title="Link to this definition">#</a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>The moved contact points of a surface as a linear map of the nodes, for contacts that work on nodes (<a class="reference internal" href="crashproof.explicit.edge_contact.html#crashproof.explicit.edge_contact.EdgeContact" title="crashproof.explicit.edge_contact.EdgeContact"><code class="xref py py-class docutils literal notranslate"><span class="pre">EdgeContact</span></code></a>)</p>
+<p>A moved node <span class="math notranslate nohighlight">\(n\)</span> stands for its contact point <span class="math notranslate nohighlight">\(\boldsymbol p_n = \sum_a N_a \boldsymbol x_a\)</span>; all others stand for themselves. Forces on the points go
+back with the transposed map, so force, moment and power are those of the points.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>X</strong><span class="classifier">(nn, 3) tensor</span></dt><dd><p>Undeformed coordinates, length.</p>
+</dd>
+<dt><strong>segs</strong><span class="classifier">(ns, 4) int64 tensor</span></dt><dd><p>Facets; a triangle repeats its third node.</p>
+</dd>
+<dt><strong>h</strong><span class="classifier">(n,) tensor</span></dt><dd><p>Contact half thickness of each node, length.</p>
+</dd>
+<dt><strong>nodes</strong><span class="classifier">(n,) int64 tensor</span></dt><dd><p>Nodes of the surface, increasing.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Attributes<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>at</strong><span class="classifier">(k,) int64 tensor</span></dt><dd><p>The moved nodes.</p>
+</dd>
+<dt><strong>host, w</strong><span class="classifier">(k, 4) tensors</span></dt><dd><p>Nodes that carry the point, and their weights.</p>
+</dd>
+<dt><strong>facet</strong><span class="classifier">(k,) int64 tensor</span></dt><dd><p>The facet of the point, -1 after its deletion.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.border_points.BorderPoints.leave">
+<span class="sig-name descname"><span class="pre">leave</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">alive</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.border_points.BorderPoints.leave" title="Link to this definition">#</a></dt>
+<dd><p>Put the points of deleted facets back to their nodes, as <a class="reference internal" href="crashproof.explicit.contact.html#crashproof.explicit.contact.Type25" title="crashproof.explicit.contact.Type25"><code class="xref py py-class docutils literal notranslate"><span class="pre">Type25</span></code></a> does; <code class="docutils literal notranslate"><span class="pre">alive</span></code> (ns,) bool. Returns whether one moved</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.border_points.BorderPoints.spread">
+<span class="sig-name descname"><span class="pre">spread</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">f</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nodes</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.border_points.BorderPoints.spread" title="Link to this definition">#</a></dt>
+<dd><p>Nodes and forces that stand for the forces <code class="docutils literal notranslate"><span class="pre">f</span></code> (n, 3) on the points of <code class="docutils literal notranslate"><span class="pre">nodes</span></code>; a node may occur more than once</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="crashproof.explicit.border_points.BorderPoints.values">
+<span class="sig-name descname"><span class="pre">values</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nodes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.border_points.BorderPoints.values" title="Link to this definition">#</a></dt>
+<dd><p>Nodal vectors <code class="docutils literal notranslate"><span class="pre">x</span></code> (nn, 3) at the contact points: a copy of all, or the rows <code class="docutils literal notranslate"><span class="pre">nodes</span></code></p>
+</dd></dl>
+
+</dd></dl>
+
 <dl class="py data">
 <dt class="sig sig-object py" id="crashproof.explicit.border_points.CAP">
 <span class="sig-prename descclassname"><span class="pre">crashproof.explicit.border_points.</span></span><span class="sig-name descname"><span class="pre">CAP</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0.5</span></span><a class="headerlink" href="#crashproof.explicit.border_points.CAP" title="Link to this definition">#</a></dt>
@@ -1081,6 +1182,38 @@ size of the facet. Observed (<code class="docutils literal notranslate"><span cl
 <span class="go">([0.9025, 0.0475, 0.0025, 0.0475], [0, 1, 2, 3])</span>
 </pre></div>
 </div>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.border_points.pull_back">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.border_points.</span></span><span class="sig-name descname"><span class="pre">pull_back</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">xs</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">normal</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tri</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">free</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gm</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">xc</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.border_points.pull_back" title="Link to this definition">#</a></dt>
+<dd><p>Closest points of facets that end the half thickness <code class="docutils literal notranslate"><span class="pre">gm</span></code> inside their free borders</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>xs</strong><span class="classifier">(m, 4, 3) tensor</span></dt><dd><p>Corners of the facets, length.</p>
+</dd>
+<dt><strong>normal</strong><span class="classifier">(m, 3) tensor</span></dt><dd><p>Their unit normals.</p>
+</dd>
+<dt><strong>tri</strong><span class="classifier">(m,) bool tensor</span></dt><dd><p>Triangles, whose fourth corner is the third one.</p>
+</dd>
+<dt><strong>free</strong><span class="classifier">(m, 4) bool tensor</span></dt><dd><p>Whether the edge from corner <span class="math notranslate nohighlight">\(k\)</span> to the next one is a free border.</p>
+</dd>
+<dt><strong>gm</strong><span class="classifier">(m,) tensor</span></dt><dd><p>Contact half thickness of the facets, length; 0: nothing moves.</p>
+</dd>
+<dt><strong>xc</strong><span class="classifier">(m, 3) tensor</span></dt><dd><p>Closest points of the whole facets.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><dl class="simple">
+<dt><strong>xc</strong><span class="classifier">(m, 3) tensor</span></dt><dd><p>The points at the distance <code class="docutils literal notranslate"><span class="pre">gm</span></code> or more from the free borders. On a warped facet they need a projection on it.</p>
+</dd>
+<dt><strong>moved</strong><span class="classifier">(m,) bool tensor</span></dt><dd><p>Whether a point is another one.</p>
+</dd>
+</dl>
+</dd>
+</dl>
 </dd></dl>
 
 </section>
@@ -1136,8 +1269,23 @@ size of the facet. Observed (<code class="docutils literal notranslate"><span cl
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#notes">Notes</a></li>
 </ul>
 </li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.border_points.AtPoints"><code class="docutils literal notranslate"><span class="pre">AtPoints</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.border_points.AtPoints.follow"><code class="docutils literal notranslate"><span class="pre">AtPoints.follow()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.border_points.AtPoints.follow_dev"><code class="docutils literal notranslate"><span class="pre">AtPoints.follow_dev()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.border_points.AtPoints.give"><code class="docutils literal notranslate"><span class="pre">AtPoints.give()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.border_points.AtPoints.give_dev"><code class="docutils literal notranslate"><span class="pre">AtPoints.give_dev()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.border_points.BEYOND"><code class="docutils literal notranslate"><span class="pre">BEYOND</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.border_points.BorderPoints"><code class="docutils literal notranslate"><span class="pre">BorderPoints</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.border_points.BorderPoints.leave"><code class="docutils literal notranslate"><span class="pre">BorderPoints.leave()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.border_points.BorderPoints.spread"><code class="docutils literal notranslate"><span class="pre">BorderPoints.spread()</span></code></a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.border_points.BorderPoints.values"><code class="docutils literal notranslate"><span class="pre">BorderPoints.values()</span></code></a></li>
+</ul>
+</li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.border_points.CAP"><code class="docutils literal notranslate"><span class="pre">CAP</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.border_points.border_weights"><code class="docutils literal notranslate"><span class="pre">border_weights()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.border_points.pull_back"><code class="docutils literal notranslate"><span class="pre">pull_back()</span></code></a></li>
 </ul>
   </nav></div>
 

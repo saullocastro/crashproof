@@ -96,7 +96,7 @@ Elements
       - Solids; ``test_tetpenta``
     * - 10-node composite tetrahedron
       - ``/TETRA10``
-      - ``C3D10M`` (approximated)
+      - ``C3D10`` (approximated, on request)
       - :class:`~crashproof.explicit.tetpenta.Tet10M`
       - yes
       - yes
@@ -349,9 +349,9 @@ Constraints, walls and contact
       - not mapped
       - ``*COUPLING`` + ``*KINEMATIC``, ``*MPC``
       - :class:`~crashproof.explicit.rbe.RBE2`
-      - no
-      - yes, repeated
-      - Constraints; ``test_rbe``
+      - yes
+      - yes, repeated; compiled version not run on CUDA
+      - Constraints; ``test_rbe``, ``test_fused_rbe2_gravity``
     * - Interpolation element (RBE3)
       - not mapped
       - ``*COUPLING`` + ``*DISTRIBUTING``
@@ -592,6 +592,27 @@ Loads, mass scaling, state and output
       - yes (CUDA not run yet)
       - yes
       - 64 given motions, a folded column; ``test_s4_kinematics``
+    * - Hourglass control, transverse shear and rotary inertia of S4R
+      - --
+      - ``S4R``
+      - ``Shell4(..., hourglass='abaqus', rotary='scaled', ishell=4)``; :mod:`crashproof.explicit.s4r_hourglass`
+      - yes (CUDA not run yet)
+      - yes
+      - single elements, a plate, a tube; ``test_s4r_hourglass``
+    * - Hourglass control of C3D8R
+      - --
+      - ``C3D8R``, ``HOURGLASS=RELAX STIFFNESS``, ``STIFFNESS``, ``ENHANCED``
+      - ``Hex8R(..., hourglass='abaqus' | 'abaqus_stiffness' | 'enhanced')``; :mod:`crashproof.explicit.c3d8r_hourglass`
+      - yes (CUDA not run yet)
+      - yes
+      - single elements, folding strips, a crushed tube; ``test_abaqus_solid_elements``
+    * - Ten-node tetrahedron C3D10M
+      - --
+      - ``C3D10M``
+      - :class:`~crashproof.explicit.c3d10m.C3D10M`
+      - yes (CUDA not run yet)
+      - yes
+      - single elements, folding strips, a crushed tube; ``test_abaqus_solid_elements``
     * - Linear bulk viscosity of shells, membrane and bending
       - --
       - ``*BULK VISCOSITY``, ``*SECTION CONTROLS``; on by default
@@ -599,6 +620,13 @@ Loads, mass scaling, state and output
       - yes (CUDA not run yet)
       - yes
       - 412 single elements, a folded column; ``test_shell_viscosity``
+    * - Shells with their nodes off the mid-surface, with contact
+      - --
+      - ``OFFSET`` of ``*SHELL SECTION``
+      - ``offset`` of the shells, :func:`~crashproof.explicit.offset_surface.set_offset_surface`
+      - yes (CUDA not run yet)
+      - no (with contact)
+      - 240 single elements, two strips, a plate, a crushed angle, a landing ring; ``test_shell_offset``
     * - Linear bulk viscosity of beams and trusses, axial and bending
       - --
       - ``*BULK VISCOSITY``; on by default
@@ -611,7 +639,7 @@ Loads, mass scaling, state and output
       - --
       - :func:`~crashproof.explicit.step_bound.set_step_bound`
       - yes (CUDA not run yet)
-      - yes, with contacts refused
+      - yes
       - eigenvalues of single elements and small meshes; ``test_step_bound``
     * - Increment from the assembled mesh of the solids (:ref:`global-time-step`)
       - --

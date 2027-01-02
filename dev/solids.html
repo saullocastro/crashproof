@@ -919,6 +919,26 @@ initial step the crushed impact face of a Taylor bar became unstable.
 Elastic blocks keep the initial step, so their results do not change.
 <a class="reference internal" href="_autosummary/crashproof.explicit.foam.html#crashproof.explicit.foam.Hex8RAxes" title="crashproof.explicit.foam.Hex8RAxes"><code class="xref py py-class docutils literal notranslate"><span class="pre">Hex8RAxes</span></code></a> is the same block handing its
 element frames to an orthotropic material.</p>
+<section id="hourglass-control-of-c3d8r">
+<span id="c3d8r-hourglass"></span><h3>Hourglass control of C3D8R<a class="headerlink" href="#hourglass-control-of-c3d8r" title="Link to this heading">#</a></h3>
+<p>Blocks of C3D8R from Abaqus decks have the control of Abaqus/Explicit 2021 (<a class="reference internal" href="_autosummary/crashproof.explicit.c3d8r_hourglass.html#module-crashproof.explicit.c3d8r_hourglass" title="crashproof.explicit.c3d8r_hourglass"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.c3d8r_hourglass</span></code></a>). The Elements Guide of Abaqus (Section controls) names the controls and says that the default is a
+stiffness that relaxes, and that <code class="docutils literal notranslate"><span class="pre">ENHANCED</span></code> uses the coefficients of an assumed strain; the numbers and the behaviour in plastic flow are not documented. They were measured with single bricks whose nodes all
+move as prescribed. All of the following is observed:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">RELAX</span> <span class="pre">STIFFNESS</span></code> (default) and <code class="docutils literal notranslate"><span class="pre">STIFFNESS</span></code>: one stiffness for all twelve patterns, <span class="math notranslate nohighlight">\(G \sum_I |\boldsymbol b_I|^2 / (120 V)\)</span> on <span class="math notranslate nohighlight">\(\boldsymbol\gamma\cdot\Delta\boldsymbol u\)</span>. A tenth of the default stays, the rest relaxes with the number of
+the increments, <span class="math notranslate nohighlight">\(e^{-n/1000}\)</span>. The former control of crashproof was 3.5 times as stiff on a cube and did not relax.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ENHANCED</span></code>: the elastic stiffness of the assumed strain element in the natural axes of the element, as <code class="docutils literal notranslate"><span class="pre">'physical'</span></code>, but softer for the trilinear patterns.</p></li>
+<li><p>During plastic flow the increments of the stiffness are multiplied by a factor that follows the flow with a delay of some increments: down to 0.1 for the first two, to the hardening slope over Young’s modulus, at least 0.02, for <code class="docutils literal notranslate"><span class="pre">ENHANCED</span></code>.</p></li>
+<li><p>The work of each of the twelve forces never becomes negative: a force that would give back more than it took is reset. Without this rule coarse meshes gain energy and fail.
+It acts in elastic elements as well: a cantilever with one <code class="docutils literal notranslate"><span class="pre">ENHANCED</span></code> brick through its depth is 9 % stiffer than beam theory, in Abaqus and here.</p></li>
+</ul>
+<p><strong>Increments.</strong> <code class="docutils literal notranslate"><span class="pre">RELAX</span> <span class="pre">STIFFNESS</span></code> relaxes with the number of the increments, not with the time. Two runs of one deck with increments of different length differ: a folding strip with two bricks over the thickness
+took 11 % less energy with 2.4 times as many increments. This is a property of the control of Abaqus; <code class="docutils literal notranslate"><span class="pre">ENHANCED</span></code> and <code class="docutils literal notranslate"><span class="pre">STIFFNESS</span></code> do not have it.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.hex8r</span><span class="w"> </span><span class="kn">import</span> <span class="n">Hex8R</span>
+<span class="n">block</span> <span class="o">=</span> <span class="n">Hex8R</span><span class="p">(</span><span class="n">conn</span><span class="p">,</span> <span class="n">material</span><span class="p">,</span> <span class="n">hourglass</span><span class="o">=</span><span class="s1">'enhanced'</span><span class="p">)</span>        <span class="c1"># the default of a model made by hand is 'viscous'</span>
+</pre></div>
+</div>
+</section>
 </section>
 <section id="solid-shell">
 <h2>Solid-shell<a class="headerlink" href="#solid-shell" title="Link to this heading">#</a></h2>
@@ -1033,6 +1053,20 @@ keeps them as <code class="docutils literal notranslate"><span class="pre">Hex8R
 versions, see <a class="reference internal" href="compiled_blocks.html#explicit-compiled-solids"><span class="std std-ref">Compiled solid blocks</span></a>. Not yet available for them:
 selective mass scaling (<a class="reference internal" href="_autosummary/crashproof.explicit.ams.html#module-crashproof.explicit.ams" title="crashproof.explicit.ams"><code class="xref py py-mod docutils literal notranslate"><span class="pre">ams</span></code></a>) and the <code class="docutils literal notranslate"><span class="pre">/INIBRI</span></code>
 initial state.</p>
+<section id="the-element-c3d10m">
+<span id="c3d10m"></span><h3>The element C3D10M<a class="headerlink" href="#the-element-c3d10m" title="Link to this heading">#</a></h3>
+<p><a class="reference internal" href="_autosummary/crashproof.explicit.c3d10m.html#crashproof.explicit.c3d10m.C3D10M" title="crashproof.explicit.c3d10m.C3D10M"><code class="xref py py-class docutils literal notranslate"><span class="pre">C3D10M</span></code></a> is the modified ten-node tetrahedron of Abaqus/Explicit, whose formulation is not published. Unit displacements of single elements show what it is: four hexahedral quarters, each with a corner,
+three mid-edge nodes, the centres of three faces and an internal node, and with one point that has the mean gradient of the quarter. The centre of a face is <span class="math notranslate nohighlight">\(\tfrac25\)</span> of the sum of its mid-edge nodes minus
+<span class="math notranslate nohighlight">\(\tfrac1{15}\)</span> of the sum of its corners. The internal node is free and has 5/64 of the mass. Only the trilinear pattern of a quarter needs an hourglass stiffness, which is small.</p>
+<p>The reader adds the internal nodes after those of the deck. In a model made by hand:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">crashproof.explicit.c3d10m</span><span class="w"> </span><span class="kn">import</span> <span class="n">C3D10M</span><span class="p">,</span> <span class="n">add_internal_nodes</span>
+<span class="n">block</span> <span class="o">=</span> <span class="n">C3D10M</span><span class="p">(</span><span class="n">conn</span><span class="p">,</span> <span class="n">material</span><span class="p">)</span>                             <span class="c1"># conn: ten nodes per element</span>
+<span class="n">X</span><span class="p">,</span> <span class="n">parents</span> <span class="o">=</span> <span class="n">add_internal_nodes</span><span class="p">([</span><span class="n">block</span><span class="p">],</span> <span class="n">X</span><span class="p">)</span>                <span class="c1"># before the CrashModel is made</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">Tet10M</span></code> has the internal node too, but fixed to the mean of the mid-edge nodes, which makes it 27 to 54 % stiffer in folding strips with two and one elements over the thickness. <a class="reference internal" href="_autosummary/crashproof.explicit.global_step.html#crashproof.explicit.global_step.set_global_step" title="crashproof.explicit.global_step.set_global_step"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_global_step()</span></code></a> does not
+take C3D10M.</p>
+</section>
 </section>
 <section id="references">
 <h2>References<a class="headerlink" href="#references" title="Link to this heading">#</a></h2>
@@ -1066,7 +1100,7 @@ Numerical Methods in Engineering, 15(9), 1413-1418.
 <span id="closer-time-step"></span><h2>Closer bound of the time step<a class="headerlink" href="#closer-bound-of-the-time-step" title="Link to this heading">#</a></h2>
 <p>The increment of an explicit analysis must stay below <span class="math notranslate nohighlight">\(2/\omega_{max}\)</span> of the mesh, and the largest frequency of a mesh is at most that of its worst
 element taken alone. The standard steps bound the frequency of the element by a Cauchy-Schwarz sum, which is simple and too careful: by 1.2 for a tetrahedron of a
-regular mesh and by 2 for a ten-node tetrahedron. With <code class="docutils literal notranslate"><span class="pre">dt_bound</span> <span class="pre">=</span> <span class="pre">'element'</span></code> (<a class="reference internal" href="_autosummary/crashproof.explicit.step_bound.html#module-crashproof.explicit.step_bound" title="crashproof.explicit.step_bound"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.step_bound</span></code></a>, off by default) a block takes</p>
+regular mesh and by 2 for a ten-node tetrahedron. With <code class="docutils literal notranslate"><span class="pre">dt_bound</span> <span class="pre">=</span> <span class="pre">'element'</span></code> (<a class="reference internal" href="_autosummary/crashproof.explicit.step_bound.html#module-crashproof.explicit.step_bound" title="crashproof.explicit.step_bound"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.step_bound</span></code></a>; the default of <code class="docutils literal notranslate"><span class="pre">Tet10M</span></code> and <code class="docutils literal notranslate"><span class="pre">C3D10M</span></code>, off for the others) a block takes</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">Hex8R</span></code> and <code class="docutils literal notranslate"><span class="pre">Tet4</span></code>: the exact frequency of the element, the largest root of a cubic in the invariants of <span class="math notranslate nohighlight">\(\sum_I \boldsymbol b_I \boldsymbol b_I^T\)</span>;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">Tet10M</span></code> and <code class="docutils literal notranslate"><span class="pre">Penta6</span></code>: a bound from the matrices of the divergence and of the gradient at the points, 5 % above the exact one or less for good shapes;</p></li>
@@ -1080,6 +1114,10 @@ regular mesh and by 2 for a ten-node tetrahedron. With <code class="docutils lit
 <span class="n">solver</span> <span class="o">=</span> <span class="n">CrashSolver</span><span class="p">(</span><span class="n">model</span><span class="p">)</span>
 </pre></div>
 </div>
+<p><strong>Default of</strong> <code class="docutils literal notranslate"><span class="pre">Tet10M</span></code>. Its closer bound is a proved one and saves the most, so it is on (<code class="docutils literal notranslate"><span class="pre">dt_bound</span> <span class="pre">=</span> <span class="pre">'auto'</span></code>) wherever every stiffness of the model is in the bound or added to it, see
+<a class="reference internal" href="_autosummary/crashproof.explicit.step_bound.html#crashproof.explicit.step_bound.settle_bounds" title="crashproof.explicit.step_bound.settle_bounds"><code class="xref py py-func docutils literal notranslate"><span class="pre">settle_bounds()</span></code></a>. It is as stable but not as accurate in time: the error of the central differences grows with the square of the increment. A freely vibrating elastic bar had 0.13 % error in its displacements with the standard step and has
+0.43 % with this one; the crushed tube below does not change. dt_factor or the standard step bring the accuracy back where vibrations matter. The standard step stays with other materials, the nodal time step, selective mass scaling, cohesive elements, springs or fasteners in the model, and ties by penalty;
+<code class="docutils literal notranslate"><span class="pre">set_step_bound(model,</span> <span class="pre">'standard')</span></code> brings it back everywhere. A decomposed run in device time with contacts cannot add their stiffness and says so.</p>
 <p>The longer increment has its price in each increment; <a class="reference internal" href="performance.html#performance-cpu-abaqus"><span class="std std-ref">CPU against Abaqus/Explicit</span></a> has the times. It pays for <code class="docutils literal notranslate"><span class="pre">Tet10M</span></code> and laminates and hardly for <code class="docutils literal notranslate"><span class="pre">Hex8R</span></code>.</p>
 <p>Why the frequency of one element is enough, also with damping, and what the bound leaves to the safety factor of the solver, is shown at
 <a class="reference internal" href="_autosummary/crashproof.explicit.step_bound.html#crashproof.explicit.step_bound.step" title="crashproof.explicit.step_bound.step"><code class="xref py py-func docutils literal notranslate"><span class="pre">step()</span></code></a>; the bounds themselves at <a class="reference internal" href="_autosummary/crashproof.explicit.step_bound.html#crashproof.explicit.step_bound.one_point" title="crashproof.explicit.step_bound.one_point"><code class="xref py py-func docutils literal notranslate"><span class="pre">one_point()</span></code></a>,
@@ -1122,6 +1160,61 @@ with the matrix, which the compiled blocks apply without assembling it. Between 
 </ul>
 <p><strong>What is left to the safety factor</strong> (<code class="docutils literal notranslate"><span class="pre">dt_factor</span></code>, 0.9 by default; keep it): the estimate itself, which approaches the eigenvalue from below. A margin of 2 % covers the largest error of 940 random starts, 1.8 %. Also the stress
 part of the tangent stiffness and the springs of penalty ties, as for the element steps.</p>
+<p><strong>Large crushes with contact.</strong> <code class="docutils literal notranslate"><span class="pre">verif/crash/global_step/crush.py</span></code>, general contact with friction 0.2, compared with the element steps and with Abaqus/Explicit 2021 in double precision. The eigenvalue is
+that of <span class="math notranslate nohighlight">\(\boldsymbol M^{-1}\boldsymbol A\)</span> at the increment before the safety factor, iterated to convergence at 41 times of the run; up to 1 the elements are stable without the factor.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 14.0%" />
+<col style="width: 16.0%" />
+<col style="width: 14.0%" />
+<col style="width: 26.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Case</p></th>
+<th class="head"><p>Increments, element / mesh</p></th>
+<th class="head"><p>Internal energy, J, element / mesh / Abaqus</p></th>
+<th class="head"><p>Largest eigenvalue, element / mesh</p></th>
+<th class="head"><p>Displacements of all nodes, mm rms, mesh and Abaqus from the element steps</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Tube of 57,600 <code class="docutils literal notranslate"><span class="pre">C3D8R</span></code>, 100 mm long, pushed by 60 mm</p></td>
+<td><p>62,320 / 56,308</p></td>
+<td><p>17,322 / 17,322 / 19,069</p></td>
+<td><p>0.67 / 0.98</p></td>
+<td><p>0.007, 0.73 (largest 61)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Block that hits and slides on another, 150 m/s</p></td>
+<td><p>2188 / 1593</p></td>
+<td><p>1087 / 1087 / 1071</p></td>
+<td><p>0.43 / 0.98</p></td>
+<td><p>0.009, 0.10 (largest 14)</p></td>
+</tr>
+<tr class="row-even"><td><p>Block through a plate, 785 and 786 elements deleted</p></td>
+<td><p>2161 / 1670</p></td>
+<td><p>742.4 / 741.4 / 734.4</p></td>
+<td><p>0.38 / 0.98</p></td>
+<td><p>0.74, 1.2 (largest 80)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Tube of <code class="docutils literal notranslate"><span class="pre">C3D10M</span></code>, 60 mm long, pushed by 40 mm</p></td>
+<td><p>68,662 / 40,701</p></td>
+<td><p>13,365 / 13,364 / 12,021</p></td>
+<td><p>0.24 / 0.98</p></td>
+<td><p>0.002, 1.0 (largest 41)</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The energy balance closes as well as with element steps (3e-4 of the energy in the impacts, 1e-6 in the tubes). The forces of the tubes are the same to 0.1 kN of 300. The table was made before
+crashproof had the elements of Abaqus (bricks with the <code class="docutils literal notranslate"><span class="pre">'physical'</span></code> control and <code class="docutils literal notranslate"><span class="pre">Tet10M</span></code>), and the difference to Abaqus in it came from them. With the hourglass controls of C3D8R (<a class="reference internal" href="#c3d8r-hourglass"><span class="std std-ref">Hourglass control of C3D8R</span></a>) and with <a class="reference internal" href="#c3d10m"><span class="std std-ref">C3D10M</span></a> the same tubes take
+19,136 and 12,039 J with element steps, 0.35 and 0.15 % from Abaqus.</p>
+<p><code class="docutils literal notranslate"><span class="pre">attack.py</span></code> tries to break the option on 21 small models: factor 1, 100 to 500 m/s, thin layers, distorted cells, five times the bulk viscosity, turning bodies, a soft body, estimates only every 1000 increments. None became unstable; the largest eigenvalue was
+0.986. It found one fault, repaired since: bodies that nearly touch at the start met in an increment that did not know the contact, and gained up to 1 % of energy.</p>
+<p><strong>Why it is off by default.</strong> It is stable, but contact takes most of the gain. Once surfaces lie on each other the stiffness of the pairs, not that of the elements, sets the increment, and the tube of bricks saves only 10 % of its increments and no time.
+The plate takes 23 % fewer increments and 1.8 times as long (22 s for 12 s on 8 threads), the impact 27 % fewer and 9 s for 8 s: each increment costs more with the option.
+Use it where the solids set the increment and little is in contact, most of all with thin layers or a few small elements, where it took 0.35 to 0.6 of the increments. In blocks without contact it saved 20 to 36 % of the
+time on one thread; on 8 threads the result lay between 7 % more and 25 % less (<a class="reference internal" href="performance.html#performance-cpu-abaqus"><span class="std std-ref">CPU against Abaqus/Explicit</span></a>).</p>
 <p>The option is refused with the nodal time step, with mass scaling to an increment, in batches and in decomposed runs. The device-time mode of CUDA is off with it. Its sums depend in the last digit on the number of
 threads, so two runs agree to the bit only with the same number.</p>
 <p>Abaqus/Explicit does the same by default: it starts with element estimates and changes to a global estimate of the largest frequency, from the current dilatational wave speed, once that is accurate
@@ -1343,9 +1436,15 @@ the upper halves of the registers stayed in use, which slowed the code that foll
   </div>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#one-point-hexahedron">One-point hexahedron</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#one-point-hexahedron">One-point hexahedron</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#hourglass-control-of-c3d8r">Hourglass control of C3D8R</a></li>
+</ul>
+</li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#solid-shell">Solid-shell</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#tetrahedra-and-wedges">Tetrahedra and wedges</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#tetrahedra-and-wedges">Tetrahedra and wedges</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#the-element-c3d10m">The element C3D10M</a></li>
+</ul>
+</li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#references">References</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#closer-bound-of-the-time-step">Closer bound of the time step</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#increment-from-the-assembled-mesh">Increment from the assembled mesh</a></li>

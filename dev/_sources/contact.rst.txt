@@ -239,8 +239,8 @@ TYPE25 (``iedge``) and from TYPE11 in three points:
 Free borders take part by default. Folds take part from the angle ``angle`` between the normals of their two segments (``angle2``: secondary
 edges, which touch primary ones only). After an erosion the edges are taken again, so that new borders take part (``new_borders=False``: they do not, as in Abaqus/Explicit). Edges with a common node, edges
 of one mesh closer than twice their gap in the initial configuration and edges that a tie joins are left out. Two parallel borders are left to the nodes
-of the surface contact. The class runs in torch and compiled; the device-time mode refuses it (deletions and the search need numbers on the
-host), and in a decomposed run every process evaluates it whole.
+of the surface contact. The class runs in torch and compiled, and compiled also in the device-time mode of one process (:ref:`compiled blocks <compiled-general-contact>`);
+in a decomposed run every process evaluates it whole.
 
 In small models against Abaqus/Explicit 2021 (``verif/crash/edge_contact``) two open channels that fall crosswise on their free edges pass
 through each other without edges (mean displacement of the upper one 14.4 of 15 mm); with them it is 4.95 mm, in Abaqus 5.26 mm.
@@ -255,10 +255,20 @@ from the nodal masses, the increment and the frequency of the elements at the co
 * *Sharing.* A face takes what its nodes carry at the place of the contact, and all pairs at a node, those of its faces and borders included, share its capacity. Many nodes on one light face
   therefore push it no harder than one node may. The shares follow in every increment when pairs come and go, and the energy of a pair stays when its stiffness changes.
 
+Plates touch for four or five increments only, so it matters how a pair begins. In Abaqus it has its shared stiffness from the first increment on; ``first_touch='shared'`` does this, with a look at the new pairs before the stiffnesses are shared.
+With the stiffness of a pair alone, the default of models made by hand, two plates that fall flat on each other meet 2.6 times too hard in the first increment. ``viscous_penalty=True`` lets the stiffness follow the linear bulk viscosity of the shells
+(0.06 in most decks, where nothing changes). The reader of Abaqus decks sets both.
+
+The speed after such a contact depends on the place of the touch within the increment: overlapping plates leave with -106 to 93 mm/s of 5000 in Abaqus when the gap is changed by less than the way of one increment. Compare means over such starts, not single
+runs (``verif/crash/contact_border/phase.py``).
+
 The law was measured in Abaqus/Explicit 2021 with the contact forces of single nodes (``verif/crash/contact_force/pairs.py``). Its manuals give the idea and the damping, 3 % of critical, but not the numbers. The reader of
-Abaqus decks sets it; everything else keeps `E t`. It needs the increment on the
-host, so the device-time mode refuses it. The increment that counts is the one that the model would take by itself. An increment that is cut, given in ``solver.step(dt)``, or shared with other designs of
+Abaqus decks sets it; everything else keeps `E t`. In the device-time mode the
+increment of the same step comes from the device (:ref:`compiled blocks <compiled-general-contact>`). The increment that counts is the one that the model would take by itself. An increment that is cut, given in ``solver.step(dt)``, or shared with other designs of
 a batch does not change the stiffness (:func:`~crashproof.explicit.increment_penalty.nominal_increment`); ``istf=7`` follows the same rule.
+
+Friction follows the same source (``verif/crash/friction``): the tangential stiffness of a pair is its normal one, the limit is the friction coefficient times the elastic normal force, and the elastic slip is damped like the normal direction.
+The other laws keep a tangential stiffness that is twice the normal one, and no damping. A plate that lands with a sideways velocity sticks for a moment and springs back: in Abaqus with 341 mm/s on average, here with 350, with the former rule 249.
 
 With this law a plate that hits an elastic target still leaves it 6 to 11 % faster than in Abaqus (:doc:`explicit_verification`). The stiffness of the pairs is not the reason, since it agrees there;
 the reason is not known.
@@ -267,7 +277,16 @@ the reason is not known.
 contact point of such a node `t/2` inwards from its borders (:mod:`~crashproof.explicit.border_points`). The point hangs on the four nodes of its facet with their shape functions: on a flat corner of a facet of 10 mm
 with `t = 1` mm the weights are 0.903, 0.047, 0.047 and 0.002. It moves by at most half of the facet, the node keeps its own mass for the stiffness, and it returns to the node when the facet is deleted. The Abaqus 2021
 Interactions Guide documents the shift and its limit ("Contact controls for general contact in Abaqus/Explicit"); the weights, the place at corners and the mass are observed
-(``verif/crash/contact_border/probe.py``, about 40 borders). Not followed: the thickness that Abaqus reduces where the shift is not enough, and nodes with three borders. The reader of Abaqus decks sets it, all others keep the ball around the node.
+(``verif/crash/contact_border/probe.py``, about 55 borders). The reader of Abaqus decks sets it, all others keep the ball around the node.
+
+**Free borders as bars.** ``EdgeContact(border='inside')`` goes with it: a free border is a round bar of radius `t/2` between the contact points of its two nodes, so its surface ends where the shell ends. Nodes and borders of one
+sheet then have the same outline. A node touches a facet up to the true border, and beyond it the bar. Two flat plates that overlap by less than half a thickness pass each other, as in Abaqus. A border that leans by 45 degrees touches
+another one 0.146 mm (`t` = 1 mm) before the mid-surfaces meet, in Abaqus 0.149 mm; with the thickness along the normal only it was 0.354 mm. The bar is observed (``verif/crash/contact_border/borders.py``); that
+borders do not extend past the perimeter is documented. The forces go to the nodes with the transposed weights, so momentum, moment and power are exact. The pairs run in the same kernels; before them the motion of the
+border points is copied, and after them their forces are spread.
+
+What is left: at a node with three borders Abaqus gives the whole force to the node, here it has the weights of the point. In a shell whose thickness changes, Abaqus interpolates the contact thickness over
+the facet between its nodes; here each facet has its own, and the nodes the smallest of their facets (``Type25(node_thickness='min')``). A corner that meets a border beside it is a node against the bar, not a pair of edges.
 
 **One capacity for nodes and borders.** Where two shells overlap, a border node on a face and the two borders beside it are the same touch. ``EdgeContact(partner=NAME)`` shares the capacity
 of the nodes with the :class:`~crashproof.explicit.contact.Type25` of that name, so that the touch does not count twice. The reader sets it.

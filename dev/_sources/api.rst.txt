@@ -109,11 +109,16 @@ Compiled code
     crashproof.explicit.edge_contact
     crashproof.explicit.fused_edge
     crashproof.explicit.near_contact
+    crashproof.explicit.deletion
     crashproof.explicit.fused_rigid
     crashproof.explicit.fused_step
     crashproof.explicit.fused_tied
+    crashproof.explicit.fused_rbe2
     crashproof.explicit.fused_rbe3
+    crashproof.explicit.fused_gravity
+    crashproof.explicit.fused_tie_penalty
     crashproof.explicit.step_graph
+    crashproof.explicit.step_guard
 
 Initial state, control and output
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -133,6 +138,10 @@ Initial state, control and output
     crashproof.explicit.interlaminar
     crashproof.explicit.section_shear
     crashproof.explicit.s4_kinematics
+    crashproof.explicit.offset_surface
+    crashproof.explicit.s4r_hourglass
+    crashproof.explicit.c3d8r_hourglass
+    crashproof.explicit.c3d10m
     crashproof.explicit.shell_viscosity
     crashproof.explicit.line_viscosity
     crashproof.explicit.step_bound

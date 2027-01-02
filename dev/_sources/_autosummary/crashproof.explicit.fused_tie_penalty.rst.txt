@@ -1,0 +1,6 @@
+﻿crashproof.explicit.fused\_tie\_penalty
+=======================================
+
+.. automodule:: crashproof.explicit.fused_tie_penalty
+    :members:
+    :show-inheritance:

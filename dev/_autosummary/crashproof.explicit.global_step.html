@@ -886,11 +886,16 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.edge_contact.html">crashproof.explicit.edge_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_edge.html">crashproof.explicit.fused_edge</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.near_contact.html">crashproof.explicit.near_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.deletion.html">crashproof.explicit.deletion</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe2.html">crashproof.explicit.fused_rbe2</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe3.html">crashproof.explicit.fused_rbe3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_gravity.html">crashproof.explicit.fused_gravity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tie_penalty.html">crashproof.explicit.fused_tie_penalty</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_guard.html">crashproof.explicit.step_guard</a></li>
 </ul>
 <ul class="current nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.initial_state.html">crashproof.explicit.initial_state</a></li>
@@ -905,6 +910,10 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.s4_kinematics.html">crashproof.explicit.s4_kinematics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.offset_surface.html">crashproof.explicit.offset_surface</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.s4r_hourglass.html">crashproof.explicit.s4r_hourglass</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.c3d8r_hourglass.html">crashproof.explicit.c3d8r_hourglass</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.c3d10m.html">crashproof.explicit.c3d10m</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
@@ -1065,7 +1074,10 @@ step is none (it leaves a stiff hourglass control out), and only its changes are
 blocks without mass (cohesive elements, fasteners, springs) is added, as that of the contacts.</p>
 <p><strong>Contacts</strong> add their stiffness to that of the elements, <span class="math notranslate nohighlight">\((\Delta t_e^{-2} + \Delta t_c^{-2})^{-1/2}\)</span>, as with <code class="docutils literal notranslate"><span class="pre">dt_bound</span> <span class="pre">=</span> <span class="pre">'element'</span></code>. Their first
 force acts for a whole increment before it is known, and the assembled increment is so long that it gave a cube falling on a block 15 % more energy at the first touch
-(3 % with element steps). The pairs in reach therefore count before they touch, as with selective mass scaling (<a class="reference internal" href="crashproof.explicit.ams.html#crashproof.explicit.ams.AMS.touch_dt" title="crashproof.explicit.ams.AMS.touch_dt"><code class="xref py py-meth docutils literal notranslate"><span class="pre">crashproof.explicit.ams.AMS.touch_dt()</span></code></a>). Not in the estimate, and left to the
+(3 % with element steps). The pairs in reach therefore count before they touch, as with selective mass scaling (<a class="reference internal" href="crashproof.explicit.ams.html#crashproof.explicit.ams.AMS.touch_dt" title="crashproof.explicit.ams.AMS.touch_dt"><code class="xref py py-meth docutils literal notranslate"><span class="pre">crashproof.explicit.ams.AMS.touch_dt()</span></code></a>),
+and the pairs are searched before an increment in which others could touch.
+In reach means within the margin of the contact search; with a margin as large as an element the neighbours in the same surface count too, and most of the gain is lost. The
+increment is never shorter than without the option, unless blocks without mass are in the model. Not in the estimate, and left to the
 safety factor of the solver, are the stress terms of the tangent stiffness and springs of penalty ties.</p>
 <p class="rubric">References</p>
 <ul class="simple">

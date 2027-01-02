@@ -912,7 +912,8 @@ not change. <a class="reference internal" href="compiled_blocks.html"><span clas
 step and waits for it. In the device-time mode of
 <a class="reference internal" href="_autosummary/crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver" title="crashproof.explicit.solver.CrashSolver"><code class="xref py py-class docutils literal notranslate"><span class="pre">CrashSolver</span></code></a> (<code class="docutils literal notranslate"><span class="pre">device_time</span></code>) the time, the
 increment and the energies stay on the GPU, and the host only queues work. It is
-on by default on CUDA when the model supports it, and off on the CPU;
+on by default on CUDA when the model supports it, and off on the CPU and for a
+model with contacts and three or more ties, which is slower in it so far;
 <a class="reference internal" href="_autosummary/crashproof.explicit.solver.html#crashproof.explicit.solver.CrashSolver.device_time_support" title="crashproof.explicit.solver.CrashSolver.device_time_support"><code class="xref py py-meth docutils literal notranslate"><span class="pre">device_time_support()</span></code></a> returns
 whether it does, and why not. The model must have all its blocks, contacts, rigid
 bodies and ties compiled. Loads, prescribed motions, pressure loads, gravity,
@@ -1097,6 +1098,14 @@ same with <code class="docutils literal notranslate"><span class="pre">_cuda</sp
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">python</span> <span class="o">-</span><span class="n">m</span> <span class="n">crashproof</span><span class="o">.</span><span class="n">ext_build</span> <span class="o">--</span><span class="nb">all</span>
 </pre></div>
 </div>
+<p><strong>Memory checks of the CPU kernels.</strong> A build of its own with the sanitizer of undefined behaviour (null pointers, bounds, overflow) and checked indices of <code class="docutils literal notranslate"><span class="pre">std::vector</span></code> runs the tests at nearly normal speed; <code class="docutils literal notranslate"><span class="pre">CXX</span></code> has to be one word, so a script
+gives the options to the compiler:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>printf '#!/bin/sh\nexec g++ -fsanitize=undefined -D_GLIBCXX_ASSERTIONS -g1 "$@"\n' &gt; cxxub &amp;&amp; chmod +x cxxub
+CXX=$PWD/cxxub FEX_BUILD_DIR=$PWD/build_ub UBSAN_OPTIONS=print_stacktrace=1 python -m pytest -s tests/test_contact_near.py
+</pre></div>
+</div>
+<p>Look for <code class="docutils literal notranslate"><span class="pre">runtime</span> <span class="pre">error</span></code> in the output; the tests go on after one. Reads and writes beyond a tensor are found by <code class="docutils literal notranslate"><span class="pre">valgrind</span> <span class="pre">--error-limit=no</span> <span class="pre">--log-file=vg.log</span> <span class="pre">python</span> <span class="pre">-m</span> <span class="pre">pytest</span> <span class="pre">...</span></code> with <code class="docutils literal notranslate"><span class="pre">OMP_NUM_THREADS=1</span></code> (about 25 times slower, after a minute
+for the import of torch; the reports that count have a library <code class="docutils literal notranslate"><span class="pre">fex_*_cpu.so</span></code> in their first lines, those of torch and numpy do not matter). The address sanitizer does the same faster, but reserves 16 TB of addresses, which a machine with <code class="docutils literal notranslate"><span class="pre">vm.overcommit_memory=2</span></code> refuses.</p>
 <p><strong>Units.</strong> The torch headers dominate the build: <code class="docutils literal notranslate"><span class="pre">torch/extension.h</span></code> opens about
 5,100 files, and on a network file system each one costs a round trip. Each CPU
 module is therefore a binding with the light torch headers (<code class="docutils literal notranslate"><span class="pre">csrc/fex_torch.h</span></code>,

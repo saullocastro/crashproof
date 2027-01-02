@@ -886,11 +886,16 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.edge_contact.html">crashproof.explicit.edge_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_edge.html">crashproof.explicit.fused_edge</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.near_contact.html">crashproof.explicit.near_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.deletion.html">crashproof.explicit.deletion</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe2.html">crashproof.explicit.fused_rbe2</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe3.html">crashproof.explicit.fused_rbe3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_gravity.html">crashproof.explicit.fused_gravity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tie_penalty.html">crashproof.explicit.fused_tie_penalty</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_guard.html">crashproof.explicit.step_guard</a></li>
 </ul>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.initial_state.html">crashproof.explicit.initial_state</a></li>
@@ -905,6 +910,10 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.s4_kinematics.html">crashproof.explicit.s4_kinematics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.offset_surface.html">crashproof.explicit.offset_surface</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.s4r_hourglass.html">crashproof.explicit.s4r_hourglass</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.c3d8r_hourglass.html">crashproof.explicit.c3d8r_hourglass</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.c3d10m.html">crashproof.explicit.c3d10m</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
@@ -1290,6 +1299,12 @@ nonlinear media, International Journal for Numerical Methods in Engineering, 15(
 1413-1418, 1980. <a class="reference external" href="https://doi.org/10.1002/nme.1620150914">https://doi.org/10.1002/nme.1620150914</a></p></li>
 <li><p>Dassault Systemes, Abaqus 2021 Analysis User’s Guide, Solid (continuum) elements.</p></li>
 </ul>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="crashproof.explicit.tetpenta.Tet10M.dt_bound">
+<span class="sig-name descname"><span class="pre">dt_bound</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'auto'</span></span><a class="headerlink" href="#crashproof.explicit.tetpenta.Tet10M.dt_bound" title="Link to this definition">#</a></dt>
+<dd><p>bound of the time step: ‘standard’, ‘element’ or ‘auto’ (<a class="reference internal" href="crashproof.explicit.step_bound.html#module-crashproof.explicit.step_bound" title="crashproof.explicit.step_bound"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.step_bound</span></code></a>)</p>
+</dd></dl>
+
 <dl class="py method">
 <dt class="sig sig-object py" id="crashproof.explicit.tetpenta.Tet10M.faces">
 <span class="sig-name descname"><span class="pre">faces</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">X0</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.tetpenta.Tet10M.faces" title="Link to this definition">#</a></dt>
@@ -1542,7 +1557,8 @@ for a positive volume.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><strong>conn</strong><span class="classifier">(ne, nen) int array</span></dt><dd><p>Connectivity of <a class="reference internal" href="#crashproof.explicit.tetpenta.Tet4" title="crashproof.explicit.tetpenta.Tet4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet4</span></code></a> (4), <a class="reference internal" href="#crashproof.explicit.tetpenta.Penta6" title="crashproof.explicit.tetpenta.Penta6"><code class="xref py py-class docutils literal notranslate"><span class="pre">Penta6</span></code></a> (6) or <a class="reference internal" href="#crashproof.explicit.tetpenta.Tet10M" title="crashproof.explicit.tetpenta.Tet10M"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet10M</span></code></a> (10).</p>
+<dt><strong>conn</strong><span class="classifier">(ne, nen) int array</span></dt><dd><p>Connectivity of <a class="reference internal" href="#crashproof.explicit.tetpenta.Tet4" title="crashproof.explicit.tetpenta.Tet4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet4</span></code></a> (4), <a class="reference internal" href="#crashproof.explicit.tetpenta.Penta6" title="crashproof.explicit.tetpenta.Penta6"><code class="xref py py-class docutils literal notranslate"><span class="pre">Penta6</span></code></a> (6), <a class="reference internal" href="#crashproof.explicit.tetpenta.Tet10M" title="crashproof.explicit.tetpenta.Tet10M"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet10M</span></code></a> (10) or
+<a class="reference internal" href="crashproof.explicit.c3d10m.html#crashproof.explicit.c3d10m.C3D10M" title="crashproof.explicit.c3d10m.C3D10M"><code class="xref py py-class docutils literal notranslate"><span class="pre">C3D10M</span></code></a> (11, the internal node has no face).</p>
 </dd>
 <dt><strong>X</strong><span class="classifier">(nn, 3) array</span></dt><dd><p>Nodal coordinates (for the orientation check).</p>
 </dd>
@@ -1661,6 +1677,7 @@ impact energy then went into the penalty).</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tetpenta.TET10_EDGES"><code class="docutils literal notranslate"><span class="pre">TET10_EDGES</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tetpenta.TET10_SUBTETS"><code class="docutils literal notranslate"><span class="pre">TET10_SUBTETS</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tetpenta.Tet10M"><code class="docutils literal notranslate"><span class="pre">Tet10M</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tetpenta.Tet10M.dt_bound"><code class="docutils literal notranslate"><span class="pre">Tet10M.dt_bound</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tetpenta.Tet10M.faces"><code class="docutils literal notranslate"><span class="pre">Tet10M.faces()</span></code></a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.tetpenta.Tet10M.radioss"><code class="docutils literal notranslate"><span class="pre">Tet10M.radioss()</span></code></a></li>
 </ul>

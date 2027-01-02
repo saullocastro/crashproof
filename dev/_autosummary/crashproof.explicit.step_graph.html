@@ -52,8 +52,8 @@
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="crashproof.explicit.initial_state" href="crashproof.explicit.initial_state.html" />
-    <link rel="prev" title="crashproof.explicit.fused_rbe3" href="crashproof.explicit.fused_rbe3.html" />
+    <link rel="next" title="crashproof.explicit.step_guard" href="crashproof.explicit.step_guard.html" />
+    <link rel="prev" title="crashproof.explicit.fused_tie_penalty" href="crashproof.explicit.fused_tie_penalty.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
@@ -884,11 +884,16 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.edge_contact.html">crashproof.explicit.edge_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_edge.html">crashproof.explicit.fused_edge</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.near_contact.html">crashproof.explicit.near_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.deletion.html">crashproof.explicit.deletion</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe2.html">crashproof.explicit.fused_rbe2</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe3.html">crashproof.explicit.fused_rbe3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_gravity.html">crashproof.explicit.fused_gravity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tie_penalty.html">crashproof.explicit.fused_tie_penalty</a></li>
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">crashproof.explicit.step_graph</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_guard.html">crashproof.explicit.step_guard</a></li>
 </ul>
 <ul class="nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.initial_state.html">crashproof.explicit.initial_state</a></li>
@@ -903,6 +908,10 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.s4_kinematics.html">crashproof.explicit.s4_kinematics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.offset_surface.html">crashproof.explicit.offset_surface</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.s4r_hourglass.html">crashproof.explicit.s4r_hourglass</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.c3d8r_hourglass.html">crashproof.explicit.c3d8r_hourglass</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.c3d10m.html">crashproof.explicit.c3d10m</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_bound.html">crashproof.explicit.step_bound</a></li>
@@ -1049,6 +1058,10 @@ would go on writing into the old tensor, whose memory may already belong to anot
 without a message. So the graphs hold a reference to every slot of the capture, and <a class="reference internal" href="#crashproof.explicit.step_graph.StepGraph.keep" title="crashproof.explicit.step_graph.StepGraph.keep"><code class="xref py py-meth docutils literal notranslate"><span class="pre">StepGraph.keep()</span></code></a> looks before each increment
 whether the slots still have these tensors. A new value is copied into the old tensor, which is bound again; when this is not
 possible (another shape, a tensor of several slots) the graphs are made again.</p>
+<p><strong>Guard.</strong> In the increments that are recorded, a read of a device tensor by the host stops the run with the name of the operation and its line
+(<a class="reference internal" href="crashproof.explicit.step_guard.html#crashproof.explicit.step_guard.HostReads" title="crashproof.explicit.step_guard.HostReads"><code class="xref py py-class docutils literal notranslate"><span class="pre">HostReads</span></code></a>), and so does a phase that takes a tensor of the state and then replaces it, when this tensor is
+not a slot. A tensor that is not a slot and is replaced between two increments makes <a class="reference internal" href="#crashproof.explicit.step_graph.StepGraph.keep" title="crashproof.explicit.step_graph.StepGraph.keep"><code class="xref py py-meth docutils literal notranslate"><span class="pre">StepGraph.keep()</span></code></a> record the graphs again. Both checks see
+the tensors that operations of torch take, not those that only a compiled kernel takes: <code class="docutils literal notranslate"><span class="pre">verif/crash/matrix/guard.py</span></code> looks for these.</p>
 <p>The graphs are recaptured when a contact interface reallocated its candidate or gather
 buffers (<code class="docutils literal notranslate"><span class="pre">buf_gen</span></code>) or was switched by a sensor, and dropped by <code class="xref py py-meth docutils literal notranslate"><span class="pre">reset()</span></code> (e.g. after a restart).</p>
 </section>
@@ -1147,20 +1160,20 @@ the increment have changed (a contact switched by a sensor). Default <code class
                   
 <div class="prev-next-area">
     <a class="left-prev"
-       href="crashproof.explicit.fused_rbe3.html"
+       href="crashproof.explicit.fused_tie_penalty.html"
        title="previous page">
       <i class="fa-solid fa-angle-left"></i>
       <div class="prev-next-info">
         <p class="prev-next-subtitle">previous</p>
-        <p class="prev-next-title">crashproof.explicit.fused_rbe3</p>
+        <p class="prev-next-title">crashproof.explicit.fused_tie_penalty</p>
       </div>
     </a>
     <a class="right-next"
-       href="crashproof.explicit.initial_state.html"
+       href="crashproof.explicit.step_guard.html"
        title="next page">
       <div class="prev-next-info">
         <p class="prev-next-subtitle">next</p>
-        <p class="prev-next-title">crashproof.explicit.initial_state</p>
+        <p class="prev-next-title">crashproof.explicit.step_guard</p>
       </div>
       <i class="fa-solid fa-angle-right"></i>
     </a>

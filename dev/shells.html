@@ -1022,7 +1022,7 @@ strain energy for given deformations in microjoule (<code class="docutils litera
 <p>The rest of 0.4 % is a slenderness factor of Abaqus, which only <code class="docutils literal notranslate"><span class="pre">kinematics='s4'</span></code> has. The rotary inertia is <span class="math notranslate nohighlight">\(m (A/12 + R\,t^2/12)\)</span>. The Abaqus 2021 Theory Guide documents the shear field and <span class="math notranslate nohighlight">\(R\)</span> (“Finite-strain shell element formulation”);
 the part <span class="math notranslate nohighlight">\(A/12\)</span> is only observed, in 13 shapes. A free plate that twists has a half period of 89.5 us in both codes (79.3 before), and the middle node of a clamped plate 6.97 against 6.98 us (6.52). An elastic column that buckles
 follows the kinetic energy of its snaps within 5 % up to 2 ms (20 % before). The element time step does not change. S4R has the same rotary inertia in Abaqus. S3R has <span class="math notranslate nohighlight">\(m (A/12 + R\,t^2/12)\)</span> with the shortest side as <span class="math notranslate nohighlight">\(L\)</span> in <span class="math notranslate nohighlight">\(R\)</span>,
-observed in five shapes, and a third of the mass at each node; the reader sets the masses (<code class="docutils literal notranslate"><span class="pre">lumping='equal'</span></code>), the rotary inertia of Shell3 stays <span class="math notranslate nohighlight">\(m (2A/9 + t^2/12)\)</span>, up to 1.9 times as much; <a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.Shell4" title="crashproof.explicit.shell4.Shell4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4</span></code></a> and <a class="reference internal" href="_autosummary/crashproof.explicit.shell3.html#crashproof.explicit.shell3.Shell3" title="crashproof.explicit.shell3.Shell3"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell3</span></code></a> are not changed.</p>
+observed in five shapes, and a third of the mass at each node; the reader sets the masses (<code class="docutils literal notranslate"><span class="pre">lumping='equal'</span></code>), the rotary inertia of Shell3 stays <span class="math notranslate nohighlight">\(m (2A/9 + t^2/12)\)</span>, up to 1.9 times as much; <a class="reference internal" href="_autosummary/crashproof.explicit.shell3.html#crashproof.explicit.shell3.Shell3" title="crashproof.explicit.shell3.Shell3"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell3</span></code></a> is not changed, and <a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.Shell4" title="crashproof.explicit.shell4.Shell4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4</span></code></a> has the rotary inertia of S4R with <code class="docutils literal notranslate"><span class="pre">rotary='scaled'</span></code>.</p>
 <section id="kinematics-of-s4">
 <span id="shell4fi-s4"></span><h3>Kinematics of S4<a class="headerlink" href="#kinematics-of-s4" title="Link to this heading">#</a></h3>
 <p>With the two options above an aluminium column that folds still took 1.1 % more plastic work than in Abaqus/Explicit. The rest was in the strains. <code class="docutils literal notranslate"><span class="pre">kinematics='s4'</span></code>, which the reader of Abaqus decks takes for S4, has the
@@ -1194,6 +1194,74 @@ The tube above with each square cut into two S3R, strain energy at 1.8 ms:</p>
 </div>
 <p>Look at <code class="docutils literal notranslate"><span class="pre">block.edrill</span></code> (Abaqus: <code class="docutils literal notranslate"><span class="pre">ALLAE</span></code>) before you trust the crush force of a coarse folding mesh.</p>
 </section>
+</section>
+<section id="nodes-that-are-not-on-the-mid-surface">
+<span id="shell-offset"></span><h2>Nodes that are not on the mid-surface<a class="headerlink" href="#nodes-that-are-not-on-the-mid-surface" title="Link to this heading">#</a></h2>
+<p>Meshes made from drawings often lie on the outer face of a sheet. With <code class="docutils literal notranslate"><span class="pre">offset</span> <span class="pre">=</span> <span class="pre">o</span></code> (<a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.Shell4" title="crashproof.explicit.shell4.Shell4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4</span></code></a>,
+<a class="reference internal" href="_autosummary/crashproof.explicit.shell4fi.html#crashproof.explicit.shell4fi.Shell4FI" title="crashproof.explicit.shell4fi.Shell4FI"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4FI</span></code></a>, <a class="reference internal" href="_autosummary/crashproof.explicit.shell3.html#crashproof.explicit.shell3.Shell3" title="crashproof.explicit.shell3.Shell3"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell3</span></code></a>; <code class="docutils literal notranslate"><span class="pre">OFFSET</span></code> of <code class="docutils literal notranslate"><span class="pre">*SHELL</span> <span class="pre">SECTION</span></code>) the nodes are <span class="math notranslate nohighlight">\(o h\)</span> above the mid-surface,
+from -0.5 to 0.5; 0.5 is the top face. The strains at a point are <span class="math notranslate nohighlight">\(\varepsilon + (\zeta - o) h\,\kappa\)</span>, those of the nodes’ surface plus bending, so the elements
+only move their points (<a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.section_points" title="crashproof.explicit.shell4.section_points"><code class="xref py py-func docutils literal notranslate"><span class="pre">section_points()</span></code></a>). The coupling follows from it. For an elastic sheet</p>
+<div class="math notranslate nohighlight">
+\[\boldsymbol N = h \boldsymbol C (\boldsymbol\varepsilon - o h\,\boldsymbol\kappa), \qquad
+\boldsymbol M = -o h\,\boldsymbol N + \tfrac{h^3}{12}\,\boldsymbol C\boldsymbol\kappa ,\]</div>
+<p>moments about the surface of the nodes, also in <code class="docutils literal notranslate"><span class="pre">Mres</span></code>. Transverse shear, drill stiffness, hourglass control, bulk viscosity and the time step do not see the offset.</p>
+<p><strong>Masses.</strong> The mass and its centre stay on the nodes, as in Abaqus. The rotary inertia grows much more than <span class="math notranslate nohighlight">\(m (o h)^2\)</span>: Abaqus scales it, and
+<code class="xref py py-func docutils literal notranslate"><span class="pre">offset_gyration2()</span></code> has the equation that was measured. For a side <span class="math notranslate nohighlight">\(L\)</span> and <span class="math notranslate nohighlight">\(h = 0.14 L\)</span> at the top face it is 7.9 times that of the same shell
+without an offset, for <span class="math notranslate nohighlight">\(h = 0.04 L\)</span> 90 times. This is no property of the sheet. Short bending waves and fast folds are
+too slow in both programs; where they matter, put the nodes on the mid-surface.</p>
+<p><strong>Contact.</strong> <a class="reference internal" href="_autosummary/crashproof.explicit.offset_surface.html#module-crashproof.explicit.offset_surface" title="crashproof.explicit.offset_surface"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.offset_surface</span></code></a> shows the contacts the mid-surface: the nodes moved by a vector that turns with them, a mitre at corners. All contacts, torch and
+compiled, work on it unchanged, and their forces act on the nodes with the moment of the vector. Abaqus moves the surface too but gives no moment, which was seen
+with friction.</p>
+</section>
+<section id="hourglass-control-of-s4r">
+<span id="s4r-hourglass"></span><h2>Hourglass control of S4R<a class="headerlink" href="#hourglass-control-of-s4r" title="Link to this heading">#</a></h2>
+<p>The reader of Abaqus decks gives S4R the element <code class="docutils literal notranslate"><span class="pre">Shell4(...,</span> <span class="pre">hourglass='abaqus',</span> <span class="pre">rotary='scaled',</span> <span class="pre">ishell=4)</span></code>: the hourglass control, the varying transverse shear and the rotary inertia of S4R in
+Abaqus/Explicit, and the warping correction. Radioss decks and models made by hand keep the control of <code class="docutils literal notranslate"><span class="pre">hm</span></code>, <code class="docutils literal notranslate"><span class="pre">hf</span></code>, <code class="docutils literal notranslate"><span class="pre">hr</span></code>, and so does S4RS, which was not measured. Measured with
+Abaqus/Explicit 2021 on single elements whose nodes all move as prescribed (<a class="reference internal" href="_autosummary/crashproof.explicit.s4r_hourglass.html#module-crashproof.explicit.s4r_hourglass" title="crashproof.explicit.s4r_hourglass"><code class="xref py py-mod docutils literal notranslate"><span class="pre">crashproof.explicit.s4r_hourglass</span></code></a> has the formulas):</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 46.0%" />
+<col style="width: 24.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>What</p></th>
+<th class="head"><p>Rule</p></th>
+<th class="head"><p>Source</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>patterns in the plane, and of the rotations</p></td>
+<td><p>stiffness <span class="math notranslate nohighlight">\(0.0125\,G t s\)</span> and <span class="math notranslate nohighlight">\(t^2\)</span> times that, of which a part of 0.9 decays with <span class="math notranslate nohighlight">\(e^{-n/500}\)</span>, <span class="math notranslate nohighlight">\(n\)</span> the number of increments</p></td>
+<td><p>that it relaxes is documented (Elements Guide, <em>Section controls</em>), the numbers are observed</p></td>
+</tr>
+<tr class="row-odd"><td><p>the same while the material flows</p></td>
+<td><p>times the effective shear modulus of the increment over the elastic one, at least 0.1, mean over the thickness, half of the change in each increment (falling: twice halved)</p></td>
+<td><p>the effective modulus is documented for the wave speed (Analysis Guide, <em>Explicit dynamic analysis</em>); that the control takes it, and the numbers, are observed</p></td>
+</tr>
+<tr class="row-even"><td><p>transverse shear that varies over the element</p></td>
+<td><p>elastic, <span class="math notranslate nohighlight">\(1/12\)</span> of the shear stiffness for the butterfly pattern, 0.001 of that for the crop circle; no option changes it</p></td>
+<td><p>documented (Theory Guide, <em>Finite-strain shell element formulation</em>), the weights for shapes other than rectangles observed</p></td>
+</tr>
+<tr class="row-odd"><td><p>rotary inertia</p></td>
+<td><p><span class="math notranslate nohighlight">\(m (A/12 + R\,t^2/12)\)</span>, before <span class="math notranslate nohighlight">\(m (A/9 + t^2/12)\)</span></p></td>
+<td><p><span class="math notranslate nohighlight">\(R\)</span> documented, <span class="math notranslate nohighlight">\(A/12\)</span> observed</p></td>
+</tr>
+<tr class="row-even"><td><p>a warped element that rotates</p></td>
+<td><p>no hourglass force</p></td>
+<td><p>observed</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><strong>What it changes.</strong> The old control had no stiffness, and next to no damping, against the hourglass pattern of the rotations. After a hit this pattern kept 98 % of its energy, in Abaqus 0.02 %, now 0.04 %; in a plate it
+carried five times the energy it has in Abaqus. A plate with a mass on a coupling that lands obliquely slides 0.95 to 0.96 mm in 22 ms, in Abaqus 0.96 to 1.00, before 1.12 to 1.14. In a crushed square tube the hourglass and
+drill energy follows Abaqus within 1 % (before -22 to -1 %), the work of the wall within 0.1 % (1.2 %). A warped square that spins lost a tenth of its kinetic energy to the hourglass control, now none.</p>
+<p><strong>What is not as in Abaqus.</strong> <code class="docutils literal notranslate"><span class="pre">HOURGLASS=STIFFNESS</span></code> and <code class="docutils literal notranslate"><span class="pre">ENHANCED</span></code> and the scale factors of <code class="docutils literal notranslate"><span class="pre">*SECTION</span> <span class="pre">CONTROLS</span></code> are read, but the default control is taken; the report of the reader says so. Two small terms that couple the crop
+circle with the shear of the centre in elements that are no parallelograms are left out (natural frequencies of single elements: below 1 % for usual shapes, 4 % for the worst). In a stretch with hardening the control of Abaqus is
+stiffer by about the ratio of the thickness of the start to the current one. Sections of plies keep the elastic stiffness when a ply fails.</p>
+<p><strong>Cost.</strong> 10,000 elements, one thread: 0.65 in place of 0.48 us per element and increment elastic, 1.00 in place of 0.80 us with plastic flow.</p>
+<p><strong>Look at</strong> <code class="docutils literal notranslate"><span class="pre">block.ehg</span></code> as with the other control; the elastic energy of the varying shear is part of it here, in Abaqus it is strain energy.</p>
 </section>
 <section id="linear-bulk-viscosity">
 <span id="shell-bulk-viscosity"></span><h2>Linear bulk viscosity<a class="headerlink" href="#linear-bulk-viscosity" title="Link to this heading">#</a></h2>
@@ -1421,6 +1489,8 @@ Computations, 1(1), 77-88. <a class="reference external" href="https://doi.org/1
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#kinematics-of-s4">Kinematics of S4</a></li>
 </ul>
 </li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#nodes-that-are-not-on-the-mid-surface">Nodes that are not on the mid-surface</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#hourglass-control-of-s4r">Hourglass control of S4R</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#linear-bulk-viscosity">Linear bulk viscosity</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#related-options">Related options</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#references">References</a></li>

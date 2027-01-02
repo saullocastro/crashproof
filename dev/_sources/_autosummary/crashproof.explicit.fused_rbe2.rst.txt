@@ -1,0 +1,6 @@
+﻿crashproof.explicit.fused\_rbe2
+===============================
+
+.. automodule:: crashproof.explicit.fused_rbe2
+    :members:
+    :show-inheritance:

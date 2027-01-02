@@ -886,11 +886,16 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.edge_contact.html">crashproof.explicit.edge_contact</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_edge.html">crashproof.explicit.fused_edge</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.near_contact.html">crashproof.explicit.near_contact</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.deletion.html">crashproof.explicit.deletion</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rigid.html">crashproof.explicit.fused_rigid</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_step.html">crashproof.explicit.fused_step</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tied.html">crashproof.explicit.fused_tied</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe2.html">crashproof.explicit.fused_rbe2</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_rbe3.html">crashproof.explicit.fused_rbe3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_gravity.html">crashproof.explicit.fused_gravity</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.fused_tie_penalty.html">crashproof.explicit.fused_tie_penalty</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_graph.html">crashproof.explicit.step_graph</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.step_guard.html">crashproof.explicit.step_guard</a></li>
 </ul>
 <ul class="current nav bd-sidenav">
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.initial_state.html">crashproof.explicit.initial_state</a></li>
@@ -905,6 +910,10 @@
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.interlaminar.html">crashproof.explicit.interlaminar</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.section_shear.html">crashproof.explicit.section_shear</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.s4_kinematics.html">crashproof.explicit.s4_kinematics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.offset_surface.html">crashproof.explicit.offset_surface</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.s4r_hourglass.html">crashproof.explicit.s4r_hourglass</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.c3d8r_hourglass.html">crashproof.explicit.c3d8r_hourglass</a></li>
+<li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.c3d10m.html">crashproof.explicit.c3d10m</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.shell_viscosity.html">crashproof.explicit.shell_viscosity</a></li>
 <li class="toctree-l1"><a class="reference internal" href="crashproof.explicit.line_viscosity.html">crashproof.explicit.line_viscosity</a></li>
 <li class="toctree-l1 current active"><a aria-current="page" class="current reference internal" href="#">crashproof.explicit.step_bound</a></li>
@@ -1019,7 +1028,7 @@
 <p>The time steps of the solid blocks come from simple bounds of the largest element frequency, and that of a layered shell from the moduli of its plies
 without their angles. With <code class="docutils literal notranslate"><span class="pre">dt_bound</span> <span class="pre">=</span> <span class="pre">'element'</span></code> a block takes the frequency of its own element, exactly or from a bound a few percent
 above it, with the bulk viscosity and the hourglass control on top. The increments get longer: by 1.2 for tetrahedra <code class="docutils literal notranslate"><span class="pre">Tet4</span></code> and by 1.6 to 2 for <code class="docutils literal notranslate"><span class="pre">Tet10M</span></code>.
-<a class="reference internal" href="#crashproof.explicit.step_bound.set_step_bound" title="crashproof.explicit.step_bound.set_step_bound"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_step_bound()</span></code></a> switches it on for a model. The default is <code class="docutils literal notranslate"><span class="pre">'standard'</span></code>.</p>
+<a class="reference internal" href="#crashproof.explicit.step_bound.set_step_bound" title="crashproof.explicit.step_bound.set_step_bound"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_step_bound()</span></code></a> switches it on for a model. The default is <code class="docutils literal notranslate"><span class="pre">'standard'</span></code>, and for <code class="docutils literal notranslate"><span class="pre">Tet10M</span></code> <code class="docutils literal notranslate"><span class="pre">'auto'</span></code>: the closer bound wherever it is one (<a class="reference internal" href="#crashproof.explicit.step_bound.settle_bounds" title="crashproof.explicit.step_bound.settle_bounds"><code class="xref py py-func docutils literal notranslate"><span class="pre">settle_bounds()</span></code></a>).</p>
 </section>
 <dl class="py function">
 <dt class="sig sig-object py" id="crashproof.explicit.step_bound.hexahedron">
@@ -1209,6 +1218,32 @@ warning names the solid blocks and layered shells that keep it. With the option,
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="crashproof.explicit.step_bound.settle_bounds">
+<span class="sig-prename descclassname"><span class="pre">crashproof.explicit.step_bound.</span></span><span class="sig-name descname"><span class="pre">settle_bounds</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">model</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.step_bound.settle_bounds" title="Link to this definition">#</a></dt>
+<dd><p>Decide which blocks with <code class="docutils literal notranslate"><span class="pre">dt_bound</span> <span class="pre">=</span> <span class="pre">'auto'</span></code>, the default of <code class="docutils literal notranslate"><span class="pre">Tet10M</span></code>, take the closer bound</p>
+<p>Called by the solvers before they set their blocks up. A choice of the user (<a class="reference internal" href="#crashproof.explicit.step_bound.set_step_bound" title="crashproof.explicit.step_bound.set_step_bound"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_step_bound()</span></code></a>) is left alone.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><strong>model</strong><span class="classifier">CrashModel</span></dt><dd><p>Model; its blocks with <code class="docutils literal notranslate"><span class="pre">'auto'</span></code> get <code class="docutils literal notranslate"><span class="pre">dt_bound</span> <span class="pre">=</span> <span class="pre">'element'</span></code> or <code class="docutils literal notranslate"><span class="pre">'standard'</span></code>.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+<p class="rubric">Notes</p>
+<p><code class="docutils literal notranslate"><span class="pre">'element'</span></code> is a bound of the mesh if every stiffness of the model is in it or added to it. The standard step of <code class="docutils literal notranslate"><span class="pre">Tet10M</span></code> is up to half the critical one, which covers what
+is missing; so it stays with</p>
+<ul class="simple">
+<li><p>a material without a closer bound (<a class="reference internal" href="#crashproof.explicit.step_bound.why_no_bound" title="crashproof.explicit.step_bound.why_no_bound"><code class="xref py py-func docutils literal notranslate"><span class="pre">why_no_bound()</span></code></a>);</p></li>
+<li><p>the nodal time step or selective mass scaling, which take the stiffness of the elements from their standard steps;</p></li>
+<li><p>blocks other than solids, shells, beams and trusses: cohesive elements, springs and fasteners put their stiffness on nodes whose mass the tetrahedra
+need themselves, and the solver takes the smaller one of the two steps;</p></li>
+<li><p>ties by penalty, whose springs are in no step.</p></li>
+</ul>
+<p>The contacts add their stiffness to that of the elements (<a class="reference internal" href="#crashproof.explicit.step_bound.step" title="crashproof.explicit.step_bound.step"><code class="xref py py-func docutils literal notranslate"><span class="pre">step()</span></code></a>).</p>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="crashproof.explicit.step_bound.step">
 <span class="sig-prename descclassname"><span class="pre">crashproof.explicit.step_bound.</span></span><span class="sig-name descname"><span class="pre">step</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">w2</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">beta</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#crashproof.explicit.step_bound.step" title="Link to this definition">#</a></dt>
 <dd><p>Stable increment for bounds of the stiffness and of the damping of an element</p>
@@ -1346,6 +1381,7 @@ frequency of a square quasi-isotropic element is 4 % and its critical step 10 % 
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.step_bound.one_point"><code class="docutils literal notranslate"><span class="pre">one_point()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.step_bound.point_solid"><code class="docutils literal notranslate"><span class="pre">point_solid()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.step_bound.set_step_bound"><code class="docutils literal notranslate"><span class="pre">set_step_bound()</span></code></a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.step_bound.settle_bounds"><code class="docutils literal notranslate"><span class="pre">settle_bounds()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.step_bound.step"><code class="docutils literal notranslate"><span class="pre">step()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.step_bound.trace_norm"><code class="docutils literal notranslate"><span class="pre">trace_norm()</span></code></a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#crashproof.explicit.step_bound.why_no_bound"><code class="docutils literal notranslate"><span class="pre">why_no_bound()</span></code></a></li>

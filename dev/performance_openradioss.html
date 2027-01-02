@@ -879,12 +879,14 @@ on the same cores of one node (two Xeon Gold 5218), one run at a time, one hardw
 computes in double precision only; OpenRadioss has programs for both. With two runs each on plastic shells, plastic hexahedra and contact, eight MPI ranks and mixtures
 of ranks and threads were at best 7 % faster than eight OpenMP threads (shells) and at worst twice as slow (two ranks with four threads, hexahedra), so OpenRadioss runs with OpenMP threads. The threads of both codes are bound to cores. Other jobs ran on the other cores (load of the node 4-23, median 10), and when one of them came to a core of ours that run was slower,
 so read the medians; a range above 10 % is marked.</p>
+<p><strong>The solids of crashproof were measured again in January 2027</strong>, three runs, without OpenRadioss, whose release could no longer be downloaded: their times stand beside the stored ones of OpenRadioss from December 2026, on the same kind of node. As a check the crashproof of
+that time ran in turn with the new one. It took 0.84 to 0.97 of its stored times, so the new times of the solids are favoured by 3 to 16 % in this comparison.</p>
 <p>What is compared with what: <code class="docutils literal notranslate"><span class="pre">Ishell</span> <span class="pre">=</span> <span class="pre">24</span></code> with <a class="reference internal" href="_autosummary/crashproof.explicit.shell4.html#crashproof.explicit.shell4.ShellQEPH" title="crashproof.explicit.shell4.ShellQEPH"><code class="xref py py-class docutils literal notranslate"><span class="pre">ShellQEPH</span></code></a>; <code class="docutils literal notranslate"><span class="pre">Ishell</span> <span class="pre">=</span> <span class="pre">12</span></code> with <a class="reference internal" href="_autosummary/crashproof.explicit.shell4fi.html#crashproof.explicit.shell4fi.Shell4FI" title="crashproof.explicit.shell4fi.Shell4FI"><code class="xref py py-class docutils literal notranslate"><span class="pre">Shell4FI</span></code></a>, two different elements with 2 x 2 points;
 <code class="docutils literal notranslate"><span class="pre">Isolid</span></code> 24 and 1 with the two hourglass controls of <a class="reference internal" href="_autosummary/crashproof.explicit.hex8r.html#crashproof.explicit.hex8r.Hex8R.radioss" title="crashproof.explicit.hex8r.Hex8R.radioss"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Hex8R.radioss</span></code></a>; <code class="docutils literal notranslate"><span class="pre">/TETRA4</span></code> with <a class="reference internal" href="_autosummary/crashproof.explicit.tetpenta.html#crashproof.explicit.tetpenta.Tet4" title="crashproof.explicit.tetpenta.Tet4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet4</span></code></a>; the quadratic <code class="docutils literal notranslate"><span class="pre">/TETRA10</span></code> with the composite
 <a class="reference internal" href="_autosummary/crashproof.explicit.tetpenta.html#crashproof.explicit.tetpenta.Tet10M" title="crashproof.explicit.tetpenta.Tet10M"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet10M</span></code></a>, again two different elements; law 25 with <a class="reference internal" href="_autosummary/crashproof.explicit.composite.html#crashproof.explicit.composite.TsaiWuCompSh" title="crashproof.explicit.composite.TsaiWuCompSh"><code class="xref py py-class docutils literal notranslate"><span class="pre">TsaiWuCompSh</span></code></a>; <code class="docutils literal notranslate"><span class="pre">TYPE7</span></code>, <code class="docutils literal notranslate"><span class="pre">TYPE25</span></code> and <code class="docutils literal notranslate"><span class="pre">TYPE2</span></code> with the interfaces of the same names. Shells have five
 points and follow the strain in thickness (<code class="docutils literal notranslate"><span class="pre">Iplas</span> <span class="pre">=</span> <span class="pre">1</span></code>, <code class="docutils literal notranslate"><span class="pre">Ithick</span> <span class="pre">=</span> <span class="pre">1</span></code>).</p>
-<div class="pst-scrollable-table-container"><table class="table" id="id43">
-<caption><span class="caption-text">Milliseconds per increment on 8 processors, median (smallest-largest)</span><a class="headerlink" href="#id43" title="Link to this table">#</a></caption>
+<div class="pst-scrollable-table-container"><table class="table" id="id41">
+<caption><span class="caption-text">Milliseconds per increment on 8 processors, median (smallest-largest)</span><a class="headerlink" href="#id41" title="Link to this table">#</a></caption>
 <thead>
 <tr class="row-odd"><th class="head"><p>Case</p></th>
 <th class="head"><p>OpenRadioss single</p></th>
@@ -931,71 +933,71 @@ points and follow the strain in thickness (<code class="docutils literal notrans
 <tr class="row-even"><td><p>46,656 hexahedra, elastic</p></td>
 <td><p>4.28 (4.12-4.56) <a class="footnote-reference brackets" href="#s" id="id9" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
 <td><p>6.22 (6.03-6.62)</p></td>
-<td><p>9.59 (9.51-10.4)</p></td>
-<td><p>133 / 206</p></td>
+<td><p>1.73 (1.72-1.81)</p></td>
+<td><p>133 / 37</p></td>
 <td><p>1.00</p></td>
-<td><p>2.24 / 1.54</p></td>
+<td><p>0.40 / 0.28</p></td>
 </tr>
 <tr class="row-odd"><td><p>46,656 hexahedra, plastic</p></td>
 <td><p>5.36 (5.12-6) <a class="footnote-reference brackets" href="#s" id="id10" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
 <td><p>8.09 (7.84-8.72) <a class="footnote-reference brackets" href="#s" id="id11" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
-<td><p>13.4 (11.8-31.6) <a class="footnote-reference brackets" href="#s" id="id12" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
-<td><p>173 / 287</p></td>
+<td><p>2.59 (2.49-2.76) <a class="footnote-reference brackets" href="#s" id="id12" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>173 / 56</p></td>
 <td><p>1.00</p></td>
-<td><p>2.50 / 1.65</p></td>
+<td><p>0.48 / 0.32</p></td>
 </tr>
 <tr class="row-even"><td><p>46,656 hexahedra, plastic, viscous hourglass</p></td>
 <td><p>3.98 (3.84-5.53) <a class="footnote-reference brackets" href="#s" id="id13" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
 <td><p>6.28 (6.06-6.81) <a class="footnote-reference brackets" href="#s" id="id14" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
-<td><p>10.9 (9.73-24.1) <a class="footnote-reference brackets" href="#s" id="id15" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
-<td><p>135 / 233</p></td>
+<td><p>2.23 (2.17-2.31)</p></td>
+<td><p>135 / 48</p></td>
 <td><p>1.00</p></td>
-<td><p>2.73 / 1.73</p></td>
+<td><p>0.56 / 0.35</p></td>
 </tr>
 <tr class="row-odd"><td><p>48,000 tetrahedra, plastic</p></td>
-<td><p>2.46 (2.3-2.93) <a class="footnote-reference brackets" href="#s" id="id16" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
-<td><p>4.05 (3.93-4.75) <a class="footnote-reference brackets" href="#s" id="id17" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
-<td><p>1.71 (1.62-2.61) <a class="footnote-reference brackets" href="#s" id="id18" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
-<td><p>84 / 36</p></td>
+<td><p>2.46 (2.3-2.93) <a class="footnote-reference brackets" href="#s" id="id15" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>4.05 (3.93-4.75) <a class="footnote-reference brackets" href="#s" id="id16" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>1.03 (1.03-1.17) <a class="footnote-reference brackets" href="#s" id="id17" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>84 / 22</p></td>
 <td><p>0.58</p></td>
-<td><p>1.20 / 0.72</p></td>
+<td><p>0.72 / 0.44</p></td>
 </tr>
 <tr class="row-even"><td><p>6,000 tetrahedra of 10 nodes, plastic</p></td>
-<td><p>1.81 (1.8-2.33) <a class="footnote-reference brackets" href="#s" id="id19" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
-<td><p>2.49 (2.39-5.06) <a class="footnote-reference brackets" href="#s" id="id20" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
-<td><p>1.23 (1.11-1.93) <a class="footnote-reference brackets" href="#s" id="id21" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
-<td><p>415 / 204</p></td>
-<td><p>0.70</p></td>
-<td><p>0.96 / 0.70</p></td>
+<td><p>1.81 (1.8-2.33) <a class="footnote-reference brackets" href="#s" id="id18" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>2.49 (2.39-5.06) <a class="footnote-reference brackets" href="#s" id="id19" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>1.23 (1.22-1.23)</p></td>
+<td><p>415 / 205</p></td>
+<td><p>1.30</p></td>
+<td><p>0.52 / 0.38</p></td>
 </tr>
 <tr class="row-odd"><td><p>10,000 shells, 8 plies</p></td>
-<td><p>2.81 (2.5-3.82) <a class="footnote-reference brackets" href="#s" id="id22" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
-<td><p>3.96 (3.61-12.3) <a class="footnote-reference brackets" href="#s" id="id23" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
-<td><p>1.81 (1.66-2.44) <a class="footnote-reference brackets" href="#s" id="id24" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>2.81 (2.5-3.82) <a class="footnote-reference brackets" href="#s" id="id20" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>3.96 (3.61-12.3) <a class="footnote-reference brackets" href="#s" id="id21" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>1.81 (1.66-2.44) <a class="footnote-reference brackets" href="#s" id="id22" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
 <td><p>396 / 181</p></td>
 <td><p>1.00</p></td>
 <td><p>0.64 / 0.46</p></td>
 </tr>
 <tr class="row-even"><td><p>40,000 shells, contact TYPE7</p></td>
-<td><p>7.16 (6.94-8.34) <a class="footnote-reference brackets" href="#s" id="id25" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
-<td><p>9.94 (9.32-12.2) <a class="footnote-reference brackets" href="#s" id="id26" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>7.16 (6.94-8.34) <a class="footnote-reference brackets" href="#s" id="id23" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>9.94 (9.32-12.2) <a class="footnote-reference brackets" href="#s" id="id24" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
 <td><p>12.6 (11.7-13)</p></td>
 <td><p>248 / 315</p></td>
 <td><p>1.00</p></td>
 <td><p>1.74 / 1.26</p></td>
 </tr>
 <tr class="row-odd"><td><p>40,000 shells, contact TYPE25</p></td>
-<td><p>11.8 (11-13.8) <a class="footnote-reference brackets" href="#s" id="id27" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
-<td><p>14.5 (13.9-16.5) <a class="footnote-reference brackets" href="#s" id="id28" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
-<td><p>11.2 (10.3-30.9) <a class="footnote-reference brackets" href="#s" id="id29" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>11.8 (11-13.8) <a class="footnote-reference brackets" href="#s" id="id25" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>14.5 (13.9-16.5) <a class="footnote-reference brackets" href="#s" id="id26" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>11.2 (10.3-30.9) <a class="footnote-reference brackets" href="#s" id="id27" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
 <td><p>362 / 280</p></td>
 <td><p>1.15</p></td>
 <td><p>0.78 / 0.67</p></td>
 </tr>
 <tr class="row-even"><td><p>two tied sheets, 40,000 shells</p></td>
-<td><p>7.43 (6.64-7.64) <a class="footnote-reference brackets" href="#s" id="id30" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
-<td><p>10.4 (9.8-11.5) <a class="footnote-reference brackets" href="#s" id="id31" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
-<td><p>8.66 (7.93-9.47) <a class="footnote-reference brackets" href="#s" id="id32" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>7.43 (6.64-7.64) <a class="footnote-reference brackets" href="#s" id="id28" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>10.4 (9.8-11.5) <a class="footnote-reference brackets" href="#s" id="id29" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>8.66 (7.93-9.47) <a class="footnote-reference brackets" href="#s" id="id30" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
 <td><p>261 / 216</p></td>
 <td><p>1.00</p></td>
 <td><p>1.17 / 0.83</p></td>
@@ -1003,8 +1005,8 @@ points and follow the strain in thickness (<code class="docutils literal notrans
 </tbody>
 </table>
 </div>
-<div class="pst-scrollable-table-container"><table class="table" id="id44">
-<caption><span class="caption-text">Milliseconds per increment on one processor, median (smallest-largest)</span><a class="headerlink" href="#id44" title="Link to this table">#</a></caption>
+<div class="pst-scrollable-table-container"><table class="table" id="id42">
+<caption><span class="caption-text">Milliseconds per increment on one processor, median (smallest-largest)</span><a class="headerlink" href="#id42" title="Link to this table">#</a></caption>
 <thead>
 <tr class="row-odd"><th class="head"><p>Case</p></th>
 <th class="head"><p>OpenRadioss single</p></th>
@@ -1017,9 +1019,9 @@ points and follow the strain in thickness (<code class="docutils literal notrans
 </thead>
 <tbody>
 <tr class="row-even"><td><p>40,000 shells, elastic</p></td>
-<td><p>13.8 (12.2-14) <a class="footnote-reference brackets" href="#s" id="id33" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>13.8 (12.2-14) <a class="footnote-reference brackets" href="#s" id="id31" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
 <td><p>19.7 (19.1-20.1)</p></td>
-<td><p>23 (22.8-26) <a class="footnote-reference brackets" href="#s" id="id34" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>23 (22.8-26) <a class="footnote-reference brackets" href="#s" id="id32" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
 <td><p>492 / 576</p></td>
 <td><p>1.00</p></td>
 <td><p>1.67 / 1.17</p></td>
@@ -1033,7 +1035,7 @@ points and follow the strain in thickness (<code class="docutils literal notrans
 <td><p>1.24 / 0.70</p></td>
 </tr>
 <tr class="row-even"><td><p>40,000 shells, fully integrated, elastic</p></td>
-<td><p>73.5 (67.5-76.3) <a class="footnote-reference brackets" href="#s" id="id35" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>73.5 (67.5-76.3) <a class="footnote-reference brackets" href="#s" id="id33" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
 <td><p>85.9 (82.9-87.5)</p></td>
 <td><p>27 (25.2-27.5)</p></td>
 <td><p>2148 / 675</p></td>
@@ -1042,8 +1044,8 @@ points and follow the strain in thickness (<code class="docutils literal notrans
 </tr>
 <tr class="row-odd"><td><p>40,000 shells, fully integrated, plastic</p></td>
 <td><p>208 (202-211)</p></td>
-<td><p>351 (346-394) <a class="footnote-reference brackets" href="#s" id="id36" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
-<td><p>97.9 (96.6-109) <a class="footnote-reference brackets" href="#s" id="id37" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>351 (346-394) <a class="footnote-reference brackets" href="#s" id="id34" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>97.9 (96.6-109) <a class="footnote-reference brackets" href="#s" id="id35" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
 <td><p>8771 / 2449</p></td>
 <td><p>0.94</p></td>
 <td><p>0.50 / 0.30</p></td>
@@ -1051,42 +1053,42 @@ points and follow the strain in thickness (<code class="docutils literal notrans
 <tr class="row-even"><td><p>46,656 hexahedra, elastic</p></td>
 <td><p>28.3 (27.8-28.4)</p></td>
 <td><p>41.9 (41-42.6)</p></td>
-<td><p>63 (62.6-71.8) <a class="footnote-reference brackets" href="#s" id="id38" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
-<td><p>898 / 1351</p></td>
+<td><p>11.3 (11.2-12.1)</p></td>
+<td><p>898 / 242</p></td>
 <td><p>1.00</p></td>
-<td><p>2.23 / 1.50</p></td>
+<td><p>0.40 / 0.27</p></td>
 </tr>
 <tr class="row-odd"><td><p>46,656 hexahedra, plastic</p></td>
 <td><p>34.3 (33.4-36.3)</p></td>
-<td><p>53.4 (50.5-56.2) <a class="footnote-reference brackets" href="#s" id="id39" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
-<td><p>89.4 (85.2-90)</p></td>
-<td><p>1145 / 1917</p></td>
+<td><p>53.4 (50.5-56.2) <a class="footnote-reference brackets" href="#s" id="id36" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>15.3 (15.1-15.9)</p></td>
+<td><p>1145 / 328</p></td>
 <td><p>1.00</p></td>
-<td><p>2.61 / 1.68</p></td>
+<td><p>0.45 / 0.29</p></td>
 </tr>
 <tr class="row-even"><td><p>46,656 hexahedra, plastic, viscous hourglass</p></td>
-<td><p>22.6 (21.9-24.5) <a class="footnote-reference brackets" href="#s" id="id40" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>22.6 (21.9-24.5) <a class="footnote-reference brackets" href="#s" id="id37" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
 <td><p>41.3 (40.8-42.7)</p></td>
-<td><p>68.9 (68.8-71.9)</p></td>
-<td><p>885 / 1476</p></td>
+<td><p>12.7 (12.6-13.9)</p></td>
+<td><p>885 / 272</p></td>
 <td><p>1.00</p></td>
-<td><p>3.05 / 1.67</p></td>
+<td><p>0.56 / 0.31</p></td>
 </tr>
 <tr class="row-odd"><td><p>48,000 tetrahedra, plastic</p></td>
 <td><p>15 (14.6-15.2)</p></td>
 <td><p>27 (26.1-27.1)</p></td>
-<td><p>9.81 (9.26-9.84)</p></td>
-<td><p>563 / 204</p></td>
+<td><p>5.81 (5.77-6.56) <a class="footnote-reference brackets" href="#s" id="id38" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>563 / 121</p></td>
 <td><p>0.58</p></td>
-<td><p>1.12 / 0.62</p></td>
+<td><p>0.66 / 0.37</p></td>
 </tr>
 <tr class="row-even"><td><p>6,000 tetrahedra of 10 nodes, plastic</p></td>
-<td><p>9.91 (9-10.1) <a class="footnote-reference brackets" href="#s" id="id41" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>9.91 (9-10.1) <a class="footnote-reference brackets" href="#s" id="id39" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
 <td><p>15.4 (14.8-15.4)</p></td>
-<td><p>6.86 (6.68-7.05)</p></td>
-<td><p>2568 / 1144</p></td>
-<td><p>0.70</p></td>
-<td><p>0.99 / 0.63</p></td>
+<td><p>6.93 (6.91-6.97)</p></td>
+<td><p>2568 / 1155</p></td>
+<td><p>1.30</p></td>
+<td><p>0.54 / 0.34</p></td>
 </tr>
 <tr class="row-odd"><td><p>10,000 shells, 8 plies</p></td>
 <td><p>16.3 (15.8-16.8)</p></td>
@@ -1113,7 +1115,7 @@ points and follow the strain in thickness (<code class="docutils literal notrans
 <td><p>0.88 / 0.70</p></td>
 </tr>
 <tr class="row-even"><td><p>two tied sheets, 40,000 shells</p></td>
-<td><p>32 (31.8-49) <a class="footnote-reference brackets" href="#s" id="id42" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>32 (31.8-49) <a class="footnote-reference brackets" href="#s" id="id40" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
 <td><p>51.6 (51.1-51.7)</p></td>
 <td><p>47.1 (46.4-47.4)</p></td>
 <td><p>1290 / 1177</p></td>
@@ -1126,15 +1128,15 @@ points and follow the strain in thickness (<code class="docutils literal notrans
 <aside class="footnote-list brackets">
 <aside class="footnote brackets" id="s" role="doc-footnote">
 <span class="label"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></span>
-<span class="backrefs">(<a role="doc-backlink" href="#id1">1</a>,<a role="doc-backlink" href="#id2">2</a>,<a role="doc-backlink" href="#id3">3</a>,<a role="doc-backlink" href="#id4">4</a>,<a role="doc-backlink" href="#id5">5</a>,<a role="doc-backlink" href="#id6">6</a>,<a role="doc-backlink" href="#id7">7</a>,<a role="doc-backlink" href="#id8">8</a>,<a role="doc-backlink" href="#id9">9</a>,<a role="doc-backlink" href="#id10">10</a>,<a role="doc-backlink" href="#id11">11</a>,<a role="doc-backlink" href="#id12">12</a>,<a role="doc-backlink" href="#id13">13</a>,<a role="doc-backlink" href="#id14">14</a>,<a role="doc-backlink" href="#id15">15</a>,<a role="doc-backlink" href="#id16">16</a>,<a role="doc-backlink" href="#id17">17</a>,<a role="doc-backlink" href="#id18">18</a>,<a role="doc-backlink" href="#id19">19</a>,<a role="doc-backlink" href="#id20">20</a>,<a role="doc-backlink" href="#id21">21</a>,<a role="doc-backlink" href="#id22">22</a>,<a role="doc-backlink" href="#id23">23</a>,<a role="doc-backlink" href="#id24">24</a>,<a role="doc-backlink" href="#id25">25</a>,<a role="doc-backlink" href="#id26">26</a>,<a role="doc-backlink" href="#id27">27</a>,<a role="doc-backlink" href="#id28">28</a>,<a role="doc-backlink" href="#id29">29</a>,<a role="doc-backlink" href="#id30">30</a>,<a role="doc-backlink" href="#id31">31</a>,<a role="doc-backlink" href="#id32">32</a>,<a role="doc-backlink" href="#id33">33</a>,<a role="doc-backlink" href="#id34">34</a>,<a role="doc-backlink" href="#id35">35</a>,<a role="doc-backlink" href="#id36">36</a>,<a role="doc-backlink" href="#id37">37</a>,<a role="doc-backlink" href="#id38">38</a>,<a role="doc-backlink" href="#id39">39</a>,<a role="doc-backlink" href="#id40">40</a>,<a role="doc-backlink" href="#id41">41</a>,<a role="doc-backlink" href="#id42">42</a>)</span>
+<span class="backrefs">(<a role="doc-backlink" href="#id1">1</a>,<a role="doc-backlink" href="#id2">2</a>,<a role="doc-backlink" href="#id3">3</a>,<a role="doc-backlink" href="#id4">4</a>,<a role="doc-backlink" href="#id5">5</a>,<a role="doc-backlink" href="#id6">6</a>,<a role="doc-backlink" href="#id7">7</a>,<a role="doc-backlink" href="#id8">8</a>,<a role="doc-backlink" href="#id9">9</a>,<a role="doc-backlink" href="#id10">10</a>,<a role="doc-backlink" href="#id11">11</a>,<a role="doc-backlink" href="#id12">12</a>,<a role="doc-backlink" href="#id13">13</a>,<a role="doc-backlink" href="#id14">14</a>,<a role="doc-backlink" href="#id15">15</a>,<a role="doc-backlink" href="#id16">16</a>,<a role="doc-backlink" href="#id17">17</a>,<a role="doc-backlink" href="#id18">18</a>,<a role="doc-backlink" href="#id19">19</a>,<a role="doc-backlink" href="#id20">20</a>,<a role="doc-backlink" href="#id21">21</a>,<a role="doc-backlink" href="#id22">22</a>,<a role="doc-backlink" href="#id23">23</a>,<a role="doc-backlink" href="#id24">24</a>,<a role="doc-backlink" href="#id25">25</a>,<a role="doc-backlink" href="#id26">26</a>,<a role="doc-backlink" href="#id27">27</a>,<a role="doc-backlink" href="#id28">28</a>,<a role="doc-backlink" href="#id29">29</a>,<a role="doc-backlink" href="#id30">30</a>,<a role="doc-backlink" href="#id31">31</a>,<a role="doc-backlink" href="#id32">32</a>,<a role="doc-backlink" href="#id33">33</a>,<a role="doc-backlink" href="#id34">34</a>,<a role="doc-backlink" href="#id35">35</a>,<a role="doc-backlink" href="#id36">36</a>,<a role="doc-backlink" href="#id37">37</a>,<a role="doc-backlink" href="#id38">38</a>,<a role="doc-backlink" href="#id39">39</a>,<a role="doc-backlink" href="#id40">40</a>)</span>
 <p>Largest minus smallest above 10 % of the median.</p>
 </aside>
 </aside>
 <p><strong>Both compute the same.</strong> The next table compares the energies and the displacement of one node close to the end of the run. The internal energy is without hourglass energy, which OpenRadioss does not report for <code class="docutils literal notranslate"><span class="pre">Ishell</span> <span class="pre">=</span> <span class="pre">24</span></code>.
 The larger differences belong to the pairs with different elements and to contact, where nodes hit and leave again and again. In single precision OpenRadioss gets the same numbers to three digits, except for the internal energy of
 the elastic hexahedra, which is 7 % higher at strains of 1e-4. Its contact energy leaves out most of what the damping of <code class="docutils literal notranslate"><span class="pre">TYPE7</span></code> takes, so contact energies are not compared.</p>
-<div class="pst-scrollable-table-container"><table class="table" id="id45">
-<caption><span class="caption-text">OpenRadioss double / crashproof near the end of the run, and the differences</span><a class="headerlink" href="#id45" title="Link to this table">#</a></caption>
+<div class="pst-scrollable-table-container"><table class="table" id="id43">
+<caption><span class="caption-text">OpenRadioss double / crashproof near the end of the run, and the differences</span><a class="headerlink" href="#id43" title="Link to this table">#</a></caption>
 <thead>
 <tr class="row-odd"><th class="head"><p>Case</p></th>
 <th class="head"><p>Internal energy, J</p></th>
@@ -1214,9 +1216,9 @@ the elastic hexahedra, which is 7 % higher at strains of 1e-4. Its contact energ
 <td><p>467.2 / 467.2</p></td>
 <td><p>0.3541 / 0.358</p></td>
 <td><p>0.1551 / 0.1551</p></td>
-<td><p>0.00066 %</p></td>
+<td><p>0.00063 %</p></td>
 <td><p>1.1 %</p></td>
-<td><p>0.044 %</p></td>
+<td><p>0.045 %</p></td>
 </tr>
 <tr class="row-odd"><td><p>10,000 shells, 8 plies</p></td>
 <td><p>1011 / 1010</p></td>
@@ -1255,18 +1257,16 @@ the elastic hexahedra, which is 7 % higher at strains of 1e-4. Its contact energ
 </div>
 <p><strong>Where crashproof is slower, and why</strong> (8 processors, milliseconds per increment)</p>
 <ul class="simple">
-<li><p><em>Hexahedra</em>, 9.6 against 6.2 elastic and 13.4 against 8.1 plastic. The vector loops of <code class="docutils literal notranslate"><span class="pre">Hex8R</span></code> take only the mean gradients of Abaqus decks (<code class="docutils literal notranslate"><span class="pre">gradient='fb'</span></code>,
-<a class="reference internal" href="compiled_blocks.html#compiled-vector-loops"><span class="std std-ref">Vector loops and nodal loops of the CPU</span></a>). The one-point gradients of Radioss decks run one element at a time. On the same mesh the elements take 8.9 ms with these loops and 2.6 ms
-with the vector loops (plastic: 11.5 and 3.3), with a smaller increment, because the two element settings have different bounds.</p></li>
 <li><p><em>Elastic shells</em>, 3.7 against 3.2. OpenRadioss replaces the points of an elastic shell by one global integration (its starter says so); crashproof computes all five.</p></li>
 <li><p><em>Contact</em> <code class="docutils literal notranslate"><span class="pre">TYPE7</span></code>, 12.6 against 9.9. The interface alone takes 4.3 ms, that of OpenRadioss 1.5 ms and 0.5 ms for its search. <code class="docutils literal notranslate"><span class="pre">TYPE7</span></code> of crashproof
 evaluates all pairs in every increment, <code class="docutils literal notranslate"><span class="pre">TYPE25</span></code> only those that can touch (<a class="reference internal" href="compiled_blocks.html#compiled-near-pairs"><span class="std std-ref">Contact pairs that can touch</span></a>) and takes 2.9 ms, against 4.9 ms in OpenRadioss.</p></li>
-<li><p><em>Tetrahedra</em> for the same model time. An increment takes 1.7 against 4.1 ms, but it is smaller by a factor of 0.58. The increments fit a characteristic length equal to the smallest height of
-the tetrahedron in OpenRadioss, and to that height over the square root of three in crashproof. For ten nodes the factor is 0.70.</p></li>
 <li><p><em>Single precision</em>. It takes OpenRadioss to 0.6 to 0.85 of its time in double precision. crashproof has no such path for its crash elements, so for the same model time it is slower than the
-single precision program in eight of the thirteen cases, and than the double precision one in five.</p></li>
+single precision program in four of the thirteen cases (plastic shells and ties besides those above), and than the double precision one in two.</p></li>
 </ul>
-<p><strong>Where it is faster.</strong> Plastic shells take OpenRadioss 12.4 ms. With the radial return (<code class="docutils literal notranslate"><span class="pre">Iplas</span> <span class="pre">=</span> <span class="pre">2</span></code>) in place of three Newton iterations they take 7.8 ms, and crashproof 6.7 ms:
+<p><strong>Where it is faster.</strong> <em>Solids</em>: an increment of the hexahedra takes 1.7 ms elastic and 2.6 ms plastic, against 6.2 and 8.1 ms. In the first version of this page they took 9.6 and 13.4 ms, because the one-point gradients of Radioss decks ran one element at a time; now every solid
+runs in the vector loops (<a class="reference internal" href="solids.html#solid-speed"><span class="std std-ref">What a solid element costs</span></a>). The increment of the tetrahedra is smaller than in OpenRadioss, by 0.58: the increments fit a characteristic length equal to the smallest height of the tetrahedron there, and to that height over the
+square root of three in crashproof. For ten nodes it is 1.30 times as long, since <code class="docutils literal notranslate"><span class="pre">Tet10M</span></code> takes the closer bound of its step (<a class="reference internal" href="solids.html#closer-time-step"><span class="std std-ref">Closer bound of the time step</span></a>).</p>
+<p>Plastic shells take OpenRadioss 12.4 ms. With the radial return (<code class="docutils literal notranslate"><span class="pre">Iplas</span> <span class="pre">=</span> <span class="pre">2</span></code>) in place of three Newton iterations they take 7.8 ms, and crashproof 6.7 ms:
 most of the difference is that iteration. A hardening exponent of one, which spares crashproof its powers (6.6 ms), changes nothing in OpenRadioss (12.1 ms). The fully integrated shell does the return at 20 points
 and shows the same, 48.7 against 14.6 ms. Why it also takes longer in the elastic case was not found from outside.</p>
 <p><strong>Time step factor.</strong> 0.9 is the default of OpenRadioss and of crashproof for Radioss decks; for Abaqus decks crashproof takes 1. With 1 in both codes the increments grow by 11 to 13 %, the time per increment stays, and the energies change by

@@ -917,11 +917,11 @@ joint must carry a moment, connect it with a rigid element
 </tr>
 <tr class="row-even"><td><p>cores, fillers, impactors</p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.hex8r.html#crashproof.explicit.hex8r.Hex8R" title="crashproof.explicit.hex8r.Hex8R"><code class="xref py py-class docutils literal notranslate"><span class="pre">Hex8R</span></code></a></p></td>
-<td><p>physical stabilisation for bending</p></td>
+<td><p>physical stabilisation for bending; with large folds <code class="docutils literal notranslate"><span class="pre">hourglass='enhanced'</span></code> (C3D8R of Abaqus), which gives no energy back that it did not take</p></td>
 </tr>
 <tr class="row-odd"><td><p>free-meshed solids, impact targets</p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.tetpenta.html#crashproof.explicit.tetpenta.Tet10M" title="crashproof.explicit.tetpenta.Tet10M"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet10M</span></code></a></p></td>
-<td><p>positive masses, no hourglass; step about 0.64 of <code class="docutils literal notranslate"><span class="pre">Tet4</span></code></p></td>
+<td><p>positive masses, no hourglass; step about 0.64 of <code class="docutils literal notranslate"><span class="pre">Tet4</span></code>. <a class="reference internal" href="_autosummary/crashproof.explicit.c3d10m.html#crashproof.explicit.c3d10m.C3D10M" title="crashproof.explicit.c3d10m.C3D10M"><code class="xref py py-class docutils literal notranslate"><span class="pre">C3D10M</span></code></a>, the element of Abaqus decks, is softer in folding walls</p></td>
 </tr>
 <tr class="row-even"><td><p>tetrahedral meshes, coarse or cheap</p></td>
 <td><p><a class="reference internal" href="_autosummary/crashproof.explicit.tetpenta.html#crashproof.explicit.tetpenta.Tet4" title="crashproof.explicit.tetpenta.Tet4"><code class="xref py py-class docutils literal notranslate"><span class="pre">Tet4</span></code></a></p></td>

@@ -36,10 +36,10 @@ joint must carry a moment, connect it with a rigid element
       - translations only; ``N`` points through the thickness
     * - cores, fillers, impactors
       - :class:`~crashproof.explicit.hex8r.Hex8R`
-      - physical stabilisation for bending
+      - physical stabilisation for bending; with large folds ``hourglass='enhanced'`` (C3D8R of Abaqus), which gives no energy back that it did not take
     * - free-meshed solids, impact targets
       - :class:`~crashproof.explicit.tetpenta.Tet10M`
-      - positive masses, no hourglass; step about 0.64 of ``Tet4``
+      - positive masses, no hourglass; step about 0.64 of ``Tet4``. :class:`~crashproof.explicit.c3d10m.C3D10M`, the element of Abaqus decks, is softer in folding walls
     * - tetrahedral meshes, coarse or cheap
       - :class:`~crashproof.explicit.tetpenta.Tet4`
       - stiff in bending; ``pressure='nodal'`` near incompressibility

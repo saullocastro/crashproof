@@ -1,0 +1,6 @@
+﻿crashproof.explicit.deletion
+============================
+
+.. automodule:: crashproof.explicit.deletion
+    :members:
+    :show-inheritance:

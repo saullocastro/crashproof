@@ -1,0 +1,6 @@
+﻿crashproof.explicit.c3d10m
+==========================
+
+.. automodule:: crashproof.explicit.c3d10m
+    :members:
+    :show-inheritance:
